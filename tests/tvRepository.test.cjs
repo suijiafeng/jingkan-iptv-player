@@ -113,7 +113,7 @@ test("TV别名合并列表和全部路线，原数据库身份与手机列表不
   assert.equal(searchTvChannels(variants, "CCTV1").length, 1);
 });
 
-test("只有14个已核实别名可聚合，地区、语言、时移和5/5+均不扩展合并", () => {
+test("只有16个已核实服务可聚合，地区、语言、时移和5/5+均不混并", () => {
   const row = {
     tvgId: "CCTV1",
     name: "CCTV-1 综合",
@@ -144,7 +144,7 @@ test("只有14个已核实别名可聚合，地区、语言、时移和5/5+均�
     { languages: ["zh", "en"] },
     { languages: ["yue"] },
     { tvgId: "CCTV5", name: "CCTV-5 体育" },
-    { tvgId: "CCTV5Plus.cn", name: "CCTV-5+ 体育赛事" },
+    { tvgId: "CCTV5Plus.cn", name: "CCTV-5 体育" },
     { tvgId: "CCTV4.cn", name: "CCTV-4 中文国际" },
     { tvgId: null },
     { tvgId: "1" },
@@ -155,6 +155,96 @@ test("只有14个已核实别名可聚合，地区、语言、时移和5/5+均�
       null,
       JSON.stringify(patch),
     );
+});
+
+test("已实测的CCTV-16奥林匹克与规范HD版合为一台两路，原分组保留", async (context) => {
+  const { raw, tv } = await fixture(context);
+  await tv.listChannels();
+  for (const [id, name, suffix] of [
+    ["CCTV16.cn@HD", "CCTV-16 HD (1080p)", "standard"],
+    ["CCTV16", "CCTV-16 奥林匹克", "custom"],
+  ]) {
+    await tv.importSource({
+      name,
+      kind: "url",
+      location: `https://example.com/cctv16-${suffix}.m3u`,
+      preview: await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="${id}",${name}
+https://example.com/cctv16-${suffix}.m3u8`),
+    });
+  }
+  const originals = await raw.listChannels({ search: "CCTV-16" });
+  assert.equal(originals.length, 2);
+  assert.equal(new Set(originals.map((row) => row.groupKey)).size, 2);
+  const visible = (await tv.listChannels()).filter(
+    (row) => row.groupKey === "tv:cctv:16",
+  );
+  assert.equal(visible.length, 1);
+  const routes = await tv.listChannelSources(visible[0].groupKey);
+  assert.equal(routes.length, 2);
+  assert.equal(new Set(routes.map((row) => row.streamUrl)).size, 2);
+  assert.deepEqual(
+    new Set(routes.map((row) => row.id)),
+    new Set(originals.map((row) => row.id)),
+  );
+  for (const row of originals) {
+    assert.equal((await raw.getChannel(row.id)).groupKey, row.groupKey);
+    assert.equal(rawTvGroupKey(await tv.getChannel(row.id)), row.groupKey);
+  }
+  assert.equal((await raw.listChannels({ search: "CCTV-16" })).length, 2);
+  const variants = await tv.listChannels({ includeVariants: true });
+  assert.equal(searchTvChannels(variants, "CCTV16").length, 1);
+  assert.equal(searchTvChannels(variants, "奥林匹克").length, 1);
+});
+
+test("已确认的5plus三种ID合为一台三路，普通5与其他语言地区版保持独立", async (context) => {
+  const { raw, tv } = await fixture(context);
+  const originals = [];
+  for (const [index, [id, name]] of [
+    ["CCTV5Plus.cn@SD", "CCTV-5+ (1080p)"],
+    ["CCTV5+", "CCTV-5+ 体育赛事"],
+    ["CCTV-5+", "CCTV5+"],
+    ["CCTV5", "CCTV-5 体育"],
+  ].entries()) {
+    const source = await tv.importSource({
+      name,
+      kind: "url",
+      location: `https://example.com/sports-${index}.m3u`,
+      preview: await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="${id}",${name}
+https://example.com/sports-${index}.m3u8`),
+    });
+    originals.push((await raw.listChannels({ sourceId: source.id }))[0]);
+  }
+  assert.equal(new Set(originals.map((row) => row.groupKey)).size, 4);
+  const visible = (await tv.listChannels()).filter(
+    (row) => row.groupKey === "tv:cctv:5plus",
+  );
+  assert.equal(visible.length, 1);
+  const routes = await tv.listChannelSources("tv:cctv:5plus");
+  assert.equal(routes.length, 3);
+  assert.equal(new Set(routes.map((row) => row.streamUrl)).size, 3);
+  assert.deepEqual(
+    new Set(routes.map((row) => row.id)),
+    new Set(originals.slice(0, 3).map((row) => row.id)),
+  );
+  const ordinary = originals[3];
+  assert.equal((await tv.getChannel(ordinary.id)).groupKey, ordinary.groupKey);
+  assert.equal((await tv.listChannelSources(ordinary.groupKey)).length, 1);
+  for (const row of originals) {
+    assert.equal((await raw.getChannel(row.id)).groupKey, row.groupKey);
+    assert.equal(rawTvGroupKey(await tv.getChannel(row.id)), row.groupKey);
+  }
+  for (const patch of [
+    { languages: ["en"] },
+    { languages: ["yue"] },
+    { countries: ["US"] },
+    { tvgId: "CCTV5Plus.cn@Europe" },
+    { name: "CCTV-5+ 体育赛事欧洲" },
+    { name: "CCTV-5+1" },
+    { name: "CCTV-5 体育" },
+  ])
+    assert.equal(tvCctvAlias({ ...originals[0], ...patch }), null);
 });
 
 test("任一原收藏可继承，取消/恢复为持久TV覆盖且不修改原收藏表", async (context) => {

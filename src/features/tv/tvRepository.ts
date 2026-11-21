@@ -154,7 +154,7 @@ function listRows(snapshot: Snapshot, query: ChannelQuery = {}): TvChannel[] {
   return rows.slice(offset, end).map((row) => project(snapshot, row));
 }
 
-/** TV-only view of fourteen proven aliases. Raw IDs, rows and library tables stay intact. */
+/** TV-only view of sixteen proven services. Raw IDs, rows and library tables stay intact. */
 export function createTvRepository(raw: Repository): Repository {
   let generation = 0;
   let pending: Promise<Snapshot> | undefined;
