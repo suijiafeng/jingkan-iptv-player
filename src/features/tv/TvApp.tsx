@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { openRepository, type Repository } from "../../data/repository";
+import { createTvRepository, rawTvGroupKey } from "./tvRepository";
 import type { Channel, Source } from "../../domain/types";
 import { setLanguagePreference } from "../../i18n/core";
 import { sourceGroupKey } from "../player/sourceFailover";
@@ -52,6 +53,7 @@ export default function TvApp() {
   const [notice, setNotice] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
+  const [searchChannels, setSearchChannels] = useState<Channel[]>([]);
   const [catalog, setCatalog] = useState<TvCatalog>(() =>
     buildTvCatalog([], []),
   );
@@ -141,7 +143,7 @@ export default function TvApp() {
     let current = true;
     void openRepository()
       .then((value) => {
-        if (current) setRepo(value);
+        if (current) setRepo(createTvRepository(value));
       })
       .catch(() => {
         if (current) setError("无法打开本地频道库，请重试。");
@@ -159,11 +161,13 @@ export default function TvApp() {
     const hadPlayback = !!playbackRef.current;
     void (async () => {
       try {
-        const [nextSources, nextChannels, metadata] = await Promise.all([
-          repo.listSources(),
-          repo.listChannels(),
-          repo.listChannelCatalogMetadata(),
-        ]);
+        const [nextSources, nextChannels, metadata, nextSearchChannels] =
+          await Promise.all([
+            repo.listSources(),
+            repo.listChannels(),
+            repo.listChannelCatalogMetadata(),
+            repo.listChannels({ includeVariants: true }),
+          ]);
         if (!current) return;
         const nextCatalog = buildTvCatalog(metadata, nextSources);
         let nextPlayback: Channel | undefined;
@@ -224,6 +228,7 @@ export default function TvApp() {
         loadedRepository.current = repo;
         setSources(nextSources);
         setChannels(nextChannels);
+        setSearchChannels(nextSearchChannels);
         setCatalog(nextCatalog);
         setError("");
         setReady(true);
@@ -468,6 +473,11 @@ export default function TvApp() {
             sourceGroupKey(row) === key ? { ...row, favorite: selected } : row,
           ),
         );
+        setSearchChannels((items) =>
+          items.map((row) =>
+            sourceGroupKey(row) === key ? { ...row, favorite: selected } : row,
+          ),
+        );
         if (playbackRef.current && sourceGroupKey(playbackRef.current) === key)
           setChannel({ ...playbackRef.current, favorite: selected });
         if (
@@ -500,7 +510,7 @@ export default function TvApp() {
       void repo
         .setSetting(TV_LAST_CHANNEL_KEY, {
           id: channel.id,
-          groupKey: sourceGroupKey(channel),
+          groupKey: rawTvGroupKey(channel),
         })
         .catch(() => {
           if (!alive.current) return;
@@ -641,7 +651,7 @@ export default function TvApp() {
               ) : layer === "search" ? (
                 <TvChannelSearch
                   ref={searchRef}
-                  channels={channels}
+                  channels={searchChannels}
                   catalog={catalog}
                   initialScope={searchScope}
                   current={playback}
