@@ -45,16 +45,19 @@ export interface RawChannel extends Omit<
  * 再次是可用性检测时媒体流自己声明的音轨语言，然后按节目单分组顺序
  * 使用用户设置的分组语言，最后使用整个来源的默认语言。
  * 查询要求将 channels 表作为 c，与作为 s 的 sources 表连接。
+ * 排序引用内层投影，兼容旧 SQLite 对关联子查询 ORDER BY 的名称解析。
  */
 export const EFFECTIVE_LANGUAGES = `COALESCE(
   NULLIF(c.languages, ''),
   NULLIF(c.lookupLanguages, ''),
   NULLIF(c.streamLanguages, ''),
   (SELECT group_concat(language, ';') FROM (
-    SELECT g.language FROM source_group_languages g
+    SELECT g.language,
+      instr(';' || c.groupName || ';', ';' || g.groupName || ';') AS groupPosition
+    FROM source_group_languages g
     WHERE g.sourceId = c.sourceId
       AND instr(';' || c.groupName || ';', ';' || g.groupName || ';') > 0
-    ORDER BY instr(';' || c.groupName || ';', ';' || g.groupName || ';'))),
+    ORDER BY groupPosition)),
   NULLIF(s.defaultLanguage, ''),
   '')`;
 
@@ -125,7 +128,10 @@ export function channelFilter(query: ChannelQuery): {
 } {
   const where: string[] = [];
   const params: SqlValue[] = [];
-  if (!query.includeInactive) where.push("c.active = 1", "s.enabled = 1");
+  if (!query.includeInactive) {
+    where.push("c.active = 1");
+    if (!query.includeDisabled) where.push("s.enabled = 1");
+  }
   if (query.sourceId) {
     where.push("c.sourceId = ?");
     params.push(query.sourceId);

@@ -186,3 +186,215 @@ test("删除最近记录失败时事务回滚，观看记录与收藏仍保留",
   assert.equal((await repository.listRecent())[0].id, channel.id);
   assert.equal((await repository.listFavorites())[0].id, channel.id);
 });
+
+test("频道分类元数据读取全部有效线路并使用生效语言", async (context) => {
+  const { repository, channel, database } = await createFixture(context);
+  const preview = await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="Demo.cn@HD" tvg-country="cn;CN" group-title="News",Demo News
+https://example.com/alternative.m3u8
+#EXTINF:-1 group-title="News",Local News
+https://example.com/local.m3u8
+#EXTINF:-1,Uncategorized
+https://example.com/uncategorized.m3u8
+#EXTINF:-1,Inactive
+https://example.com/inactive.m3u8`);
+  const alternative = await repository.importSource({
+    name: "More",
+    kind: "url",
+    location: "https://example.com/more.m3u",
+    preview,
+  });
+  await repository.setSourceLanguages(alternative.id, {
+    defaultLanguage: "",
+    groups: { 新闻: "eng" },
+  });
+  database.exec("UPDATE channels SET active = 0 WHERE name = 'Inactive'");
+  await repository.saveLookedUpLanguages([
+    { channelId: channel.id, tvgId: channel.tvgId, languages: ["yue", "yue"] },
+  ]);
+
+  const rows = await repository.listChannelCatalogMetadata();
+  assert.equal(rows.length, 4);
+  const byName = new Map(rows.map((row) => [row.name, row]));
+  assert.deepEqual(byName.get("Demo News"), {
+    groupKey: channel.groupKey,
+    sourceId: alternative.id,
+    name: "Demo News",
+    groupName: "新闻",
+    tvgId: "Demo.cn@HD",
+    countries: ["CN"],
+    languages: ["en"],
+  });
+  assert.deepEqual(byName.get("Demo").languages, ["yue"]);
+  assert.deepEqual(byName.get("Uncategorized").countries, []);
+  assert.deepEqual(byName.get("Uncategorized").languages, []);
+  assert.equal(byName.get("Uncategorized").tvgId, null);
+  await repository.setSourceEnabled(alternative.id, false);
+  assert.deepEqual(
+    (await repository.listChannelCatalogMetadata()).map((row) => row.name),
+    ["Demo"],
+  );
+});
+
+test("多分组语言遵循每个频道的分组顺序，显式语言和来源默认语言优先级保持不变", async (context) => {
+  const { repository } = await createFixture(context);
+  const source = await repository.importSource({
+    name: "Ordered languages",
+    kind: "url",
+    location: "https://example.com/ordered-languages.m3u",
+    preview: await parseM3U(`#EXTM3U
+#EXTINF:-1 group-title="Group B;Group A",B first
+https://example.com/b-first.m3u8
+#EXTINF:-1 group-title="Group A;Group B",A first
+https://example.com/a-first.m3u8
+#EXTINF:-1 group-title="Group B;Group A" tvg-language="yue",Declared language
+https://example.com/declared-language.m3u8
+#EXTINF:-1 group-title="Other group",Source default
+https://example.com/source-default.m3u8`),
+  });
+  await repository.setSourceLanguages(source.id, {
+    defaultLanguage: "ja",
+    groups: { "Group A": "en", "Group B": "zh" },
+  });
+
+  const expected = new Map([
+    ["B first", ["zh", "en"]],
+    ["A first", ["en", "zh"]],
+    ["Declared language", ["yue"]],
+    ["Source default", ["ja"]],
+  ]);
+  const channels = await repository.listChannels({ sourceId: source.id });
+  const metadata = await repository.listChannelCatalogMetadata({
+    sourceId: source.id,
+  });
+  for (const rows of [channels, metadata]) {
+    assert.equal(rows.length, expected.size);
+    for (const row of rows)
+      assert.deepEqual(row.languages, expected.get(row.name), row.name);
+  }
+});
+
+test("跨源规范频道 ID 与高清版本合并，停用来源仍保留备用、收藏和最近观看", async (context) => {
+  const { repository, channel } = await createFixture(context);
+  await repository.recordRecent(channel.id);
+  const before = (await repository.listRecent())[0];
+  const alternative = await repository.importSource({
+    name: "高清备用来源",
+    kind: "url",
+    location: "https://example.com/hd-list.m3u",
+    preview: await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="Demo.cn@HD",Demo 高清
+https://example.com/hd-live.m3u8`),
+  });
+
+  const visible = await repository.listChannels();
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].groupKey, channel.groupKey);
+  assert.equal(visible[0].favorite, true);
+  assert.equal((await repository.listChannels({ includeVariants: true })).length, 2);
+  const routes = await repository.listChannelSources(channel.groupKey);
+  assert.equal(routes.length, 2);
+  assert.equal(new Set(routes.map((row) => row.streamUrl)).size, 2);
+  assert.ok(routes.every((row) => row.favorite));
+  const backup = routes.find((row) => row.sourceId === alternative.id);
+  assert.ok(backup);
+  assert.equal(backup.qualityLabel, "高清");
+  assert.equal((await repository.listRecent())[0].id, channel.id);
+
+  await repository.setSourceEnabled(channel.sourceId, false);
+  assert.deepEqual(
+    (await repository.listChannelSources(channel.groupKey)).map((row) => row.id),
+    [backup.id],
+  );
+  assert.deepEqual(
+    (await repository.listChannels()).map((row) => row.id),
+    [backup.id],
+  );
+  assert.deepEqual(
+    (await repository.listFavorites()).map((row) => row.id),
+    [backup.id],
+  );
+  const retainedRecent = await repository.listRecent();
+  assert.equal(retainedRecent.length, 1);
+  assert.equal(retainedRecent[0].id, backup.id);
+  assert.equal(retainedRecent[0].lastPlayedAt, before.lastPlayedAt);
+
+  await repository.recordRecent(backup.id);
+  await repository.setSourceEnabled(channel.sourceId, true);
+  assert.equal((await repository.listChannels()).length, 1);
+  assert.equal((await repository.listChannelSources(channel.groupKey)).length, 2);
+  assert.equal((await repository.listFavorites()).length, 1);
+  assert.equal((await repository.listRecent())[0].id, backup.id);
+});
+
+test("停用播放源仍可预览本源有效频道，代表行去重且排除刷新前旧频道", async (context) => {
+  const { repository, channel } = await createFixture(context);
+  const lines = `#EXTINF:-1 tvg-id="Demo.cn@SD",Demo SD
+https://example.com/demo-sd.m3u8
+#EXTINF:-1 tvg-id="Demo.cn@HD" group-title="News",Demo HD
+https://example.com/demo-hd.m3u8`;
+  const source = await repository.importSource({
+    name: "Preview",
+    kind: "url",
+    location: "https://example.com/preview.m3u",
+    preview: await parseM3U(`#EXTM3U
+${lines}
+#EXTINF:-1,Retired
+https://example.com/retired.m3u8`),
+  });
+  const { id: sourceId, revision } = source;
+  const retired = (await repository.listChannels({ sourceId })).find(
+    (row) => row.name === "Retired",
+  );
+  assert.ok(retired);
+  await repository.toggleFavorite(retired.id);
+  await repository.refreshSource(
+    sourceId,
+    revision,
+    await parseM3U(`#EXTM3U\n${lines}`),
+  );
+  const current = await repository.listChannels({ sourceId });
+  assert.deepEqual(
+    current.map((row) => row.name),
+    ["Demo SD"],
+  );
+  assert.equal(current[0].groupKey, channel.groupKey);
+
+  await repository.setSourceEnabled(sourceId, false);
+  assert.deepEqual(await repository.listChannels({ sourceId }), []);
+  assert.deepEqual(
+    await repository.listChannelCatalogMetadata({ sourceId }),
+    [],
+  );
+  const preview = await repository.listChannels({
+    sourceId,
+    includeDisabled: true,
+  });
+  assert.deepEqual(
+    preview.map((row) => row.name),
+    ["Demo SD"],
+  );
+  assert.equal(preview[0].active, false);
+  assert.deepEqual(
+    (await repository.listChannels({ sourceId, includeInactive: true }))
+      .map((row) => row.name)
+      .sort(),
+    ["Demo SD", "Retired"],
+  );
+  const metadata = await repository.listChannelCatalogMetadata({
+    sourceId,
+    includeDisabled: true,
+  });
+  assert.deepEqual(
+    metadata.map(({ name, groupName }) => [name, groupName]).sort(),
+    [
+      ["Demo HD", "新闻"],
+      ["Demo SD", "未分组"],
+    ],
+  );
+  assert.ok(
+    metadata.every(
+      (row) => row.sourceId === sourceId && row.groupKey === channel.groupKey,
+    ),
+  );
+});

@@ -1,4 +1,8 @@
-import type { Channel, ChannelQuery } from "../domain/types";
+import type {
+  Channel,
+  ChannelCatalogMetadata,
+  ChannelQuery,
+} from "../domain/types";
 import { groupLabel, splitGroups, UNGROUPED } from "../domain/channelLabels";
 import {
   normalizeCountries,
@@ -50,6 +54,30 @@ export async function queryChannels(
     params,
   );
   return rows.map(mapChannel);
+}
+
+/** 一次读取所有有效线路的分类字段。 */
+export async function queryChannelCatalogMetadata(
+  db: SqlExecutor,
+  query: Pick<ChannelQuery, "sourceId" | "includeDisabled"> = {},
+): Promise<ChannelCatalogMetadata[]> {
+  const { where, params } = channelFilter(query);
+  const rows = await db.getAllAsync<
+    Omit<ChannelCatalogMetadata, "countries" | "languages"> & {
+      countries: string;
+      languages: string;
+    }
+  >(
+    `SELECT c.groupKey, c.sourceId, c.name, c.groupName, c.tvgId,
+       c.countries, ${EFFECTIVE_LANGUAGES} AS languages
+     FROM channels c JOIN sources s ON s.id = c.sourceId${where}`,
+    params,
+  );
+  return rows.map((row) => ({
+    ...row,
+    countries: normalizeCountries(row.countries),
+    languages: normalizeLanguages(row.languages),
+  }));
 }
 
 /** 与 queryChannels 使用相同筛选条件的行数，忽略分页。 */
