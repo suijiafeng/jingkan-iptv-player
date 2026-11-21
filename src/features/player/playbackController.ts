@@ -52,6 +52,7 @@ const activePhases: PlaybackPhase[] = [
   "buffering",
 ];
 const retainedAttemptPhases: PlaybackPhase[] = [...activePhases, "paused"];
+const terminalPlaybackPhases: PlaybackPhase[] = ["error", "timeout", "ended"];
 /**
  * 只有缺少网络连接才算离线。isInternetReachable 反映 Android 自身的
  * 联通性探测结果（Google connectivitycheck）；在阻止该探测的网络中
@@ -236,15 +237,19 @@ export class PlaybackController {
     const previous = this.latestNetwork;
     this.latestNetwork = network;
     ++this.networkVersion;
-    if (
-      !activePhases.includes(this.snapshot.phase) &&
-      this.snapshot.attemptId === null
-    )
-      return;
+    const hasActiveAttempt =
+      activePhases.includes(this.snapshot.phase) ||
+      this.snapshot.attemptId !== null;
     if (isOffline(network)) {
-      this.stop("offline");
+      // A media error can reach JS before Android confirms the disconnect.
+      if (
+        hasActiveAttempt ||
+        terminalPlaybackPhases.includes(this.snapshot.phase)
+      )
+        this.stop("offline");
       return;
     }
+    if (!hasActiveAttempt) return;
     if (
       this.options.mobileWarning &&
       mightUseMobileData(network) &&

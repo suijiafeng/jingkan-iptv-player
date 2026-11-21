@@ -55,6 +55,16 @@ export interface Channel extends ParsedChannel {
   checkedAt: number | null;
 }
 
+/** 用于构建电视分类的有效线路元数据。 */
+export interface ChannelCatalogMetadata extends Pick<
+  Channel,
+  "sourceId" | "name" | "groupName" | "tvgId"
+> {
+  groupKey: string;
+  countries: string[];
+  languages: string[];
+}
+
 export type ImportIssueReason =
   | "dangling_extinf"
   | "missing_extinf"
@@ -115,6 +125,8 @@ export interface ChannelQuery {
   search?: string;
   mode?: "all" | "favorites" | "recent";
   includeInactive?: boolean;
+  /** 只读预览可以包含停用来源，但默认仍排除该来源的失效行。 */
+  includeDisabled?: boolean;
   /** 内部维护操作可能需要读取每一个真实播放地址。 */
   includeVariants?: boolean;
   /** 渐进展示所用的分页参数；各行保持查询定义的稳定顺序。 */

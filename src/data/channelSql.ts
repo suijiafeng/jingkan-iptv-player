@@ -125,7 +125,10 @@ export function channelFilter(query: ChannelQuery): {
 } {
   const where: string[] = [];
   const params: SqlValue[] = [];
-  if (!query.includeInactive) where.push("c.active = 1", "s.enabled = 1");
+  if (!query.includeInactive) {
+    where.push("c.active = 1");
+    if (!query.includeDisabled) where.push("s.enabled = 1");
+  }
   if (query.sourceId) {
     where.push("c.sourceId = ?");
     params.push(query.sourceId);

@@ -1,0 +1,449 @@
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  StyleSheet,
+  Text,
+  TVFocusGuideView,
+  View,
+} from "react-native";
+import * as Network from "expo-network";
+import type { VideoContentFit } from "expo-video";
+import type { Repository } from "../../data/channelRepository";
+import { channelTitle } from "../../domain/channelLabels";
+import { uniqueStreams } from "../../domain/channelSources";
+import type { Channel } from "../../domain/types";
+import { NativeAttempt } from "../player/NativeAttempt";
+import {
+  PlaybackController,
+  type ConnectionState,
+  type PlaybackPhase,
+  type PlaybackSnapshot,
+} from "../player/playbackController";
+import {
+  advanceRound,
+  sourceGroupKey,
+  type AttemptFailure,
+  type FailoverRound,
+} from "../player/sourceFailover";
+
+export interface TvPlayerProps {
+  channel: Channel;
+  repository: Repository;
+  overlayVisible: boolean;
+  retryKey: number;
+  contentFit: VideoContentFit;
+  autoFallback: boolean;
+  sourcesRevision?: number;
+  onStarted?: (actualChannel: Channel) => void;
+  onAvailability?: (channel: Channel, unavailable: boolean) => void;
+}
+
+function normalizeNetwork(network: Network.NetworkState): ConnectionState {
+  // Expo reports isConnected=false alongside UNKNOWN on Android, even when
+  // the TV has a connection whose transport the OS cannot identify.
+  if (network.type === Network.NetworkStateType.UNKNOWN && !network.isConnected)
+    return {};
+  return network;
+}
+
+function isAppActive() {
+  const current = AppState.currentState;
+  return (
+    current !== "background" &&
+    current !== "inactive" &&
+    current !== "extension"
+  );
+}
+
+const playbackMessages: Partial<Record<PlaybackPhase, string>> = {
+  checking: "正在加载节目…",
+  connecting: "正在加载节目…",
+  buffering: "缓冲中…",
+  offline: "网络已断开",
+  timeout: "当前频道暂时无法播放",
+  error: "当前频道暂时无法播放",
+  ended: "当前频道暂时无法播放",
+};
+
+export function TvPlayer(props: TvPlayerProps) {
+  const { channel, retryKey } = props;
+  return (
+    <TvChannelPlayer
+      key={JSON.stringify([
+        sourceGroupKey(channel),
+        channel.id,
+        channel.streamUrl,
+        retryKey,
+      ])}
+      {...props}
+    />
+  );
+}
+
+function TvChannelPlayer({
+  channel,
+  repository,
+  overlayVisible,
+  contentFit,
+  autoFallback,
+  sourcesRevision,
+  onStarted,
+  onAvailability,
+}: TvPlayerProps) {
+  const groupKey = sourceGroupKey(channel);
+  const [sourceQuery, setSourceQuery] = useState<{
+    repository: Repository;
+    revision: number | undefined;
+    rows?: Channel[];
+    succeeded: boolean;
+  }>();
+  const [selectedSourceId, setSelectedSourceId] = useState<string>();
+  const failoverRound = useRef<FailoverRound | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void repository.listChannelSources(groupKey).then(
+      (rows) => {
+        if (active)
+          setSourceQuery({
+            repository,
+            revision: sourcesRevision,
+            rows,
+            succeeded: true,
+          });
+      },
+      () => {
+        if (active)
+          setSourceQuery((previous) => ({
+            repository,
+            revision: sourcesRevision,
+            rows:
+              previous?.repository === repository ? previous.rows : undefined,
+            succeeded: false,
+          }));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [groupKey, repository, sourcesRevision]);
+
+  const sources = useMemo(() => {
+    // A failed lookup still leaves the selected URL playable. A successful
+    // lookup is authoritative about which lines are still enabled.
+    if (!sourceQuery?.rows || sourceQuery.repository !== repository)
+      return [channel];
+    const rows = sourceQuery.rows.map((row) =>
+      row.id === channel.id && row.streamUrl === channel.streamUrl
+        ? channel
+        : row,
+    );
+    return uniqueStreams(rows, selectedSourceId ?? channel.id);
+  }, [channel, repository, selectedSourceId, sourceQuery]);
+  const source =
+    sources.find(({ id }) => id === (selectedSourceId ?? channel.id)) ??
+    sources[0];
+  const sourceQuerySettled =
+    sourceQuery?.repository === repository &&
+    sourceQuery.revision === sourcesRevision;
+  const reportAvailability = useCallback(
+    (unavailable: boolean) => onAvailability?.(channel, unavailable),
+    [channel, onAvailability],
+  );
+  const handleFailure = useCallback(
+    (failure: Exclude<AttemptFailure, "unknown">) => {
+      if (!source) return;
+      if (autoFallback) {
+        if (!sourceQuery?.succeeded) return;
+        const result = advanceRound(
+          failoverRound.current,
+          source,
+          sources,
+          failure,
+        );
+        failoverRound.current = result.round;
+        if (result.next) {
+          setSelectedSourceId(result.next.id);
+          return;
+        }
+      }
+      reportAvailability(true);
+    },
+    [autoFallback, reportAvailability, source, sourceQuery?.succeeded, sources],
+  );
+
+  if (!source) return null;
+
+  return (
+    <TvPlaybackAttempt
+      key={JSON.stringify([source.id, source.streamUrl])}
+      source={source}
+      repository={repository}
+      overlayVisible={overlayVisible}
+      contentFit={contentFit}
+      onFailure={
+        !autoFallback || sourceQuerySettled ? handleFailure : undefined
+      }
+      onAvailability={reportAvailability}
+      onStarted={onStarted}
+    />
+  );
+}
+
+interface TvPlaybackAttemptProps {
+  source: Channel;
+  repository: Repository;
+  overlayVisible: boolean;
+  contentFit: VideoContentFit;
+  onFailure?: (failure: Exclude<AttemptFailure, "unknown">) => void;
+  onAvailability: (unavailable: boolean) => void;
+  onStarted?: TvPlayerProps["onStarted"];
+}
+
+function TvPlaybackAttempt({
+  source,
+  repository,
+  overlayVisible,
+  contentFit,
+  onFailure,
+  onAvailability,
+  onStarted,
+}: TvPlaybackAttemptProps) {
+  const [recentSaveFailed, setRecentSaveFailed] = useState(false);
+  const [title] = useState(
+    () => channelTitle(source.name).title || source.name,
+  );
+  const [controller] = useState(
+    () =>
+      new PlaybackController({
+        remoteAllowed: true,
+        mobileWarning: false,
+        checkNetwork: async () => {
+          try {
+            return normalizeNetwork(await Network.getNetworkStateAsync());
+          } catch {
+            // An unavailable connectivity check cannot rule out playback.
+            return {};
+          }
+        },
+        isAppActive,
+        onStarted: () => {},
+      }),
+  );
+  const state = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
+    controller.getSnapshot,
+  );
+  const present = useRef(false);
+  const reportedTerminal = useRef<PlaybackSnapshot | null>(null);
+  useLayoutEffect(() => {
+    present.current = true;
+    return () => {
+      present.current = false;
+    };
+  }, []);
+  const notifyStarted = useEffectEvent(() => {
+    onAvailability(false);
+    onStarted?.(source);
+  });
+  const notifyOffline = useEffectEvent(() => {
+    const snapshot = controller.getSnapshot();
+    if (
+      !present.current ||
+      snapshot.phase !== "offline" ||
+      reportedTerminal.current === snapshot
+    )
+      return;
+    reportedTerminal.current = snapshot;
+    onAvailability(false);
+  });
+
+  useEffect(() => {
+    let active = true;
+    let canRetryOnNetworkRecovery = true;
+    let networkRecovered = false;
+    let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+    const retryAfterNetworkRecovery = () => {
+      if (!canRetryOnNetworkRecovery || !networkRecovered || !isAppActive())
+        return;
+      canRetryOnNetworkRecovery = false;
+      networkRecovered = false;
+      void controller.requestPlay();
+    };
+    controller.activate();
+    controller.setOnStarted(() => {
+      if (!active || !present.current) return;
+      canRetryOnNetworkRecovery = true;
+      void repository.recordRecent(source.id).catch(() => {
+        if (!active) return;
+        setRecentSaveFailed(true);
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => setRecentSaveFailed(false), 3500);
+      });
+      notifyStarted();
+    });
+
+    let networkSubscription:
+      ReturnType<typeof Network.addNetworkStateListener> | undefined;
+    try {
+      networkSubscription = Network.addNetworkStateListener((next) => {
+        const network = normalizeNetwork(next);
+        const wasOffline = controller.getSnapshot().phase === "offline";
+        controller.networkChanged(network);
+        notifyOffline();
+        if (wasOffline) {
+          networkRecovered = network.isConnected === true;
+          retryAfterNetworkRecovery();
+        }
+      });
+    } catch {
+      // Startup and explicit retries can still query connectivity and try the URL.
+    }
+    const appSubscription = AppState.addEventListener("change", (next) => {
+      const snapshot = controller.getSnapshot();
+      if (next === "active") {
+        if (
+          snapshot.phase === "paused" &&
+          snapshot.pauseReason === "background"
+        )
+          void controller.requestPlay();
+        else if (snapshot.phase === "offline") retryAfterNetworkRecovery();
+      } else if (snapshot.attemptId !== null || snapshot.phase === "checking") {
+        controller.appStateChanged(next);
+      }
+    });
+    void controller.requestPlay();
+    return () => {
+      active = false;
+      clearTimeout(noticeTimer);
+      networkSubscription?.remove();
+      appSubscription.remove();
+      controller.dispose();
+    };
+  }, [controller, repository, source.id]);
+
+  useEffect(() => {
+    if (
+      !present.current ||
+      controller.getSnapshot() !== state ||
+      reportedTerminal.current === state
+    )
+      return;
+    if (state.phase === "offline") {
+      notifyOffline();
+      return;
+    }
+    if (state.phase === "ended") {
+      reportedTerminal.current = state;
+      onAvailability(true);
+      return;
+    }
+    if (state.phase !== "error" && state.phase !== "timeout") return;
+    const failure = state.phase === "timeout" ? "timeout" : state.failure;
+    if (!onFailure || !failure || failure === "unknown") return;
+    reportedTerminal.current = state;
+    onFailure(failure);
+  }, [controller, onAvailability, onFailure, state]);
+
+  const { attemptId, phase } = state;
+  const status = overlayVisible
+    ? undefined
+    : state.pauseReason === "interrupted"
+      ? "播放已中断"
+      : playbackMessages[phase];
+  const buffering = phase === "buffering";
+  const loading = phase === "checking" || phase === "connecting" || buffering;
+  const hint =
+    phase === "offline"
+      ? "请检查网络连接，恢复后会自动重试"
+      : "按上下键换台 · 按 OK 重新选台";
+  return (
+    <TVFocusGuideView
+      focusable={false}
+      pointerEvents="none"
+      style={styles.screen}
+    >
+      {attemptId !== null && (
+        <NativeAttempt
+          key={attemptId}
+          uri={source.streamUrl}
+          attemptId={attemptId}
+          controller={controller}
+          title={title}
+          contentFit={contentFit}
+        />
+      )}
+      {status && (
+        <View style={buffering ? styles.bufferingLayer : styles.statusLayer}>
+          <View style={[styles.statusPill, buffering && styles.bufferingPill]}>
+            <View style={styles.statusLine}>
+              {loading && (
+                <ActivityIndicator
+                  size={buffering ? 12 : "small"}
+                  color="#89ebe0"
+                />
+              )}
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.statusText, buffering && styles.bufferingText]}
+              >
+                {status}
+              </Text>
+            </View>
+            {!loading && <Text style={styles.hint}>{hint}</Text>}
+          </View>
+        </View>
+      )}
+      {recentSaveFailed && !overlayVisible && (
+        <Text accessibilityLiveRegion="polite" style={styles.recentNotice}>
+          未能保存本次观看记录
+        </Text>
+      )}
+    </TVFocusGuideView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { ...StyleSheet.absoluteFill, backgroundColor: "#05090c" },
+  statusLayer: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bufferingLayer: { position: "absolute", left: 18, bottom: 18 },
+  statusPill: {
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: "rgba(9, 18, 23, 0.76)",
+  },
+  bufferingPill: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7 },
+  statusLine: { flexDirection: "row", alignItems: "center", gap: 10 },
+  statusText: { color: "#f1f7f8", fontSize: 14 },
+  bufferingText: { fontSize: 12 },
+  hint: { color: "#b0c4cb", fontSize: 12 },
+  recentNotice: {
+    position: "absolute",
+    bottom: 28,
+    alignSelf: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: "rgba(9, 18, 23, 0.9)",
+    color: "#b0c4cb",
+    fontSize: 14,
+  },
+});
