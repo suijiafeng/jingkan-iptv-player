@@ -1,12 +1,13 @@
 import { parseDeclaredQuality } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
 
-// These fourteen exact aliases were present in the imported Free-TV/Gather lists.
+// These sixteen services' exact aliases were confirmed in existing imports and TV QA.
 // Other CCTV services, regional feeds and similarly named stations are untouched.
 const CCTV_NAMES: Readonly<Record<string, string>> = {
   "1": "综合",
   "2": "财经",
   "3": "综艺",
+  "5plus": "体育赛事",
   "6": "电影",
   "7": "国防军事",
   "8": "电视剧",
@@ -17,6 +18,7 @@ const CCTV_NAMES: Readonly<Record<string, string>> = {
   "13": "新闻",
   "14": "少儿",
   "15": "音乐",
+  "16": "奥林匹克",
   "17": "农业农村",
 };
 // These services are the Mandarin feeds, not other Chinese language versions.
@@ -37,11 +39,17 @@ export function isTvCctvKey(key: string): boolean {
 }
 
 export function tvCctvAlias(channel: Channel): string | null {
+  // The literal '+' is identity, never a quality suffix or the ordinary CCTV-5.
+  const plus = /^(?:CCTV5Plus\.cn(?:@([A-Za-z0-9-]+))?|CCTV-?5\+)$/i.exec(
+    channel.tvgId ?? "",
+  );
   const id = /^CCTV(\d+)(?:\.cn(?:@([A-Za-z0-9-]+))?)?$/i.exec(
     channel.tvgId ?? "",
   );
-  if (!id || !Object.hasOwn(CCTV_NAMES, id[1])) return null;
-  if (id[2] && !parseDeclaredQuality(id[2])) return null;
+  const service = plus ? "5plus" : id?.[1];
+  if (!service || !Object.hasOwn(CCTV_NAMES, service)) return null;
+  const declaredQuality = plus?.[1] ?? id?.[2];
+  if (declaredQuality && !parseDeclaredQuality(declaredQuality)) return null;
   if (channel.countries?.some((country) => country.toUpperCase() !== "CN"))
     return null;
   if (
@@ -53,10 +61,12 @@ export function tvCctvAlias(channel: Channel): string | null {
     return null;
 
   const name = channel.name.normalize("NFKC").replace(/\s+/gu, "");
-  const station = /^CCTV[-‐‑‒–—―]?(\d+)(.*)$/i.exec(name);
-  if (!station || station[1] !== id[1]) return null;
+  const station = plus
+    ? /^CCTV[-‐‑‒–—―]?5\+(.*)$/i.exec(name)
+    : /^CCTV[-‐‑‒–—―]?(\d+)(.*)$/i.exec(name);
+  if (!station || (!plus && station[1] !== service)) return null;
   // The public list marks CCTV-6 this way; it describes access, not another feed.
-  let suffix = station[2].replace(/\[Geo-blocked\]$/i, "");
+  let suffix = station[plus ? 1 : 2].replace(/\[Geo-blocked\]$/i, "");
   // Strip only explicit quality decorations at the end, never '+' or feed names.
   for (;;) {
     const quality =
@@ -72,6 +82,6 @@ export function tvCctvAlias(channel: Channel): string | null {
       break;
     suffix = suffix.slice(0, quality.index);
   }
-  if (suffix !== "" && suffix !== CCTV_NAMES[id[1]]) return null;
-  return `tv:cctv:${id[1]}`;
+  if (suffix !== "" && suffix !== CCTV_NAMES[service]) return null;
+  return `tv:cctv:${service}`;
 }
