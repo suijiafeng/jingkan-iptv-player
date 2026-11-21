@@ -1,0 +1,775 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  BackHandler,
+  Pressable,
+  StyleSheet,
+  Text,
+  TVFocusGuideView,
+  View,
+  useTVEventHandler,
+  useWindowDimensions,
+} from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { openRepository, type Repository } from "../../data/repository";
+import { createTvRepository, rawTvGroupKey } from "./tvRepository";
+import type { Channel, Source } from "../../domain/types";
+import { setLanguagePreference } from "../../i18n/core";
+import { sourceGroupKey } from "../player/sourceFailover";
+import { TvChannelChooser } from "./TvChannelChooser";
+import { TvChannelSearch, type TvChannelSearchHandle } from "./TvChannelSearch";
+import {
+  buildTvCatalog,
+  channelsInCategory,
+  defaultCategoryForChannel,
+  type TvCategory,
+  type TvCatalog,
+} from "./tvCatalog";
+import { TvPlayer } from "./TvPlayer";
+import { TvSettings, type TvSettingsHandle } from "./TvSettings";
+import { TvButton, TvTextScaleContext, tvColors } from "./TvUi";
+import { adjustTvVolume } from "./tvAudio";
+import { useTvAvailability } from "./useTvAvailability";
+import { nextTvChannel, unavailableLast } from "./tvChannelOrder";
+import {
+  defaultTvPreferences,
+  readTvPreferences,
+  tvPanelBackground,
+  TV_CHOOSER_TIMEOUT_MS,
+  TV_LAST_CHANNEL_KEY,
+  TV_PREFERENCES_KEY,
+  type TvPreferences,
+} from "./tvPreferences";
+
+type Layer = "closed" | "channels" | "search" | "settings" | "exit";
+export default function TvApp() {
+  const { width } = useWindowDimensions();
+  const [repo, setRepo] = useState<Repository | null>(null);
+  const [bootAttempt, setBootAttempt] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [sources, setSources] = useState<Source[]>([]);
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [searchChannels, setSearchChannels] = useState<Channel[]>([]);
+  const [catalog, setCatalog] = useState<TvCatalog>(() =>
+    buildTvCatalog([], []),
+  );
+  const [playback, setPlayback] = useState<Channel>();
+  const [retryKey, setRetryKey] = useState(0);
+  const [layer, setLayerState] = useState<Layer>("closed");
+  const [chooserSession, setChooserSession] = useState(0);
+  const [focusSearch, setFocusSearch] = useState(false);
+  const [searchScope, setSearchScope] = useState<"all" | "international">(
+    "all",
+  );
+  const [hasOpenedChooser, setHasOpenedChooser] = useState(false);
+  const [category, setCategory] = useState<TvCategory>("all");
+  const [settingsPage, setSettingsPage] = useState<"sources" | "add">(
+    "sources",
+  );
+  const [preferences, setPreferences] = useState(defaultTvPreferences);
+  const preferencesRef = useRef(preferences);
+  const preferenceQueue = useRef<Promise<void>>(Promise.resolve());
+  const layerRef = useRef<Layer>(layer);
+  const playbackRef = useRef(playback);
+  const actualSource = useRef<Channel | undefined>(undefined);
+  const [actualSourceId, setActualSourceId] = useState<string>();
+  const selectionGeneration = useRef(0);
+  const pendingImport = useRef<Source | undefined>(undefined);
+  const lastChannelStep = useRef(0);
+  const loadedRepository = useRef<Repository | null>(null);
+  const settingsRef = useRef<TvSettingsHandle>(null);
+  const searchRef = useRef<TvChannelSearchHandle>(null);
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const lastSaved = useRef("");
+  const alive = useRef(true);
+  const categoryChannels = useMemo(
+    () => channelsInCategory(channels, category, catalog),
+    [channels, category, catalog],
+  );
+  const { unavailableKeys, reportPlayback, recordPlaybackSuccess } =
+    useTvAvailability({
+      active:
+        hasOpenedChooser &&
+        (layer === "channels" || layer === "closed") &&
+        ready &&
+        !error,
+      categoryKey: `${category}:${chooserSession}`,
+      channels: categoryChannels,
+      repo,
+      sourceRevision: revision,
+    });
+
+  const setLayer = useCallback((next: Layer) => {
+    layerRef.current = next;
+    if (next === "channels") setHasOpenedChooser(true);
+    setLayerState(next);
+    if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
+  }, []);
+  const setChannel = useCallback((next: Channel | undefined) => {
+    if (
+      playbackRef.current?.id !== next?.id ||
+      playbackRef.current?.streamUrl !== next?.streamUrl
+    ) {
+      actualSource.current = undefined;
+      setActualSourceId(next?.sourceId);
+    }
+    playbackRef.current = next;
+    setPlayback(next);
+  }, []);
+  const resetIdle = useCallback(() => {
+    if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
+    if (layerRef.current !== "channels" || AppState.currentState !== "active")
+      return;
+    idleTimer.current = setTimeout(
+      () => setLayer("closed"),
+      TV_CHOOSER_TIMEOUT_MS,
+    );
+  }, [setLayer]);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
+    };
+  }, []);
+  useEffect(() => {
+    setLanguagePreference("zh-Hans");
+    let current = true;
+    void openRepository()
+      .then((value) => {
+        if (current) setRepo(createTvRepository(value));
+      })
+      .catch(() => {
+        if (current) setError("无法打开本地频道库，请重试。");
+      });
+    return () => {
+      current = false;
+    };
+  }, [bootAttempt]);
+
+  useEffect(() => {
+    if (!repo) return;
+    let current = true;
+    const initial = loadedRepository.current !== repo;
+    const generation = selectionGeneration.current;
+    const hadPlayback = !!playbackRef.current;
+    void (async () => {
+      try {
+        const [nextSources, nextChannels, metadata, nextSearchChannels] =
+          await Promise.all([
+            repo.listSources(),
+            repo.listChannels(),
+            repo.listChannelCatalogMetadata(),
+            repo.listChannels({ includeVariants: true }),
+          ]);
+        if (!current) return;
+        const nextCatalog = buildTvCatalog(metadata, nextSources);
+        let nextPlayback: Channel | undefined;
+        let message = "";
+        if (initial) {
+          const [prefs, saved, recent] = await Promise.all([
+            readTvPreferences(repo),
+            repo.getSetting<{ id?: string; groupKey?: string }>(
+              TV_LAST_CHANNEL_KEY,
+              {},
+            ),
+            repo.listChannels({ mode: "recent", limit: 1 }),
+          ]);
+          if (!current) return;
+          preferencesRef.current = prefs;
+          setPreferences(prefs);
+          if (typeof saved.groupKey === "string" && saved.groupKey) {
+            const variants = await repo.listChannelSources(saved.groupKey);
+            nextPlayback =
+              variants.find((item) => item.id === saved.id) ?? variants[0];
+            if (!nextPlayback && nextChannels.length)
+              message = "上次观看的频道已失效，请重新选台。";
+          } else nextPlayback = recent[0];
+        } else {
+          const base = playbackRef.current;
+          const actual = actualSource.current ?? base;
+          if (base && actual) {
+            const variants = await repo.listChannelSources(
+              sourceGroupKey(actual),
+            );
+            if (!current) return;
+            const stillValid = variants.find((item) => item.id === actual.id);
+            nextPlayback =
+              stillValid?.streamUrl === actual.streamUrl
+                ? base
+                : (stillValid ?? variants[0]);
+            if (!nextPlayback && nextChannels.length)
+              message = "当前频道已不可用，请重新选台。";
+          }
+        }
+        const imported = pendingImport.current;
+        if (imported && !playbackRef.current) {
+          const importedKeys = new Set(
+            metadata
+              .filter((item) => item.sourceId === imported.id)
+              .map((item) => item.groupKey),
+          );
+          const importedChannels = nextChannels.filter((item) =>
+            importedKeys.has(sourceGroupKey(item)),
+          );
+          nextPlayback =
+            channelsInCategory(importedChannels, "all", nextCatalog)[0] ??
+            channelsInCategory(nextChannels, "all", nextCatalog)[0] ??
+            importedChannels[0] ??
+            nextChannels[0];
+        }
+        if (!current) return;
+        loadedRepository.current = repo;
+        setSources(nextSources);
+        setChannels(nextChannels);
+        setSearchChannels(nextSearchChannels);
+        setCatalog(nextCatalog);
+        setError("");
+        setReady(true);
+        const selectionUnchanged = generation === selectionGeneration.current;
+        if (selectionUnchanged) setChannel(nextPlayback);
+        setCategory((old) => {
+          const fallback = nextPlayback
+            ? defaultCategoryForChannel(nextPlayback, nextCatalog)
+            : "all";
+          if (selectionUnchanged && (initial || (!hadPlayback && imported)))
+            return fallback;
+          if (
+            old !== "favorites" &&
+            !channelsInCategory(nextChannels, old, nextCatalog).length
+          )
+            return fallback;
+          return old;
+        });
+        if (message && selectionUnchanged) setNotice(message);
+        if (imported) {
+          pendingImport.current = undefined;
+          setNotice(`已添加 ${imported.channelCount} 个频道`);
+          if (layerRef.current !== "exit") setLayer("closed");
+        }
+        if (initial) {
+          if (layerRef.current !== "exit")
+            setLayer(
+              !nextPlayback && nextChannels.length ? "channels" : "closed",
+            );
+          setChooserSession((value) => value + 1);
+        } else if (
+          !imported &&
+          selectionUnchanged &&
+          hadPlayback &&
+          !nextPlayback &&
+          layerRef.current !== "settings" &&
+          layerRef.current !== "search" &&
+          layerRef.current !== "exit"
+        ) {
+          setLayer(nextChannels.length ? "channels" : "closed");
+          setCategory("all");
+          setChooserSession((value) => value + 1);
+        }
+      } catch {
+        if (current) {
+          setError("无法读取本地频道，请重试。");
+          if (layerRef.current === "settings")
+            setNotice("频道列表未能更新，请返回后重试。");
+        }
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [repo, revision, setChannel, setLayer]);
+
+  useEffect(() => {
+    resetIdle();
+    return () => {
+      if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
+    };
+  }, [layer, chooserSession, resetIdle]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") resetIdle();
+      else if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
+    });
+    return () => subscription.remove();
+  }, [resetIdle]);
+  useTVEventHandler((event) => {
+    if (
+      layerRef.current === "closed" &&
+      ready &&
+      !error &&
+      playbackRef.current &&
+      ["left", "right", "longLeft", "longRight"].includes(event.eventType) &&
+      (event.eventKeyAction === undefined || Number(event.eventKeyAction) === 1)
+    ) {
+      void adjustTvVolume(
+        ["left", "longLeft"].includes(event.eventType) ? -1 : 1,
+      )
+        .then((result) => {
+          if (alive.current && result.fixed)
+            setNotice("请使用遥控器音量键调节音量");
+        })
+        .catch(() => {
+          if (alive.current) setNotice("暂时无法调节音量，请使用遥控器音量键");
+        });
+      return;
+    }
+    if (
+      layerRef.current === "closed" &&
+      ready &&
+      !error &&
+      ["up", "down", "longUp", "longDown"].includes(event.eventType) &&
+      // Android TV sends ordinary D-pad events on release by default.
+      // Handle that edge only, so a press never skips two channels.
+      (event.eventKeyAction === undefined || Number(event.eventKeyAction) === 1)
+    ) {
+      const now = Date.now();
+      if (now - lastChannelStep.current < 280) return;
+      lastChannelStep.current = now;
+      const playing = playbackRef.current;
+      let choices = channelsInCategory(channels, category, catalog);
+      if (
+        !choices.length ||
+        (playing &&
+          !choices.some(
+            (row) => sourceGroupKey(row) === sourceGroupKey(playing),
+          ))
+      )
+        choices = channelsInCategory(
+          channels,
+          playing ? defaultCategoryForChannel(playing, catalog) : "all",
+          catalog,
+        );
+      if (!choices.length) return;
+      const next = nextTvChannel(
+        preferences.hideUnavailable
+          ? choices
+          : unavailableLast(choices, unavailableKeys),
+        playing,
+        ["down", "longDown"].includes(event.eventType) ? 1 : -1,
+        preferences.hideUnavailable ? unavailableKeys : undefined,
+      );
+      if (!next) {
+        if (
+          choices.length > 1 ||
+          (playing && unavailableKeys.has(sourceGroupKey(playing)))
+        )
+          setNotice("暂时没有其他可切换频道，按 OK 选台");
+        return;
+      }
+      selectionGeneration.current++;
+      setChannel(next);
+      setRetryKey((value) => value + 1);
+      setNotice(next.name);
+      return;
+    }
+    if (
+      [
+        "up",
+        "down",
+        "left",
+        "right",
+        "select",
+        "longSelect",
+        "longUp",
+        "longDown",
+        "longLeft",
+        "longRight",
+      ].includes(event.eventType)
+    )
+      resetIdle();
+  });
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 3200);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const onAvailability = useCallback(
+    (channel: Channel, unavailable: boolean) => {
+      const current = playbackRef.current;
+      const key = sourceGroupKey(channel);
+      if (!alive.current || !current || sourceGroupKey(current) !== key) return;
+      reportPlayback(channel, unavailable);
+    },
+    [reportPlayback],
+  );
+
+  const openChannels = useCallback(() => {
+    setFocusSearch(false);
+    const playing = playbackRef.current;
+    if (
+      playing &&
+      !channelsInCategory(channels, category, catalog).some(
+        (row) => sourceGroupKey(row) === sourceGroupKey(playing),
+      )
+    )
+      setCategory(defaultCategoryForChannel(playing, catalog));
+    setChooserSession((value) => value + 1);
+    setLayer("channels");
+  }, [category, channels, catalog, setLayer]);
+  const openSearch = () => {
+    setSearchScope(category === "international" ? "international" : "all");
+    setLayer("search");
+  };
+  const closeSearch = () => {
+    setFocusSearch(true);
+    setChooserSession((value) => value + 1);
+    setLayer("channels");
+  };
+  const openSettings = (page: "sources" | "add" = "sources") => {
+    setSettingsPage(page);
+    setLayer("settings");
+  };
+  const closeSettings = () => {
+    if (channels.length) openChannels();
+    else setLayer("closed");
+  };
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        if (layerRef.current === "settings")
+          return settingsRef.current?.back() ?? true;
+        if (layerRef.current === "search")
+          return searchRef.current?.back() ?? true;
+        if (layerRef.current === "channels" || layerRef.current === "exit") {
+          setLayer("closed");
+          return true;
+        }
+        setLayer("exit");
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [setLayer]);
+
+  const play = (channel: Channel) => {
+    selectionGeneration.current++;
+    actualSource.current = undefined;
+    setActualSourceId(channel.sourceId);
+    setChannel(channel);
+    setRetryKey((value) => value + 1);
+    setLayer("closed");
+    setNotice("");
+  };
+  const favoritePending = useRef(new Set<string>());
+  const favorite = (channel: Channel) => {
+    if (!repo) return;
+    const key = sourceGroupKey(channel);
+    if (favoritePending.current.has(key)) return;
+    favoritePending.current.add(key);
+    resetIdle();
+    void repo
+      .toggleFavorite(channel.id)
+      .then((selected) => {
+        if (!alive.current) return;
+        setChannels((items) =>
+          items.map((row) =>
+            sourceGroupKey(row) === key ? { ...row, favorite: selected } : row,
+          ),
+        );
+        setSearchChannels((items) =>
+          items.map((row) =>
+            sourceGroupKey(row) === key ? { ...row, favorite: selected } : row,
+          ),
+        );
+        if (playbackRef.current && sourceGroupKey(playbackRef.current) === key)
+          setChannel({ ...playbackRef.current, favorite: selected });
+        if (
+          !selected &&
+          category === "favorites" &&
+          channels.filter((row) => row.favorite).length === 1
+        )
+          setChooserSession((value) => value + 1);
+        setNotice(selected ? "已收藏频道" : "已取消收藏");
+      })
+      .catch(() => {
+        if (alive.current) setNotice("无法更新收藏，请重试。");
+      })
+      .finally(() => favoritePending.current.delete(key));
+  };
+  const onStarted = useCallback(
+    (channel: Channel) => {
+      const current = playbackRef.current;
+      if (
+        !alive.current ||
+        !current ||
+        sourceGroupKey(current) !== sourceGroupKey(channel)
+      )
+        return;
+      actualSource.current = channel;
+      recordPlaybackSuccess(channel);
+      setActualSourceId(channel.sourceId);
+      if (!repo || lastSaved.current === channel.id) return;
+      lastSaved.current = channel.id;
+      void repo
+        .setSetting(TV_LAST_CHANNEL_KEY, {
+          id: channel.id,
+          groupKey: rawTvGroupKey(channel),
+        })
+        .catch(() => {
+          if (!alive.current) return;
+          if (lastSaved.current === channel.id) lastSaved.current = "";
+          setNotice("未能保存上次观看的频道。");
+        });
+    },
+    [repo, recordPlaybackSuccess],
+  );
+  const savePreferences = useCallback(
+    (patch: Partial<TvPreferences>) => {
+      if (!repo) return Promise.reject(new Error("频道库尚未就绪"));
+      const next = preferenceQueue.current.then(async () => {
+        const value = { ...preferencesRef.current, ...patch };
+        await repo.setSetting(TV_PREFERENCES_KEY, value);
+        if (alive.current) {
+          preferencesRef.current = value;
+          setPreferences(value);
+        }
+      });
+      preferenceQueue.current = next.catch(() => undefined);
+      return next;
+    },
+    [repo],
+  );
+  const scale = preferences.fontSize === "large" ? 1.15 : 1;
+  const noChannels = ready && channels.length === 0;
+  const noSources = sources.length === 0;
+
+  return (
+    <TvTextScaleContext.Provider value={scale}>
+      <View style={styles.root}>
+        <StatusBar hidden />
+        {playback && repo && (
+          <TvPlayer
+            channel={playback}
+            repository={repo}
+            overlayVisible={layer !== "closed"}
+            retryKey={retryKey}
+            sourcesRevision={revision}
+            contentFit={preferences.contentFit}
+            autoFallback={preferences.autoFallback}
+            onStarted={onStarted}
+            onAvailability={onAvailability}
+          />
+        )}
+        {(!ready || error) && layer !== "settings" && layer !== "exit" ? (
+          <View style={styles.empty}>
+            {!error && <ActivityIndicator color={tvColors.accent} />}
+            <Text style={[styles.emptyTitle, { fontSize: 20 * scale }]}>
+              {error || "正在打开频道库…"}
+            </Text>
+            {!!error && (
+              <TvButton
+                title="重试"
+                preferred
+                style={styles.emptyButton}
+                onPress={() => {
+                  setError("");
+                  if (repo) setRevision((value) => value + 1);
+                  else setBootAttempt((value) => value + 1);
+                }}
+              />
+            )}
+          </View>
+        ) : noChannels && layer === "closed" ? (
+          <View style={styles.empty}>
+            <Text style={[styles.emptyTitle, { fontSize: 23 * scale }]}>
+              {noSources ? "尚未添加播放源" : "没有可播放的频道"}
+            </Text>
+            <Text style={[styles.emptyHint, { fontSize: 13 * scale }]}>
+              {noSources
+                ? "添加节目单，即可开始看电视"
+                : "请启用播放源，或刷新节目单"}
+            </Text>
+            <TvButton
+              title={noSources ? "添加播放源" : "管理播放源"}
+              preferred
+              style={styles.emptyButton}
+              onPress={() => openSettings(noSources ? "add" : "sources")}
+            />
+          </View>
+        ) : ready && layer === "closed" ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="打开频道列表"
+            focusable
+            hasTVPreferredFocus
+            onPress={openChannels}
+            style={styles.fullscreenTarget}
+          >
+            {!playback && (
+              <Text style={[styles.emptyHint, { fontSize: 16 * scale }]}>
+                按 OK 选择频道
+              </Text>
+            )}
+          </Pressable>
+        ) : null}
+        {ready &&
+          repo &&
+          (layer === "channels" ||
+            layer === "search" ||
+            layer === "settings") && (
+            <View
+              style={[
+                styles.overlay,
+                {
+                  width:
+                    layer !== "settings"
+                      ? width / 2
+                      : Math.max(540, width * 0.6),
+                  maxWidth: width,
+                  backgroundColor:
+                    layer === "channels"
+                      ? "transparent"
+                      : tvPanelBackground[preferences.background],
+                },
+              ]}
+            >
+              {layer === "channels" ? (
+                <TvChannelChooser
+                  key={chooserSession}
+                  channels={channels}
+                  catalog={catalog}
+                  background={preferences.background}
+                  category={category}
+                  focusSearch={focusSearch}
+                  current={playback}
+                  unavailableKeys={unavailableKeys}
+                  hideUnavailable={preferences.hideUnavailable}
+                  onCategory={setCategory}
+                  onPlay={play}
+                  onFavorite={favorite}
+                  onSettings={() => openSettings()}
+                  onSearch={openSearch}
+                  onActivity={resetIdle}
+                />
+              ) : layer === "search" ? (
+                <TvChannelSearch
+                  ref={searchRef}
+                  channels={searchChannels}
+                  catalog={catalog}
+                  initialScope={searchScope}
+                  current={playback}
+                  unavailableKeys={unavailableKeys}
+                  hideUnavailable={preferences.hideUnavailable}
+                  onPlay={(channel) => {
+                    setCategory(defaultCategoryForChannel(channel, catalog));
+                    play(channel);
+                  }}
+                  onFavorite={favorite}
+                  onClose={closeSearch}
+                />
+              ) : (
+                <TvSettings
+                  ref={settingsRef}
+                  repository={repo}
+                  sources={sources}
+                  initialPage={settingsPage}
+                  currentSourceId={actualSourceId ?? playback?.sourceId}
+                  preferences={preferences}
+                  onPreferencesChange={savePreferences}
+                  onChanged={() => setRevision((value) => value + 1)}
+                  onClose={closeSettings}
+                  onImported={(source) => {
+                    pendingImport.current = source;
+                  }}
+                />
+              )}
+            </View>
+          )}
+        {layer === "exit" && (
+          <TVFocusGuideView
+            autoFocus
+            trapFocusUp
+            trapFocusDown
+            trapFocusLeft
+            trapFocusRight
+            style={styles.exitLayer}
+          >
+            <View style={styles.exitDialog} accessibilityViewIsModal>
+              <Text style={[styles.emptyTitle, { fontSize: 22 * scale }]}>
+                退出静看 TV？
+              </Text>
+              <Text style={[styles.emptyHint, { fontSize: 13 * scale }]}>
+                下次打开将继续播放上次观看的频道
+              </Text>
+              <View style={styles.exitActions}>
+                <TvButton
+                  title="继续观看"
+                  preferred
+                  style={styles.exitButton}
+                  onPress={() => setLayer("closed")}
+                />
+                <TvButton
+                  title="退出应用"
+                  style={styles.exitButton}
+                  onPress={() => {
+                    setLayer("closed");
+                    BackHandler.exitApp();
+                  }}
+                />
+              </View>
+            </View>
+          </TVFocusGuideView>
+        )}
+        {!!notice && layer !== "exit" && (
+          <View pointerEvents="none" style={styles.toast}>
+            <Text accessibilityLiveRegion="polite" style={styles.toastText}>
+              {notice}
+            </Text>
+          </View>
+        )}
+      </View>
+    </TvTextScaleContext.Provider>
+  );
+}
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: "#05090c" },
+  fullscreenTarget: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  overlay: { position: "absolute", top: 0, right: 0, bottom: 0 },
+  exitLayer: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.6)",
+  },
+  exitDialog: {
+    width: 380,
+    maxWidth: "90%",
+    backgroundColor: "#152830",
+    padding: 24,
+    borderRadius: 12,
+    gap: 16,
+  },
+  exitActions: { flexDirection: "row", gap: 12, marginTop: 8 },
+  exitButton: { flex: 1, minHeight: 42 },
+  empty: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+  },
+  emptyTitle: { color: tvColors.text, fontWeight: "500", textAlign: "center" },
+  emptyHint: { color: tvColors.secondary, textAlign: "center" },
+  emptyButton: { minWidth: 154, marginTop: 10 },
+  toast: {
+    position: "absolute",
+    top: 16,
+    left: 18,
+    maxWidth: "45%",
+    paddingVertical: 9,
+    paddingHorizontal: 13,
+    borderRadius: 7,
+    backgroundColor: "rgba(11,17,21,0.85)",
+  },
+  toastText: { color: tvColors.text, fontSize: 13 },
+});

@@ -1,15 +1,15 @@
-// 可重复生成的代码绘制标志“静水播放”：圆角播放三角形位于三条
-// 静水上渐渐消散的波纹。先在 1024 网格上绘制，再缩小到 90%
-// 围绕中心缩放，让图形始终位于 Android 自适应图标的安全圆内。
-// 只使用 Node 内置模块；四倍超采样让小尺寸启动图标仍保持清晰。
+// 从同一组几何生成手机和电视的播放标志。`--tv` 只生成电视资源。
+// 四倍超采样让小尺寸启动图标仍保持清晰。
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const { Buffer } = require("node:buffer");
 const root = path.dirname(require.resolve("../package.json"));
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#0b1115"/><g transform="translate(51.2 51.2) scale(0.9)" stroke="#8de5d2" stroke-linecap="round" stroke-linejoin="round"><path d="M432 260L672 400L432 540Z" fill="#8de5d2" stroke-width="40"/><path d="M312 650H712" stroke-width="26"/><path d="M372 710H652" stroke-width="26" opacity="0.6"/><path d="M432 770H592" stroke-width="26" opacity="0.3"/></g></svg>\n`;
-fs.writeFileSync(path.join(root, "assets/brand.svg"), svg);
-const MARK_SCALE = 0.9;
+const CENTER = 512;
+const MOBILE_SCALE = 0.9;
+const TV_ICON_SCALE = 1.16;
+const TV_ADAPTIVE_SCALE = 1.08;
+const TV_BANNER_SCALE = 0.23;
 const TRIANGLE = [
   [432, 260],
   [672, 400],
@@ -48,9 +48,7 @@ function insideTriangle(pointX, pointY) {
   return sides.every((side) => side >= 0) || sides.every((side) => side <= 0);
 }
 // 返回 1024 画布上某一点处标志的不透明度，取值为 0..1。
-function mark(horizontal, vertical) {
-  const pointX = (horizontal - 512) / MARK_SCALE + 512;
-  const pointY = (vertical - 512) / MARK_SCALE + 512;
+function mark(pointX, pointY) {
   const nearEdge = TRIANGLE.some(
     (corner, index) =>
       distanceToSegment(
@@ -91,22 +89,25 @@ function chunk(type, bytes) {
   crc.writeUInt32BE(crc32(Buffer.concat([name, bytes])));
   return Buffer.concat([size, name, bytes, crc]);
 }
-function png(size, transparent) {
-  const scan = Buffer.alloc((size * 4 + 1) * size);
-  for (let vertical = 0; vertical < size; vertical++) {
-    for (let horizontal = 0; horizontal < size; horizontal++) {
+function png(width, height, scale, transparent = false) {
+  const rowBytes = width * 4 + 1;
+  const scan = Buffer.alloc(rowBytes * height);
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const background = [11, 17, 21];
+  const foreground = [141, 229, 210];
+  for (let vertical = 0; vertical < height; vertical++) {
+    for (let horizontal = 0; horizontal < width; horizontal++) {
       let covered = 0;
       for (let subY = 0; subY < 4; subY++)
         for (let subX = 0; subX < 4; subX++) {
           covered += mark(
-            ((horizontal + (subX + 0.5) / 4) * 1024) / size,
-            ((vertical + (subY + 0.5) / 4) * 1024) / size,
+            (horizontal + (subX + 0.5) / 4 - centerX) / scale + CENTER,
+            (vertical + (subY + 0.5) / 4 - centerY) / scale + CENTER,
           );
         }
-      const fraction = covered / 16,
-        offset = vertical * (size * 4 + 1) + horizontal * 4 + 1;
-      const background = [11, 17, 21],
-        foreground = [141, 229, 210];
+      const fraction = covered / 16;
+      const offset = vertical * rowBytes + horizontal * 4 + 1;
       for (let color = 0; color < 3; color++)
         scan[offset + color] = transparent
           ? foreground[color]
@@ -118,8 +119,8 @@ function png(size, transparent) {
     }
   }
   const header = Buffer.alloc(13);
-  header.writeUInt32BE(size);
-  header.writeUInt32BE(size, 4);
+  header.writeUInt32BE(width);
+  header.writeUInt32BE(height, 4);
   header[8] = 8;
   header[9] = 6;
   return Buffer.concat([
@@ -129,5 +130,33 @@ function png(size, transparent) {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
-fs.writeFileSync(path.join(root, "assets/icon.png"), png(1024, false));
-fs.writeFileSync(path.join(root, "assets/adaptive-icon.png"), png(1024, true));
+
+function svg(width, height, scale) {
+  const positionX = Number((width / 2 - CENTER * scale).toFixed(3));
+  const positionY = Number((height / 2 - CENTER * scale).toFixed(3));
+  const triangle = TRIANGLE.map(
+    ([horizontal, vertical], index) =>
+      `${index === 0 ? "M" : "L"}${horizontal} ${vertical}`,
+  ).join("");
+  const waves = RIPPLES.map(({ start, end, level, opacity }) => {
+    const alpha = opacity === 1 ? "" : ` opacity="${opacity}"`;
+    return `<path d="M${start} ${level}H${end}" stroke-width="${RIPPLE_HALF_WIDTH * 2}"${alpha}/>`;
+  }).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="#0b1115"/><g transform="translate(${positionX} ${positionY}) scale(${scale})" stroke="#8de5d2" stroke-linecap="round" stroke-linejoin="round"><path d="${triangle}Z" fill="#8de5d2" stroke-width="${TRIANGLE_CORNER_RADIUS * 2}"/>${waves}</g></svg>\n`;
+}
+
+function writeAsset(name, contents) {
+  fs.writeFileSync(path.join(root, "assets", name), contents);
+}
+
+if (process.argv.includes("--tv")) {
+  writeAsset("tv-brand.svg", svg(1024, 1024, TV_ICON_SCALE));
+  writeAsset("tv-banner.svg", svg(320, 180, TV_BANNER_SCALE));
+  writeAsset("tv-icon.png", png(1024, 1024, TV_ICON_SCALE));
+  writeAsset("tv-adaptive-icon.png", png(1024, 1024, TV_ADAPTIVE_SCALE, true));
+  writeAsset("tv-banner.png", png(320, 180, TV_BANNER_SCALE));
+} else {
+  writeAsset("brand.svg", svg(1024, 1024, MOBILE_SCALE));
+  writeAsset("icon.png", png(1024, 1024, MOBILE_SCALE));
+  writeAsset("adaptive-icon.png", png(1024, 1024, MOBILE_SCALE, true));
+}

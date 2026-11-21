@@ -4,6 +4,7 @@ import { AppState, StyleSheet } from "react-native";
 import {
   createVideoPlayer,
   VideoView,
+  type VideoContentFit,
   type VideoPlayer,
   type VideoSource,
   isPictureInPictureSupported,
@@ -20,6 +21,7 @@ interface Props {
   volume?: number;
   backgroundAllowed?: boolean;
   title?: string;
+  contentFit?: VideoContentFit;
   uri: string;
   attemptId: number;
   controller: PlaybackController;
@@ -51,6 +53,7 @@ export function NativeAttempt({
   media,
   backgroundAllowed = false,
   title = t("静看"),
+  contentFit = "contain",
   muted = false,
   volume = 1,
   audioOnly = false,
@@ -310,7 +313,7 @@ export function NativeAttempt({
       testID="native-video-view"
       player={player}
       style={[StyleSheet.absoluteFill, audioOnly && { opacity: 0 }]}
-      contentFit="contain"
+      contentFit={contentFit}
       surfaceType="textureView"
       // 应用为两种模式绘制同一层覆盖控件；原生控件会额外添加一层
       // 否则会出现第二层不同步的控件，并拦截换台手势。

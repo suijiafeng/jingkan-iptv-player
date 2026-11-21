@@ -9,6 +9,7 @@ export interface ChannelLogoProps {
   title: string;
   enabled: boolean;
   size?: number;
+  showLoadingPlaceholder?: boolean;
 }
 
 export function ChannelLogo({
@@ -16,6 +17,7 @@ export function ChannelLogo({
   title,
   enabled,
   size = sizes.logo,
+  showLoadingPlaceholder = false,
 }: ChannelLogoProps) {
   const safeUri = enabled ? channelArtworkUrl(uri) : null;
   return (
@@ -25,7 +27,13 @@ export function ChannelLogo({
       style={[logoStyles.badge, { width: size, height: size }]}
     >
       {safeUri ? (
-        <RemoteLogo key={safeUri} uri={safeUri} title={title} size={size} />
+        <RemoteLogo
+          key={safeUri}
+          uri={safeUri}
+          title={title}
+          size={size}
+          showLoadingPlaceholder={showLoadingPlaceholder}
+        />
       ) : (
         <Monogram title={title} />
       )}
@@ -55,23 +63,38 @@ function RemoteLogo({
   uri,
   title,
   size,
+  showLoadingPlaceholder,
 }: {
   uri: string;
   title: string;
   size: number;
+  showLoadingPlaceholder: boolean;
 }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const loading = showLoadingPlaceholder && !loaded;
   return failed ? (
     <Monogram title={title} />
   ) : (
-    <Image
-      testID="channel-logo-image"
-      source={{ uri }}
-      resizeMode="contain"
-      style={{ width: size, height: size }}
-      accessible={false}
-      onError={() => setFailed(true)}
-    />
+    <>
+      <Image
+        testID="channel-logo-image"
+        source={{ uri }}
+        resizeMode="contain"
+        style={{ width: size, height: size, ...(loading ? { opacity: 0 } : {}) }}
+        accessible={false}
+        onLoad={showLoadingPlaceholder ? () => setLoaded(true) : undefined}
+        onError={() => setFailed(true)}
+      />
+      {loading ? (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, logoStyles.loadingPlaceholder]}
+        >
+          <Monogram title={title} />
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -79,6 +102,7 @@ const logoStyles = StyleSheet.create({
   monogram: { color: colors.accent },
   // “15”“5+”“CG”：40dp 标识内必须容纳两到三个字符。
   monogramWide: { fontSize: 14, letterSpacing: -0.3 },
+  loadingPlaceholder: { alignItems: "center", justifyContent: "center" },
   badge: {
     borderRadius: 10,
     backgroundColor: colors.raised,

@@ -29,6 +29,7 @@ type Attempt = "ok" | "failed" | "error";
 export interface StreamCheck {
   ok: boolean;
   languages?: string[];
+  failureKind?: "definite" | "unknown";
 }
 
 interface Fetched {
@@ -142,7 +143,7 @@ async function attemptStream(
   }
 }
 
-/** 只能由用户触发。每个地址使用 Range 0-1023 请求；遇到 HLS 清单时，继续按相同方式探测第一个变体和第一个分片。“ok”只表示每一步都返回成功状态，不代表能够解码或播放。网络错误或临时状态只重试一次，其它 HTTP 错误是服务器的明确响应，不再重试。 */
+/** 每个地址使用 Range 0-1023 请求；遇到 HLS 清单时，继续探测第一个变体和第一个分片。检测只验证请求结果，解码与播放由播放器确认。 */
 export async function checkStream(
   url: string,
   signal: AbortSignal,
@@ -154,14 +155,18 @@ export async function checkStream(
 export async function probeStream(
   url: string,
   signal: AbortSignal,
+  options: { retryTemporary?: boolean } = {},
 ): Promise<StreamCheck> {
   let found: { languages?: string[] } = {};
   let attempt = await attemptStream(url, signal, found);
-  if (attempt === "error") {
+  if (attempt === "error" && options.retryTemporary !== false) {
     await abortableDelay(CHECK_RETRY_DELAY_MS, signal);
-    if (signal.aborted) return { ok: false };
+    if (signal.aborted) return { ok: false, failureKind: "unknown" };
     found = {};
     attempt = await attemptStream(url, signal, found);
   }
-  return attempt === "ok" ? { ok: true, ...found } : { ok: false };
+  if (signal.aborted) return { ok: false, failureKind: "unknown" };
+  return attempt === "ok"
+    ? { ok: true, ...found }
+    : { ok: false, failureKind: attempt === "failed" ? "definite" : "unknown" };
 }
