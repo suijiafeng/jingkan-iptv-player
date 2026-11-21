@@ -3,12 +3,21 @@ import { sourceGroupKey } from "../player/sourceFailover";
 
 export const TV_AVAILABILITY_TTL_MS = 5 * 60_000;
 export const TV_UNKNOWN_PROBE_BACKOFF_MS = 30_000;
+export const TV_AVAILABILITY_SETTLE_MS = 300;
+export const TV_AVAILABILITY_RECHECK_MS = 60_000;
 const PROBE_CONCURRENCY = 2;
 
 type ProbeResult = { ok: boolean; failureKind?: "definite" | "unknown" };
 type ProbeOutcome = "available" | "unavailable" | "unknown";
 type UrlEntry = { outcome: ProbeOutcome; expiresAt: number };
 type GroupEntry = { expiresAt: number; playbackFailure?: true };
+interface ScanOptions {
+  channels: readonly Channel[];
+  signal: AbortSignal;
+  listSources: (groupKey: string) => Promise<readonly Channel[]>;
+  probe: (url: string, signal: AbortSignal) => Promise<ProbeResult>;
+  onResult?: (groupKey: string, expiresAt?: number) => void;
+}
 
 export class TvAvailability {
   private readonly urls = new Map<string, UrlEntry>();
@@ -119,13 +128,33 @@ export class TvAvailability {
     this.reportPlayback(channel, false);
   }
 
-  scan(options: {
-    channels: readonly Channel[];
-    signal: AbortSignal;
-    listSources: (groupKey: string) => Promise<readonly Channel[]>;
-    probe: (url: string, signal: AbortSignal) => Promise<ProbeResult>;
-    onResult?: (groupKey: string, expiresAt?: number) => void;
-  }): Promise<void> {
+  /** The caller owns foreground/network policy and must stop this watcher. */
+  watch(options: Omit<ScanOptions, "signal">): () => void {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+    const run = () => {
+      timer = undefined;
+      if (stopped) return;
+      controller = new AbortController();
+      void this.scan({ ...options, signal: controller.signal })
+        .catch(() => {
+          // A later cycle may recover; scan failures do not prove unavailability.
+        })
+        .finally(() => {
+          controller = undefined;
+          if (!stopped) timer = setTimeout(run, TV_AVAILABILITY_RECHECK_MS);
+        });
+    };
+    timer = setTimeout(run, TV_AVAILABILITY_SETTLE_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      controller?.abort();
+    };
+  }
+
+  scan(options: ScanOptions): Promise<void> {
     const generation = this.generation;
     const task = this.queue.then(async () => {
       const active = () =>

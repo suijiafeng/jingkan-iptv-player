@@ -13,10 +13,14 @@ import type { Channel } from "../../domain/types";
 import { sourceGroupKey } from "../player/sourceFailover";
 import { TvMarqueeText } from "./TvMarqueeText";
 import { TvButton, TvTextScaleContext, tvColors } from "./TvUi";
-import { unavailableLast } from "./tvChannelOrder";
+import { visibleTvChannels } from "./tvChannelOrder";
 import type { TvPreferences } from "./tvPreferences";
 
-import { channelsInCategory, type TvCatalog, type TvCategory } from "./tvCatalog";
+import {
+  channelsInCategory,
+  type TvCatalog,
+  type TvCategory,
+} from "./tvCatalog";
 type ChooserBackground = TvPreferences["background"];
 
 const backgroundVariants: Record<ChooserBackground, string> = {
@@ -32,11 +36,14 @@ interface Props {
   category: TvCategory;
   current?: Channel;
   unavailableKeys?: ReadonlySet<string>;
+  hideUnavailable?: boolean;
   background?: ChooserBackground;
+  focusSearch?: boolean;
   onCategory: (category: TvCategory) => void;
   onPlay: (channel: Channel) => void;
   onFavorite: (channel: Channel) => void;
   onSettings: () => void;
+  onSearch: () => void;
   onActivity: () => void;
 }
 
@@ -51,11 +58,14 @@ export function TvChannelChooser({
   category,
   current,
   unavailableKeys,
+  hideUnavailable = true,
   background = "light",
+  focusSearch = false,
   onCategory,
   onPlay,
   onFavorite,
   onSettings,
+  onSearch,
   onActivity,
 }: Props) {
   const scale = useContext(TvTextScaleContext);
@@ -72,8 +82,8 @@ export function TvChannelChooser({
       ? orderSnapshot.unavailableKeys
       : unavailableKeys;
   const rows = useMemo(
-    () => unavailableLast(categoryRows, sortKeys),
-    [categoryRows, sortKeys],
+    () => visibleTvChannels(categoryRows, sortKeys, hideUnavailable),
+    [categoryRows, sortKeys, hideUnavailable],
   );
   const currentKey = current ? sourceGroupKey(current) : undefined;
   const rowState = useMemo(
@@ -81,16 +91,19 @@ export function TvChannelChooser({
     [currentKey, unavailableKeys],
   );
   const [entry] = useState(() => {
-    const row = rows.find((item) => sourceGroupKey(item) === currentKey) ?? rows[0];
+    const row =
+      rows.find((item) => sourceGroupKey(item) === currentKey) ?? rows[0];
     return {
       category,
       id: row ? sourceGroupKey(row) : undefined,
     };
   });
-  const [entryFocus, setEntryFocus] = useState(true);
+  const [entryFocus, setEntryFocus] = useState(!focusSearch);
+  const [searchPreferred, setSearchPreferred] = useState(focusSearch);
   const [channelListHeight, setChannelListHeight] = useState(0);
   const rowHeight = Math.round(44 * scale);
-  const entryKey = entryFocus && entry.category === category ? entry.id : undefined;
+  const entryKey =
+    entryFocus && entry.category === category ? entry.id : undefined;
   const choices: { key: TvCategory; label: string }[] = [
     { key: "all", label: "全部中文" },
     { key: "favorites", label: "收藏" },
@@ -98,7 +111,9 @@ export function TvChannelChooser({
       key: `group:${name}` as TvCategory,
       label: name,
     })),
-    ...(channels.some((item) => !catalog.byGroupKey.get(sourceGroupKey(item))?.chinese)
+    ...(channels.some(
+      (item) => !catalog.byGroupKey.get(sourceGroupKey(item))?.chinese,
+    )
       ? [{ key: "international" as const, label: "国际频道" }]
       : []),
   ];
@@ -125,7 +140,7 @@ export function TvChannelChooser({
           numberOfLines={1}
           style={[styles.headerHint, { fontSize: 12 * scale }]}
         >
-          {rows.length} 个频道 · 长按 OK 收藏
+          {rows.length} 个频道{rows.length ? " · 长按 OK 收藏" : ""}
         </Text>
       </View>
       <View
@@ -171,6 +186,17 @@ export function TvChannelChooser({
                 </ScrollView>
                 <View style={styles.settingsEntry}>
                   <TvButton
+                    title="搜索"
+                    preferred={searchPreferred}
+                    onFocus={() => {
+                      setSearchPreferred(false);
+                      setEntryFocus(false);
+                      onActivity();
+                    }}
+                    onPress={onSearch}
+                    style={[styles.categoryButton, { minHeight: rowHeight }]}
+                  />
+                  <TvButton
                     title="设置"
                     onFocus={onActivity}
                     onPress={onSettings}
@@ -184,7 +210,9 @@ export function TvChannelChooser({
               autoFocus
               onFocusEnter={() => {
                 setOrderSnapshot((old) =>
-                  old?.category === category ? old : { category, unavailableKeys },
+                  old?.category === category
+                    ? old
+                    : { category, unavailableKeys },
                 );
               }}
               style={styles.channelColumn}
@@ -231,18 +259,22 @@ export function TvChannelChooser({
               ) : (
                 <View style={styles.empty}>
                   <Text style={[styles.emptyTitle, { fontSize: 17 * scale }]}>
-                    {category === "favorites"
-                      ? "还没有收藏的频道"
-                      : category === "all"
-                        ? "暂无已识别的中文频道"
-                        : "这个分类暂无频道"}
+                    {hideUnavailable && categoryRows.length > 0
+                      ? "本分类频道暂不可用"
+                      : category === "favorites"
+                        ? "还没有收藏的频道"
+                        : category === "all"
+                          ? "暂无已识别的中文频道"
+                          : "这个分类暂无频道"}
                   </Text>
                   <Text style={[styles.hint, { fontSize: 12 * scale }]}>
-                    {category === "favorites"
-                      ? "到左侧选择有频道的分类"
-                      : category === "all"
-                        ? "选择「国际频道」查看其他频道"
-                        : "按左键选择其他分类"}
+                    {hideUnavailable && categoryRows.length > 0
+                      ? "稍后自动复查，或在设置中关闭隐藏后重试"
+                      : category === "favorites"
+                        ? "到左侧选择有频道的分类"
+                        : category === "all"
+                          ? "选择「国际频道」查看其他频道"
+                          : "按左键选择其他分类"}
                   </Text>
                 </View>
               )}
@@ -261,7 +293,10 @@ function ChannelList({
 }: FlatListProps<Channel> & { data: Channel[]; entryKey?: string }) {
   // The scroll setup belongs to this mounted category, even after focus changes.
   const [initialIndex] = useState(() =>
-    Math.max(0, data.findIndex((item) => sourceGroupKey(item) === entryKey)),
+    Math.max(
+      0,
+      data.findIndex((item) => sourceGroupKey(item) === entryKey),
+    ),
   );
   return (
     <FlatList

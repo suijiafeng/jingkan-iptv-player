@@ -5,6 +5,8 @@ const {
   TvAvailability,
   TV_AVAILABILITY_TTL_MS,
   TV_UNKNOWN_PROBE_BACKOFF_MS,
+  TV_AVAILABILITY_SETTLE_MS,
+  TV_AVAILABILITY_RECHECK_MS,
 } = require("../src/features/tv/tvAvailability.ts");
 
 const unavailable = { ok: false, failureKind: "definite" };
@@ -196,4 +198,98 @@ test("同一地址实际起播后立即清除其他频道的旧标记", async ()
   assert.equal(availability.unavailable().size, 0);
   await scan();
   assert.equal(calls, 1);
+});
+
+test("低频复查复用五分钟缓存，过期后重测并恢复已可达频道", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let now = 0;
+  const availability = new TvAvailability(() => now);
+  const item = channel("channel", "url");
+  let calls = 0;
+  const stop = availability.watch({
+    channels: [item],
+    listSources: async () => [item],
+    probe: async () => (++calls === 1 ? unavailable : available),
+  });
+  context.after(stop);
+  const advance = async (duration) => {
+    now += duration;
+    context.mock.timers.tick(duration);
+    await new Promise(setImmediate);
+  };
+  await advance(TV_AVAILABILITY_SETTLE_MS);
+  assert.equal(calls, 1);
+  assert.deepEqual([...availability.unavailable().keys()], ["channel"]);
+  for (let cycle = 1; cycle < 5; cycle++) {
+    await advance(TV_AVAILABILITY_RECHECK_MS);
+    assert.equal(calls, 1);
+  }
+  await advance(TV_AVAILABILITY_RECHECK_MS);
+  assert.equal(calls, 2);
+  assert.equal(availability.unavailable().size, 0);
+  stop();
+  await advance(TV_AVAILABILITY_TTL_MS);
+  assert.equal(calls, 2);
+});
+
+test("离开前取消复查会终止在途请求，迟到结果不写入缓存或安排下一轮", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const availability = new TvAvailability();
+  const item = channel("channel", "url");
+  let calls = 0;
+  let signal;
+  let finish;
+  const stop = availability.watch({
+    channels: [item],
+    listSources: async () => [item],
+    probe: (_url, currentSignal) => {
+      calls++;
+      signal = currentSignal;
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    },
+  });
+  context.after(stop);
+  context.mock.timers.tick(TV_AVAILABILITY_SETTLE_MS);
+  await new Promise(setImmediate);
+  assert.equal(calls, 1);
+  stop();
+  assert.equal(signal.aborted, true);
+  finish(unavailable);
+  await new Promise(setImmediate);
+  context.mock.timers.tick(2 * TV_AVAILABILITY_RECHECK_MS);
+  await new Promise(setImmediate);
+  assert.equal(calls, 1);
+  assert.equal(availability.unavailable().size, 0);
+
+  await availability.scan({
+    channels: [item],
+    signal: new AbortController().signal,
+    listSources: async () => [item],
+    probe: async () => {
+      calls++;
+      return available;
+    },
+  });
+  assert.equal(calls, 2);
+});
+
+test("分类尚未稳定就取消时，不开始首次探测", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const availability = new TvAvailability();
+  const item = channel("channel", "url");
+  let calls = 0;
+  const stop = availability.watch({
+    channels: [item],
+    listSources: async () => [item],
+    probe: async () => {
+      calls++;
+      return available;
+    },
+  });
+  stop();
+  context.mock.timers.tick(TV_AVAILABILITY_RECHECK_MS);
+  await new Promise(setImmediate);
+  assert.equal(calls, 0);
 });

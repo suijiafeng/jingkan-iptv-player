@@ -30,11 +30,11 @@ import {
   type PlaybackSnapshot,
 } from "../player/playbackController";
 import {
-  advanceRound,
   sourceGroupKey,
   type AttemptFailure,
   type FailoverRound,
 } from "../player/sourceFailover";
+import { applyTvPlaybackFailure } from "./tvPlaybackAvailability";
 
 export interface TvPlayerProps {
   channel: Channel;
@@ -112,6 +112,7 @@ function TvChannelPlayer({
 
   useEffect(() => {
     let active = true;
+    failoverRound.current = null;
     void repository.listChannelSources(groupKey).then(
       (rows) => {
         if (active)
@@ -157,29 +158,38 @@ function TvChannelPlayer({
     sourceQuery?.repository === repository &&
     sourceQuery.revision === sourcesRevision;
   const reportAvailability = useCallback(
-    (unavailable: boolean) => onAvailability?.(channel, unavailable),
+    (unavailable: boolean) => {
+      if (!unavailable) failoverRound.current = null;
+      onAvailability?.(channel, unavailable);
+    },
     [channel, onAvailability],
   );
   const handleFailure = useCallback(
     (failure: Exclude<AttemptFailure, "unknown">) => {
       if (!source) return;
-      if (autoFallback) {
-        if (!sourceQuery?.succeeded) return;
-        const result = advanceRound(
-          failoverRound.current,
-          source,
-          sources,
-          failure,
-        );
-        failoverRound.current = result.round;
-        if (result.next) {
-          setSelectedSourceId(result.next.id);
-          return;
-        }
+      const result = applyTvPlaybackFailure({
+        round: failoverRound.current,
+        current: source,
+        sources,
+        failure,
+        autoFallback,
+        sourceListKnown: sourceQuerySettled && sourceQuery.succeeded,
+      });
+      failoverRound.current = result.round;
+      if (result.next) {
+        setSelectedSourceId(result.next.id);
+        return;
       }
-      reportAvailability(true);
+      if (result.unavailable) reportAvailability(true);
     },
-    [autoFallback, reportAvailability, source, sourceQuery?.succeeded, sources],
+    [
+      autoFallback,
+      reportAvailability,
+      source,
+      sourceQuery,
+      sourceQuerySettled,
+      sources,
+    ],
   );
 
   if (!source) return null;
@@ -191,9 +201,7 @@ function TvChannelPlayer({
       repository={repository}
       overlayVisible={overlayVisible}
       contentFit={contentFit}
-      onFailure={
-        !autoFallback || sourceQuerySettled ? handleFailure : undefined
-      }
+      onFailure={sourceQuerySettled ? handleFailure : undefined}
       onAvailability={reportAvailability}
       onStarted={onStarted}
     />
@@ -344,9 +352,12 @@ function TvPlaybackAttempt({
       notifyOffline();
       return;
     }
-    if (state.phase === "ended") {
+    if (
+      state.phase === "ended" ||
+      (state.phase === "error" && state.failure === "unknown")
+    ) {
       reportedTerminal.current = state;
-      onAvailability(true);
+      onAvailability(false);
       return;
     }
     if (state.phase !== "error" && state.phase !== "timeout") return;

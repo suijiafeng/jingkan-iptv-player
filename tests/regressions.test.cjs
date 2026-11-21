@@ -236,6 +236,59 @@ https://example.com/inactive.m3u8`);
   );
 });
 
+test("跨源规范频道 ID 与高清版本合并，停用来源仍保留备用、收藏和最近观看", async (context) => {
+  const { repository, channel } = await createFixture(context);
+  await repository.recordRecent(channel.id);
+  const before = (await repository.listRecent())[0];
+  const alternative = await repository.importSource({
+    name: "高清备用来源",
+    kind: "url",
+    location: "https://example.com/hd-list.m3u",
+    preview: await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="Demo.cn@HD",Demo 高清
+https://example.com/hd-live.m3u8`),
+  });
+
+  const visible = await repository.listChannels();
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].groupKey, channel.groupKey);
+  assert.equal(visible[0].favorite, true);
+  assert.equal((await repository.listChannels({ includeVariants: true })).length, 2);
+  const routes = await repository.listChannelSources(channel.groupKey);
+  assert.equal(routes.length, 2);
+  assert.equal(new Set(routes.map((row) => row.streamUrl)).size, 2);
+  assert.ok(routes.every((row) => row.favorite));
+  const backup = routes.find((row) => row.sourceId === alternative.id);
+  assert.ok(backup);
+  assert.equal(backup.qualityLabel, "高清");
+  assert.equal((await repository.listRecent())[0].id, channel.id);
+
+  await repository.setSourceEnabled(channel.sourceId, false);
+  assert.deepEqual(
+    (await repository.listChannelSources(channel.groupKey)).map((row) => row.id),
+    [backup.id],
+  );
+  assert.deepEqual(
+    (await repository.listChannels()).map((row) => row.id),
+    [backup.id],
+  );
+  assert.deepEqual(
+    (await repository.listFavorites()).map((row) => row.id),
+    [backup.id],
+  );
+  const retainedRecent = await repository.listRecent();
+  assert.equal(retainedRecent.length, 1);
+  assert.equal(retainedRecent[0].id, backup.id);
+  assert.equal(retainedRecent[0].lastPlayedAt, before.lastPlayedAt);
+
+  await repository.recordRecent(backup.id);
+  await repository.setSourceEnabled(channel.sourceId, true);
+  assert.equal((await repository.listChannels()).length, 1);
+  assert.equal((await repository.listChannelSources(channel.groupKey)).length, 2);
+  assert.equal((await repository.listFavorites()).length, 1);
+  assert.equal((await repository.listRecent())[0].id, backup.id);
+});
+
 test("停用播放源仍可预览本源有效频道，代表行去重且排除刷新前旧频道", async (context) => {
   const { repository, channel } = await createFixture(context);
   const lines = `#EXTINF:-1 tvg-id="Demo.cn@SD",Demo SD

@@ -1,0 +1,92 @@
+name: Android phone and TV
+
+on:
+  push:
+    branches: [unified-platforms, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Shared TypeScript, lint and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI: "true"
+      EXPO_TV: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.13.0"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  android:
+    name: Signed Android ${{ matrix.target }}
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [phone, tv]
+    env:
+      CI: "true"
+      EXPO_TV_QA: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.13.0"
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Prepare existing release signing key
+        env:
+          JINGKAN_UPLOAD_KEYSTORE_BASE64: ${{ secrets.JINGKAN_UPLOAD_KEYSTORE_BASE64 }}
+          JINGKAN_UPLOAD_STORE_PASSWORD: ${{ secrets.JINGKAN_UPLOAD_STORE_PASSWORD }}
+          JINGKAN_UPLOAD_KEY_ALIAS: ${{ secrets.JINGKAN_UPLOAD_KEY_ALIAS }}
+          JINGKAN_UPLOAD_KEY_PASSWORD: ${{ secrets.JINGKAN_UPLOAD_KEY_PASSWORD }}
+        run: node scripts/ci-android-signing.cjs
+      - name: Install matching Android SDK components
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          { yes || true; } | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+      - run: npm ci
+      - name: Build and verify signed APK
+        env:
+          EXPO_TV: ${{ matrix.target == 'tv' && '1' || '0' }}
+          JINGKAN_UPLOAD_STORE_PASSWORD: ${{ secrets.JINGKAN_UPLOAD_STORE_PASSWORD }}
+          JINGKAN_UPLOAD_KEY_ALIAS: ${{ secrets.JINGKAN_UPLOAD_KEY_ALIAS }}
+          JINGKAN_UPLOAD_KEY_PASSWORD: ${{ secrets.JINGKAN_UPLOAD_KEY_PASSWORD }}
+        run: node scripts/ci-android.cjs ${{ matrix.target }}
+      - name: Upload verified APK and checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jingkan-android-${{ matrix.target }}-${{ github.sha }}
+          path: dist/android/${{ matrix.target }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove temporary signing key
+        if: always()
+        run: node scripts/ci-android-signing.cjs --cleanup
