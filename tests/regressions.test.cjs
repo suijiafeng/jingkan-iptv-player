@@ -236,6 +236,44 @@ https://example.com/inactive.m3u8`);
   );
 });
 
+test("多分组语言遵循每个频道的分组顺序，显式语言和来源默认语言优先级保持不变", async (context) => {
+  const { repository } = await createFixture(context);
+  const source = await repository.importSource({
+    name: "Ordered languages",
+    kind: "url",
+    location: "https://example.com/ordered-languages.m3u",
+    preview: await parseM3U(`#EXTM3U
+#EXTINF:-1 group-title="Group B;Group A",B first
+https://example.com/b-first.m3u8
+#EXTINF:-1 group-title="Group A;Group B",A first
+https://example.com/a-first.m3u8
+#EXTINF:-1 group-title="Group B;Group A" tvg-language="yue",Declared language
+https://example.com/declared-language.m3u8
+#EXTINF:-1 group-title="Other group",Source default
+https://example.com/source-default.m3u8`),
+  });
+  await repository.setSourceLanguages(source.id, {
+    defaultLanguage: "ja",
+    groups: { "Group A": "en", "Group B": "zh" },
+  });
+
+  const expected = new Map([
+    ["B first", ["zh", "en"]],
+    ["A first", ["en", "zh"]],
+    ["Declared language", ["yue"]],
+    ["Source default", ["ja"]],
+  ]);
+  const channels = await repository.listChannels({ sourceId: source.id });
+  const metadata = await repository.listChannelCatalogMetadata({
+    sourceId: source.id,
+  });
+  for (const rows of [channels, metadata]) {
+    assert.equal(rows.length, expected.size);
+    for (const row of rows)
+      assert.deepEqual(row.languages, expected.get(row.name), row.name);
+  }
+});
+
 test("跨源规范频道 ID 与高清版本合并，停用来源仍保留备用、收藏和最近观看", async (context) => {
   const { repository, channel } = await createFixture(context);
   await repository.recordRecent(channel.id);
