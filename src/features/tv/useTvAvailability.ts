@@ -11,8 +11,6 @@ import type { Channel } from "../../domain/types";
 import { probeStream } from "../source/streamProbe";
 import { TvAvailability } from "./tvAvailability";
 
-const CATEGORY_SETTLE_MS = 300;
-
 interface Options {
   active: boolean;
   categoryKey: string;
@@ -54,32 +52,19 @@ export function useTvAvailability({
       AppState.currentState !== "inactive";
     let offline: boolean | undefined;
     let networkChanged = false;
-    let scan: AbortController | undefined;
-    let debounce: ReturnType<typeof setTimeout> | undefined;
+    let stopScanning: (() => void) | undefined;
     const cancel = () => {
-      clearTimeout(debounce);
-      debounce = undefined;
-      scan?.abort();
-      scan = undefined;
+      stopScanning?.();
+      stopScanning = undefined;
     };
     const schedule = () => {
-      if (!live || !foreground || offline !== false || debounce || scan) return;
-      debounce = setTimeout(() => {
-        debounce = undefined;
-        const controller = new AbortController();
-        scan = controller;
-        void availability
-          .scan({
-            channels,
-            signal: controller.signal,
-            listSources: (key) => repo.listChannelSources(key),
-            probe: (url, signal) =>
-              probeStream(url, signal, { retryTemporary: false }),
-          })
-          .catch(() => {
-            if (scan === controller) scan = undefined;
-          });
-      }, CATEGORY_SETTLE_MS);
+      if (!live || !foreground || offline !== false || stopScanning) return;
+      stopScanning = availability.watch({
+        channels,
+        listSources: (key) => repo.listChannelSources(key),
+        probe: (url, signal) =>
+          probeStream(url, signal, { retryTemporary: false }),
+      });
     };
     const handleNetwork = (network: Network.NetworkState) => {
       offline = isOffline(network);

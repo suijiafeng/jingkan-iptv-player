@@ -5,6 +5,7 @@ export interface TvPreferences {
   background: "light" | "medium" | "dark";
   contentFit: "contain" | "cover" | "fill";
   autoFallback: boolean;
+  hideUnavailable: boolean;
 }
 
 export const TV_PREFERENCES_KEY = "tv.preferences";
@@ -15,6 +16,7 @@ export const defaultTvPreferences: TvPreferences = {
   background: "light",
   contentFit: "contain",
   autoFallback: true,
+  hideUnavailable: true,
 };
 export const tvPanelBackground: Record<TvPreferences["background"], string> = {
   light: "rgba(11, 17, 21, 0.48)",
@@ -36,5 +38,7 @@ export async function readTvPreferences(
       : "contain",
     autoFallback:
       typeof value.autoFallback === "boolean" ? value.autoFallback : true,
+    hideUnavailable:
+      typeof value.hideUnavailable === "boolean" ? value.hideUnavailable : true,
   };
 }

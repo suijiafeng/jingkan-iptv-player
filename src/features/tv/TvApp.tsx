@@ -17,6 +17,7 @@ import type { Channel, Source } from "../../domain/types";
 import { setLanguagePreference } from "../../i18n/core";
 import { sourceGroupKey } from "../player/sourceFailover";
 import { TvChannelChooser } from "./TvChannelChooser";
+import { TvChannelSearch, type TvChannelSearchHandle } from "./TvChannelSearch";
 import {
   buildTvCatalog,
   channelsInCategory,
@@ -29,7 +30,7 @@ import { TvSettings, type TvSettingsHandle } from "./TvSettings";
 import { TvButton, TvTextScaleContext, tvColors } from "./TvUi";
 import { adjustTvVolume } from "./tvAudio";
 import { useTvAvailability } from "./useTvAvailability";
-import { unavailableLast } from "./tvChannelOrder";
+import { nextTvChannel, unavailableLast } from "./tvChannelOrder";
 import {
   defaultTvPreferences,
   readTvPreferences,
@@ -40,7 +41,7 @@ import {
   type TvPreferences,
 } from "./tvPreferences";
 
-type Layer = "closed" | "channels" | "settings" | "exit";
+type Layer = "closed" | "channels" | "search" | "settings" | "exit";
 export default function TvApp() {
   const { width } = useWindowDimensions();
   const [repo, setRepo] = useState<Repository | null>(null);
@@ -51,11 +52,17 @@ export default function TvApp() {
   const [notice, setNotice] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
-  const [catalog, setCatalog] = useState<TvCatalog>(() => buildTvCatalog([], []));
+  const [catalog, setCatalog] = useState<TvCatalog>(() =>
+    buildTvCatalog([], []),
+  );
   const [playback, setPlayback] = useState<Channel>();
   const [retryKey, setRetryKey] = useState(0);
   const [layer, setLayerState] = useState<Layer>("closed");
   const [chooserSession, setChooserSession] = useState(0);
+  const [focusSearch, setFocusSearch] = useState(false);
+  const [searchScope, setSearchScope] = useState<"all" | "international">(
+    "all",
+  );
   const [hasOpenedChooser, setHasOpenedChooser] = useState(false);
   const [category, setCategory] = useState<TvCategory>("all");
   const [settingsPage, setSettingsPage] = useState<"sources" | "add">(
@@ -73,6 +80,7 @@ export default function TvApp() {
   const lastChannelStep = useRef(0);
   const loadedRepository = useRef<Repository | null>(null);
   const settingsRef = useRef<TvSettingsHandle>(null);
+  const searchRef = useRef<TvChannelSearchHandle>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -199,13 +207,18 @@ export default function TvApp() {
         const imported = pendingImport.current;
         if (imported && !playbackRef.current) {
           const importedKeys = new Set(
-            metadata.filter((item) => item.sourceId === imported.id).map((item) => item.groupKey),
+            metadata
+              .filter((item) => item.sourceId === imported.id)
+              .map((item) => item.groupKey),
           );
-          const importedChannels = nextChannels.filter((item) => importedKeys.has(sourceGroupKey(item)));
+          const importedChannels = nextChannels.filter((item) =>
+            importedKeys.has(sourceGroupKey(item)),
+          );
           nextPlayback =
             channelsInCategory(importedChannels, "all", nextCatalog)[0] ??
             channelsInCategory(nextChannels, "all", nextCatalog)[0] ??
-            importedChannels[0] ?? nextChannels[0];
+            importedChannels[0] ??
+            nextChannels[0];
         }
         if (!current) return;
         loadedRepository.current = repo;
@@ -220,8 +233,12 @@ export default function TvApp() {
           const fallback = nextPlayback
             ? defaultCategoryForChannel(nextPlayback, nextCatalog)
             : "all";
-          if (selectionUnchanged && (initial || (!hadPlayback && imported))) return fallback;
-          if (old !== "favorites" && !channelsInCategory(nextChannels, old, nextCatalog).length)
+          if (selectionUnchanged && (initial || (!hadPlayback && imported)))
+            return fallback;
+          if (
+            old !== "favorites" &&
+            !channelsInCategory(nextChannels, old, nextCatalog).length
+          )
             return fallback;
           return old;
         });
@@ -243,6 +260,7 @@ export default function TvApp() {
           hadPlayback &&
           !nextPlayback &&
           layerRef.current !== "settings" &&
+          layerRef.current !== "search" &&
           layerRef.current !== "exit"
         ) {
           setLayer(nextChannels.length ? "channels" : "closed");
@@ -323,20 +341,22 @@ export default function TvApp() {
           catalog,
         );
       if (!choices.length) return;
-      choices = unavailableLast(choices, unavailableKeys);
-      const index = choices.findIndex(
-        (row) => playing && sourceGroupKey(row) === sourceGroupKey(playing),
+      const next = nextTvChannel(
+        preferences.hideUnavailable
+          ? choices
+          : unavailableLast(choices, unavailableKeys),
+        playing,
+        ["down", "longDown"].includes(event.eventType) ? 1 : -1,
+        preferences.hideUnavailable ? unavailableKeys : undefined,
       );
-      const next =
-        choices[
-          index < 0
-            ? 0
-            : (index +
-                (["down", "longDown"].includes(event.eventType) ? 1 : -1) +
-                choices.length) %
-              choices.length
-        ];
-      if (playing && sourceGroupKey(next) === sourceGroupKey(playing)) return;
+      if (!next) {
+        if (
+          choices.length > 1 ||
+          (playing && unavailableKeys.has(sourceGroupKey(playing)))
+        )
+          setNotice("暂时没有其他可切换频道，按 OK 选台");
+        return;
+      }
       selectionGeneration.current++;
       setChannel(next);
       setRetryKey((value) => value + 1);
@@ -375,6 +395,7 @@ export default function TvApp() {
   );
 
   const openChannels = useCallback(() => {
+    setFocusSearch(false);
     const playing = playbackRef.current;
     if (
       playing &&
@@ -386,6 +407,15 @@ export default function TvApp() {
     setChooserSession((value) => value + 1);
     setLayer("channels");
   }, [category, channels, catalog, setLayer]);
+  const openSearch = () => {
+    setSearchScope(category === "international" ? "international" : "all");
+    setLayer("search");
+  };
+  const closeSearch = () => {
+    setFocusSearch(true);
+    setChooserSession((value) => value + 1);
+    setLayer("channels");
+  };
   const openSettings = (page: "sources" | "add" = "sources") => {
     setSettingsPage(page);
     setLayer("settings");
@@ -400,6 +430,8 @@ export default function TvApp() {
       () => {
         if (layerRef.current === "settings")
           return settingsRef.current?.back() ?? true;
+        if (layerRef.current === "search")
+          return searchRef.current?.back() ?? true;
         if (layerRef.current === "channels" || layerRef.current === "exit") {
           setLayer("closed");
           return true;
@@ -458,7 +490,8 @@ export default function TvApp() {
         !alive.current ||
         !current ||
         sourceGroupKey(current) !== sourceGroupKey(channel)
-      ) return;
+      )
+        return;
       actualSource.current = channel;
       recordPlaybackSuccess(channel);
       setActualSourceId(channel.sourceId);
@@ -566,54 +599,79 @@ export default function TvApp() {
             )}
           </Pressable>
         ) : null}
-        {ready && repo && (layer === "channels" || layer === "settings") && (
-          <View
-            style={[
-              styles.overlay,
-              {
-                width:
-                  layer === "channels" ? width / 2 : Math.max(540, width * 0.6),
-                maxWidth: width,
-                backgroundColor:
-                  layer === "channels"
-                    ? "transparent"
-                    : tvPanelBackground[preferences.background],
-              },
-            ]}
-          >
-            {layer === "channels" ? (
-              <TvChannelChooser
-                key={chooserSession}
-                channels={channels}
-                catalog={catalog}
-                background={preferences.background}
-                category={category}
-                current={playback}
-                unavailableKeys={unavailableKeys}
-                onCategory={setCategory}
-                onPlay={play}
-                onFavorite={favorite}
-                onSettings={() => openSettings()}
-                onActivity={resetIdle}
-              />
-            ) : (
-              <TvSettings
-                ref={settingsRef}
-                repository={repo}
-                sources={sources}
-                initialPage={settingsPage}
-                currentSourceId={actualSourceId ?? playback?.sourceId}
-                preferences={preferences}
-                onPreferencesChange={savePreferences}
-                onChanged={() => setRevision((value) => value + 1)}
-                onClose={closeSettings}
-                onImported={(source) => {
-                  pendingImport.current = source;
-                }}
-              />
-            )}
-          </View>
-        )}
+        {ready &&
+          repo &&
+          (layer === "channels" ||
+            layer === "search" ||
+            layer === "settings") && (
+            <View
+              style={[
+                styles.overlay,
+                {
+                  width:
+                    layer !== "settings"
+                      ? width / 2
+                      : Math.max(540, width * 0.6),
+                  maxWidth: width,
+                  backgroundColor:
+                    layer === "channels"
+                      ? "transparent"
+                      : tvPanelBackground[preferences.background],
+                },
+              ]}
+            >
+              {layer === "channels" ? (
+                <TvChannelChooser
+                  key={chooserSession}
+                  channels={channels}
+                  catalog={catalog}
+                  background={preferences.background}
+                  category={category}
+                  focusSearch={focusSearch}
+                  current={playback}
+                  unavailableKeys={unavailableKeys}
+                  hideUnavailable={preferences.hideUnavailable}
+                  onCategory={setCategory}
+                  onPlay={play}
+                  onFavorite={favorite}
+                  onSettings={() => openSettings()}
+                  onSearch={openSearch}
+                  onActivity={resetIdle}
+                />
+              ) : layer === "search" ? (
+                <TvChannelSearch
+                  ref={searchRef}
+                  channels={channels}
+                  catalog={catalog}
+                  initialScope={searchScope}
+                  current={playback}
+                  unavailableKeys={unavailableKeys}
+                  hideUnavailable={preferences.hideUnavailable}
+                  onPlay={(channel) => {
+                    setCategory(defaultCategoryForChannel(channel, catalog));
+                    play(channel);
+                  }}
+                  onFavorite={favorite}
+                  onClose={closeSearch}
+                />
+              ) : (
+                <TvSettings
+                  ref={settingsRef}
+                  repository={repo}
+                  sources={sources}
+                  initialPage={settingsPage}
+                  currentSourceId={actualSourceId ?? playback?.sourceId}
+                  preferences={preferences}
+                  onPreferencesChange={savePreferences}
+                  onChanged={() => setRevision((value) => value + 1)}
+                  onClose={closeSettings}
+                  onImported={(source) => {
+                    pendingImport.current = source;
+                  }}
+                />
+              )}
+            </View>
+          )}
         {layer === "exit" && (
           <TVFocusGuideView
             autoFocus

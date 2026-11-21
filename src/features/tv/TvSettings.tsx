@@ -869,6 +869,21 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         });
                       }}
                     />
+                    <TvButton
+                      title="隐藏暂不可用频道"
+                      preferred={preferenceFocus === "third"}
+                      disabled={baseDisabled}
+                      detail={preferences.hideUnavailable ? "开启" : "关闭"}
+                      onPress={() => {
+                        setPreferenceFocus("third");
+                        savePreference({
+                          hideUnavailable: !preferences.hideUnavailable,
+                        });
+                      }}
+                    />
+                    <Text style={[styles.secondary, smallText]}>
+                      已确认不可用的频道暂时隐藏，恢复后重新显示。关闭后可查看全部频道并手动重试。
+                    </Text>
                     <Text style={[styles.secondary, smallText]}>
                       按 OK 更改选项。启动时自动播放上次观看的频道。
                     </Text>
