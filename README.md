@@ -7,6 +7,8 @@
 <p align="center">播放你自己添加的节目单。</p>
 <p align="center">Android · iOS · React Native · Expo · TypeScript</p>
 
+> **Android TV 电视版（v1.1.4）**：当前 `android-tv` 分支包含遥控器操作、全屏续播、频道浮框、中文分类和播放源频道名单。电视版使用与构建方法见 [Android TV 说明](./README.android-tv.md)。
+
 静看 TV 是一款面向 Android 和 iOS 的 IPTV 播放器，支持从链接或文件导入节目单，提供频道筛选、收藏、多线路切换和横屏播放。节目来源、频道、收藏、最近播放与偏好保存在本机，无需注册账号。
 
 **应用不内置节目来源。** 请自行添加可信且有权使用的节目单。

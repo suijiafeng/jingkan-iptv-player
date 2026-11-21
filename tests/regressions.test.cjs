@@ -186,3 +186,124 @@ test("删除最近记录失败时事务回滚，观看记录与收藏仍保留",
   assert.equal((await repository.listRecent())[0].id, channel.id);
   assert.equal((await repository.listFavorites())[0].id, channel.id);
 });
+
+test("频道分类元数据读取全部有效线路并使用生效语言", async (context) => {
+  const { repository, channel, database } = await createFixture(context);
+  const preview = await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="Demo.cn@HD" tvg-country="cn;CN" group-title="News",Demo News
+https://example.com/alternative.m3u8
+#EXTINF:-1 group-title="News",Local News
+https://example.com/local.m3u8
+#EXTINF:-1,Uncategorized
+https://example.com/uncategorized.m3u8
+#EXTINF:-1,Inactive
+https://example.com/inactive.m3u8`);
+  const alternative = await repository.importSource({
+    name: "More",
+    kind: "url",
+    location: "https://example.com/more.m3u",
+    preview,
+  });
+  await repository.setSourceLanguages(alternative.id, {
+    defaultLanguage: "",
+    groups: { 新闻: "eng" },
+  });
+  database.exec("UPDATE channels SET active = 0 WHERE name = 'Inactive'");
+  await repository.saveLookedUpLanguages([
+    { channelId: channel.id, tvgId: channel.tvgId, languages: ["yue", "yue"] },
+  ]);
+
+  const rows = await repository.listChannelCatalogMetadata();
+  assert.equal(rows.length, 4);
+  const byName = new Map(rows.map((row) => [row.name, row]));
+  assert.deepEqual(byName.get("Demo News"), {
+    groupKey: channel.groupKey,
+    sourceId: alternative.id,
+    name: "Demo News",
+    groupName: "新闻",
+    tvgId: "Demo.cn@HD",
+    countries: ["CN"],
+    languages: ["en"],
+  });
+  assert.deepEqual(byName.get("Demo").languages, ["yue"]);
+  assert.deepEqual(byName.get("Uncategorized").countries, []);
+  assert.deepEqual(byName.get("Uncategorized").languages, []);
+  assert.equal(byName.get("Uncategorized").tvgId, null);
+  await repository.setSourceEnabled(alternative.id, false);
+  assert.deepEqual(
+    (await repository.listChannelCatalogMetadata()).map((row) => row.name),
+    ["Demo"],
+  );
+});
+
+test("停用播放源仍可预览本源有效频道，代表行去重且排除刷新前旧频道", async (context) => {
+  const { repository, channel } = await createFixture(context);
+  const lines = `#EXTINF:-1 tvg-id="Demo.cn@SD",Demo SD
+https://example.com/demo-sd.m3u8
+#EXTINF:-1 tvg-id="Demo.cn@HD" group-title="News",Demo HD
+https://example.com/demo-hd.m3u8`;
+  const source = await repository.importSource({
+    name: "Preview",
+    kind: "url",
+    location: "https://example.com/preview.m3u",
+    preview: await parseM3U(`#EXTM3U
+${lines}
+#EXTINF:-1,Retired
+https://example.com/retired.m3u8`),
+  });
+  const { id: sourceId, revision } = source;
+  const retired = (await repository.listChannels({ sourceId })).find(
+    (row) => row.name === "Retired",
+  );
+  assert.ok(retired);
+  await repository.toggleFavorite(retired.id);
+  await repository.refreshSource(
+    sourceId,
+    revision,
+    await parseM3U(`#EXTM3U\n${lines}`),
+  );
+  const current = await repository.listChannels({ sourceId });
+  assert.deepEqual(
+    current.map((row) => row.name),
+    ["Demo SD"],
+  );
+  assert.equal(current[0].groupKey, channel.groupKey);
+
+  await repository.setSourceEnabled(sourceId, false);
+  assert.deepEqual(await repository.listChannels({ sourceId }), []);
+  assert.deepEqual(
+    await repository.listChannelCatalogMetadata({ sourceId }),
+    [],
+  );
+  const preview = await repository.listChannels({
+    sourceId,
+    includeDisabled: true,
+  });
+  assert.deepEqual(
+    preview.map((row) => row.name),
+    ["Demo SD"],
+  );
+  assert.equal(preview[0].active, false);
+  assert.deepEqual(
+    (await repository.listChannels({ sourceId, includeInactive: true }))
+      .map((row) => row.name)
+      .sort(),
+    ["Demo SD", "Retired"],
+  );
+  const metadata = await repository.listChannelCatalogMetadata({
+    sourceId,
+    includeDisabled: true,
+  });
+  assert.deepEqual(
+    metadata.map(({ name, groupName }) => [name, groupName]).sort(),
+    [
+      ["Demo HD", "新闻"],
+      ["Demo SD", "未分组"],
+    ],
+  );
+  assert.ok(
+    metadata.every(
+      (row) => row.sourceId === sourceId && row.groupKey === channel.groupKey,
+    ),
+  );
+});

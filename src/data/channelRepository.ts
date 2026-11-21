@@ -1,5 +1,6 @@
 import type {
   Channel,
+  ChannelCatalogMetadata,
   ChannelQuery,
   ImportPreview,
   ImportSourceInput,
@@ -44,6 +45,7 @@ import {
 } from "./channelSql";
 import {
   countChannelRows,
+  queryChannelCatalogMetadata,
   queryChannels,
   queryChannelSources,
   queryFacetRows,
@@ -138,6 +140,12 @@ export class Repository {
 
   listChannels(query: ChannelQuery = {}): Promise<Channel[]> {
     return queryChannels(this.db, query);
+  }
+
+  listChannelCatalogMetadata(
+    query: Pick<ChannelQuery, "sourceId" | "includeDisabled"> = {},
+  ): Promise<ChannelCatalogMetadata[]> {
+    return queryChannelCatalogMetadata(this.db, query);
   }
 
   /** 与 listChannels 使用相同筛选条件的行数，忽略分页。 */

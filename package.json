@@ -21,7 +21,7 @@
     "expo-video": "58.0.11",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native": "0.88.0",
+    "react-native": "npm:react-native-tvos@0.88.1-0",
     "react-native-safe-area-context": "5.10.1",
     "react-native-screens": "4.30.0",
     "react-native-web": "0.21.4"
@@ -31,7 +31,8 @@
     "eslint": "9.39.5",
     "eslint-config-expo": "58.0.4",
     "prettier": "3.9.10",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "@react-native-tvos/config-tv": "0.1.7"
   },
   "main": "expo-router/entry",
   "scripts": {
@@ -48,9 +49,13 @@
     "brand:generate": "node scripts/generate-brand.cjs",
     "release:check": "node scripts/release.mjs --check",
     "release:build": "node scripts/release.mjs",
-    "release:test": "node scripts/release.mjs --test"
+    "release:test": "node scripts/release.mjs --test",
+    "build:android-tv": "sh scripts/build-android-tv.sh"
   },
   "engines": {
     "node": ">=24.13.0"
+  },
+  "overrides": {
+    "react-native": "$react-native"
   }
 }
