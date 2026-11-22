@@ -6,12 +6,12 @@ import type {
   ChannelCatalogMetadata,
   ChannelQuery,
 } from "../../domain/types";
+import { rawTvGroupKey, type TvChannel } from "./tvChannelAliases";
 import {
-  isTvCctvKey,
-  rawTvGroupKey,
-  tvCctvAlias,
-  type TvChannel,
-} from "./tvChannelAliases";
+  buildTvGroupKeys,
+  isTvChannelKey,
+  matchesTvNameKey,
+} from "./tvChannelNames";
 
 export { rawTvGroupKey, type TvChannel } from "./tvChannelAliases";
 export const TV_CCTV_STATE_KEY = "tv.cctvAliases.v1";
@@ -20,16 +20,23 @@ interface Recent {
   id: string;
   at: number;
 }
+interface MemberState {
+  favorite: boolean;
+  recent?: Recent;
+}
 interface TvState {
   favorites: Record<string, boolean>;
   recents: Record<string, Recent>;
   aliases: Record<string, string>;
+  /** Only groups with saved user state; never a copy of the whole channel list. */
+  members: Record<string, MemberState>;
 }
 interface Snapshot {
   all: Channel[];
   current: Channel[];
   byId: Map<string, Channel>;
   rawKeys: Set<string>;
+  rawGroups: Map<string, Channel[]>;
   keys: Map<string, string>;
   routes: Map<string, Channel[]>;
   favorites: Map<string, boolean>;
@@ -37,7 +44,12 @@ interface Snapshot {
   order: Map<string, number>;
   state: TvState;
 }
-const emptyState = (): TvState => ({ favorites: {}, recents: {}, aliases: {} });
+const emptyState = (): TvState => ({
+  favorites: {},
+  recents: {},
+  aliases: {},
+  members: {},
+});
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
@@ -46,12 +58,12 @@ function readState(value: unknown): TvState {
   if (!object(value)) return state;
   if (object(value.favorites))
     for (const [key, favorite] of Object.entries(value.favorites))
-      if (isTvCctvKey(key) && typeof favorite === "boolean")
+      if (isTvChannelKey(key) && typeof favorite === "boolean")
         state.favorites[key] = favorite;
   if (object(value.recents))
     for (const [key, recent] of Object.entries(value.recents))
       if (
-        isTvCctvKey(key) &&
+        isTvChannelKey(key) &&
         object(recent) &&
         typeof recent.id === "string" &&
         typeof recent.at === "number" &&
@@ -61,8 +73,32 @@ function readState(value: unknown): TvState {
         state.recents[key] = { id: recent.id, at: recent.at };
   if (object(value.aliases))
     for (const [key, alias] of Object.entries(value.aliases))
-      if (key.length <= 8192 && typeof alias === "string" && isTvCctvKey(alias))
+      if (
+        key.length <= 8192 &&
+        typeof alias === "string" &&
+        isTvChannelKey(alias)
+      )
         state.aliases[key] = alias;
+  if (object(value.members))
+    for (const [key, member] of Object.entries(value.members)) {
+      if (
+        key.length > 8192 ||
+        !object(member) ||
+        typeof member.favorite !== "boolean"
+      )
+        continue;
+      const recent = member.recent;
+      state.members[key] = {
+        favorite: member.favorite,
+        ...(object(recent) &&
+        typeof recent.id === "string" &&
+        typeof recent.at === "number" &&
+        Number.isFinite(recent.at) &&
+        recent.at >= 0
+          ? { recent: { id: recent.id, at: recent.at } }
+          : {}),
+      };
+    }
   return state;
 }
 
@@ -154,7 +190,7 @@ function listRows(snapshot: Snapshot, query: ChannelQuery = {}): TvChannel[] {
   return rows.slice(offset, end).map((row) => project(snapshot, row));
 }
 
-/** TV-only view of sixteen proven services. Raw IDs, rows and library tables stay intact. */
+/** TV-only aliases and conservative same-name groups. Raw library identities stay intact. */
 export function createTvRepository(raw: Repository): Repository {
   let generation = 0;
   let pending: Promise<Snapshot> | undefined;
@@ -175,19 +211,14 @@ export function createTvRepository(raw: Repository): Repository {
       ]).then(([all, current, recentRows, saved]) => {
         const state = readState(saved);
         const rawGroups = new Map<string, Channel[]>();
+        const memberFavorites = new Map<string, boolean>();
         for (const row of all) {
           const key = rawTvGroupKey(row);
           const members = rawGroups.get(key) ?? [];
           members.push(row);
           rawGroups.set(key, members);
         }
-        const keys = new Map<string, string>();
-        for (const [key, members] of rawGroups) {
-          const alias = tvCctvAlias(members[0]);
-          // Do not pull an existing group with conflicting feeds into a new alias.
-          if (alias && members.every((row) => tvCctvAlias(row) === alias))
-            keys.set(key, alias);
-        }
+        const keys = buildTvGroupKeys(rawGroups);
         const snapshot: Snapshot = {
           all,
           current,
@@ -196,16 +227,29 @@ export function createTvRepository(raw: Repository): Repository {
           state,
           byId: new Map(all.map((row) => [row.id, row])),
           rawKeys: new Set(rawGroups.keys()),
+          rawGroups,
           favorites: new Map(),
           recents: new Map(Object.entries(state.recents)),
           order: new Map(all.map((row, index) => [row.id, index])),
         };
         for (const row of all) {
           const key = keyOf(snapshot, row);
+          const member = state.members[rawTvGroupKey(row)];
           snapshot.favorites.set(
             key,
-            (snapshot.favorites.get(key) ?? false) || row.favorite,
+            (snapshot.favorites.get(key) ?? false) ||
+              (member?.favorite ?? row.favorite),
           );
+          if (member)
+            memberFavorites.set(
+              key,
+              (memberFavorites.get(key) ?? false) || member.favorite,
+            );
+          if (
+            member?.recent &&
+            member.recent.at > (snapshot.recents.get(key)?.at ?? -1)
+          )
+            snapshot.recents.set(key, member.recent);
         }
         for (const row of current) {
           const key = keyOf(snapshot, row);
@@ -213,8 +257,10 @@ export function createTvRepository(raw: Repository): Repository {
           routes.push(row);
           snapshot.routes.set(key, routes);
         }
-        for (const [key, favorite] of Object.entries(state.favorites))
+        for (const [key, favorite] of memberFavorites)
           snapshot.favorites.set(key, favorite);
+        for (const [key, favorite] of Object.entries(state.favorites))
+          if (!memberFavorites.has(key)) snapshot.favorites.set(key, favorite);
         for (const row of recentRows) {
           const key = keyOf(snapshot, row);
           const before = snapshot.recents.get(key);
@@ -267,19 +313,52 @@ export function createTvRepository(raw: Repository): Repository {
       favorites: { ...snapshot.state.favorites },
       recents: { ...snapshot.state.recents },
       aliases: { ...snapshot.state.aliases },
+      members: { ...snapshot.state.members },
     };
     for (const [key, favorite] of snapshot.favorites)
-      if (isTvCctvKey(key) && (favorite || Object.hasOwn(state.favorites, key)))
+      if (
+        isTvChannelKey(key) &&
+        (favorite || Object.hasOwn(state.favorites, key))
+      )
         state.favorites[key] = favorite;
     for (const [key, recent] of snapshot.recents)
-      if (isTvCctvKey(key)) state.recents[key] = recent;
-    for (const [key, alias] of snapshot.keys) state.aliases[key] = alias;
+      if (isTvChannelKey(key)) state.recents[key] = recent;
+    for (const [rawKey, rows] of snapshot.rawGroups) {
+      const key = keyOf(snapshot, rows[0]);
+      const favorite = snapshot.favorites.get(key) ?? false;
+      const recent = snapshot.recents.get(key);
+      if (
+        (!isTvChannelKey(key) && !state.members[rawKey]) ||
+        (!favorite &&
+          !recent &&
+          !Object.hasOwn(state.favorites, key) &&
+          !state.members[rawKey])
+      )
+        continue;
+      state.members[rawKey] = { favorite, ...(recent ? { recent } : {}) };
+      if (isTvChannelKey(key)) state.aliases[rawKey] = key;
+    }
     if (JSON.stringify(state) !== JSON.stringify(snapshot.state))
       await raw.setSetting(TV_CCTV_STATE_KEY, state);
   };
 
   const listChannels = async (query: ChannelQuery = {}) =>
     listRows(await read(), query);
+  const resolveKey = (snapshot: Snapshot, requested: string): string => {
+    const current = snapshot.keys.get(requested);
+    if (current) return current;
+    if (snapshot.rawKeys.has(requested) || snapshot.routes.has(requested))
+      return requested;
+    const previous = snapshot.state.aliases[requested] ?? requested;
+    if (snapshot.routes.has(previous)) return previous;
+    const remaining = new Set<string>();
+    for (const [rawKey, alias] of Object.entries(snapshot.state.aliases)) {
+      const rows = snapshot.rawGroups.get(rawKey);
+      if (alias === previous && rows && matchesTvNameKey(previous, rows))
+        remaining.add(keyOf(snapshot, rows[0]));
+    }
+    return remaining.size === 1 ? [...remaining][0] : requested;
+  };
   const overrides: Partial<Repository> = {
     listChannels,
     countChannels: async (query = {}) =>
@@ -308,12 +387,7 @@ export function createTvRepository(raw: Repository): Repository {
     },
     listChannelSources: async (requested) => {
       const snapshot = await read();
-      const key =
-        snapshot.keys.get(requested) ??
-        (!snapshot.rawKeys.has(requested)
-          ? snapshot.state.aliases[requested]
-          : undefined) ??
-        requested;
+      const key = resolveKey(snapshot, requested);
       const preferred = snapshot.recents.get(key)?.id;
       return (snapshot.routes.get(key) ?? [])
         .filter((row) => row.active)
@@ -336,13 +410,26 @@ export function createTvRepository(raw: Repository): Repository {
         const row = snapshot.byId.get(id);
         if (!row) throw new RepositoryError("channel_missing");
         const key = keyOf(snapshot, row);
-        if (!isTvCctvKey(key)) return raw.toggleFavorite(id);
+        if (!isTvChannelKey(key) && !snapshot.state.members[rawTvGroupKey(row)])
+          return raw.toggleFavorite(id);
         const favorite = !snapshot.favorites.get(key);
         if (favorite && !snapshot.routes.get(key)?.some((item) => item.active))
           throw new RepositoryError("channel_missing");
+        const members = { ...snapshot.state.members };
+        const aliases = { ...snapshot.state.aliases };
+        for (const [rawKey, rows] of snapshot.rawGroups)
+          if (keyOf(snapshot, rows[0]) === key) {
+            const recent = snapshot.recents.get(key);
+            members[rawKey] = { favorite, ...(recent ? { recent } : {}) };
+            if (isTvChannelKey(key)) aliases[rawKey] = key;
+          }
         await raw.setSetting(TV_CCTV_STATE_KEY, {
           ...snapshot.state,
-          favorites: { ...snapshot.state.favorites, [key]: favorite },
+          favorites: isTvChannelKey(key)
+            ? { ...snapshot.state.favorites, [key]: favorite }
+            : snapshot.state.favorites,
+          members,
+          aliases,
         });
         return favorite;
       }),
@@ -352,6 +439,12 @@ export function createTvRepository(raw: Repository): Repository {
         await raw.setSetting(TV_CCTV_STATE_KEY, {
           ...snapshot.state,
           recents: {},
+          members: Object.fromEntries(
+            Object.entries(snapshot.state.members).map(([key, member]) => [
+              key,
+              { favorite: member.favorite },
+            ]),
+          ),
         });
         await raw.clearRecent();
       }),
@@ -364,6 +457,8 @@ export function createTvRepository(raw: Repository): Repository {
     "refreshSource",
     "setSourceEnabled",
     "deleteSource",
+    "setSourceLanguages",
+    "saveLookedUpLanguages",
   ]);
   const changing = new Set<PropertyKey>([
     "importSource",

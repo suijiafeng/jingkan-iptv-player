@@ -1,0 +1,294 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+require("./register.cjs");
+const {
+  parseAppRelease,
+  newerRelease,
+} = require("../src/features/update/updateManifest.ts");
+const {
+  AppUpdateController,
+} = require("../src/features/update/appUpdateController.ts");
+
+const installed = {
+  packageName: "com.jingkan.personal",
+  versionName: "1.0.5",
+  versionCode: 7,
+  sdkInt: 24,
+  supportedAbis: ["arm64-v8a", "armeabi-v7a"],
+  canInstall: false,
+};
+const manifest = () => ({
+  schemaVersion: 1,
+  publishedAt: "2026-11-22T00:00:00Z",
+  releaseNotes: "改进播放体验。",
+  targets: {
+    phone: {
+      package: "com.jingkan.personal",
+      version: "1.0.6",
+      versionCode: 8,
+      minSdkVersion: 24,
+      abis: ["arm64-v8a"],
+      apkUrl:
+        "https://github.com/suijiafeng/jingkan-releases/releases/download/test/phone.apk",
+      sha256: "a".repeat(64),
+      sizeBytes: 4096,
+    },
+    tv: {
+      package: "com.jingkan.television",
+      version: "1.1.8",
+      versionCode: 16,
+      minSdkVersion: 24,
+      abis: ["arm64-v8a", "armeabi-v7a"],
+      apkUrl:
+        "https://github.com/suijiafeng/jingkan-releases/releases/download/test/tv.apk",
+      sha256: "b".repeat(64),
+      sizeBytes: 8192,
+    },
+  },
+});
+
+function fixture(overrides = {}) {
+  const calls = [];
+  let info = { ...installed };
+  const native = {
+    async getInstalledInfo() {
+      return info;
+    },
+    async startDownload(options) {
+      calls.push(["download", options]);
+      return "owned-download";
+    },
+    async getDownload() {
+      return { status: "complete", downloadedBytes: 4096, totalBytes: 4096 };
+    },
+    async verifyDownload(id) {
+      calls.push(["verify", id]);
+    },
+    async cancelDownload(id) {
+      calls.push(["cancel", id]);
+    },
+    async openInstallSettings() {
+      calls.push(["settings"]);
+    },
+    async installDownload(id) {
+      calls.push(["install", id]);
+    },
+    ...overrides,
+  };
+  const controller = new AppUpdateController({
+    target: "phone",
+    native,
+    fetchManifest: async () => manifest(),
+  });
+  return {
+    controller,
+    native,
+    calls,
+    allowInstall: () => {
+      info = { ...info, canInstall: true };
+    },
+  };
+}
+
+test("更新清单严格区分phone/TV，以实际versionCode判断更新并检查ABI/Android兼容", () => {
+  const value = manifest();
+  const phone = parseAppRelease(value, "phone");
+  const tv = parseAppRelease(value, "tv");
+  assert.equal(phone.package, "com.jingkan.personal");
+  assert.equal(tv.package, "com.jingkan.television");
+  assert.equal(newerRelease(phone, installed), true);
+  assert.equal(
+    newerRelease({ ...phone, version: "99.0.0", versionCode: 7 }, installed),
+    false,
+  );
+  assert.equal(newerRelease({ ...phone, versionCode: 6 }, installed), false);
+  assert.throws(() => newerRelease(tv, installed), /package/);
+  assert.throws(
+    () => newerRelease(phone, { ...installed, sdkInt: 23 }),
+    /android_version/,
+  );
+  assert.throws(
+    () => newerRelease(phone, { ...installed, supportedAbis: ["x86_64"] }),
+    /abi/,
+  );
+});
+
+test("损坏清单、错误平台、HTTP/凭据URL、无hash或异常体积不提供升级", () => {
+  for (const patch of [
+    { package: "com.jingkan.television" },
+    { sha256: "bad" },
+    { sizeBytes: 0 },
+    { sizeBytes: 1024 * 1024 * 1024 },
+    { versionCode: 8.5 },
+    { abis: [] },
+    { apkUrl: "http://example.com/update.apk" },
+    { apkUrl: "https://user:secret@example.com/update.apk" },
+  ]) {
+    const value = manifest();
+    Object.assign(value.targets.phone, patch);
+    assert.throws(() => parseAppRelease(value, "phone"), /manifest/);
+  }
+  const missing = manifest();
+  delete missing.targets.phone;
+  assert.throws(() => parseAppRelease(missing, "phone"), /not_published/);
+  assert.throws(
+    () => parseAppRelease({ ...manifest(), schemaVersion: 2 }, "phone"),
+    /manifest/,
+  );
+});
+
+test("查到更新不自动下载，下载校验后仍需显式安装；未知来源授权回来不自动安装", async () => {
+  const { controller, calls, allowInstall } = fixture();
+  await controller.check();
+  assert.equal(controller.getSnapshot().phase, "available");
+  assert.deepEqual(calls, []);
+  await controller.download();
+  assert.equal(controller.getSnapshot().phase, "ready");
+  assert.deepEqual(
+    calls.map((call) => call[0]),
+    ["download", "verify"],
+  );
+  await controller.install();
+  assert.equal(controller.getSnapshot().phase, "permission");
+  assert.equal(calls.at(-1)[0], "settings");
+  allowInstall();
+  await controller.refreshPermission();
+  assert.equal(controller.getSnapshot().phase, "ready");
+  assert.ok(!calls.some((call) => call[0] === "install"));
+  await controller.install();
+  assert.equal(controller.getSnapshot().phase, "installer");
+  controller.dispose();
+  assert.equal(calls.at(-1)[0], "install", "installer读取APK期间不能删除文件");
+});
+
+test("取消检查后迟到的API结果不得重新弹出可升级状态", async () => {
+  const { native } = fixture();
+  let complete;
+  const controller = new AppUpdateController({
+    target: "phone",
+    native,
+    fetchManifest: () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  });
+  const pending = controller.check();
+  await new Promise(setImmediate);
+  controller.cancel();
+  complete(manifest());
+  await pending;
+  assert.equal(controller.getSnapshot().phase, "idle");
+  assert.equal(controller.getSnapshot().release, undefined);
+});
+
+test("下载入队前退出页面，迟到的downloadId会被清理且不会进入校验或安装", async () => {
+  let complete;
+  const { controller, calls } = fixture({
+    startDownload: () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  });
+  await controller.check();
+  const pending = controller.download();
+  await new Promise(setImmediate);
+  controller.dispose();
+  complete("late-download");
+  await pending;
+  assert.deepEqual(calls, [["cancel", "late-download"]]);
+});
+
+test("hash/签名验证失败删除当前下载并保留可重试版本，不启动安装", async () => {
+  let fail = true;
+  const { controller, calls } = fixture({
+    async verifyDownload() {
+      if (fail) throw { code: "E_UPDATE_SIGNATURE" };
+    },
+  });
+  await controller.check();
+  await controller.download();
+  assert.equal(controller.getSnapshot().phase, "error");
+  assert.equal(controller.getSnapshot().error, "E_UPDATE_SIGNATURE");
+  assert.equal(controller.getSnapshot().retry, "download");
+  assert.equal(controller.getSnapshot().release.versionCode, 8);
+  assert.equal(calls.at(-1)[0], "cancel");
+  assert.ok(!calls.some((call) => call[0] === "install"));
+  fail = false;
+  await controller.download();
+  assert.equal(controller.getSnapshot().phase, "ready");
+});
+
+test("校验过程中返回取消，迟到的校验成功不恢复安装按钮", async () => {
+  let complete;
+  const { controller, calls } = fixture({
+    verifyDownload: () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  });
+  await controller.check();
+  const pending = controller.download();
+  await new Promise(setImmediate);
+  assert.equal(controller.getSnapshot().phase, "verifying");
+  controller.cancel();
+  complete();
+  await pending;
+  assert.equal(controller.getSnapshot().phase, "available");
+  assert.equal(calls.at(-1)[0], "cancel");
+  assert.ok(!calls.some((call) => call[0] === "install"));
+});
+
+test("无进度下载有界结束并清理，API失败可重新检查", async () => {
+  let now = 0;
+  const { native, calls } = fixture({
+    async getDownload() {
+      return { status: "paused", downloadedBytes: 0, totalBytes: 4096 };
+    },
+  });
+  let fail = true;
+  const controller = new AppUpdateController({
+    target: "phone",
+    native,
+    now: () => now,
+    delay: async () => {
+      now += 60_000;
+    },
+    fetchManifest: async () => {
+      if (fail) throw Error("offline");
+      return manifest();
+    },
+  });
+  await controller.check();
+  assert.equal(controller.getSnapshot().phase, "error");
+  fail = false;
+  await controller.check();
+  await controller.download();
+  assert.equal(controller.getSnapshot().error, "download_timeout");
+  assert.equal(calls.at(-1)[0], "cancel");
+});
+
+test("取消下载失败后重试仍清理旧任务；安装前校验失败回到重新下载", async () => {
+  let cancelAttempts = 0;
+  const { controller, allowInstall } = fixture({
+    async cancelDownload() {
+      if (++cancelAttempts === 1) throw Error("download service busy");
+    },
+    async installDownload() {
+      throw { code: "E_UPDATE_HASH" };
+    },
+  });
+  await controller.check();
+  await controller.download();
+  controller.cancel();
+  await new Promise(setImmediate);
+  assert.equal(controller.getSnapshot().error, "cancel");
+  await controller.check();
+  assert.equal(cancelAttempts, 2);
+  assert.equal(controller.getSnapshot().phase, "available");
+  await controller.download();
+  allowInstall();
+  await controller.install();
+  assert.equal(controller.getSnapshot().phase, "error");
+  assert.equal(controller.getSnapshot().retry, "download");
+  assert.equal(cancelAttempts, 3);
+});

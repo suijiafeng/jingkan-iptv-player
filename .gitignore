@@ -11,6 +11,8 @@ node_modules
 .cache/
 .metro-cache/
 *.tsbuildinfo
+__pycache__/
+*.pyc
 
 # 原生生成目录及构建产物
 /android/

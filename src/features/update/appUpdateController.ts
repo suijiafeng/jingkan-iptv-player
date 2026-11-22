@@ -1,0 +1,340 @@
+import { abortableDelay } from "../../lib/abort";
+import {
+  AppUpdateError,
+  newerRelease,
+  parseAppRelease,
+  type AppRelease,
+  type InstalledApp,
+  type UpdateTarget,
+} from "./updateManifest";
+
+export interface UpdateNative {
+  getInstalledInfo(): Promise<InstalledApp>;
+  startDownload(options: {
+    apkUrl: string;
+    sha256: string;
+    sizeBytes: number;
+    versionCode: number;
+    packageName: string;
+  }): Promise<string>;
+  getDownload(id: string): Promise<{
+    status: "pending" | "downloading" | "paused" | "complete" | "failed";
+    downloadedBytes: number;
+    totalBytes: number;
+    reason?: string;
+  }>;
+  verifyDownload(id: string): Promise<void>;
+  cancelDownload(id: string): Promise<void>;
+  openInstallSettings(): Promise<void>;
+  installDownload(id: string): Promise<void>;
+}
+
+type Phase =
+  | "idle"
+  | "checking"
+  | "current"
+  | "available"
+  | "downloading"
+  | "verifying"
+  | "ready"
+  | "permission"
+  | "installing"
+  | "installer"
+  | "error";
+export interface UpdateState {
+  phase: Phase;
+  installed?: InstalledApp;
+  release?: AppRelease;
+  error?: string;
+  retry?: "check" | "download" | "install";
+  downloadedBytes: number;
+  totalBytes: number;
+}
+
+function errorCode(error: unknown): string {
+  if (error instanceof AppUpdateError) return error.code;
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    typeof error.code === "string"
+  )
+    return error.code;
+  return "unknown";
+}
+
+/** One explicit update-page session. No startup checks, silent installs or app credentials. */
+export class AppUpdateController {
+  private state: UpdateState = {
+    phase: "idle",
+    downloadedBytes: 0,
+    totalBytes: 0,
+  };
+  private readonly listeners = new Set<() => void>();
+  private operation?: AbortController;
+  private downloadId?: string;
+  private disposed = false;
+  private installerLaunched = false;
+
+  constructor(
+    private readonly options: {
+      target: UpdateTarget;
+      native: UpdateNative;
+      fetchManifest: (signal: AbortSignal) => Promise<unknown>;
+      now?: () => number;
+      delay?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+    },
+  ) {}
+
+  getSnapshot = () => this.state;
+  activate() {
+    this.disposed = false;
+    if (
+      ["checking", "downloading", "verifying", "installing"].includes(
+        this.state.phase,
+      )
+    )
+      this.set({ phase: "idle" });
+  }
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  private set(patch: Partial<UpdateState>) {
+    if (this.disposed) return;
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+  private begin() {
+    this.operation?.abort();
+    const task = new AbortController();
+    this.operation = task;
+    return {
+      signal: task.signal,
+      current: () =>
+        !this.disposed && this.operation === task && !task.signal.aborted,
+    };
+  }
+  private async removeDownload() {
+    const id = this.downloadId;
+    this.downloadId = undefined;
+    if (id) {
+      try {
+        await this.options.native.cancelDownload(id);
+      } catch (error) {
+        // A later retry must still be able to remove the job; never replace a newer ID.
+        if (!this.downloadId) this.downloadId = id;
+        throw error;
+      }
+    }
+  }
+
+  check = async () => {
+    if (
+      this.disposed ||
+      ["checking", "downloading", "verifying", "installing"].includes(
+        this.state.phase,
+      )
+    )
+      return;
+    const task = this.begin();
+    this.set({
+      phase: "checking",
+      error: undefined,
+      retry: undefined,
+      release: undefined,
+    });
+    try {
+      await this.removeDownload();
+      const installed = await this.options.native.getInstalledInfo();
+      if (!task.current()) return;
+      this.set({ installed });
+      const release = parseAppRelease(
+        await this.options.fetchManifest(task.signal),
+        this.options.target,
+      );
+      if (!task.current()) return;
+      const newer = newerRelease(release, installed);
+      this.set({
+        phase: newer ? "available" : "current",
+        release: newer ? release : undefined,
+      });
+    } catch (error) {
+      if (task.current())
+        this.set({ phase: "error", error: errorCode(error), retry: "check" });
+    }
+  };
+
+  download = async () => {
+    const release = this.state.release;
+    if (
+      this.disposed ||
+      !release ||
+      !["available", "error"].includes(this.state.phase)
+    )
+      return;
+    const task = this.begin();
+    this.set({
+      phase: "downloading",
+      downloadedBytes: 0,
+      totalBytes: release.sizeBytes,
+      error: undefined,
+      retry: undefined,
+    });
+    try {
+      await this.removeDownload();
+      if (!task.current()) return;
+      const installed = await this.options.native.getInstalledInfo();
+      if (!task.current()) return;
+      if (!newerRelease(release, installed)) {
+        this.set({ phase: "current", installed, release: undefined });
+        return;
+      }
+      const id = await this.options.native.startDownload({
+        apkUrl: release.apkUrl,
+        sha256: release.sha256,
+        sizeBytes: release.sizeBytes,
+        versionCode: release.versionCode,
+        packageName: release.package,
+      });
+      if (!task.current()) {
+        await this.options.native.cancelDownload(id);
+        return;
+      }
+      this.downloadId = id;
+      this.installerLaunched = false;
+      const now = this.options.now ?? Date.now;
+      const started = now();
+      let lastProgress = started;
+      let bytes = 0;
+      while (task.current()) {
+        const progress = await this.options.native.getDownload(id);
+        if (!task.current()) return;
+        if (progress.status === "failed") throw new AppUpdateError("download");
+        if (progress.downloadedBytes > release.sizeBytes)
+          throw new AppUpdateError("E_UPDATE_SIZE");
+        if (progress.downloadedBytes > bytes) lastProgress = now();
+        bytes = Math.max(bytes, progress.downloadedBytes);
+        this.set({ downloadedBytes: bytes });
+        if (progress.status === "complete") break;
+        if (now() - started > 15 * 60_000 || now() - lastProgress > 120_000)
+          throw new AppUpdateError("download_timeout");
+        await (this.options.delay ?? abortableDelay)(700, task.signal);
+      }
+      if (!task.current()) return;
+      this.set({ phase: "verifying" });
+      await this.options.native.verifyDownload(id);
+      if (task.current())
+        this.set({ phase: "ready", downloadedBytes: release.sizeBytes });
+    } catch (error) {
+      if (!task.current()) return;
+      const failure = errorCode(error);
+      await this.removeDownload().catch(() => {});
+      if (task.current())
+        this.set({ phase: "error", error: failure, retry: "download" });
+    }
+  };
+
+  cancel = () => {
+    if (this.disposed || this.state.phase === "installing") return;
+    this.operation?.abort();
+    this.operation = undefined;
+    this.set({
+      phase: this.state.release ? "available" : "idle",
+      error: undefined,
+      retry: undefined,
+      downloadedBytes: 0,
+    });
+    void this.removeDownload().catch(() => {
+      if (!this.operation)
+        this.set({ phase: "error", error: "cancel", retry: "check" });
+    });
+  };
+
+  refreshPermission = async () => {
+    if (this.disposed || this.state.phase !== "permission") return;
+    try {
+      const installed = await this.options.native.getInstalledInfo();
+      if (!this.disposed && this.state.phase === "permission")
+        this.set({
+          installed,
+          phase: installed.canInstall ? "ready" : "permission",
+        });
+    } catch {
+      if (this.state.phase === "permission")
+        this.set({ error: "permission_status" });
+    }
+  };
+
+  openSettings = async () => {
+    if (this.disposed || this.state.phase !== "permission") return;
+    try {
+      await this.options.native.openInstallSettings();
+    } catch (error) {
+      this.set({ error: errorCode(error) });
+    }
+  };
+
+  install = async () => {
+    if (
+      this.disposed ||
+      !this.downloadId ||
+      !["ready", "installer", "error"].includes(this.state.phase)
+    )
+      return;
+    const task = this.begin();
+    this.set({ phase: "installing", error: undefined, retry: undefined });
+    try {
+      const installed = await this.options.native.getInstalledInfo();
+      if (!task.current()) return;
+      if (this.state.release && !newerRelease(this.state.release, installed)) {
+        await this.removeDownload();
+        if (task.current())
+          this.set({ phase: "current", installed, release: undefined });
+        return;
+      }
+      if (!installed.canInstall) {
+        this.set({ phase: "permission", installed });
+        try {
+          await this.options.native.openInstallSettings();
+        } catch (error) {
+          if (task.current()) this.set({ error: errorCode(error) });
+        }
+        return;
+      }
+      await this.options.native.installDownload(this.downloadId);
+      this.installerLaunched = true;
+      if (task.current()) this.set({ phase: "installer", installed });
+    } catch (error) {
+      const code = errorCode(error);
+      const redownload = [
+        "E_UPDATE_HASH",
+        "E_UPDATE_SIZE",
+        "E_UPDATE_PACKAGE",
+        "E_UPDATE_VERSION",
+        "E_UPDATE_SIGNATURE",
+        "E_UPDATE_MISSING",
+        "E_UPDATE_CANCELLED",
+        "E_UPDATE_ANDROID_VERSION",
+        "E_UPDATE_ABI",
+      ].includes(code);
+      if (task.current() && redownload)
+        await this.removeDownload().catch(() => {});
+      if (task.current())
+        this.set({
+          phase: code === "E_UPDATE_PERMISSION" ? "permission" : "error",
+          error: code,
+          retry: redownload ? "download" : "install",
+        });
+    }
+  };
+
+  /** A launched installer may still be reading the APK after this page closes. */
+  dispose() {
+    this.disposed = true;
+    this.operation?.abort();
+    this.listeners.clear();
+    if (!this.installerLaunched && this.state.phase !== "installing")
+      void this.removeDownload().catch(() => {});
+  }
+}

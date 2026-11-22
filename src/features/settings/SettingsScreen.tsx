@@ -8,6 +8,7 @@ import { Chevron, SettingRow, SettingSection } from "./SettingRows";
 import type { Repository } from "../../data/repository";
 import { BackupControls } from "./BackupControls";
 import { About } from "./About";
+import { UpdateSettings } from "../update/UpdateSettings";
 import { MINI_WINDOW_SPACE } from "../home/useFloatingWindow";
 import { SettingIcon } from "./SettingIcon";
 
@@ -181,6 +182,7 @@ export function SettingsScreen(props: Props) {
           <BackupControls repo={props.repo} onRestore={props.onRestoreBackup} />
         )}
         <About />
+        <UpdateSettings />
         <SettingRow
           title={t("清除所有数据")}
           icon={<SettingIcon name="clear" color={colors.bad} />}
