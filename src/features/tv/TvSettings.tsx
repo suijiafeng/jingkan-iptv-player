@@ -17,7 +17,6 @@ import {
   TVFocusGuideView,
   View,
 } from "react-native";
-import Constants from "expo-constants";
 import { downloadPlaylist, ImportIOError } from "../../data/importIO";
 import { RepositoryError, type Repository } from "../../data/repository";
 import { M3UParseError, parseM3U } from "../../domain/m3u";
@@ -116,8 +115,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const [committing, setCommitting] = useState(false);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
-    const [help, setHelp] = useState(false);
-    const [updates, setUpdates] = useState(false);
     const updatePanel = useRef<UpdatePanelHandle>(null);
     const [detailFocus, setDetailFocus] = useState<
       "channels" | "refresh" | "edit" | "enabled" | "remove"
@@ -294,15 +291,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         restoreFocus();
         return true;
       }
-      if (section === "about" && updates) {
-        if (!updatePanel.current?.back()) {
-          setUpdates(false);
-          restoreFocus();
-        }
-      } else if (section === "about" && help) {
-        setHelp(false);
-        restoreFocus();
-      } else if (section === "sources" && (page === "add" || page === "edit")) {
+      if (section === "about" && updatePanel.current?.back()) return true;
+      if (section === "sources" && (page === "add" || page === "edit")) {
         navigate(closeForm);
       } else if (section === "sources" && page === "channels") {
         setPage("detail");
@@ -324,8 +314,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         setSection(next);
         setPreferenceFocus("first");
         setPage("list");
-        setHelp(false);
-        setUpdates(false);
         clearMessage();
         restoreFocus();
       });
@@ -567,17 +555,15 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           ? "播放设置"
           : section === "display"
             ? "显示设置"
-            : updates
-              ? "检查更新"
-              : help
-                ? "操作说明"
-                : "关于静看";
+            : "关于静看 TV";
     const bodyText = { fontSize: 14 * scale, lineHeight: 21 * scale };
     const smallText = { fontSize: 12 * scale, lineHeight: 18 * scale };
     const baseDisabled = !!busy || !!confirmation;
 
     return (
-      <View style={styles.root}>
+      <View
+        style={[styles.root, section === "about" && styles.aboutBackground]}
+      >
         <View
           style={styles.layout}
           pointerEvents={confirmation ? "none" : "auto"}
@@ -947,59 +933,42 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 ) : null}
 
                 {section === "about" ? (
-                  updates ? (
-                    <UpdatePanel ref={updatePanel} tv />
-                  ) : help ? (
-                    <>
-                      <Text style={[styles.text, bodyText]}>
-                        观看时按 OK：打开频道浮框。
+                  <View style={styles.about}>
+                    <UpdatePanel ref={updatePanel} tv compactTv />
+                    <View style={styles.aboutGuide}>
+                      <Text
+                        style={[styles.text, bodyText, styles.aboutHeading]}
+                      >
+                        遥控器
                       </Text>
-                      <Text style={[styles.text, bodyText]}>
-                        观看时上下键换台、左右键调音量；浮框内方向键选择分类和频道。
-                      </Text>
-                      <Text style={[styles.text, bodyText]}>
-                        左侧使用固定分类。“全部中文”默认展示按频道信息识别的中文频道；其他语种或语言未识别的频道可在“国际频道”找到。
-                      </Text>
-                      <Text style={[styles.text, bodyText]}>
-                        “收藏”保留你收藏的全部频道，不受语言分类影响。
-                      </Text>
-                      <Text style={[styles.text, bodyText]}>
-                        频道上短按 OK：播放；长按 OK：收藏或取消收藏。
-                      </Text>
-                      <Text style={[styles.text, bodyText]}>
-                        返回键：先收起键盘，再返回上一层。
-                      </Text>
-                      <Text style={[styles.text, bodyText]}>
-                        长频道名聚焦后滚动，移开焦点后复位。
-                      </Text>
-                      <TvButton
-                        title="返回关于"
-                        preferred
-                        onPress={() => setHelp(false)}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <Text style={[styles.text, { fontSize: 22 * scale }]}>
-                        静看 TV
-                      </Text>
-                      <Text style={[styles.secondary, bodyText]}>
-                        电视版 {Constants.expoConfig?.version ?? "1.1.1"}
-                      </Text>
-                      <TvButton
-                        title="检查更新"
-                        preferred
-                        onPress={() => setUpdates(true)}
-                      />
-                      <TvButton
-                        title="操作说明"
-                        onPress={() => setHelp(true)}
-                      />
-                      <Text style={[styles.secondary, smallText]}>
-                        播放源、收藏和观看记录保存在本机。
-                      </Text>
-                    </>
-                  )
+                      {[
+                        ["确认 OK", "打开频道列表，再按播放"],
+                        ["长按 OK", "收藏或取消收藏"],
+                        ["方向键", "观看时上下换台、左右调音量"],
+                        ["返回键", "收起键盘或返回上一层"],
+                      ].map(([key, description]) => (
+                        <View key={key} style={styles.guideRow}>
+                          <Text
+                            style={[styles.text, smallText, styles.guideKey]}
+                          >
+                            {key}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.secondary,
+                              smallText,
+                              styles.guideDescription,
+                            ]}
+                          >
+                            {description}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                    <Text style={[styles.secondary, smallText]}>
+                      节目源、收藏和设置保存在本机。
+                    </Text>
+                  </View>
                 ) : null}
               </ScrollView>
             )}
@@ -1009,7 +978,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               accessibilityElementsHidden={!!busy || !!confirmation}
               importantForAccessibility={busy || confirmation ? "no" : "auto"}
             >
-              {busy || confirmation ? " " : "返回键 · 上一级"}
+              {busy || confirmation
+                ? " "
+                : section === "about"
+                  ? "返回键 · 取消或返回"
+                  : "返回键 · 上一级"}
             </Text>
           </TVFocusGuideView>
         </View>
@@ -1094,6 +1067,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  aboutBackground: { backgroundColor: "rgba(11,17,21,0.38)" },
   layout: { flex: 1, flexDirection: "row", padding: 12 },
   sidebar: {
     width: 103,
@@ -1115,6 +1089,17 @@ const styles = StyleSheet.create({
   },
   secondary: { color: tvColors.secondary },
   footer: { color: tvColors.secondary, paddingTop: 6, textAlign: "right" },
+  about: { gap: 16 },
+  aboutGuide: {
+    gap: 5,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(234,243,244,0.18)",
+    paddingTop: 12,
+  },
+  aboutHeading: { fontWeight: "600", marginBottom: 2 },
+  guideRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
+  guideKey: { width: 64 },
+  guideDescription: { flex: 1 },
   input: {
     minHeight: 38,
     paddingVertical: 7,
