@@ -57,8 +57,13 @@ export interface UpdatePanelHandle {
   back(): boolean;
 }
 
-export const UpdatePanel = forwardRef<UpdatePanelHandle, { tv?: boolean }>(
-  function UpdatePanel({ tv = false }, ref) {
+interface UpdatePanelProps {
+  tv?: boolean;
+  compactTv?: boolean;
+}
+
+export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
+  function UpdatePanel({ tv = false, compactTv = false }, ref) {
     const scale = useContext(TvTextScaleContext);
     const [controller] = useState(
       () =>
@@ -184,6 +189,85 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, { tv?: boolean }>(
     );
     const installed =
       state.installed?.versionName ?? Constants.expoConfig?.version ?? "—";
+    if (tv && compactTv) {
+      return (
+        <View style={styles.compactContent}>
+          <View style={styles.compactHeader}>
+            <Text style={body}>当前版本 {installed}</Text>
+            {!state.error && state.phase !== "idle" ? (
+              <View
+                style={styles.compactStatus}
+                accessibilityLiveRegion="polite"
+              >
+                {(cancellable || state.phase === "installing") && (
+                  <ActivityIndicator size="small" color={tvColors.accent} />
+                )}
+                <Text
+                  style={[muted, state.phase === "current" && styles.current]}
+                >
+                  {title}
+                  {release ? ` · ${release.version}` : ""}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          {state.error ? (
+            <Text accessibilityRole="alert" style={[muted, styles.error]}>
+              {MESSAGES[state.error] ?? "更新失败，请稍后重试。"}
+            </Text>
+          ) : null}
+          {state.phase === "downloading" ? (
+            <>
+              <View
+                accessibilityRole="progressbar"
+                accessibilityValue={{ min: 0, max: 100, now: progress }}
+                style={styles.track}
+              >
+                <View style={[styles.fill, { width: `${progress}%` }]} />
+              </View>
+              <Text style={muted}>
+                {progress}% · {(state.downloadedBytes / 1048576).toFixed(1)} /{" "}
+                {(state.totalBytes / 1048576).toFixed(1)} MB
+              </Text>
+            </>
+          ) : null}
+          {state.phase === "permission" ? (
+            <Text style={muted}>
+              请在系统设置中允许来自静看的安装，返回后点击“安装更新”。
+            </Text>
+          ) : state.phase === "installer" ? (
+            <Text style={muted}>请在系统页面确认安装；取消后可重新打开。</Text>
+          ) : null}
+          {state.phase === "installing" ? (
+            <View
+              style={styles.compactAction}
+              focusable
+              hasTVPreferredFocus
+              accessibilityLabel={title}
+            />
+          ) : (
+            <TvButton
+              title={state.phase === "idle" ? "检查更新" : label}
+              detail={
+                release &&
+                (state.phase === "available" || state.retry === "download")
+                  ? `${(release.sizeBytes / 1048576).toFixed(1)} MB`
+                  : undefined
+              }
+              style={styles.compactAction}
+              preferred
+              onPress={action}
+            />
+          )}
+          {release?.releaseNotes ? (
+            <View style={styles.compactNotes}>
+              <Text style={muted}>更新说明</Text>
+              <Text style={muted}>{release.releaseNotes}</Text>
+            </View>
+          ) : null}
+        </View>
+      );
+    }
     return (
       <View style={styles.content}>
         <Text style={muted}>
@@ -298,6 +382,22 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, { tv?: boolean }>(
 
 const styles = StyleSheet.create({
   content: { gap: 12 },
+  compactContent: { gap: 7 },
+  compactHeader: { gap: 5 },
+  compactStatus: {
+    flexDirection: "row",
+    gap: 7,
+    alignItems: "center",
+    flexWrap: "wrap",
+  },
+  compactAction: {
+    alignSelf: "stretch",
+    minHeight: 34,
+    backgroundColor: "rgba(137,235,224,0.08)",
+  },
+  compactNotes: { gap: 3, paddingTop: 3 },
+  current: { color: tvColors.accent },
+  error: { color: tvColors.warning },
   status: {
     flexDirection: "row",
     gap: 10,
