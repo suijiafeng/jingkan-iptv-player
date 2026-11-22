@@ -305,8 +305,12 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
   @Suppress("DEPRECATION")
   private fun validateApk(file: File, download: Download) {
     val pm = reactApplicationContext.packageManager
+    // Some Android frameworks only collect archive certificates when the legacy
+    // flag is present, even when callers request modern SigningInfo as well.
     val archive = pm.getPackageArchiveInfo(file.absolutePath,
-      if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES)
+      if (Build.VERSION.SDK_INT >= 28)
+        (PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES)
+      else PackageManager.GET_SIGNATURES)
       ?: throw AppUpdateFailure("E_UPDATE_PACKAGE", "Android could not read the downloaded APK")
     val installed = packageInfo()
     AppUpdatePolicy.validatePackage(download.spec, archive.packageName, version(archive),
