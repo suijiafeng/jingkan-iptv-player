@@ -1,0 +1,147 @@
+/* global __dirname */
+const fs = require("node:fs");
+const path = require("node:path");
+const {
+  AndroidConfig,
+  withAndroidManifest,
+  withDangerousMod,
+  withMainApplication,
+} = require("expo/config-plugins");
+
+const FILES = ["AppUpdateModule.kt", "AppUpdatePolicy.kt"];
+const PATHS = `<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+  <files-path name="verified_updates" path="app-updates/" />
+</paths>
+`;
+
+function registerUpdatePackage(contents) {
+  const match = /^([ \t]+)PackageList\(this\)\.packages\.apply \{\r?$/m.exec(
+    contents,
+  );
+  if (!match)
+    throw new Error(
+      "App update requires the expected MainApplication PackageList",
+    );
+  const [header, indent] = match;
+  const start = match.index + header.length;
+  const newline = header.endsWith("\r") ? "\r\n" : "\n";
+  const lines = contents.slice(start + 1).split(newline);
+  const end = lines.indexOf(`${indent}}`);
+  if (
+    end < 0 ||
+    lines
+      .slice(0, end)
+      .some((line) => line.trim() && !line.startsWith(`${indent}  `))
+  )
+    throw new Error("App update requires the expected PackageList body");
+  if (
+    lines
+      .slice(0, end)
+      .some((line) => line.trim() === "add(JingkanAppUpdatePackage())")
+  )
+    return contents;
+  return `${contents.slice(0, start + 1)}${indent}  add(JingkanAppUpdatePackage())${newline}${lines.join(newline)}`;
+}
+
+function configureManifest(manifest, packageName) {
+  AndroidConfig.Permissions.ensurePermission(
+    manifest,
+    "android.permission.INTERNET",
+  );
+  AndroidConfig.Permissions.ensurePermission(
+    manifest,
+    "android.permission.REQUEST_INSTALL_PACKAGES",
+  );
+  const application =
+    AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
+  const authority = `${packageName}.jingkan.update.files`;
+  const name = `${packageName}.JingkanUpdateFileProvider`;
+  const providers = application.provider || [];
+  const matches = providers.filter(
+    (provider) =>
+      provider.$?.["android:authorities"] === authority ||
+      provider.$?.["android:name"] === name,
+  );
+  if (
+    matches.length > 1 ||
+    (matches.length &&
+      (matches[0].$["android:authorities"] !== authority ||
+        matches[0].$["android:name"] !== name))
+  )
+    throw new Error(
+      "App update FileProvider conflicts with an existing provider",
+    );
+  const provider = {
+    $: {
+      "android:name": name,
+      "android:authorities": authority,
+      "android:exported": "false",
+      "android:grantUriPermissions": "true",
+    },
+    "meta-data": [
+      {
+        $: {
+          "android:name": "android.support.FILE_PROVIDER_PATHS",
+          "android:resource": "@xml/jingkan_update_paths",
+        },
+      },
+    ],
+  };
+  application.provider = [
+    ...providers.filter((item) => item !== matches[0]),
+    provider,
+  ];
+  return manifest;
+}
+
+module.exports = (config) => {
+  config = withAndroidManifest(config, (config) => {
+    const packageName = AndroidConfig.Package.getPackage(config);
+    if (!packageName)
+      throw new Error("App update requires an Android package name");
+    config.modResults = configureManifest(config.modResults, packageName);
+    return config;
+  });
+  config = withMainApplication(config, (config) => {
+    if (config.modResults.language !== "kt")
+      throw new Error("App update requires a Kotlin MainApplication");
+    config.modResults.contents = registerUpdatePackage(
+      config.modResults.contents,
+    );
+    return config;
+  });
+  return withDangerousMod(config, [
+    "android",
+    (config) => {
+      const packageName = AndroidConfig.Package.getPackage(config);
+      if (!packageName || !/^[a-zA-Z_]\w*(\.[a-zA-Z_]\w*)+$/.test(packageName))
+        throw new Error("App update requires a valid Android package name");
+      const root = config.modRequest.platformProjectRoot;
+      const target = path.join(
+        root,
+        "app/src/main/java",
+        ...packageName.split("."),
+      );
+      const xml = path.join(root, "app/src/main/res/xml");
+      fs.mkdirSync(target, { recursive: true });
+      fs.mkdirSync(xml, { recursive: true });
+      for (const file of FILES) {
+        const template = fs.readFileSync(
+          path.join(__dirname, "android", file),
+          "utf8",
+        );
+        fs.writeFileSync(
+          path.join(target, file),
+          `package ${packageName}\n\n${template}`,
+        );
+      }
+      fs.writeFileSync(path.join(xml, "jingkan_update_paths.xml"), PATHS);
+      return config;
+    },
+  ]);
+};
+
+module.exports.registerUpdatePackage = registerUpdatePackage;
+module.exports.configureManifest = configureManifest;
+module.exports.PATHS = PATHS;

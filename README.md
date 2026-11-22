@@ -9,6 +9,8 @@
 
 > **三端共用一份代码**：手机与电视分别保留触屏和遥控界面，共用频道库、节目单解析与播放底层。电视版（v1.1.7）见 [Android TV 说明](./README.android-tv.md)，本地及 GitHub Actions 打包见 [统一构建说明](./BUILDING.md)。
 
+**下载安装包：[公开下载与版本记录](https://github.com/suijiafeng/jingkan-releases/releases)。** 手机选择名称含 `phone` 的 APK，电视选择名称含 `tv` 的 APK；iOS `.app.zip` 仅供 Mac 上的模拟器使用，不能安装到 iPhone。新版 Android 应用也可在设置中检查更新。
+
 静看 TV 是一款面向 Android 和 iOS 的 IPTV 播放器，支持从链接或文件导入节目单，提供频道筛选、收藏、多线路切换和横屏播放。节目来源、频道、收藏、最近播放与偏好保存在本机，无需注册账号。
 
 **应用不内置节目来源。** 请自行添加可信且有权使用的节目单。

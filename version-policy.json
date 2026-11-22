@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "baseCommit": "2dd1759092d7e73097d8caff2df4706046a1cc8e",
+  "phone": { "version": "1.0.5", "versionCode": 7 },
+  "tv": { "version": "1.1.7", "versionCode": 15 },
+  "ios": { "version": "1.0.5", "buildNumber": "5" }
+}

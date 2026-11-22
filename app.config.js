@@ -1,15 +1,35 @@
+const { automaticVersions } = require("./scripts/auto-version.cjs");
+
 module.exports = ({ config }) => {
   const teamId = process.env.EXPO_IOS_TEAM_ID?.trim();
   const bundleIdentifier = process.env.EXPO_IOS_BUNDLE_IDENTIFIER?.trim();
   const isTV = ["1", "true"].includes(process.env.EXPO_TV);
   const isTvQA = isTV && process.env.EXPO_TV_QA === "1";
+  const versions = automaticVersions();
+  const updateEndpoint =
+    process.env.JINGKAN_UPDATE_ENDPOINT === undefined
+      ? "https://github.com/suijiafeng/jingkan-releases/releases/latest/download/update-manifest.json"
+      : process.env.JINGKAN_UPDATE_ENDPOINT.trim();
+  const extra = { ...config.extra, jingkanUpdateEndpoint: updateEndpoint };
+  const plugins = [...config.plugins, "./plugins/withAppUpdate"];
 
   return {
     ...config,
+    ...(versions
+      ? {
+          version: versions.phone.version,
+          android: {
+            ...config.android,
+            versionCode: versions.phone.versionCode,
+          },
+        }
+      : {}),
+    extra,
+    plugins,
     ...(isTV
       ? {
           name: isTvQA ? "静看电视版测试" : "静看电视版",
-          version: "1.1.7",
+          version: versions?.tv.version ?? "1.1.7",
           scheme: isTvQA ? "jingkan-tv-qa" : "jingkan-tv",
           orientation: "landscape",
           icon: "./assets/tv-icon.png",
@@ -18,16 +38,16 @@ module.exports = ({ config }) => {
             package: isTvQA
               ? "com.jingkan.television.qa"
               : "com.jingkan.television",
-            versionCode: 15,
+            versionCode: versions?.tv.versionCode ?? 15,
             adaptiveIcon: {
               ...config.android.adaptiveIcon,
               foregroundImage: "./assets/tv-adaptive-icon.png",
               monochromeImage: "./assets/tv-adaptive-icon.png",
             },
           },
-          extra: { ...config.extra, jingkanAndroidTv: true },
+          extra: { ...extra, jingkanAndroidTv: true },
           plugins: [
-            ...config.plugins,
+            ...plugins,
             "./plugins/withTvLandscape",
             "./plugins/withTvAudio",
             [
@@ -39,6 +59,7 @@ module.exports = ({ config }) => {
       : {}),
     ios: {
       ...config.ios,
+      ...(versions ? { buildNumber: versions.ios.buildNumber } : {}),
       ...(teamId ? { appleTeamId: teamId } : {}),
       ...(bundleIdentifier ? { bundleIdentifier } : {}),
     },
