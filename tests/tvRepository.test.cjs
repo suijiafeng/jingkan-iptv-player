@@ -13,6 +13,25 @@ const { tvCctvAlias } = require("../src/features/tv/tvChannelAliases.ts");
 const { searchTvChannels } = require("../src/features/tv/tvSearch.ts");
 const { TvAvailability } = require("../src/features/tv/tvAvailability.ts");
 
+async function importNamed(
+  repository,
+  tag,
+  { name = "城市新闻", id = tag, country = "", language = "" } = {},
+) {
+  const source = await repository.importSource({
+    name: tag,
+    kind: "url",
+    location: `https://example.com/${tag}.m3u`,
+    preview: await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="${id}" tvg-country="${country}" tvg-language="${language}",${name}
+https://example.com/${tag}.m3u8`),
+  });
+  return {
+    source,
+    row: (await repository.listChannels({ sourceId: source.id }))[0],
+  };
+}
+
 async function fixture(context) {
   const database = new DatabaseSync(":memory:");
   context.after(() => database.close());
@@ -407,4 +426,310 @@ test("并行读取的旧快照不能覆盖后完成的来源停用", async (cont
   release();
   assert.ok((await oldRead).every((row) => row.sourceId !== custom.id));
   assert.equal((await tv.listChannelSources("tv:cctv:1")).length, 2);
+});
+
+test("普通同名不同ID统一列表搜索分类与多线路，规范空白大小写但保留原身份", async (context) => {
+  const { raw, tv } = await fixture(context);
+  const first = await importNamed(tv, "ordinary-a", {
+    name: " Ｃｉｔｙ   Ｎｅｗｓ ",
+    id: "CityNews.cn",
+    language: "zho",
+  });
+  const second = await importNamed(tv, "ordinary-b", {
+    name: "city news",
+    id: "local-news",
+  });
+  const originals = await raw.listChannels({ sourceId: first.source.id });
+  originals.push(...(await raw.listChannels({ sourceId: second.source.id })));
+  assert.equal(new Set(originals.map((row) => row.groupKey)).size, 2);
+  const merged = await tv.getChannel(first.row.id);
+  assert.ok(merged.groupKey.startsWith("tv:name:"));
+  assert.equal((await tv.getChannel(second.row.id)).groupKey, merged.groupKey);
+  assert.equal(
+    (await tv.listChannels()).filter((row) => row.groupKey === merged.groupKey)
+      .length,
+    1,
+  );
+  const routes = await tv.listChannelSources(merged.groupKey);
+  assert.deepEqual(
+    new Set(routes.map((row) => row.id)),
+    new Set(originals.map((row) => row.id)),
+  );
+  assert.equal(new Set(routes.map((row) => row.streamUrl)).size, 2);
+  assert.equal(
+    searchTvChannels(
+      await tv.listChannels({ includeVariants: true }),
+      "city news",
+    ).length,
+    1,
+  );
+  assert.ok(
+    (await tv.listChannelCatalogMetadata({ sourceId: second.source.id })).every(
+      (row) => row.groupKey === merged.groupKey,
+    ),
+  );
+  for (const row of originals) {
+    assert.equal((await raw.getChannel(row.id)).groupKey, row.groupKey);
+    assert.equal(rawTvGroupKey(await tv.getChannel(row.id)), row.groupKey);
+  }
+});
+
+test("同名合并收藏重启继承，启停删源保留备用历史，单例取消后再合并不复活收藏", async (context) => {
+  const { raw } = await fixture(context);
+  const first = await importNamed(raw, "name-state-a", {
+    country: "CN",
+    language: "zho",
+  });
+  const second = await importNamed(raw, "name-state-b");
+  await raw.toggleFavorite(first.row.id);
+  await raw.recordRecent(first.row.id);
+  const rawFavorites = (await raw.listFavorites()).map((row) => row.id);
+  const rawRecent = (await raw.listRecent())[0];
+  let tv = createTvRepository(raw);
+  const key = (await tv.getChannel(first.row.id)).groupKey;
+  assert.equal((await tv.listFavorites()).length, 1);
+  assert.equal(await tv.toggleFavorite(second.row.id), false);
+  tv = createTvRepository(raw);
+  assert.equal((await tv.listFavorites()).length, 0);
+  assert.deepEqual(
+    (await raw.listFavorites()).map((row) => row.id),
+    rawFavorites,
+  );
+  assert.equal(await tv.toggleFavorite(second.row.id), true);
+  await tv.setSourceEnabled(first.source.id, false);
+  assert.deepEqual(
+    (await tv.listChannelSources(key)).map((row) => row.id),
+    [second.row.id],
+  );
+  assert.equal((await tv.listFavorites()).length, 1);
+  await tv.setSourceEnabled(first.source.id, true);
+  assert.equal((await tv.listChannelSources(key)).length, 2);
+  await tv.deleteSource(first.source.id);
+  tv = createTvRepository(raw);
+  assert.equal((await tv.listFavorites()).length, 1);
+  assert.equal((await tv.listRecent())[0].lastPlayedAt, rawRecent.lastPlayedAt);
+  assert.deepEqual(
+    (await tv.listChannelSources(first.row.groupKey)).map((row) => row.id),
+    [second.row.id],
+  );
+  assert.deepEqual(
+    (await tv.listChannelSources(key)).map((row) => row.id),
+    [second.row.id],
+  );
+  assert.equal(await tv.toggleFavorite(second.row.id), false);
+  await importNamed(tv, "name-state-c", { country: "CN", language: "zho" });
+  tv = createTvRepository(raw);
+  assert.equal((await tv.listFavorites()).length, 0);
+  assert.equal((await raw.getChannel(second.row.id)).favorite, false);
+  assert.equal(
+    (await tv.listChannelSources((await tv.getChannel(second.row.id)).groupKey))
+      .length,
+    2,
+  );
+  await tv.clearRecent();
+  assert.equal((await createTvRepository(raw).listRecent()).length, 0);
+});
+
+test("明确国家和语言版本分开，缺少metadata不桥接，单一可信组可接收未知线路", async (context) => {
+  const { tv } = await fixture(context);
+  const cn1 = await importNamed(tv, "region-cn-1", {
+    country: "CN",
+    language: "zho",
+  });
+  const cn2 = await importNamed(tv, "region-cn-2", {
+    country: "CN",
+    language: "zho",
+  });
+  const us = await importNamed(tv, "region-us", {
+    country: "US",
+    language: "eng",
+  });
+  const cantonese = await importNamed(tv, "region-yue", {
+    country: "CN",
+    language: "yue",
+  });
+  const unknown = await importNamed(tv, "region-unknown");
+  const cnKey = (await tv.getChannel(cn1.row.id)).groupKey;
+  assert.equal((await tv.getChannel(cn2.row.id)).groupKey, cnKey);
+  assert.equal((await tv.listChannelSources(cnKey)).length, 2);
+  const distinct = await Promise.all(
+    [cn1, us, cantonese, unknown].map(
+      async ({ row }) => (await tv.getChannel(row.id)).groupKey,
+    ),
+  );
+  assert.equal(new Set(distinct).size, 4);
+  const known = await importNamed(tv, "single-known", {
+    name: "唯一新闻",
+    country: "CN",
+    language: "zho",
+  });
+  const missing = await importNamed(tv, "single-unknown", { name: "唯一新闻" });
+  assert.equal(
+    (await tv.getChannel(known.row.id)).groupKey,
+    (await tv.getChannel(missing.row.id)).groupKey,
+  );
+});
+
+test("同名保护明确feed后缀与CCTV4地区，名称保留加号、质量、地区及时移标记", async (context) => {
+  const { tv } = await fixture(context);
+  const versions = [];
+  for (const [index, name] of [
+    "新闻",
+    "新闻+",
+    "新闻+1",
+    "新闻 亚洲",
+    "新闻 HD",
+    "新闻HD",
+  ].entries())
+    versions.push(await importNamed(tv, `literal-${index}`, { name }));
+  for (const [index, id] of [
+    "World.cn@East",
+    "World.cn@West",
+    "World.cn",
+    "CCTV4Asia.cn",
+    "CCTV4Europe.cn",
+    "CCTV4America.cn",
+    "CCTV4",
+  ].entries())
+    versions.push(
+      await importNamed(tv, `feed-${index}`, {
+        id,
+        name: "统一名称",
+        country: "CN",
+      }),
+    );
+  const keys = await Promise.all(
+    versions.map(async ({ row }) => (await tv.getChannel(row.id)).groupKey),
+  );
+  // Two unqualified IDs with exactly the same name may merge; all explicit feeds stay separate.
+  assert.equal(new Set(keys.slice(0, 6)).size, 6);
+  assert.notEqual(keys[6], keys[7]);
+  assert.notEqual(keys[6], keys[8]);
+  assert.equal(new Set(keys.slice(9, 12)).size, 3);
+  assert.ok(keys.slice(9, 12).every((key) => key !== keys[12]));
+  const ordinarySports = await importNamed(tv, "literal-five", {
+    id: "CCTV5",
+    name: "CCTV-5 体育",
+  });
+  const mislabeledPlus = await importNamed(tv, "literal-fiveplus", {
+    id: "CCTV5Plus.cn",
+    name: "CCTV-5 体育",
+  });
+  assert.notEqual(
+    (await tv.getChannel(ordinarySports.row.id)).groupKey,
+    (await tv.getChannel(mislabeledPlus.row.id)).groupKey,
+  );
+});
+
+test("同名组刷新引入地域冲突即拆分，保留收藏但旧删除来源不借新地区续播", async (context) => {
+  const { raw, tv } = await fixture(context);
+  const first = await importNamed(tv, "changed-a", {
+    country: "CN",
+    language: "zho",
+  });
+  const second = await importNamed(tv, "changed-b");
+  await tv.toggleFavorite(first.row.id);
+  await tv.recordRecent(first.row.id);
+  const key = (await tv.getChannel(first.row.id)).groupKey;
+  await tv.refreshSource(
+    second.source.id,
+    second.source.revision,
+    await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="changed-b" tvg-country="US" tvg-language="eng",城市新闻
+https://example.com/changed-b.m3u8`),
+  );
+  assert.notEqual(
+    (await tv.getChannel(first.row.id)).groupKey,
+    (await tv.getChannel(second.row.id)).groupKey,
+  );
+  assert.equal((await tv.listFavorites()).length, 2);
+  assert.equal((await raw.listFavorites()).length, 0);
+  await tv.deleteSource(first.source.id);
+  const reopened = createTvRepository(raw);
+  assert.equal(
+    (await reopened.listChannelSources(first.row.groupKey)).length,
+    0,
+  );
+  assert.equal((await reopened.listChannelSources(key)).length, 0);
+  assert.equal((await reopened.getChannel(second.row.id)).favorite, true);
+});
+
+test("没有收藏或播放历史的同名聚合不将整份名单复制进设置", async (context) => {
+  const { raw, tv } = await fixture(context);
+  const first = await importNamed(tv, "no-state-a");
+  await importNamed(tv, "no-state-b");
+  await tv.setSourceEnabled(first.source.id, false);
+  assert.equal(await raw.getSetting(TV_CCTV_STATE_KEY, null), null);
+});
+
+test("普通ID完全同名线路可加入唯一已核实CCTV服务而保持原TV键，冲突版本仍独立", async (context) => {
+  const { raw, tv, standardRow } = await fixture(context);
+  const ordinary = await importNamed(tv, "same-cctv-name", {
+    name: "CCTV-1 (720p)",
+    country: "CN",
+    language: "zho",
+  });
+  const unknown = await importNamed(tv, "same-cctv-unknown", {
+    name: "CCTV-1 (720p)",
+  });
+  assert.equal((await tv.getChannel(ordinary.row.id)).groupKey, "tv:cctv:1");
+  assert.equal((await tv.getChannel(unknown.row.id)).groupKey, "tv:cctv:1");
+  assert.equal((await tv.listChannelSources("tv:cctv:1")).length, 5);
+  const foreign = await importNamed(tv, "same-cctv-foreign", {
+    name: "CCTV-1 (720p)",
+    country: "US",
+    language: "eng",
+  });
+  assert.equal((await tv.getChannel(standardRow.id)).groupKey, "tv:cctv:1");
+  assert.equal((await tv.getChannel(ordinary.row.id)).groupKey, "tv:cctv:1");
+  assert.notEqual((await tv.getChannel(foreign.row.id)).groupKey, "tv:cctv:1");
+  assert.notEqual((await tv.getChannel(unknown.row.id)).groupKey, "tv:cctv:1");
+  assert.equal((await tv.listChannelSources("tv:cctv:1")).length, 4);
+  const foreignCustom = await importNamed(tv, "same-custom-cctv-foreign", {
+    name: "CCTV-1 综合",
+    country: "US",
+    language: "eng",
+  });
+  assert.notEqual(
+    (await tv.getChannel(foreignCustom.row.id)).groupKey,
+    "tv:cctv:1",
+  );
+  assert.equal(
+    (await raw.getChannel(standardRow.id)).groupKey,
+    standardRow.groupKey,
+  );
+});
+
+test("旧CCTV收藏覆盖可读取，语言使其退出合并后取消，再恢复合并不能复活收藏", async (context) => {
+  const { raw } = await fixture(context);
+  const channel = await importNamed(raw, "cctv-member-state", {
+    id: "CCTV16.cn",
+    name: "CCTV-16 奥林匹克",
+  });
+  await raw.setSetting(TV_CCTV_STATE_KEY, {
+    favorites: { "tv:cctv:16": true },
+    recents: {},
+    aliases: {},
+  });
+  let tv = createTvRepository(raw);
+  assert.equal((await tv.getChannel(channel.row.id)).favorite, true);
+  await tv.setSourceLanguages(channel.source.id, {
+    defaultLanguage: "en",
+    groups: {},
+  });
+  assert.equal(
+    (await tv.getChannel(channel.row.id)).groupKey,
+    channel.row.groupKey,
+  );
+  assert.equal(await tv.toggleFavorite(channel.row.id), false);
+  await tv.setSourceLanguages(channel.source.id, {
+    defaultLanguage: "zh",
+    groups: {},
+  });
+  tv = createTvRepository(raw);
+  const restored = await tv.getChannel(channel.row.id);
+  assert.equal(restored.groupKey, "tv:cctv:16");
+  assert.equal(restored.favorite, false);
+  assert.equal((await raw.getChannel(channel.row.id)).favorite, false);
+  assert.equal((await tv.listFavorites()).length, 0);
 });
