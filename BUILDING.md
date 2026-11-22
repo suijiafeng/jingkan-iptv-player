@@ -1,6 +1,6 @@
 # 三端统一构建
 
-`unified-platforms` 在同一套源码中维护 Android 手机、iOS 手机和 Android TV。手机使用原有界面；`EXPO_TV=1` 仅启用电视入口、包名、图标和电视原生插件。不要按平台更换 React Native 依赖或锁文件。
+`main` 在同一套源码中维护 Android 手机、iOS 手机和 Android TV。手机使用原有界面；`EXPO_TV=1` 仅启用电视入口、包名、图标和电视原生插件。不要按平台更换 React Native 依赖或锁文件。
 
 ## Android 本地构建
 
@@ -16,7 +16,7 @@ node scripts/ci-android.cjs tv
 | `phone` | `EXPO_TV=0` | `com.jingkan.personal`   | `arm64-v8a`                |
 | `tv`    | `EXPO_TV=1` | `com.jingkan.television` | `armeabi-v7a`、`arm64-v8a` |
 
-入口会先验证目标和正式签名，再重新生成 `android/` 并构建 Release；两个目标应顺序构建，或使用各自的工作区。脚本不自动升版，不改变现有 `release:*` 命令。版本来自当前 Expo 配置；需要升版时先审查并提交相应配置，手机和电视版本可以独立管理。
+入口会先验证目标和正式签名，再重新生成 `android/` 并构建 Release；两个目标应顺序构建，或使用各自的工作区。本地默认保留配置版本，不改变现有 `release:*` 命令。`main` 的 CI 开启自动补丁版本和内部构建号递增，见下文。
 
 正式签名继续使用以下 Gradle user properties 或同名环境变量：
 
@@ -33,7 +33,7 @@ JINGKAN_UPLOAD_KEY_PASSWORD
 
 ## GitHub Actions
 
-[Android workflow](.github/workflows/android-build.yml) 在推送到 `unified-platforms` 时执行，也可手动运行。公共 TypeScript、lint、现有测试通过后，手机和电视在两个隔离的 matrix job 中分别构建，互不复用原生生成目录。产物保存在对应 workflow run 的 Artifacts 中，默认保留 14 天；该流程不自动发布 Release 或修改远程分支。
+[Android workflow](.github/workflows/android-build.yml) 在推送到 `main` 或 `unified-platforms` 时执行，也可手动运行。公共 TypeScript、lint、现有测试通过后，手机和电视在两个隔离的 matrix job 中分别构建，互不复用原生生成目录。构建产物保存在对应 workflow run 的 Artifacts 中，默认保留 14 天。`main` 的同一提交在 Android 和 iOS 两个工作流全部成功后，还会自动汇总发布到 Releases。
 
 仓库 Secrets 需要设置以下四项，值来自**已有正式签名**：
 
@@ -49,6 +49,41 @@ JINGKAN_UPLOAD_KEY_PASSWORD
 Actions 使用其官方仓库的稳定 release，并固定完整 commit SHA：[checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1)、[setup-node v7.1.0](https://github.com/actions/setup-node/releases/tag/v7.1.0)、[setup-java v6.3.0](https://github.com/actions/setup-java/releases/tag/v6.3.0)、[upload-artifact v7.0.2](https://github.com/actions/upload-artifact/releases/tag/v7.0.2)。
 
 工作流尚未进入默认分支时，GitHub 网页可能不展示手动运行按钮；首次可通过推送此分支触发。默认分支包含该 workflow 后，可在 Actions 页面选择相应 ref 手动运行。
+
+## 自动版本号
+
+`version-policy.json` 保存基准提交与三个平台的基准版本。`main` 构建设置 `JINGKAN_AUTO_VERSION=1`，依据相对基准新增的 first-parent 提交数，同时增加补丁版本与 Android `versionCode` / iOS `buildNumber`。第一条新 `main` 提交生成手机与 iOS `1.0.6`、电视 `1.1.8`，内部编号分别为 `8`、`6`、`16`。
+
+相同源码提交重跑仍是相同版本，Android 和 iOS 的独立工作流也得到相同增量。失败的提交可能留下编号空缺；不会回写版本提交或产生构建循环。不要重写基准之后的 `main` 历史；工作流使用 `fetch-depth: 0`，浅克隆或找不到基准会明确失败。
+
+`node scripts/auto-version.cjs` 可只读预览当前提交版本。本地需要应用同样版本时，给构建命令设置 `JINGKAN_AUTO_VERSION=1`。调整主/次版本时，应更新版本策略的基准版本、基准提交和内部编号，并确保新编号高于已发布版本。
+
+## Releases 下载与自动发布
+
+[Publish combined release](.github/workflows/publish-release.yml) 监听 `main` 的 Android 和 iOS 构建完成事件。只有同一提交的手机 APK、电视 APK、iOS 模拟器包全部成功、产物信息和 SHA-256 校验一致时才发布。只完成一部分时等待另一个工作流完成，不会发布残缺版本。
+
+每次发布使用独立的 `builds-<完整提交 SHA>` 标签，同一个 Release 中包含：
+
+- Android 手机签名 APK。
+- Android TV 签名 APK。
+- iOS Simulator `.app.zip`，供 Mac 上的 Xcode 模拟器使用，**不能安装到 iPhone**。
+- 三个平台各自的构建信息、汇总发布信息和 `SHA256SUMS` 校验文件。
+
+打开公开下载仓库的 [Releases](https://github.com/suijiafeng/jingkan-releases/releases)，在对应版本的 Assets 中直接下载适合设备的文件。源码仓库保持私有，公开仓库仅保存下载说明、安装包和公开构建元数据。公开标签指向下载仓库自己的说明文件提交，私有源码的提交编号仅记录在发布信息中，不会推送源码到公开仓库。
+
+Release 附件不受 Actions 的 14 天 artifact 保留期限影响。手机与电视分别保留自己的版本系列，同一发布的三份产物来自相同源码提交。每个 Release 还包括 `update-manifest.json`，应用无需 GitHub 登录即可读取当前版本和下载信息。
+
+可在 Actions → **Publish combined release** → **Run workflow** 中选择 `main` 手动运行。`commit` 留空表示当前 `main`；填入完整提交 SHA 可为历史 `main` 提交补发，但该提交的两个构建必须成功且原 Artifacts 尚未过期。分支或 fork 的构建不能用于发布。
+
+发布器使用 Python 3 标准库，无新增 npm 依赖。源仓库的 GitHub 自带 token 仅用于读取构建；跨仓发布凭据保存在私有源码仓库的加密 Secret `JINGKAN_RELEASES_TOKEN`，仅发布步骤使用，应用中不包含 token。更换发布凭据时，目标仓库需要 Contents 写权限。
+
+它先验证所有文件，再创建草稿并上传，全部核验成功后才公开；失败保留草稿供重试，重跑不会覆盖已经发布的安装包，也不会把历史补发设为最新版本。
+
+## 应用内检查更新
+
+手机端在设置中打开“检查更新”，电视端在设置的“关于”中打开。默认地址是公开下载仓库最新 Release 的 `update-manifest.json`；`JINGKAN_UPDATE_ENDPOINT` 可覆盖地址，显式空串关闭检查。Android 按实际安装的 `versionCode`、平台与设备兼容性判断升级，支持下载进度、取消、重试；安装前核对 APK 大小、SHA-256、真实包名、版本号及当前安装签名，再交给系统确认。首次未知来源授权返回后，需要用户再次点击安装，不会静默安装。
+
+iOS 暂未接入 TestFlight/App Store 分发，应用中明确说明渠道未开放，不显示下载 IPA 的按钮。
 
 ## iOS 与兼容性
 

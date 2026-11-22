@@ -30,6 +30,7 @@ import {
 import { TvButton, TvNotice, TvTextScaleContext, tvColors } from "./TvUi";
 import { TvSourceChannels } from "./TvSourceChannels";
 import type { TvPreferences } from "./tvPreferences";
+import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
 
 type Section = "sources" | "playback" | "display" | "about";
 type Page = "list" | "detail" | "channels" | "add" | "edit";
@@ -116,6 +117,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [help, setHelp] = useState(false);
+    const [updates, setUpdates] = useState(false);
+    const updatePanel = useRef<UpdatePanelHandle>(null);
     const [detailFocus, setDetailFocus] = useState<
       "channels" | "refresh" | "edit" | "enabled" | "remove"
     >("channels");
@@ -291,7 +294,12 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         restoreFocus();
         return true;
       }
-      if (section === "about" && help) {
+      if (section === "about" && updates) {
+        if (!updatePanel.current?.back()) {
+          setUpdates(false);
+          restoreFocus();
+        }
+      } else if (section === "about" && help) {
         setHelp(false);
         restoreFocus();
       } else if (section === "sources" && (page === "add" || page === "edit")) {
@@ -317,6 +325,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         setPreferenceFocus("first");
         setPage("list");
         setHelp(false);
+        setUpdates(false);
         clearMessage();
         restoreFocus();
       });
@@ -558,9 +567,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           ? "播放设置"
           : section === "display"
             ? "显示设置"
-            : help
-              ? "操作说明"
-              : "关于静看";
+            : updates
+              ? "检查更新"
+              : help
+                ? "操作说明"
+                : "关于静看";
     const bodyText = { fontSize: 14 * scale, lineHeight: 21 * scale };
     const smallText = { fontSize: 12 * scale, lineHeight: 18 * scale };
     const baseDisabled = !!busy || !!confirmation;
@@ -936,7 +947,9 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 ) : null}
 
                 {section === "about" ? (
-                  help ? (
+                  updates ? (
+                    <UpdatePanel ref={updatePanel} tv />
+                  ) : help ? (
                     <>
                       <Text style={[styles.text, bodyText]}>
                         观看时按 OK：打开频道浮框。
@@ -974,8 +987,12 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         电视版 {Constants.expoConfig?.version ?? "1.1.1"}
                       </Text>
                       <TvButton
-                        title="操作说明"
+                        title="检查更新"
                         preferred
+                        onPress={() => setUpdates(true)}
+                      />
+                      <TvButton
+                        title="操作说明"
                         onPress={() => setHelp(true)}
                       />
                       <Text style={[styles.secondary, smallText]}>

@@ -315,12 +315,15 @@ function main() {
       package: target.package,
       version: config.version,
       versionCode: config.android.versionCode,
+      minSdkVersion: Number(/^(?:sdkVersion|minSdkVersion):'(\d+)'/m.exec(badging)?.[1]),
       abis: actualAbis,
       certificateSha256: expectedCertificate,
       sha256: checksum,
       commit: capture("git", ["rev-parse", "HEAD"]).trim(),
       filename,
     };
+    assert(Number.isSafeInteger(info.minSdkVersion) && info.minSdkVersion > 0,
+      "APK minimum Android SDK could not be verified.");
     fs.renameSync(apk, finalApk);
     stagedApk = undefined;
     fs.writeFileSync(`${finalApk}.sha256`, `${checksum}  ${filename}\n`);

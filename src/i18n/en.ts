@@ -1,5 +1,87 @@
 /** 中文源文案作为翻译键；动态句子使用占位符。 */
 export const en = {
+  检查更新: "Check for updates",
+  当前版本: "Current version",
+  "更新服务尚未配置。": "The update service has not been configured.",
+  "暂未发布可用更新，请稍后重试。":
+    "No update has been published yet. Please try again later.",
+  "更新信息不完整，暂时无法升级。":
+    "The update information is incomplete. Please try again later.",
+  "更新服务暂时无法访问，请稍后重试。":
+    "The update service is temporarily unavailable. Please try again later.",
+  "无法检查更新，请检查网络后重试。":
+    "Could not check for updates. Check your connection and try again.",
+  "检查更新超时，请检查网络后重试。":
+    "The update check timed out. Check your connection and try again.",
+  "当前安装包不支持应用内升级，请使用正式安装包。":
+    "This build does not support in-app updates. Please use an official installation package.",
+  "此更新不适用于当前安装的应用。":
+    "This update is not compatible with the installed app.",
+  "新版本需要更高版本的 Android。":
+    "This update requires a newer version of Android.",
+  "新版本暂不支持这台设备的处理器。":
+    "This update does not support this device's processor.",
+  "下载失败，请检查网络和存储空间后重试。":
+    "The download failed. Check your connection and storage space, then try again.",
+  "下载长时间没有完成，请检查网络后重试。":
+    "The download timed out. Check your connection and try again.",
+  "下载未能完全取消，请重试。":
+    "The download could not be fully cancelled. Please try again.",
+  "无法读取安装权限，请返回后重试。":
+    "Could not check installation permission. Return and try again.",
+  "请先允许来自静看的应用安装。": "First allow Jingkan to install updates.",
+  "安装包校验失败，请重新下载。":
+    "The installation package failed verification. Please download it again.",
+  "安装包未完整下载，请重新下载。":
+    "The installation package is incomplete. Please download it again.",
+  "安装包不属于当前应用，已停止更新。":
+    "The package belongs to a different app. The update was stopped.",
+  "安装包版本不符合更新要求，已停止更新。":
+    "The package version does not match this update. The update was stopped.",
+  "安装包签名与当前应用不一致，已停止更新。":
+    "The package signature does not match the installed app. The update was stopped.",
+  "无法打开安装权限设置，请在系统设置中手动允许。":
+    "Could not open installation permissions. Please allow installation in system settings.",
+  "无法打开系统安装页面，请重试。":
+    "Could not open the system installer. Please try again.",
+  "系统下载或安装服务不可用，请检查系统设置。":
+    "The system download or installation service is unavailable. Check system settings.",
+  "更新失败，请稍后重试。": "The update failed. Please try again later.",
+  重新检查: "Check again",
+  "正在检查更新…": "Checking for updates…",
+  取消检查: "Cancel check",
+  已是最新版本: "You're up to date",
+  发现新版本: "Update available",
+  下载更新: "Download update",
+  "正在下载更新…": "Downloading update…",
+  取消下载: "Cancel download",
+  "正在校验安装包…": "Verifying package…",
+  取消更新: "Cancel update",
+  更新已准备好: "Update ready",
+  安装更新: "Install update",
+  需要允许安装更新: "Allow update installation",
+  允许安装更新: "Allow installation",
+  "正在打开系统安装页面…": "Opening system installer…",
+  已打开系统安装页面: "System installer opened",
+  重新打开安装页面: "Open installer again",
+  更新未完成: "Update not completed",
+  重新下载: "Download again",
+  重试安装: "Retry installation",
+  "iOS 更新渠道尚未开通。未来将通过 App Store 或 TestFlight 更新，当前不能安装模拟器包或 IPA。":
+    "iOS updates are not available yet. Updates will use the App Store or TestFlight; simulator builds and IPA files cannot be installed here.",
+  "离开此页将取消正在进行的下载。":
+    "Leaving this page cancels the download in progress.",
+  "请在系统设置中允许来自静看的安装，返回后点击“安装更新”。":
+    "Allow installation from Jingkan in system settings, then return and select Install update.",
+  "请在系统页面确认安装；如果已取消，可以重新打开安装页面。":
+    "Confirm installation in the system installer. If you cancelled, you can open it again.",
+  安装包大小: "Package size",
+  更新说明: "Release notes",
+  "此版本未提供更新说明。": "No release notes were provided for this version.",
+  "更新会保留节目源、收藏和设置；安装需要你在系统页面确认。":
+    "Updating preserves your sources, favorites and settings. You must confirm installation in the system installer.",
+  "检查更新会访问公开发布服务器，不会上传你的节目源或观看记录。":
+    "Checking for updates contacts the public release server. Your sources and viewing history are not uploaded.",
   "筛选，已启用条件": "Filters, active",
   "取消收藏{value0}": "Remove {value0} from favorites",
   "收藏{value0}": "Add {value0} to favorites",
