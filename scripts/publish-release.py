@@ -150,9 +150,13 @@ class GitHub:
         """Follow signed storage URLs without ever forwarding API credentials."""
         url = self.base + path
         authenticated = True
+        # Actions returns a signed redirect through its JSON API. Sending octet
+        # to that endpoint is HTTP 415; release assets use octet to select bytes.
+        accept = ("application/vnd.github+json" if re.fullmatch(r"actions/artifacts/[0-9]+/zip", path)
+                  else "application/octet-stream")
         for _ in range(5):
             try:
-                with self._response(url, accept="application/octet-stream", auth=authenticated) as response:
+                with self._response(url, accept=accept, auth=authenticated) as response:
                     body = response.read(MAX_ARCHIVE + 1)
                     require(len(body) <= MAX_ARCHIVE, "Downloaded file exceeds the size limit.")
                     return body
@@ -166,6 +170,7 @@ class GitHub:
                     require(parts.scheme == "https" and parts.hostname and not parts.username
                             and not parts.password, "Unsafe download redirect.")
                     authenticated = False
+                    accept = "application/octet-stream"
                     continue
                 raise ReleaseError(f"Download failed (HTTP {status}).") from None
             except (http.client.IncompleteRead, TimeoutError, OSError):

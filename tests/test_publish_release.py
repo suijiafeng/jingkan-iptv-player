@@ -646,22 +646,29 @@ class ReleaseBoundaryTests(unittest.TestCase):
             release.run(api, COMMIT)
         self.assertFalse(api.writes)
 
-    def test_download_redirect_never_forwards_authorization(self):
-        api = release.GitHub("owner/repo", "test-secret")
-        requests = []
+    def test_download_uses_endpoint_media_type_and_never_forwards_authorization(self):
+        for path, expected_accept in (("actions/artifacts/1/zip", "application/vnd.github+json"),
+                                      ("releases/assets/1", "application/octet-stream")):
+            with self.subTest(path=path):
+                api = release.GitHub("owner/repo", "test-secret")
+                requests = []
 
-        class Opener:
-            def open(self, request, timeout):
-                requests.append(request)
-                if len(requests) == 1:
-                    raise urllib.error.HTTPError(request.full_url, 302, "redirect",
-                                                 {"Location": "https://storage.example.test/signed"}, None)
-                return io.BytesIO(b"zip bytes")
+                class Opener:
+                    def open(self, request, timeout):
+                        requests.append(request)
+                        if len(requests) == 1:
+                            if request.get_header("Accept") != expected_accept:
+                                raise urllib.error.HTTPError(request.full_url, 415, "Unsupported media type", {}, None)
+                            raise urllib.error.HTTPError(request.full_url, 302, "redirect",
+                                                         {"Location": "https://storage.example.test/signed"}, None)
+                        return io.BytesIO(b"zip bytes")
 
-        api.opener = Opener()
-        self.assertEqual(b"zip bytes", api.download("actions/artifacts/1/zip"))
-        self.assertEqual("Bearer test-secret", requests[0].get_header("Authorization"))
-        self.assertIsNone(requests[1].get_header("Authorization"))
+                api.opener = Opener()
+                self.assertEqual(b"zip bytes", api.download(path))
+                self.assertEqual(expected_accept, requests[0].get_header("Accept"))
+                self.assertEqual("Bearer test-secret", requests[0].get_header("Authorization"))
+                self.assertEqual("application/octet-stream", requests[1].get_header("Accept"))
+                self.assertIsNone(requests[1].get_header("Authorization"))
 
     def test_get_retries_are_bounded_and_mutations_are_never_automatically_retried(self):
         api = release.GitHub("owner/repo", "test-secret")
