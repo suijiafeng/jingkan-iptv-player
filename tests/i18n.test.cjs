@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const { test, afterEach } = require("node:test");
 require("./register.cjs");
 const { en } = require("../src/i18n/en.ts");
@@ -177,6 +178,74 @@ test("国家语言名称、分类和画质随语言显示，内部值不变", ()
   assert.equal(countryLabel("US"), "美国");
   assert.equal(languageLabel("zh"), "中文");
   assert.equal(facetLabel("content", "新闻"), "新闻");
+});
+
+test("真实EPG简繁国家语言标签在无Intl.DisplayNames时仍可筛选，错放国名不推断语言", () => {
+  const fixtures = [
+    ["中國大陸", "國語", ["CN"], ["zh"]],
+    ["美国;美國|英國", "英文", ["US", "GB"], ["en"]],
+    ["台灣;臺灣", "国语;國語|粵語", ["TW"], ["zh", "yue"]],
+    ["澳門", "日語;葡萄牙語", ["MO"], ["ja", "pt"]],
+    ["Singapore", "Tamil", ["SG"], ["ta"]],
+    ["Malaysia", "Bahasa Melayu", ["MY"], ["ms"]],
+    ["羅馬尼亞", "العربية;法語", ["RO"], ["ar", "fr"]],
+    ["非洲;庫爾德斯坦", "智利;玻利維亞", [], []],
+  ];
+  const text =
+    "#EXTM3U\n" +
+    fixtures
+      .map(
+        ([country, language], index) =>
+          `#EXTINF:-1 tvg-country="${country}" tvg-language="${language}",频道${index}\nhttps://example.com/epg-${index}.m3u8`,
+      )
+      .join("\n");
+  // A separate process starts with a cold name cache, matching Hermes without
+  // Intl.DisplayNames rather than reusing names populated by earlier tests.
+  const result = spawnSync(
+    process.execPath,
+    [
+      "-e",
+      `
+    Intl.DisplayNames = undefined;
+    require('./tests/register.cjs');
+    const fs = require('node:fs');
+    const { parseM3U } = require('./src/domain/m3u.ts');
+    const { buildFacetOptions, normalizeLanguages, normalizeCountries } = require('./src/domain/channelFacets.ts');
+    parseM3U(fs.readFileSync(0, 'utf8')).then(preview => console.log(JSON.stringify({
+      rows: preview.channels.map(row => [row.countries, row.languages]),
+      options: buildFacetOptions(preview.channels),
+      countryOnlyLanguages: normalizeLanguages('葡萄牙;罗马尼亚;蒙古;瑞典;塞尔维亚;保加利亚;波斯尼亚;格鲁吉亚;孟加拉;马其顿'),
+      languageOnlyCountries: normalizeCountries('國語;粵語;英文'),
+      isoLanguages: normalizeLanguages('cmn;yue;en-US;zh-Hant'),
+    }))).catch(error => { console.error(error.name); process.exitCode = 1; });
+  `,
+    ],
+    { cwd: process.cwd(), input: text, encoding: "utf8", timeout: 10_000 },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const parsed = JSON.parse(result.stdout);
+  assert.deepEqual(
+    parsed.rows,
+    fixtures.map((row) => [row[2], row[3]]),
+  );
+  for (const code of ["CN", "US", "GB", "TW", "MO", "SG", "MY", "RO", ""])
+    assert.ok(parsed.options.countries.includes(code), code);
+  for (const code of [
+    "zh",
+    "en",
+    "yue",
+    "ja",
+    "pt",
+    "ta",
+    "ms",
+    "ar",
+    "fr",
+    "",
+  ])
+    assert.ok(parsed.options.languages.includes(code), code);
+  assert.deepEqual(parsed.countryOnlyLanguages, []);
+  assert.deepEqual(parsed.languageOnlyCountries, []);
+  assert.deepEqual(parsed.isoLanguages, ["zh", "yue", "en-US", "zh-Hant"]);
 });
 
 test("菜单排序随界面语言更新，但选项代码保持一致", () => {

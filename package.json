@@ -36,6 +36,7 @@
   },
   "main": "expo-router/entry",
   "scripts": {
+    "postinstall": "node scripts/patch-android-video.cjs",
     "test": "node --test --test-isolation=none tests/*.test.cjs",
     "start": "expo start",
     "android": "expo run:android",
