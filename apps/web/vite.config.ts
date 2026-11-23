@@ -4,14 +4,17 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  const isPagesBuild = mode === 'pages';
+  const outDir = isPagesBuild ? 'dist-pages' : 'dist';
+
   return {
+    base: isPagesBuild ? '/jingkan-releases/' : '/',
+    build: { outDir },
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Keep image paths under src/assets relative to the deployment base.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -19,7 +22,7 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const distDir = path.resolve(import.meta.dirname, outDir);
           const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {

@@ -41,6 +41,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - run: npm run build:pages
       - run: npm prune --omit=dev
       - name: Check the production server
         env:
@@ -67,3 +68,52 @@ jobs:
             apps/web/package-lock.json
           if-no-files-found: error
           retention-days: 14
+      - name: Publish the static Web preview
+        if: >-
+          github.repository == 'suijiafeng/jingkan-iptv-player' &&
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          RELEASE_TOKEN: ${{ secrets.JINGKAN_RELEASES_TOKEN }}
+        run: |
+          if [[ -z "$RELEASE_TOKEN" ]]; then
+            echo "::error::JINGKAN_RELEASES_TOKEN is required to publish the Web preview"
+            exit 1
+          fi
+          credential=$(printf 'x-access-token:%s' "$RELEASE_TOKEN" | base64 -w0)
+          echo "::add-mask::$credential"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="Authorization: Basic $credential"
+
+          preview_dir="$PWD/dist-pages"
+          test -f "$preview_dir/index.html"
+          publish_dir=$(mktemp -d "$RUNNER_TEMP/jingkan-pages.XXXXXX")
+          trap 'rm -rf "$publish_dir"' EXIT
+          git init -q --initial-branch=gh-pages "$publish_dir"
+          cd "$publish_dir"
+          git remote add origin https://github.com/suijiafeng/jingkan-releases.git
+          if git ls-remote --exit-code origin refs/heads/gh-pages >/dev/null; then
+            git fetch --depth=1 origin refs/heads/gh-pages
+            git switch --detach FETCH_HEAD
+            if [[ ! -f .jingkan-web-preview ]]; then
+              echo "::error::The existing gh-pages branch is managed outside this workflow"
+              exit 1
+            fi
+            git rm -qr -- .
+          elif [[ $? -ne 2 ]]; then
+            echo "::error::Could not check the destination gh-pages branch"
+            exit 1
+          fi
+
+          cp -R "$preview_dir/." .
+          touch .nojekyll .jingkan-web-preview
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The Web preview is up to date."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m '发布静看 Web 预览'
+          git push origin HEAD:refs/heads/gh-pages

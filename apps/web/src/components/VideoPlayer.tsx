@@ -29,6 +29,7 @@ import {
 } from '../lib/audioPolicy';
 import { resolveAdjacentChannelIndex } from '../lib/keyboardShortcuts';
 import { t, translateQuality } from '../i18n/core';
+import { IS_STATIC_PREVIEW } from '../previewMode';
 import { PlayerChannelBar } from './player/PlayerChannelBar';
 import { PlayerControlBar } from './player/PlayerControlBar';
 
@@ -57,9 +58,9 @@ interface ShortcutHudState {
 }
 
 const STANDBY_BACKDROP_SRC =
-  '/src/assets/images/player_standby_backdrop_1795420173934.jpg';
+  `${import.meta.env.BASE_URL}src/assets/images/player_standby_backdrop_1795420173934.jpg`;
 const AUDIO_AMBIENT_BACKDROP_SRC =
-  '/src/assets/images/audio_mode_ambient_1795420174427.jpg';
+  `${import.meta.env.BASE_URL}src/assets/images/audio_mode_ambient_1795420174427.jpg`;
 const CONTROLS_AUTO_HIDE_MS = 4000;
 const FULLSCREEN_HINT_DURATION_MS = 3500;
 const SHORTCUT_HUD_DURATION_MS = 1200;
@@ -680,7 +681,9 @@ export function VideoPlayer({
                   <p className="text-xs text-slate-400 mt-1 max-w-md leading-relaxed">
                     {t(
                       locale,
-                      '可点击下方「线路」切换其他可用线路，或在「来源」页检测地址可用性。'
+                      IS_STATIC_PREVIEW
+                        ? '静态预览仅播放浏览器可直连的 HTTPS 线路。可尝试切换线路。'
+                        : '可点击下方「线路」切换其他可用线路，或在「设置」中检测地址可用性。'
                     )}
                   </p>
                 )}

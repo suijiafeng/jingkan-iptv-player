@@ -2,13 +2,15 @@ import { FileText, Link2, Upload } from 'lucide-react';
 import type { ResolvedLocale } from '../types';
 import type { ImportMode } from './ImportModal';
 import { t } from '../i18n/core';
+import { IS_STATIC_PREVIEW } from '../previewMode';
 
 interface OnboardingViewProps {
   locale: ResolvedLocale;
   onStartImport: (mode: ImportMode) => void;
 }
 
-const HERO_BACKDROP = '/src/assets/images/player_standby_backdrop_1795420173934.jpg';
+const HERO_BACKDROP =
+  `${import.meta.env.BASE_URL}src/assets/images/player_standby_backdrop_1795420173934.jpg`;
 
 export function OnboardingView({ locale, onStartImport }: OnboardingViewProps) {
   return (
@@ -27,20 +29,32 @@ export function OnboardingView({ locale, onStartImport }: OnboardingViewProps) {
             )}
           </p>
 
+          {IS_STATIC_PREVIEW && (
+            <p className="text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-300 max-w-xl">
+              {t(locale, '静态预览仅播放浏览器可直连的 HTTPS 线路。「直接粘贴」里可以填入公开测试节目单。')}
+            </p>
+          )}
+
           <div className="flex flex-wrap items-center gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={() => onStartImport('url')}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-medium text-white bg-[#2E7D6B] hover:bg-[#256657] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
-            >
-              <Link2 className="w-4 h-4" aria-hidden="true" />
-              <span>{t(locale, '添加节目单链接')}</span>
-            </button>
+            {!IS_STATIC_PREVIEW && (
+              <button
+                type="button"
+                onClick={() => onStartImport('url')}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-medium text-white bg-[#2E7D6B] hover:bg-[#256657] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+              >
+                <Link2 className="w-4 h-4" aria-hidden="true" />
+                <span>{t(locale, '添加节目单链接')}</span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => onStartImport('file')}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/12 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+              className={`min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-medium transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 ${
+                IS_STATIC_PREVIEW
+                  ? 'text-white bg-[#2E7D6B] hover:bg-[#256657]'
+                  : 'text-slate-800 dark:text-slate-100 bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/12 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
+              }`}
             >
               <Upload className="w-4 h-4" aria-hidden="true" />
               <span>{t(locale, '从文件导入')}</span>
@@ -85,7 +99,12 @@ export function OnboardingView({ locale, onStartImport }: OnboardingViewProps) {
           </h2>
           <ol className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
             {[
-              t(locale, '选择添加远程节目单链接，或导入本地 M3U / TXT 文件。'),
+              t(
+                locale,
+                IS_STATIC_PREVIEW
+                  ? '导入本地 M3U / TXT 文件，或直接粘贴节目单内容。'
+                  : '选择添加远程节目单链接，或导入本地 M3U / TXT 文件。'
+              ),
               t(locale, '点击「预览」确认编码、频道数量与多线路合并结果后保存。'),
               t(locale, '按名称搜索或按来源、分组、地区与语言筛选，点击即可播放。'),
               t(locale, '多线路频道可在播放器中点击「线路」手动切换，故障时自动尝试下一线路。'),

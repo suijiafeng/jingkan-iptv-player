@@ -37,3 +37,9 @@ npm test
 GitHub Actions 的 Web 工作流在 Web 目录有改动时构建，也支持手动运行。Android 与 iOS 使用原生工作流构建和发布，合入 `main` 会按原有规则触发。
 
 在仓库根目录也可以通过 `npm --prefix apps/web run build` 单独构建 Web。
+
+## GitHub Pages 预览
+
+`npm run build:pages` 生成适配 `/jingkan-releases/` 路径的静态文件，输出到 `dist-pages/`。预览支持本地节目单、频道管理及浏览器可直连的 HTTPS 流。导入远程节目单链接、线路检测与播放代理通过完整 Web 服务使用。
+
+Web 工作流在 `main` 上通过检查后，使用 `JINGKAN_RELEASES_TOKEN` 将静态文件发布到下载仓的 `gh-pages` 分支。下载仓的 Pages 发布源为 `gh-pages` 分支根目录。[打开在线预览](https://suijiafeng.github.io/jingkan-releases/)

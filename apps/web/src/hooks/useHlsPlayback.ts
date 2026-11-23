@@ -6,6 +6,7 @@ import {
   shouldProxyStreamUrl,
 } from '../domain/streamProxy';
 import { clampVolume, isAutoplayBlockedError } from '../lib/audioPolicy';
+import { IS_STATIC_PREVIEW } from '../previewMode';
 
 export type StreamPlaybackStatus = 'idle' | 'loading' | 'playing' | 'error';
 
@@ -87,8 +88,8 @@ export function useHlsPlayback({
 
     let isDisposed = false;
     let connectionTimeoutId: number | null = null;
-    const forceInitialProxy = shouldProxyStreamUrl(activeStreamUrl);
-    let hasAttemptedProxy = forceInitialProxy;
+    const requiresProxy = shouldProxyStreamUrl(activeStreamUrl, IS_STATIC_PREVIEW ? 'https:' : undefined);
+    let hasAttemptedProxy = IS_STATIC_PREVIEW || requiresProxy;
 
     const clearConnectionTimeout = () => {
       if (connectionTimeoutId !== null) {
@@ -281,7 +282,11 @@ export function useHlsPlayback({
     videoElement.addEventListener('volumechange', onVolumeChange);
     videoElement.addEventListener('error', onNativeError);
 
-    attachSource(forceInitialProxy);
+    if (IS_STATIC_PREVIEW && requiresProxy) {
+      handleRouteFailure();
+    } else {
+      attachSource(requiresProxy);
+    }
 
     return () => {
       isDisposed = true;

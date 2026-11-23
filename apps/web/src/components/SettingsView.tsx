@@ -8,6 +8,7 @@ import type {
   ThemePreference,
 } from '../types';
 import { detectLocalRegion, t } from '../i18n/core';
+import { IS_STATIC_PREVIEW } from '../previewMode';
 
 interface SettingsViewProps {
   locale: ResolvedLocale;
@@ -188,27 +189,29 @@ export function SettingsView({
           {t(locale, '联网与隐私授权')}
         </h2>
         <div className="rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/8 divide-y divide-slate-100 dark:divide-white/8">
-          <div className="p-5 flex items-center justify-between gap-4">
-            <div className="space-y-0.5">
-              <label
-                htmlFor="perm-playlist-net"
-                className="text-sm font-medium text-slate-900 dark:text-slate-100 block"
-              >
-                {t(locale, '节目来源联网授权')}
-              </label>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t(locale, '允许拉取远程节目单链接、检测地址可用性等联网操作。')}
-              </p>
+          {!IS_STATIC_PREVIEW && (
+            <div className="p-5 flex items-center justify-between gap-4">
+              <div className="space-y-0.5">
+                <label
+                  htmlFor="perm-playlist-net"
+                  className="text-sm font-medium text-slate-900 dark:text-slate-100 block"
+                >
+                  {t(locale, '节目来源联网授权')}
+                </label>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {t(locale, '允许拉取远程节目单链接、检测地址可用性等联网操作。')}
+                </p>
+              </div>
+              <ToggleSwitch
+                id="perm-playlist-net"
+                checked={permissions.allowPlaylistNetwork}
+                onChange={(val) =>
+                  onChangePermissions({ ...permissions, allowPlaylistNetwork: val })
+                }
+                label={t(locale, '节目来源联网授权')}
+              />
             </div>
-            <ToggleSwitch
-              id="perm-playlist-net"
-              checked={permissions.allowPlaylistNetwork}
-              onChange={(val) =>
-                onChangePermissions({ ...permissions, allowPlaylistNetwork: val })
-              }
-              label={t(locale, '节目来源联网授权')}
-            />
-          </div>
+          )}
 
           <div className="p-5 flex items-center justify-between gap-4">
             <div className="space-y-0.5">

@@ -16,6 +16,10 @@ export const EN_MESSAGES: Record<string, string> = {
   '快速使用': 'Quick Start',
   '选择添加远程节目单链接，或导入本地 M3U / TXT 文件。':
     'Add a remote playlist URL or import a local M3U / TXT file.',
+  '导入本地 M3U / TXT 文件，或直接粘贴节目单内容。':
+    'Import an M3U or TXT file, or paste the playlist text.',
+  '静态预览仅播放浏览器可直连的 HTTPS 线路。「直接粘贴」里可以填入公开测试节目单。':
+    'This preview plays HTTPS streams your browser can reach directly. Open Paste Text to load a public test playlist.',
   '点击「预览」确认编码、频道数量与多线路合并结果后保存。':
     'Preview detected encoding, channel count, and merged routes before saving.',
   '按名称搜索或按来源、分组、地区与语言筛选，点击即可播放。':
@@ -78,8 +82,10 @@ export const EN_MESSAGES: Record<string, string> = {
   '当前线路连接失败，正在自动尝试线路 {next} / {total}…':
     'Route failed. Trying route {next} of {total}…',
   '流媒体暂不可达或受跨域限制': 'Stream unreachable or blocked by CORS',
-  '可点击下方「线路」切换其他可用线路，或在「来源」页检测地址可用性。':
-    'Switch to another route below or run an availability check in Sources.',
+  '可点击下方「线路」切换其他可用线路，或在「设置」中检测地址可用性。':
+    'Switch to another route below or run an availability check in Settings.',
+  '静态预览仅播放浏览器可直连的 HTTPS 线路。可尝试切换线路。':
+    'This preview plays HTTPS streams your browser can reach directly. Try switching routes.',
   '重试当前线路': 'Retry Route',
   '切换下一线路': 'Try Next Route',
   '未命名线路': 'Unnamed route',

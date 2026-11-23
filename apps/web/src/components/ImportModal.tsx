@@ -28,6 +28,7 @@ import {
 } from '../domain/samplePlaylists';
 import { formatNumber, t, translateCategory } from '../i18n/core';
 import { formatByteSize } from '../lib/formatters';
+import { IS_STATIC_PREVIEW } from '../previewMode';
 
 export type ImportMode = 'url' | 'file' | 'paste';
 
@@ -88,7 +89,7 @@ export function ImportModal({
     setAutoCompleteLanguage(defaultAutoCompleteLanguage);
 
     if (editingSource) {
-      setMode(editingSource.kind === 'url' ? 'url' : 'file');
+      setMode(!IS_STATIC_PREVIEW && editingSource.kind === 'url' ? 'url' : 'file');
       setSourceName(editingSource.name);
       setUrlInput(editingSource.url ?? '');
       setSelectedFileName(editingSource.fileName ?? '');
@@ -333,7 +334,7 @@ export function ImportModal({
             <>
               {/* Segmented mode selector */}
               <div
-                className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.05]"
+                className={`grid ${IS_STATIC_PREVIEW ? 'grid-cols-2' : 'grid-cols-3'} gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.05]`}
                 role="tablist"
                 aria-label={t(locale, '添加或导入节目单')}
               >
@@ -343,7 +344,7 @@ export function ImportModal({
                     { id: 'file', label: t(locale, '本地文件'), icon: Upload },
                     { id: 'paste', label: t(locale, '直接粘贴'), icon: FileText },
                   ] as const
-                ).map((item) => {
+                ).filter((item) => !IS_STATIC_PREVIEW || item.id !== 'url').map((item) => {
                   const Icon = item.icon;
                   const active = mode === item.id;
                   return (

@@ -22,6 +22,9 @@ import { SettingsView } from './components/SettingsView';
 import { ImportModal, type ImportMode } from './components/ImportModal';
 import { RouteDrawer } from './components/RouteDrawer';
 import { NetworkAuthModal } from './components/NetworkAuthModal';
+import { IS_STATIC_PREVIEW } from './previewMode';
+
+const DEFAULT_IMPORT_MODE = IS_STATIC_PREVIEW ? 'file' : 'url';
 
 export default function App() {
   const library = useAppLibrary();
@@ -39,7 +42,7 @@ export default function App() {
 
   // Modal & Drawer state
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [importInitialMode, setImportInitialMode] = useState<ImportMode>('url');
+  const [importInitialMode, setImportInitialMode] = useState<ImportMode>(DEFAULT_IMPORT_MODE);
   const [editingSource, setEditingSource] = useState<PlaylistSource | null>(null);
   const [isRouteDrawerOpen, setIsRouteDrawerOpen] = useState(false);
 
@@ -244,7 +247,7 @@ export default function App() {
           {activeTab !== 'settings' && (
             <button
               type="button"
-              onClick={() => openImportDialog('url')}
+              onClick={() => openImportDialog(DEFAULT_IMPORT_MODE)}
               className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 md:justify-self-end ${
                 shouldShowOnboarding
                   ? 'text-white bg-[#2E7D6B] hover:bg-[#256657]'
@@ -375,13 +378,13 @@ export default function App() {
                       sources={library.sources}
                       failedProbeSourceId={failedProbeSourceId}
                       probingSourceId={probingSourceId}
-                      onAddSource={() => openImportDialog('url')}
+                      onAddSource={() => openImportDialog(DEFAULT_IMPORT_MODE)}
                       onEditSource={(source) =>
                         openImportDialog(source.kind === 'url' ? 'url' : 'file', source)
                       }
                       onToggleSourceEnabled={library.toggleSourceEnabled}
                       onDeleteSource={library.removeSource}
-                      onProbeSource={handleProbeSource}
+                      onProbeSource={IS_STATIC_PREVIEW ? undefined : handleProbeSource}
                     />
                   }
                   languagePref={settings.languagePreference}

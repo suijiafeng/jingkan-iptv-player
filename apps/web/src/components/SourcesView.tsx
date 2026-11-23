@@ -21,7 +21,7 @@ interface SourcesViewProps {
   onEditSource: (source: PlaylistSource) => void;
   onToggleSourceEnabled: (sourceId: string) => void;
   onDeleteSource: (sourceId: string) => void;
-  onProbeSource: (sourceId: string) => void;
+  onProbeSource?: (sourceId: string) => void;
 }
 
 export function SourcesView({
@@ -131,21 +131,23 @@ export function SourcesView({
 
                   {/* Controls */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onProbeSource(src.id)}
-                      disabled={probingSourceId !== null}
-                      className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/80 dark:hover:bg-white/10 disabled:opacity-60 transition-colors flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      {isProbing ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Activity className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                      <span>
-                        {isProbing ? t(locale, '检测中…') : t(locale, '检测可用性')}
-                      </span>
-                    </button>
+                    {onProbeSource && (
+                      <button
+                        type="button"
+                        onClick={() => onProbeSource(src.id)}
+                        disabled={probingSourceId !== null}
+                        className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/80 dark:hover:bg-white/10 disabled:opacity-60 transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        {isProbing ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Activity className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {isProbing ? t(locale, '检测中…') : t(locale, '检测可用性')}
+                        </span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
