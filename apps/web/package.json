@@ -1,0 +1,39 @@
+{
+  "name": "jingkan-iptv-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "node server.js --production",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --target=node24 --format=esm --packages=external --outfile=server.js",
+    "preview": "npm start",
+    "clean": "rm -rf dist server.js",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/domain/urlValidation.test.ts src/domain/playlistParser.test.ts src/domain/streamProxy.test.ts src/i18n/i18n.test.ts src/data/backup.test.ts src/lib/formatters.test.ts src/lib/gestureMath.test.ts src/lib/audioPolicy.test.ts src/lib/keyboardShortcuts.test.ts"
+  },
+  "dependencies": {
+    "express": "4.22.3",
+    "hls.js": "1.7.4",
+    "lucide-react": "0.546.0",
+    "motion": "12.43.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/express": "4.17.25",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "esbuild": "0.28.2",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  },
+  "engines": {
+    "node": ">=24.13.0"
+  }
+}

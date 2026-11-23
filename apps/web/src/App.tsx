@@ -1,0 +1,467 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Clock,
+  Plus,
+  Settings,
+  Star,
+  Tv,
+} from 'lucide-react';
+import type { ActiveTab, ChannelRecord, PlaylistSource } from './types';
+import { useAppLibrary, type ImportCommitPayload } from './hooks/useAppLibrary';
+import { useAppSettings } from './hooks/useAppSettings';
+import { useSourceProber } from './hooks/useSourceProber';
+import { clearAllStoredData } from './data/storage';
+import { createBackupPayload, parseAndValidateBackupJson } from './data/backup';
+import { downloadJsonFile } from './lib/formatters';
+import { resolveLocale, t } from './i18n/core';
+import { OnboardingView } from './components/OnboardingView';
+import { VideoPlayer } from './components/VideoPlayer';
+import { ChannelListView } from './components/ChannelListView';
+import { SourcesView } from './components/SourcesView';
+import { SettingsView } from './components/SettingsView';
+import { ImportModal, type ImportMode } from './components/ImportModal';
+import { RouteDrawer } from './components/RouteDrawer';
+import { NetworkAuthModal } from './components/NetworkAuthModal';
+
+export default function App() {
+  const library = useAppLibrary();
+  const settings = useAppSettings();
+  const { failedProbeSourceId, probingSourceId, probeSourceRoutes } = useSourceProber(
+    library.rawChannels,
+    library.applyProbeResults
+  );
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('channels');
+  const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
+  const [activeRouteIndex, setActiveRouteIndex] = useState(0);
+  const [isManualMiniMode, setIsManualMiniMode] = useState(false);
+  const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(false);
+
+  // Modal & Drawer state
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importInitialMode, setImportInitialMode] = useState<ImportMode>('url');
+  const [editingSource, setEditingSource] = useState<PlaylistSource | null>(null);
+  const [isRouteDrawerOpen, setIsRouteDrawerOpen] = useState(false);
+
+  // Network authorization gate
+  const [isNetworkAuthOpen, setIsNetworkAuthOpen] = useState(false);
+  const [pendingAuthorizedAction, setPendingAuthorizedAction] = useState<
+    (() => void) | null
+  >(null);
+
+  useEffect(() => {
+    if (activeTab === 'settings') window.scrollTo(0, 0);
+  }, [activeTab]);
+
+  const activeChannel = useMemo(() => {
+    if (!activeChannelId) return null;
+    return (
+      library.mergedChannels.find((channel) => channel.id === activeChannelId) ?? null
+    );
+  }, [library.mergedChannels, activeChannelId]);
+
+  useEffect(() => {
+    if (activeChannel && activeRouteIndex >= activeChannel.routes.length) {
+      setActiveRouteIndex(0);
+    }
+  }, [activeChannel, activeRouteIndex]);
+
+  const handleSelectChannel = useCallback(
+    (channel: ChannelRecord) => {
+      setActiveChannelId(channel.id);
+      setActiveRouteIndex(0);
+      setIsManualMiniMode(false);
+      library.recordRecentPlayback(channel.id, channel.routes[0]?.id);
+    },
+    [library.recordRecentPlayback]
+  );
+
+  const requireNetworkAuthorization = useCallback(
+    (onAuthorized: () => void) => {
+      if (settings.permissions.allowPlaylistNetwork) {
+        onAuthorized();
+        return;
+      }
+      setPendingAuthorizedAction(() => onAuthorized);
+      setIsNetworkAuthOpen(true);
+    },
+    [settings.permissions.allowPlaylistNetwork]
+  );
+
+  const handleApproveNetworkAuth = useCallback(() => {
+    settings.grantPlaylistNetworkAccess();
+    setIsNetworkAuthOpen(false);
+    const queuedAction = pendingAuthorizedAction;
+    setPendingAuthorizedAction(null);
+    if (queuedAction) queuedAction();
+  }, [settings.grantPlaylistNetworkAccess, pendingAuthorizedAction]);
+
+  const handleConfirmImport = useCallback(
+    (payload: ImportCommitPayload) => {
+      library.commitImportedSource(payload);
+      setEditingSource(null);
+      setActiveTab((tab) => (tab === 'settings' ? tab : 'channels'));
+    },
+    [library.commitImportedSource]
+  );
+
+  const handleProbeSource = useCallback(
+    (sourceId: string) => {
+      requireNetworkAuthorization(() => {
+        void probeSourceRoutes(sourceId);
+      });
+    },
+    [requireNetworkAuthorization, probeSourceRoutes]
+  );
+
+  const handleExportBackup = useCallback(() => {
+    const backupPayload = createBackupPayload({
+      sources: library.sources,
+      channels: library.rawChannels,
+      favoriteIds: library.favoriteIds,
+      preferences: settings.preferences,
+    });
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    downloadJsonFile(`jingkan-tv-backup-${dateStamp}.json`, backupPayload);
+  }, [
+    library.sources,
+    library.rawChannels,
+    library.favoriteIds,
+    settings.preferences,
+  ]);
+
+  const handleImportBackupText = useCallback(
+    (jsonText: string): { ok: boolean; message: string } => {
+      try {
+        const restored = parseAndValidateBackupJson(jsonText);
+        library.replaceLibraryFromBackup(
+          restored.sources,
+          restored.channels,
+          restored.favoriteIds
+        );
+        settings.applyRestoredSettings(
+          restored.preferences,
+          restored.permissions,
+          restored.language
+        );
+        setActiveChannelId(null);
+
+        const nextLocale = resolveLocale(restored.language, settings.systemLanguage);
+        return {
+          ok: true,
+          message: t(
+            nextLocale,
+            '已恢复备份：{sources} 个来源，{channels} 个频道，{favorites} 个收藏。权限与界面语言已重置。',
+            {
+              sources: restored.sources.length,
+              channels: restored.channels.length,
+              favorites: restored.favoriteIds.length,
+            }
+          ),
+        };
+      } catch {
+        return {
+          ok: false,
+          message: t(settings.locale, '备份文件格式无效或已损坏。'),
+        };
+      }
+    },
+    [
+      library.replaceLibraryFromBackup,
+      settings.applyRestoredSettings,
+      settings.systemLanguage,
+      settings.locale,
+    ]
+  );
+
+  const handleClearAllData = useCallback(() => {
+    clearAllStoredData();
+    library.resetLibrary();
+    settings.resetSettings();
+    setActiveChannelId(null);
+    setIsManualMiniMode(false);
+    setActiveTab('channels');
+  }, [library.resetLibrary, settings.resetSettings]);
+
+  const openImportDialog = useCallback(
+    (mode: ImportMode, sourceToEdit?: PlaylistSource) => {
+      setEditingSource(sourceToEdit ?? null);
+      setImportInitialMode(mode);
+      setIsImportModalOpen(true);
+    },
+    []
+  );
+
+  const navigationItems: { id: ActiveTab; label: string; icon: typeof Tv }[] = [
+    { id: 'channels', label: t(settings.locale, '频道'), icon: Tv },
+    { id: 'favorites', label: t(settings.locale, '收藏'), icon: Star },
+    { id: 'recent', label: t(settings.locale, '最近'), icon: Clock },
+    { id: 'settings', label: t(settings.locale, '设置'), icon: Settings },
+  ];
+
+  const isPlayerTab =
+    activeTab === 'channels' || activeTab === 'favorites' || activeTab === 'recent';
+  const shouldShowOnboarding = library.sources.length === 0 && isPlayerTab;
+  const shouldFloatPlayer =
+    Boolean(activeChannel) &&
+    (isManualMiniMode || (!isPlayerTab && settings.preferences.backgroundPlayback));
+  const shouldDockPlayer = !shouldShowOnboarding && isPlayerTab && !shouldFloatPlayer;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F6F7F9] dark:bg-[#0B0E14] text-slate-900 dark:text-slate-100">
+      {/* Quiet Slim Top Bar */}
+      <header className="sticky top-0 z-30 h-[52px] sm:h-14 bg-white/85 dark:bg-[#0B0E14]/88 backdrop-blur-md border-b border-slate-200/80 dark:border-white/[0.06]">
+        <div className="max-w-[1600px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6 md:grid md:grid-cols-[1fr_auto_1fr]">
+          <button
+            type="button"
+            onClick={() => setActiveTab('channels')}
+            className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 md:justify-self-start"
+          >
+            {t(settings.locale, '静看 TV')}
+          </button>
+
+          <nav className="hidden md:flex items-center gap-6" aria-label="Primary">
+            {navigationItems.map((item) => {
+              const isCurrent = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  className={`py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 ${
+                    isCurrent
+                      ? 'text-slate-900 dark:text-slate-100 border-[#2E7D6B] dark:border-[#4DB6A0]'
+                      : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {activeTab !== 'settings' && (
+            <button
+              type="button"
+              onClick={() => openImportDialog('url')}
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 md:justify-self-end ${
+                shouldShowOnboarding
+                  ? 'text-white bg-[#2E7D6B] hover:bg-[#256657]'
+                  : 'text-slate-700 dark:text-slate-300 bg-slate-900/[0.04] dark:bg-white/[0.06] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.11] border border-slate-200/80 dark:border-white/[0.08]'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t(settings.locale, '导入节目单')}</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Main Content Workspace */}
+      <main
+        className={`flex-1 w-full max-w-[1600px] mx-auto pb-24 md:pb-10 ${
+          shouldDockPlayer
+            ? 'px-0 pt-0 lg:px-8 lg:py-6'
+            : 'px-4 sm:px-6 lg:px-8 py-5 sm:py-6'
+        }`}
+      >
+        {shouldShowOnboarding ? (
+          <OnboardingView
+            locale={settings.locale}
+            onStartImport={(mode) => openImportDialog(mode)}
+          />
+        ) : (
+          <div
+            className={
+              shouldDockPlayer
+                ? isDesktopSidebarCollapsed && Boolean(activeChannel)
+                  ? 'grid grid-cols-1 gap-4 lg:block'
+                  : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_316px] xl:grid-cols-[minmax(0,1fr)_340px] gap-4 lg:gap-7 items-start'
+                : 'w-full'
+            }
+          >
+            {/* Persistent VideoPlayer: sticky across all viewports, never remounts */}
+            {(shouldDockPlayer || shouldFloatPlayer) && (
+              <div
+                className={
+                  shouldDockPlayer
+                    ? isDesktopSidebarCollapsed && Boolean(activeChannel)
+                      ? 'sticky top-[52px] sm:top-14 lg:top-[72px] z-20 lg:max-w-[1280px] lg:mx-auto'
+                      : 'sticky top-[52px] sm:top-14 lg:top-[72px] z-20'
+                    : 'contents'
+                }
+              >
+                <VideoPlayer
+                  locale={settings.locale}
+                  channel={activeChannel}
+                  allChannels={library.mergedChannels}
+                  activeRouteIndex={activeRouteIndex}
+                  isFavorite={
+                    activeChannel
+                      ? library.favoriteIdSet.has(activeChannel.id)
+                      : false
+                  }
+                  isMiniMode={shouldFloatPlayer}
+                  isDesktopSidebarOpen={!isDesktopSidebarCollapsed}
+                  disableShortcuts={
+                    isImportModalOpen || isRouteDrawerOpen || isNetworkAuthOpen
+                  }
+                  preferences={settings.preferences}
+                  onSelectChannel={handleSelectChannel}
+                  onSelectRouteIndex={setActiveRouteIndex}
+                  onOpenRouteDrawer={() => setIsRouteDrawerOpen(true)}
+                  onToggleFavorite={library.toggleFavoriteChannel}
+                  onToggleDesktopSidebar={() =>
+                    setIsDesktopSidebarCollapsed((previous) => !previous)
+                  }
+                  onToggleMiniMode={(nextMini) => {
+                    setIsManualMiniMode(nextMini);
+                    if (!nextMini && !isPlayerTab) {
+                      setActiveTab('channels');
+                    }
+                  }}
+                  onClosePlayer={() => {
+                    setActiveChannelId(null);
+                    setIsManualMiniMode(false);
+                    setIsDesktopSidebarCollapsed(false);
+                  }}
+                />
+              </div>
+            )}
+
+            {/* Active Tab View */}
+            <div
+              className={
+                shouldDockPlayer
+                  ? isDesktopSidebarCollapsed && Boolean(activeChannel)
+                    ? 'px-4 sm:px-6 lg:hidden'
+                    : 'px-4 sm:px-6 lg:px-0'
+                  : isPlayerTab
+                    ? 'max-w-4xl mx-auto'
+                    : shouldFloatPlayer
+                      ? 'w-full lg:pr-84 pb-44 lg:pb-12'
+                      : 'w-full'
+              }
+            >
+              {isPlayerTab && (
+                <ChannelListView
+                  mode={activeTab}
+                  locale={settings.locale}
+                  channels={library.mergedChannels}
+                  sources={library.sources}
+                  favoriteIdSet={library.favoriteIdSet}
+                  recentEntries={library.recentEntries}
+                  activeChannelId={activeChannel?.id ?? null}
+                  showChannelLogos={settings.permissions.showChannelLogos}
+                  onSelectChannel={handleSelectChannel}
+                  onToggleFavorite={library.toggleFavoriteChannel}
+                  onRemoveRecent={library.removeRecentPlayback}
+                  onClearRecent={library.clearRecentPlayback}
+                  onCollapseDesktopSidebar={
+                    shouldDockPlayer && Boolean(activeChannel)
+                      ? () => setIsDesktopSidebarCollapsed(true)
+                      : undefined
+                  }
+                />
+              )}
+
+              {activeTab === 'settings' && (
+                <SettingsView
+                  locale={settings.locale}
+                  sourceManagement={
+                    <SourcesView
+                      locale={settings.locale}
+                      sources={library.sources}
+                      failedProbeSourceId={failedProbeSourceId}
+                      probingSourceId={probingSourceId}
+                      onAddSource={() => openImportDialog('url')}
+                      onEditSource={(source) =>
+                        openImportDialog(source.kind === 'url' ? 'url' : 'file', source)
+                      }
+                      onToggleSourceEnabled={library.toggleSourceEnabled}
+                      onDeleteSource={library.removeSource}
+                      onProbeSource={handleProbeSource}
+                    />
+                  }
+                  languagePref={settings.languagePreference}
+                  preferences={settings.preferences}
+                  permissions={settings.permissions}
+                  onChangeLanguage={settings.updateLanguagePreference}
+                  onChangePreferences={settings.updatePreferences}
+                  onChangePermissions={settings.updatePermissions}
+                  onExportBackup={handleExportBackup}
+                  onImportBackupText={handleImportBackupText}
+                  onClearAllData={handleClearAllData}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-[#0B0E14]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/10 grid grid-cols-4 items-center"
+        aria-label="Mobile Navigation"
+      >
+        {navigationItems.map((item) => {
+          const Icon = item.icon;
+          const isCurrent = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              aria-current={isCurrent ? 'page' : undefined}
+              className={`h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                isCurrent
+                  ? 'text-[#2E7D6B] dark:text-[#4DB6A0]'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Icon className="w-5 h-5" aria-hidden="true" />
+              <span className="text-[11px] font-medium leading-none">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Modals & Drawers */}
+      <ImportModal
+        open={isImportModalOpen}
+        initialMode={importInitialMode}
+        editingSource={editingSource}
+        locale={settings.locale}
+        allowPlaylistNetwork={settings.permissions.allowPlaylistNetwork}
+        defaultAutoCompleteLanguage={settings.permissions.allowLanguageLookup}
+        onRequestNetworkAuth={requireNetworkAuthorization}
+        onConfirmImport={handleConfirmImport}
+        onClose={() => {
+          setIsImportModalOpen(false);
+          setEditingSource(null);
+        }}
+      />
+
+      <RouteDrawer
+        open={isRouteDrawerOpen}
+        locale={settings.locale}
+        channel={activeChannel}
+        activeRouteIndex={activeRouteIndex}
+        sourcesById={library.sourcesById}
+        onSelectRoute={setActiveRouteIndex}
+        onClose={() => setIsRouteDrawerOpen(false)}
+      />
+
+      <NetworkAuthModal
+        open={isNetworkAuthOpen}
+        locale={settings.locale}
+        onAllow={handleApproveNetworkAuth}
+        onCancel={() => {
+          setIsNetworkAuthOpen(false);
+          setPendingAuthorizedAction(null);
+        }}
+      />
+    </div>
+  );
+}

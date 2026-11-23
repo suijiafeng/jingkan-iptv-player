@@ -1,0 +1,673 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileText,
+  Link2,
+  Loader2,
+  Upload,
+  X,
+} from 'lucide-react';
+import type {
+  ParsedPlaylistPreview,
+  PlaylistSource,
+  ResolvedLocale,
+  SourceKind,
+} from '../types';
+import {
+  PlaylistParseError,
+  decodePlaylistBytes,
+  parsePlaylistText,
+} from '../domain/playlistParser';
+import { validateExternalHttpUrl } from '../domain/urlValidation';
+import {
+  SAMPLE_M3U_CONTENT,
+  SAMPLE_M3U_NAME,
+  SAMPLE_TXT_CONTENT,
+  SAMPLE_TXT_NAME,
+} from '../domain/samplePlaylists';
+import { formatNumber, t, translateCategory } from '../i18n/core';
+import { formatByteSize } from '../lib/formatters';
+
+export type ImportMode = 'url' | 'file' | 'paste';
+
+interface ImportModalProps {
+  open: boolean;
+  initialMode: ImportMode;
+  editingSource?: PlaylistSource | null;
+  locale: ResolvedLocale;
+  allowPlaylistNetwork: boolean;
+  defaultAutoCompleteLanguage: boolean;
+  onRequestNetworkAuth: (onAuthorized: () => void) => void;
+  onConfirmImport: (payload: {
+    editingSourceId?: string;
+    name: string;
+    kind: SourceKind;
+    url?: string;
+    fileName?: string;
+    preview: ParsedPlaylistPreview;
+  }) => void;
+  onClose: () => void;
+}
+
+export function ImportModal({
+  open,
+  initialMode,
+  editingSource,
+  locale,
+  allowPlaylistNetwork,
+  defaultAutoCompleteLanguage,
+  onRequestNetworkAuth,
+  onConfirmImport,
+  onClose,
+}: ImportModalProps) {
+  const [mode, setMode] = useState<ImportMode>(initialMode);
+  const [sourceName, setSourceName] = useState('');
+  const [urlInput, setUrlInput] = useState('');
+  const [pasteText, setPasteText] = useState('');
+  const [selectedFileName, setSelectedFileName] = useState('');
+  const [fileDecodedText, setFileDecodedText] = useState('');
+  const [fileEncoding, setFileEncoding] = useState<'UTF-8' | 'GBK'>('UTF-8');
+  const [fileByteLength, setFileByteLength] = useState(0);
+  const [autoCompleteLanguage, setAutoCompleteLanguage] = useState(defaultAutoCompleteLanguage);
+
+  const [step, setStep] = useState<'input' | 'preview'>('input');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ParsedPlaylistPreview | null>(null);
+  const [previewSearch, setPreviewSearch] = useState('');
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setStep('input');
+    setErrorMsg(null);
+    setPreview(null);
+    setPreviewSearch('');
+    setAutoCompleteLanguage(defaultAutoCompleteLanguage);
+
+    if (editingSource) {
+      setMode(editingSource.kind === 'url' ? 'url' : 'file');
+      setSourceName(editingSource.name);
+      setUrlInput(editingSource.url ?? '');
+      setSelectedFileName(editingSource.fileName ?? '');
+      setFileDecodedText('');
+      setPasteText('');
+    } else {
+      setMode(initialMode);
+      setSourceName('');
+      setUrlInput('');
+      setPasteText('');
+      setSelectedFileName('');
+      setFileDecodedText('');
+      setFileByteLength(0);
+      setFileEncoding('UTF-8');
+    }
+  }, [open, initialMode, editingSource, defaultAutoCompleteLanguage]);
+
+  if (!open) return null;
+
+  const handleFileChange = async (file: File | null) => {
+    setErrorMsg(null);
+    if (!file) return;
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      const decoded = decodePlaylistBytes(bytes);
+      setSelectedFileName(file.name);
+      setFileDecodedText(decoded.text);
+      setFileEncoding(decoded.encoding);
+      setFileByteLength(bytes.byteLength);
+      if (!sourceName.trim()) {
+        setSourceName(file.name.replace(/\.(m3u8?|txt)$/i, ''));
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '读取文件失败');
+    }
+  };
+
+  const executeRemotePreview = async () => {
+    const trimmedUrl = urlInput.trim();
+    if (!trimmedUrl) {
+      setErrorMsg(t(locale, '请输入节目单链接'));
+      return;
+    }
+
+    const urlCheck = validateExternalHttpUrl(trimmedUrl);
+    if (!urlCheck.valid) {
+      setErrorMsg(
+        t(
+          locale,
+          '仅支持公网 HTTP / HTTPS 地址，不接受含用户名密码、本机或局域网地址。'
+        )
+      );
+      return;
+    }
+
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const resp = await fetch('/api/fetch-playlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: trimmedUrl }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.message || `HTTP ${resp.status}`);
+      }
+
+      const parsed = parsePlaylistText(data.text, {
+        encoding: data.encoding,
+        byteLength: data.byteLength,
+        autoCompleteLanguage,
+      });
+
+      if (!sourceName.trim()) {
+        try {
+          const parsedUrl = new URL(trimmedUrl);
+          const lastSeg = parsedUrl.pathname.split('/').filter(Boolean).pop();
+          setSourceName(lastSeg ? lastSeg.replace(/\.(m3u8?|txt)$/i, '') : parsedUrl.hostname);
+        } catch {
+          setSourceName(locale === 'en' ? 'Remote Source' : '远程节目源');
+        }
+      }
+
+      setPreview(parsed);
+      setStep('preview');
+    } catch (err) {
+      if (err instanceof PlaylistParseError) {
+        setErrorMsg(err.message);
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : '无法解析远程节目单');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePreviewClick = async () => {
+    setErrorMsg(null);
+
+    if (mode === 'url') {
+      const trimmedUrl = urlInput.trim();
+      if (!trimmedUrl) {
+        setErrorMsg(t(locale, '请输入节目单链接'));
+        return;
+      }
+      const urlCheck = validateExternalHttpUrl(trimmedUrl);
+      if (!urlCheck.valid) {
+        setErrorMsg(
+          t(
+            locale,
+            '仅支持公网 HTTP / HTTPS 地址，不接受含用户名密码、本机或局域网地址。'
+          )
+        );
+        return;
+      }
+
+      if (!allowPlaylistNetwork) {
+        onRequestNetworkAuth(() => {
+          void executeRemotePreview();
+        });
+        return;
+      }
+
+      await executeRemotePreview();
+      return;
+    }
+
+    // Local file or pasted text
+    const textToParse = mode === 'file' ? fileDecodedText : pasteText;
+    if (!textToParse.trim()) {
+      setErrorMsg(t(locale, '请选择本地文件或粘贴节目单内容'));
+      return;
+    }
+
+    try {
+      const parsed = parsePlaylistText(textToParse, {
+        encoding: mode === 'file' ? fileEncoding : 'UTF-8',
+        byteLength:
+          mode === 'file'
+            ? fileByteLength
+            : new TextEncoder().encode(textToParse).byteLength,
+        autoCompleteLanguage,
+      });
+
+      if (!sourceName.trim()) {
+        setSourceName(
+          selectedFileName
+            ? selectedFileName.replace(/\.(m3u8?|txt)$/i, '')
+            : locale === 'en'
+              ? 'Local Playlist'
+              : '本地节目单'
+        );
+      }
+
+      setPreview(parsed);
+      setStep('preview');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '节目单解析失败');
+    }
+  };
+
+  const handleConfirm = () => {
+    if (!preview) return;
+    const finalName =
+      sourceName.trim() ||
+      (mode === 'url'
+        ? locale === 'en'
+          ? 'Remote Source'
+          : '远程节目源'
+        : locale === 'en'
+          ? 'Local Playlist'
+          : '本地节目单');
+
+    onConfirmImport({
+      editingSourceId: editingSource?.id,
+      name: finalName,
+      kind: mode === 'url' ? 'url' : 'file',
+      url: mode === 'url' ? urlInput.trim() : undefined,
+      fileName:
+        mode === 'file'
+          ? selectedFileName || 'playlist.m3u'
+          : mode === 'paste'
+            ? `pasted.${preview.format}`
+            : undefined,
+      preview,
+    });
+    onClose();
+  };
+
+  const filteredPreviewChannels = preview
+    ? preview.channels.filter((ch) => {
+        if (!previewSearch.trim()) return true;
+        const q = previewSearch.trim().toLowerCase();
+        return (
+          ch.name.toLowerCase().includes(q) ||
+          ch.group.toLowerCase().includes(q) ||
+          (ch.tvgId?.toLowerCase().includes(q) ?? false)
+        );
+      })
+    : [];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="import-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading) onClose();
+      }}
+    >
+      <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-white/8">
+          <h2
+            id="import-modal-title"
+            className="text-base font-semibold text-slate-900 dark:text-slate-100"
+          >
+            {step === 'preview'
+              ? t(locale, '导入预览')
+              : editingSource
+                ? t(locale, '编辑节目来源')
+                : t(locale, '添加或导入节目单')}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={loading}
+            aria-label={t(locale, '取消')}
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-6 overflow-y-auto flex-1 space-y-5">
+          {step === 'input' ? (
+            <>
+              {/* Segmented mode selector */}
+              <div
+                className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.05]"
+                role="tablist"
+                aria-label={t(locale, '添加或导入节目单')}
+              >
+                {(
+                  [
+                    { id: 'url', label: t(locale, '远程链接'), icon: Link2 },
+                    { id: 'file', label: t(locale, '本地文件'), icon: Upload },
+                    { id: 'paste', label: t(locale, '直接粘贴'), icon: FileText },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.icon;
+                  const active = mode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setMode(item.id);
+                        setErrorMsg(null);
+                      }}
+                      className={`min-h-[40px] px-3 py-2 rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-white dark:bg-[#1E2634] text-slate-900 dark:text-slate-100 shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Source Name */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="source-name-input"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  {t(locale, '来源名称')}
+                </label>
+                <input
+                  id="source-name-input"
+                  type="text"
+                  value={sourceName}
+                  onChange={(e) => setSourceName(e.target.value)}
+                  placeholder={t(locale, '例如：家庭高清源')}
+                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                />
+              </div>
+
+              {/* Mode-specific input */}
+              {mode === 'url' && (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="playlist-url-input"
+                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    {t(locale, '节目单地址 (HTTP / HTTPS)')}
+                  </label>
+                  <input
+                    id="playlist-url-input"
+                    type="url"
+                    value={urlInput}
+                    onChange={(e) => {
+                      setUrlInput(e.target.value);
+                      setErrorMsg(null);
+                    }}
+                    placeholder="https://example.com/playlist.m3u"
+                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-slate-200 dark:border-white/10 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                  />
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t(
+                      locale,
+                      '单份节目单上限 8 MiB、20,000 条。仅接受公网 HTTP/HTTPS 地址，不接受含账号密码、本机或局域网地址。'
+                    )}
+                  </p>
+                </div>
+              )}
+
+              {mode === 'file' && (
+                <div className="space-y-2">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                    {t(locale, '选择 M3U / TXT 文件')}
+                  </label>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".m3u,.m3u8,.txt,text/plain,audio/mpegurl,application/vnd.apple.mpegurl"
+                    onChange={(e) => void handleFileChange(e.target.files?.[0] ?? null)}
+                    className="hidden"
+                    id="playlist-file-upload"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full min-h-[120px] px-4 py-6 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0C1018] hover:border-[#2E7D6B] dark:hover:border-[#4DB6A0] transition-colors flex flex-col items-center justify-center gap-2 text-center"
+                  >
+                    <Upload className="w-6 h-6 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+                    <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                      {selectedFileName || t(locale, '选择 M3U / TXT 文件')}
+                    </span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      {selectedFileName
+                        ? `${fileEncoding} · ${formatByteSize(fileByteLength)}`
+                        : t(
+                            locale,
+                            '支持 .m3u、.m3u8、.txt，自动识别 UTF-8 / GBK 编码，最大 8 MiB'
+                          )}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {mode === 'paste' && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="playlist-paste-input"
+                      className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      {t(locale, '粘贴 M3U 或 TXT 节目单内容')}
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPasteText(SAMPLE_M3U_CONTENT);
+                          setSourceName(SAMPLE_M3U_NAME);
+                          setErrorMsg(null);
+                        }}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium text-[#2E7D6B] dark:text-[#4DB6A0] hover:bg-[#2E7D6B]/10 transition-colors whitespace-nowrap"
+                      >
+                        {t(locale, '填入 M3U 格式示例')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPasteText(SAMPLE_TXT_CONTENT);
+                          setSourceName(SAMPLE_TXT_NAME);
+                          setErrorMsg(null);
+                        }}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+                      >
+                        {t(locale, '填入 TXT 格式示例')}
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    id="playlist-paste-input"
+                    rows={8}
+                    value={pasteText}
+                    onChange={(e) => {
+                      setPasteText(e.target.value);
+                      setErrorMsg(null);
+                    }}
+                    placeholder={`#EXTM3U\n#EXTINF:-1 tvg-id="Demo.cn" tvg-quality="1080p" group-title="综合",示例频道\nhttps://example.com/live/demo-hd.m3u8`}
+                    className="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-slate-200 dark:border-white/10 text-xs font-mono leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                  />
+                </div>
+              )}
+
+              {/* Auto-complete language option */}
+              <label className="flex items-start gap-3 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={autoCompleteLanguage}
+                  onChange={(e) => setAutoCompleteLanguage(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-white/20 accent-[#2E7D6B]"
+                />
+                <span className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  {t(locale, '导入时自动补全语言（基于 iptv-org 公开规则）')}
+                </span>
+              </label>
+
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 text-xs text-rose-700 dark:text-rose-300"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+            </>
+          ) : (
+            preview && (
+              <div className="space-y-4">
+                {/* Summary metrics row */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/8 px-3.5 py-3">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {t(locale, '合并后频道')}
+                    </div>
+                    <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                      {formatNumber(locale, preview.channels.length)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/8 px-3.5 py-3">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {t(locale, '线路总数')}
+                    </div>
+                    <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                      {formatNumber(locale, preview.totalRoutes)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/8 px-3.5 py-3">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {t(locale, '分组数')}
+                    </div>
+                    <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                      {formatNumber(locale, preview.groups.length)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/8 px-3.5 py-3">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {t(locale, '格式')} / {t(locale, '编码')}
+                    </div>
+                    <div className="mt-1 text-base font-semibold font-mono uppercase text-slate-900 dark:text-slate-100">
+                      {preview.format} · {preview.encoding}
+                    </div>
+                  </div>
+                </div>
+
+                {preview.warnings.length > 0 && (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 px-4 py-3 space-y-1 text-xs text-amber-800 dark:text-amber-300">
+                    {preview.warnings.map((w, idx) => (
+                      <p key={idx}>{w}</p>
+                    ))}
+                  </div>
+                )}
+
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {t(
+                    locale,
+                    '多线路合并规则：仅按 tvg-id 或完全相同的地址合并，不会仅凭同名合并。'
+                  )}
+                </p>
+
+                {/* Preview filter */}
+                <input
+                  type="search"
+                  value={previewSearch}
+                  onChange={(e) => setPreviewSearch(e.target.value)}
+                  placeholder={t(locale, '搜索频道名称或分组…')}
+                  aria-label={t(locale, '搜索频道名称或分组…')}
+                  className="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                />
+
+                {/* Preview channel list */}
+                <div className="rounded-xl border border-slate-200 dark:border-white/8 divide-y divide-slate-100 dark:divide-white/6 max-h-[260px] overflow-y-auto">
+                  {filteredPreviewChannels.slice(0, 120).map((ch, idx) => (
+                    <div
+                      key={`${ch.identityKey}-${idx}`}
+                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                          {ch.name}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
+                          <span>{translateCategory(locale, ch.group)}</span>
+                          {ch.tvgId && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono">{ch.tvgId}</span>
+                            </>
+                          )}
+                          {ch.language && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="uppercase font-mono">{ch.language}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+                        {t(locale, '{count} 条线路', { count: ch.routes.length })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between gap-3 px-6 py-4 border-t border-slate-200 dark:border-white/8 bg-slate-50/70 dark:bg-white/[0.02]">
+          {step === 'input' ? (
+            <>
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={loading}
+                className="min-h-[42px] px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+              >
+                {t(locale, '取消')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePreviewClick()}
+                disabled={loading}
+                className="min-h-[42px] px-5 py-2 rounded-lg text-sm font-medium text-white bg-[#2E7D6B] hover:bg-[#256657] disabled:opacity-60 transition-colors flex items-center gap-2 whitespace-nowrap"
+              >
+                {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                <span>{loading ? t(locale, '正在获取并解析…') : t(locale, '预览')}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setStep('input')}
+                className="min-h-[42px] px-4 py-2 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+              >
+                {t(locale, '返回修改')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirm}
+                className="min-h-[42px] px-5 py-2 rounded-lg text-sm font-medium text-white bg-[#2E7D6B] hover:bg-[#256657] transition-colors flex items-center gap-2 whitespace-nowrap"
+              >
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                <span>
+                  {editingSource ? t(locale, '保存更改') : t(locale, '确认导入')}
+                </span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

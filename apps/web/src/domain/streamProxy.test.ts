@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildStreamProxyPath,
+  isHlsManifestResponse,
+  rewriteHlsManifestForProxy,
+  shouldProxyStreamUrl,
+} from './streamProxy';
+
+test('shouldProxyStreamUrl detects HTTP streams on HTTPS pages to prevent Mixed Content', () => {
+  assert.equal(
+    shouldProxyStreamUrl(
+      'http://l.cztvcloud.com/channels/lantian/SXwencheng1/720p.m3u8',
+      'https:'
+    ),
+    true
+  );
+  assert.equal(
+    shouldProxyStreamUrl('https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', 'https:'),
+    false
+  );
+  assert.equal(
+    shouldProxyStreamUrl(
+      'http://l.cztvcloud.com/channels/lantian/SXwencheng1/720p.m3u8',
+      'http:'
+    ),
+    false
+  );
+  assert.equal(
+    shouldProxyStreamUrl('/api/stream-proxy?url=http%3A%2F%2Fexample.com%2Fa.m3u8', 'https:'),
+    false
+  );
+});
+
+test('rewriteHlsManifestForProxy rewrites relative, root-relative, absolute, and tag URI attributes', () => {
+  const base = 'http://l.cztvcloud.com/channels/lantian/SXwencheng1/720p.m3u8?token=abc';
+  const manifest = [
+    '#EXTM3U',
+    '#EXT-X-VERSION:3',
+    '#EXT-X-KEY:METHOD=AES-128,URI="keys/enc.key?id=1",IV=0x1234',
+    '#EXT-X-MAP:URI="/init/header.mp4"',
+    '#EXTINF:6.0,',
+    'seg_001.ts?sig=xyz',
+    '#EXTINF:6.0,',
+    'http://cdn.cztvcloud.com/live/seg_002.ts',
+    '#EXTINF:6.0,',
+    'http://127.0.0.1/blocked.ts',
+  ].join('\n');
+
+  const rewritten = rewriteHlsManifestForProxy(manifest, base);
+
+  assert.ok(
+    rewritten.includes(
+      `URI="${buildStreamProxyPath('http://l.cztvcloud.com/channels/lantian/SXwencheng1/keys/enc.key?id=1')}"`
+    )
+  );
+  assert.ok(
+    rewritten.includes(
+      `URI="${buildStreamProxyPath('http://l.cztvcloud.com/init/header.mp4')}"`
+    )
+  );
+  assert.ok(
+    rewritten.includes(
+      buildStreamProxyPath(
+        'http://l.cztvcloud.com/channels/lantian/SXwencheng1/seg_001.ts?sig=xyz'
+      )
+    )
+  );
+  assert.ok(
+    rewritten.includes(buildStreamProxyPath('http://cdn.cztvcloud.com/live/seg_002.ts'))
+  );
+  // Private/loopback URI must NOT be wrapped into the proxy
+  assert.ok(
+    !rewritten.includes(buildStreamProxyPath('http://127.0.0.1/blocked.ts'))
+  );
+});
+
+test('isHlsManifestResponse identifies playlists by MIME type, #EXTM3U header, or .m3u8 path', () => {
+  assert.equal(
+    isHlsManifestResponse(
+      'application/vnd.apple.mpegurl',
+      'http://example.com/stream'
+    ),
+    true
+  );
+  assert.equal(
+    isHlsManifestResponse('text/plain', 'http://example.com/live', '#EXTM3U\n#EXT-X-VERSION:3'),
+    true
+  );
+  assert.equal(
+    isHlsManifestResponse(
+      'application/octet-stream',
+      'http://l.cztvcloud.com/channels/lantian/SXwencheng1/720p.m3u8'
+    ),
+    true
+  );
+  assert.equal(
+    isHlsManifestResponse('video/mp2t', 'http://example.com/seg_001.ts'),
+    false
+  );
+});

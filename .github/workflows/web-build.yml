@@ -1,0 +1,69 @@
+name: Web
+
+on:
+  push:
+    branches: [unified-platforms, main]
+    paths:
+      - "apps/web/**"
+      - ".github/workflows/web-build.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/web/**"
+      - ".github/workflows/web-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Check and build Web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.13.0"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm prune --omit=dev
+      - name: Check the production server
+        env:
+          HOST: 127.0.0.1
+          PORT: "3000"
+        run: |
+          node server.js --production > "$RUNNER_TEMP/jingkan-web.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          if ! health=$(curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 http://127.0.0.1:3000/api/health); then
+            cat "$RUNNER_TEMP/jingkan-web.log"
+            exit 1
+          fi
+          test "$health" = '{"ok":true}'
+          curl --fail --silent --show-error --max-time 3 --output /dev/null http://127.0.0.1:3000/
+      - name: Upload Web app and server
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jingkan-web-${{ github.sha }}
+          path: |
+            apps/web/dist/
+            apps/web/server.js
+            apps/web/package.json
+            apps/web/package-lock.json
+          if-no-files-found: error
+          retention-days: 14

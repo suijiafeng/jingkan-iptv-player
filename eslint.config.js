@@ -3,7 +3,7 @@ const expo = require("eslint-config-expo/flat");
 module.exports = defineConfig([
   expo,
   {
-    ignores: ["android/**", "dist/**", "coverage/**", ".claude/**"],
+    ignores: ["android/**", "apps/web/**", "dist/**", "coverage/**", ".claude/**"],
   },
   {
     // 名称应说明变量保存的内容；不使用单字母标识符，包括

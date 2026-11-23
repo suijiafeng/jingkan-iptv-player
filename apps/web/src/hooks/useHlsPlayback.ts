@@ -1,0 +1,353 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import Hls from 'hls.js';
+import type { ChannelRecord, PlaybackPreferences } from '../types';
+import {
+  buildStreamProxyPath,
+  shouldProxyStreamUrl,
+} from '../domain/streamProxy';
+import { clampVolume, isAutoplayBlockedError } from '../lib/audioPolicy';
+
+export type StreamPlaybackStatus = 'idle' | 'loading' | 'playing' | 'error';
+
+interface UseHlsPlaybackOptions {
+  videoRef: RefObject<HTMLVideoElement | null>;
+  channel: ChannelRecord | null;
+  activeRouteIndex: number;
+  preferences: PlaybackPreferences;
+  volume: number;
+  isMuted: boolean;
+  onSelectRouteIndex: (nextIndex: number) => void;
+  onAutoplayMuted?: () => void;
+  onNativeAudioChange?: (muted: boolean, volume: number) => void;
+}
+
+export function useHlsPlayback({
+  videoRef,
+  channel,
+  activeRouteIndex,
+  preferences,
+  volume,
+  isMuted,
+  onSelectRouteIndex,
+  onAutoplayMuted,
+  onNativeAudioChange,
+}: UseHlsPlaybackOptions) {
+  const hlsInstanceRef = useRef<Hls | null>(null);
+  const attemptedRouteIndicesRef = useRef<Set<number>>(new Set());
+  const volumeRef = useRef(volume);
+  const isMutedRef = useRef(isMuted);
+  const onAutoplayMutedRef = useRef(onAutoplayMuted);
+  const onNativeAudioChangeRef = useRef(onNativeAudioChange);
+
+  volumeRef.current = volume;
+  isMutedRef.current = isMuted;
+  onAutoplayMutedRef.current = onAutoplayMuted;
+  onNativeAudioChangeRef.current = onNativeAudioChange;
+
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(NaN);
+  const [playbackStatus, setPlaybackStatus] = useState<StreamPlaybackStatus>('idle');
+  const [failoverTarget, setFailoverTarget] = useState<{
+    nextRouteNumber: number;
+    totalRoutes: number;
+  } | null>(null);
+  const [retryCounter, setRetryCounter] = useState(0);
+
+  const activeRoute = channel?.routes[activeRouteIndex] ?? channel?.routes[0] ?? null;
+  const activeStreamUrl = activeRoute?.url ?? null;
+
+  // Reset attempted route tracking whenever channel changes
+  useEffect(() => {
+    attemptedRouteIndicesRef.current = new Set();
+    setFailoverTarget(null);
+  }, [channel?.id]);
+
+  // Keep HTMLMediaElement volume and mute synced
+  useEffect(() => {
+    const videoElement = videoRef.current;
+    if (!videoElement) return;
+    videoElement.volume = clampVolume(volume);
+    videoElement.muted = isMuted;
+  }, [videoRef, volume, isMuted]);
+
+  // Attach HLS or native playback without depending on locale so language switch never remounts media
+  useEffect(() => {
+    const videoElement = videoRef.current;
+    if (!videoElement || !channel || !activeStreamUrl) {
+      if (hlsInstanceRef.current) {
+        hlsInstanceRef.current.destroy();
+        hlsInstanceRef.current = null;
+      }
+      setPlaybackStatus('idle');
+      setIsBuffering(false);
+      return;
+    }
+
+    let isDisposed = false;
+    let connectionTimeoutId: number | null = null;
+    const forceInitialProxy = shouldProxyStreamUrl(activeStreamUrl);
+    let hasAttemptedProxy = forceInitialProxy;
+
+    const clearConnectionTimeout = () => {
+      if (connectionTimeoutId !== null) {
+        window.clearTimeout(connectionTimeoutId);
+        connectionTimeoutId = null;
+      }
+    };
+
+    const destroyHls = () => {
+      if (hlsInstanceRef.current) {
+        hlsInstanceRef.current.destroy();
+        hlsInstanceRef.current = null;
+      }
+    };
+
+    setPlaybackStatus('loading');
+    setIsBuffering(false);
+    setCurrentTime(0);
+    setDuration(NaN);
+
+    const handleRouteFailure = () => {
+      if (isDisposed) return;
+      clearConnectionTimeout();
+      destroyHls();
+      attemptedRouteIndicesRef.current.add(activeRouteIndex);
+
+      if (preferences.autoFailover && channel.routes.length > 1) {
+        const nextUntriedIndex = channel.routes.findIndex(
+          (_route, routeIndex) => !attemptedRouteIndicesRef.current.has(routeIndex)
+        );
+        if (nextUntriedIndex !== -1) {
+          setFailoverTarget({
+            nextRouteNumber: nextUntriedIndex + 1,
+            totalRoutes: channel.routes.length,
+          });
+          window.setTimeout(() => {
+            if (!isDisposed) {
+              onSelectRouteIndex(nextUntriedIndex);
+            }
+          }, 900);
+          return;
+        }
+      }
+
+      setFailoverTarget(null);
+      setIsBuffering(false);
+      setPlaybackStatus('error');
+    };
+
+    const timeoutMs = Math.max(3, preferences.failoverTimeoutSec) * 1000;
+    const isHlsStream =
+      /\.m3u8(\?|$|#)/i.test(activeStreamUrl) ||
+      activeStreamUrl.toLowerCase().includes('m3u8');
+
+    const attemptPlayback = async () => {
+      if (isDisposed) return;
+      const requestedMuted = isMutedRef.current;
+      videoElement.volume = clampVolume(volumeRef.current);
+      videoElement.muted = requestedMuted;
+
+      try {
+        await videoElement.play();
+        if (!isDisposed && !requestedMuted && videoElement.muted) {
+          onAutoplayMutedRef.current?.();
+        }
+      } catch (error) {
+        if (isDisposed) return;
+        if (!videoElement.muted && isAutoplayBlockedError(error)) {
+          videoElement.muted = true;
+          onAutoplayMutedRef.current?.();
+          try {
+            await videoElement.play();
+          } catch {
+            // Still blocked until direct user interaction
+          }
+        }
+      }
+    };
+
+    const attachSource = (useProxy: boolean) => {
+      if (isDisposed) return;
+      clearConnectionTimeout();
+      destroyHls();
+
+      const targetSourceUrl = useProxy
+        ? buildStreamProxyPath(activeStreamUrl)
+        : activeStreamUrl;
+
+      connectionTimeoutId = window.setTimeout(() => {
+        if (!isDisposed && videoElement.readyState < 2) {
+          if (!hasAttemptedProxy) {
+            hasAttemptedProxy = true;
+            attachSource(true);
+          } else {
+            handleRouteFailure();
+          }
+        }
+      }, timeoutMs);
+
+      if (isHlsStream && Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: true,
+          manifestLoadingTimeOut: timeoutMs,
+          levelLoadingTimeOut: timeoutMs,
+        });
+        hlsInstanceRef.current = hls;
+
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (isDisposed) return;
+          setFailoverTarget(null);
+          void attemptPlayback();
+        });
+
+        hls.on(Hls.Events.ERROR, (_event, errorData) => {
+          if (isDisposed || !errorData.fatal) return;
+          clearConnectionTimeout();
+          destroyHls();
+
+          // If a direct HTTPS stream hits CORS or network errors, retry once via same-origin proxy
+          if (
+            !hasAttemptedProxy &&
+            errorData.type === Hls.ErrorTypes.NETWORK_ERROR
+          ) {
+            hasAttemptedProxy = true;
+            attachSource(true);
+            return;
+          }
+
+          handleRouteFailure();
+        });
+
+        hls.loadSource(targetSourceUrl);
+        hls.attachMedia(videoElement);
+      } else {
+        videoElement.src = targetSourceUrl;
+        videoElement.load();
+        void attemptPlayback();
+      }
+    };
+
+    const onCanPlay = () => {
+      if (isDisposed) return;
+      clearConnectionTimeout();
+      setFailoverTarget(null);
+      setIsBuffering(false);
+      setPlaybackStatus('playing');
+    };
+    const onPlay = () => setIsPlaying(true);
+    const onPlaying = () => {
+      if (isDisposed) return;
+      clearConnectionTimeout();
+      setFailoverTarget(null);
+      setIsPlaying(true);
+      setIsBuffering(false);
+      setPlaybackStatus('playing');
+    };
+    const onWaiting = () => {
+      if (isDisposed) return;
+      setIsBuffering(true);
+    };
+    const onPause = () => {
+      setIsPlaying(false);
+      setIsBuffering(false);
+    };
+    const onTimeUpdate = () => setCurrentTime(videoElement.currentTime);
+    const onDurationChange = () => setDuration(videoElement.duration);
+    const onVolumeChange = () => {
+      if (isDisposed) return;
+      onNativeAudioChangeRef.current?.(videoElement.muted, videoElement.volume);
+    };
+    const onNativeError = () => {
+      if (!isHlsStream || !Hls.isSupported()) {
+        if (!hasAttemptedProxy) {
+          hasAttemptedProxy = true;
+          attachSource(true);
+          return;
+        }
+        handleRouteFailure();
+      }
+    };
+
+    videoElement.addEventListener('canplay', onCanPlay);
+    videoElement.addEventListener('play', onPlay);
+    videoElement.addEventListener('playing', onPlaying);
+    videoElement.addEventListener('waiting', onWaiting);
+    videoElement.addEventListener('pause', onPause);
+    videoElement.addEventListener('timeupdate', onTimeUpdate);
+    videoElement.addEventListener('durationchange', onDurationChange);
+    videoElement.addEventListener('volumechange', onVolumeChange);
+    videoElement.addEventListener('error', onNativeError);
+
+    attachSource(forceInitialProxy);
+
+    return () => {
+      isDisposed = true;
+      clearConnectionTimeout();
+      videoElement.removeEventListener('canplay', onCanPlay);
+      videoElement.removeEventListener('play', onPlay);
+      videoElement.removeEventListener('playing', onPlaying);
+      videoElement.removeEventListener('waiting', onWaiting);
+      videoElement.removeEventListener('pause', onPause);
+      videoElement.removeEventListener('timeupdate', onTimeUpdate);
+      videoElement.removeEventListener('durationchange', onDurationChange);
+      videoElement.removeEventListener('volumechange', onVolumeChange);
+      videoElement.removeEventListener('error', onNativeError);
+      destroyHls();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    channel?.id,
+    activeStreamUrl,
+    activeRouteIndex,
+    retryCounter,
+    preferences.autoFailover,
+    preferences.failoverTimeoutSec,
+  ]);
+
+  const togglePlayPause = useCallback(() => {
+    const videoElement = videoRef.current;
+    if (!videoElement) return;
+    if (videoElement.paused) {
+      videoElement.volume = clampVolume(volumeRef.current);
+      videoElement.muted = isMutedRef.current;
+      void videoElement.play().catch(() => {});
+    } else {
+      videoElement.pause();
+    }
+  }, [videoRef]);
+
+  const seekToTime = useCallback(
+    (nextSeconds: number) => {
+      if (videoRef.current) {
+        videoRef.current.currentTime = nextSeconds;
+      }
+      setCurrentTime(nextSeconds);
+    },
+    [videoRef]
+  );
+
+  const retryActiveRoute = useCallback(() => {
+    attemptedRouteIndicesRef.current.clear();
+    setRetryCounter((count) => count + 1);
+  }, []);
+
+  const canSeek =
+    Number.isFinite(duration) && duration > 0 && duration < 86_400 * 7;
+
+  return {
+    activeRoute,
+    isPlaying,
+    isBuffering,
+    currentTime,
+    duration,
+    canSeek,
+    playbackStatus,
+    failoverTarget,
+    togglePlayPause,
+    seekToTime,
+    retryActiveRoute,
+  };
+}

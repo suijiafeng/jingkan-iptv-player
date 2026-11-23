@@ -5,9 +5,11 @@
 <h1 align="center">静看 TV</h1>
 
 <p align="center">播放你自己添加的节目单。</p>
-<p align="center">Android 手机 · iOS · Android TV · React Native · Expo · TypeScript</p>
+<p align="center">Android 手机 · iOS · Android TV · Web</p>
 
 > **三端共用一份代码**：手机与电视分别保留触屏和遥控界面，共用频道库、节目单解析与播放底层。电视版（v1.1.7）见 [Android TV 说明](./README.android-tv.md)，本地及 GitHub Actions 打包见 [统一构建说明](./BUILDING.md)。
+
+**Web 版**位于 `apps/web`，使用独立的 npm 依赖、开发服务和构建流程。[Web 运行说明](./apps/web/README.md)
 
 **下载安装包：[公开下载与版本记录](https://github.com/suijiafeng/jingkan-releases/releases)。** 手机选择名称含 `phone` 的 APK，电视选择名称含 `tv` 的 APK；iOS `.app.zip` 仅供 Mac 上的模拟器使用，不能安装到 iPhone。新版 Android 应用也可在设置中检查更新。
 
@@ -230,6 +232,7 @@ npm run ios:device
 
 ```text
 app/                  Expo Router 入口与应用布局
+apps/web/             独立的 Vite 前端与 Express 服务
 assets/               应用图标与品牌资源
 plugins/              原生配置插件：隐私、品牌、签名、依赖清单
 scripts/              资源生成、版本管理与 Android 发布脚本
