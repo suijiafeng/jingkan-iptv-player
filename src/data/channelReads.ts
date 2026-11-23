@@ -15,7 +15,8 @@ import {
   isConfirmedUnavailable,
 } from "../domain/channelAvailability";
 import {
-  CHANNEL_SELECT,
+  MIRROR_JOIN,
+  VIEW_GROUP_KEY,
   EFFECTIVE_LANGUAGES,
   channelFilter,
   groupOrder,
@@ -50,10 +51,10 @@ export async function queryChannels(
     page = " LIMIT ? OFFSET ?";
     params.push(query.limit ?? -1, query.offset ?? 0);
   }
-  const select = channelSelect(now);
+  const select = channelSelect(now, query.rawGroups);
   const groupedSql = `WITH candidates AS (${select}${where}), ranked AS (
       SELECT candidates.*, ROW_NUMBER() OVER (
-        PARTITION BY groupKey ORDER BY ${representativeOrder}
+        PARTITION BY viewGroupKey ORDER BY ${representativeOrder}
       ) AS groupRow FROM candidates
     ) SELECT * FROM ranked WHERE groupRow = 1 ORDER BY ${order}${page}`;
   const rows = await db.getAllAsync<RawChannel>(
@@ -77,19 +78,27 @@ export async function queryChannels(
   ];
   for (let start = 0; start < keys.length; start += 400) {
     const batch = keys.slice(start, start + 400);
+    const marks = batch.map(() => "?").join(",");
+    const groupKey = query.rawGroups ? "c.groupKey" : VIEW_GROUP_KEY;
+    const mirrorMembers = query.rawGroups
+      ? ""
+      : ` OR c.groupKey IN (
+      SELECT rawKey FROM mirror_groups WHERE viewKey IN (${marks})
+    )`;
     const groups = await db.getAllAsync<{
       groupKey: string;
       observedAt: number | null;
       expiresAt: number | null;
     }>(
-      `SELECT c.groupKey,
+      `SELECT ${groupKey} AS groupKey,
         CASE WHEN SUM(${confirmedUnavailableSql("c", now)}) = COUNT(*) THEN MAX(c.checkedAt) END AS observedAt,
         CASE WHEN SUM(${confirmedUnavailableSql("c", now)}) = COUNT(*) THEN MIN(c.checkedAt) + ${AVAILABILITY_FAILURE_TTL_MS} END AS expiresAt
        FROM channels c JOIN sources s ON s.id = c.sourceId
-       WHERE c.groupKey IN (${batch.map(() => "?").join(",")})
+       ${query.rawGroups ? "" : MIRROR_JOIN}
+       WHERE (c.groupKey IN (${marks})${mirrorMembers})
          AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
-       GROUP BY c.groupKey`,
-      batch,
+       GROUP BY ${groupKey}`,
+      query.rawGroups ? batch : [...batch, ...batch],
     );
     for (const group of groups)
       windows.set(
@@ -112,17 +121,19 @@ export async function queryFavoritesFromDisabledSources(
 ): Promise<Channel[]> {
   const { where, params } = channelFilter({ includeDisabled: true, search });
   const rows = await db.getAllAsync<RawChannel>(
-    `${CHANNEL_SELECT} WHERE c.id IN (
-       SELECT (
-         SELECT c.id FROM channels c JOIN sources s ON s.id = c.sourceId
-         ${where} AND c.groupKey = f.groupKey AND s.enabled = 0
-         ORDER BY s.createdAt, c.sourceId, c.sortIndex, c.id LIMIT 1
-       ) FROM favorite_groups f
-       WHERE NOT EXISTS (
-         SELECT 1 FROM channels c JOIN sources s ON s.id = c.sourceId
-         WHERE c.groupKey = f.groupKey AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
-       )
-     ) ORDER BY fg.createdAt DESC, c.id`,
+    `WITH enabled AS (
+       SELECT DISTINCT ${VIEW_GROUP_KEY} AS key
+       FROM channels c JOIN sources s ON s.id = c.sourceId ${MIRROR_JOIN}
+       WHERE c.groupKey IN (SELECT groupKey FROM favorite_groups)
+         AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
+     ), ranked AS (
+       SELECT c.id, ROW_NUMBER() OVER (PARTITION BY ${VIEW_GROUP_KEY}
+         ORDER BY s.createdAt, c.sourceId, c.sortIndex, c.id) AS ordinal
+       FROM channels c JOIN sources s ON s.id = c.sourceId ${MIRROR_JOIN}
+       ${where} AND s.enabled = 0 AND c.groupKey IN (SELECT groupKey FROM favorite_groups)
+         AND ${VIEW_GROUP_KEY} NOT IN (SELECT key FROM enabled)
+     ) ${channelSelect()} WHERE c.id IN (SELECT id FROM ranked WHERE ordinal = 1)
+       ORDER BY fg.createdAt DESC, c.id`,
     params,
   );
   return rows.map(mapChannel);
@@ -143,9 +154,9 @@ export async function queryChannelCatalogMetadata(
       languages: string;
     }
   >(
-    `SELECT c.groupKey, c.sourceId, c.name, c.groupName, c.tvgId,
+    `SELECT ${VIEW_GROUP_KEY} AS groupKey, c.sourceId, c.name, c.groupName, c.tvgId,
        c.countries, ${EFFECTIVE_LANGUAGES} AS languages
-     FROM channels c JOIN sources s ON s.id = c.sourceId${where}`,
+     FROM channels c JOIN sources s ON s.id = c.sourceId ${MIRROR_JOIN}${where}`,
     params,
   );
   return rows.map((row) => ({
@@ -161,9 +172,13 @@ export async function countChannelRows(
   query: ChannelQuery,
 ): Promise<number> {
   const { where, params } = channelFilter(query);
+  const grouped = !query.includeVariants && !query.rawGroups;
+  const count = query.includeVariants
+    ? "*"
+    : `DISTINCT ${grouped ? VIEW_GROUP_KEY : "c.groupKey"}`;
   const row = await db.getFirstAsync<{ total: number }>(
-    `SELECT COUNT(${query.includeVariants ? "*" : "DISTINCT c.groupKey"}) AS total
-     FROM channels c JOIN sources s ON s.id = c.sourceId${where}`,
+    `SELECT COUNT(${count}) AS total
+     FROM channels c JOIN sources s ON s.id = c.sourceId ${grouped ? MIRROR_JOIN : ""}${where}`,
     params,
   );
   return row?.total ?? 0;
@@ -177,12 +192,19 @@ export async function queryChannelSources(
 ): Promise<Channel[]> {
   if (!groupKey) return [];
   const rows = await db.getAllAsync<RawChannel>(
-    `${CHANNEL_SELECT} WHERE c.groupKey = ? AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
+    `WITH requested(key) AS (
+       SELECT COALESCE((SELECT viewKey FROM mirror_groups WHERE rawKey = ? LIMIT 1), ?)
+     ), members(key) AS (
+       SELECT key FROM requested UNION SELECT rawKey FROM mirror_groups WHERE viewKey = (SELECT key FROM requested)
+     )
+     ${channelSelect(now)} WHERE c.groupKey IN (SELECT key FROM members)
+       AND ${VIEW_GROUP_KEY} = (SELECT key FROM requested)
+       AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
      ORDER BY ${confirmedUnavailableSql("c", now)},
        COALESCE(c.id = rg.preferredChannelId, 0) DESC,
        c.qualityRank IS NOT NULL, c.qualityRank,
        s.createdAt, c.sourceId, c.sortIndex, c.id`,
-    [groupKey],
+    [groupKey, groupKey],
   );
   return rows.map(mapChannel);
 }

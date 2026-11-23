@@ -50,6 +50,7 @@ export interface RawChannel extends Omit<
   favoriteCreatedAt?: number | null;
   sourceCreatedAt?: number;
   groupRow?: number;
+  viewGroupKey?: string;
   preferredChannelId?: string | null;
   sourceEnabled?: number;
   visible?: number;
@@ -120,19 +121,29 @@ export function sourceSelect(now = Date.now()): string {
     `c.checkStatus = 'ok' AND c.checkedAt <= ${clock} AND c.checkedAt > ${clock - AVAILABILITY_OK_TTL_MS}`,
   );
 }
-export const CHANNEL_SELECT = `SELECT c.*, s.name AS sourceName, s.createdAt AS sourceCreatedAt,
+export const MIRROR_JOIN =
+  "LEFT JOIN mirror_groups m ON m.sourceId = c.sourceId AND m.rawKey = c.groupKey";
+export const VIEW_GROUP_KEY = "COALESCE(m.viewKey, c.groupKey)";
+
+function channelProjection(extraColumns = "", extraJoins = ""): string {
+  return `SELECT c.*${extraColumns}, s.name AS sourceName, s.createdAt AS sourceCreatedAt,
   s.enabled AS sourceEnabled, CASE WHEN ${VISIBLE_CHANNEL} THEN 1 ELSE 0 END AS visible,
   ${EFFECTIVE_LANGUAGES} AS effectiveLanguages,
   CASE WHEN fg.groupKey IS NULL THEN 0 ELSE 1 END AS favorite,
   fg.createdAt AS favoriteCreatedAt, rg.lastPlayedAt, rg.preferredChannelId
   FROM channels c JOIN sources s ON s.id = c.sourceId
+  ${extraJoins}
   LEFT JOIN favorite_groups fg ON fg.groupKey = c.groupKey
   LEFT JOIN recent_groups rg ON rg.groupKey = c.groupKey`;
+}
 
-export function channelSelect(now = Date.now()): string {
-  return CHANNEL_SELECT.replace(
-    "SELECT c.*",
-    `SELECT c.*, ${confirmedUnavailableSql("c", now)} AS routeUnavailable`,
+export const CHANNEL_SELECT = channelProjection();
+
+export function channelSelect(now = Date.now(), rawGroups = false): string {
+  const groupKey = rawGroups ? "c.groupKey" : VIEW_GROUP_KEY;
+  return channelProjection(
+    `, ${groupKey} AS viewGroupKey, ${confirmedUnavailableSql("c", now)} AS routeUnavailable`,
+    rawGroups ? "" : MIRROR_JOIN,
   );
 }
 // 采用低于 SQLite 旧版 999 个变量限制的保守上限。
@@ -255,6 +266,7 @@ export function mapChannel(row: RawChannel): Channel {
     favoriteCreatedAt: _favoriteCreatedAt,
     sourceCreatedAt: _sourceCreatedAt,
     groupRow: _groupRow,
+    viewGroupKey,
     preferredChannelId: _preferredChannelId,
     sourceEnabled,
     visible,
@@ -263,6 +275,7 @@ export function mapChannel(row: RawChannel): Channel {
   } = row;
   return {
     ...rest,
+    groupKey: viewGroupKey ?? row.groupKey,
     countries: normalizeCountries(row.countries),
     languages: normalizeLanguages(
       effectiveLanguages ?? (row.languages || lookupLanguages),

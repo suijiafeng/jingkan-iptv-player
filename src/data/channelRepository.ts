@@ -1,3 +1,4 @@
+import { rebuildMirrorGroups } from "./mirrorGroups";
 import type {
   Channel,
   ChannelCatalogMetadata,
@@ -49,6 +50,7 @@ import {
   assertContent,
   assertPreview,
   CHANNEL_SELECT,
+  channelSelect,
   cleanUnreferenced,
   mapChannel,
   mapSource,
@@ -244,7 +246,7 @@ export class Repository {
   /** 按 id 读取单个频道（任意状态），用于不加载整个目录就开始播放。 */
   async getChannel(id: string): Promise<Channel | null> {
     const row = await this.db.getFirstAsync<RawChannel>(
-      `${CHANNEL_SELECT} WHERE c.id = ?`,
+      `${channelSelect(this.now())} WHERE c.id = ?`,
       [id],
     );
     return row ? mapChannel(row) : null;
@@ -390,6 +392,7 @@ export class Repository {
           ],
         );
         await upsertChannels(tx, id, 1, input.preview, this.makeId);
+        await rebuildMirrorGroups(tx);
       }
       const row = await tx.getFirstAsync<RawSource>(
         `${sourceSelect(this.now())} WHERE s.id = ?`,
@@ -475,6 +478,7 @@ export class Repository {
           sourceId,
         ]);
         await upsertChannels(tx, sourceId, revision, preview, this.makeId);
+        await rebuildMirrorGroups(tx);
         await tx.runAsync(
           "UPDATE sources SET revision = ?, lastSuccessAt = ?, lastErrorCategory = NULL, location = ?, content = ?, name = ? WHERE id = ?",
           [
@@ -604,6 +608,7 @@ export class Repository {
     this.cancelRefresh(sourceId);
     await this.transaction(async (tx) => {
       await tx.runAsync("DELETE FROM sources WHERE id = ?", [sourceId]);
+      await rebuildMirrorGroups(tx);
       await cleanUnreferenced(tx);
     });
   }

@@ -1,5 +1,6 @@
 import { cleanUnreferenced, VISIBLE_CHANNEL } from "./channelSql";
 import { RepositoryError, type SqlExecutor } from "./sql";
+import { MIRROR_MEMBER_KEYS } from "./mirrorGroups";
 
 /**
  * 收藏和最近观看按逻辑频道（groupKey）保存，同一频道的其它来源可继续使用。
@@ -24,18 +25,19 @@ export async function toggleFavorite(
   if (favorite) {
     const active = await tx.getFirstAsync<{ id: string }>(
       `SELECT c.id FROM channels c JOIN sources s ON s.id = c.sourceId
-       WHERE c.groupKey = ? AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL} LIMIT 1`,
-      [channel.groupKey],
+       WHERE c.groupKey IN (${MIRROR_MEMBER_KEYS}) AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL} LIMIT 1`,
+      [channel.groupKey, channel.groupKey],
     );
     if (!active) throw new RepositoryError("channel_missing");
     await tx.runAsync(
-      "INSERT INTO favorite_groups(groupKey,createdAt) VALUES(?,?)",
-      [channel.groupKey, now],
+      `INSERT OR IGNORE INTO favorite_groups(groupKey,createdAt) SELECT rawKey,? FROM (${MIRROR_MEMBER_KEYS})`,
+      [now, channel.groupKey, channel.groupKey],
     );
   } else
-    await tx.runAsync("DELETE FROM favorite_groups WHERE groupKey = ?", [
-      channel.groupKey,
-    ]);
+    await tx.runAsync(
+      `DELETE FROM favorite_groups WHERE groupKey IN (${MIRROR_MEMBER_KEYS})`,
+      [channel.groupKey, channel.groupKey],
+    );
   await cleanUnreferenced(tx);
   return favorite;
 }
@@ -57,16 +59,16 @@ export async function recordRecent(
   if (!channel) return;
   await tx.runAsync(
     `INSERT INTO recent_groups(groupKey,preferredChannelId,lastPlayedAt)
-     VALUES(?,?,?) ON CONFLICT(groupKey) DO UPDATE SET
+     SELECT rawKey,?,? FROM (${MIRROR_MEMBER_KEYS}) WHERE 1 ON CONFLICT(groupKey) DO UPDATE SET
      preferredChannelId=excluded.preferredChannelId,
      lastPlayedAt=excluded.lastPlayedAt`,
-    [channel.groupKey, channel.id, now],
+    [channel.id, now, channel.groupKey, channel.groupKey],
   );
   await tx.runAsync(
-    `DELETE FROM recent_groups WHERE groupKey NOT IN (
-       SELECT groupKey FROM recent_groups
-       ORDER BY lastPlayedAt DESC, groupKey LIMIT 100
-     )`,
+    `WITH viewed AS (SELECT r.groupKey,COALESCE(m.viewKey,r.groupKey) AS viewKey,r.lastPlayedAt
+       FROM recent_groups r LEFT JOIN mirror_groups m ON m.rawKey=r.groupKey),
+     kept AS (SELECT viewKey FROM viewed GROUP BY viewKey ORDER BY MAX(lastPlayedAt) DESC,viewKey LIMIT 100)
+     DELETE FROM recent_groups WHERE groupKey IN (SELECT groupKey FROM viewed WHERE viewKey NOT IN (SELECT viewKey FROM kept))`,
   );
   await cleanUnreferenced(tx);
 }
@@ -75,11 +77,14 @@ export async function removeRecent(
   tx: SqlExecutor,
   channelId: string,
 ): Promise<void> {
-  await tx.runAsync(
-    `DELETE FROM recent_groups WHERE groupKey = (
-       SELECT groupKey FROM channels WHERE id = ?
-     )`,
+  const item = await tx.getFirstAsync<{ groupKey: string }>(
+    "SELECT groupKey FROM channels WHERE id=?",
     [channelId],
+  );
+  if (!item) return;
+  await tx.runAsync(
+    `DELETE FROM recent_groups WHERE groupKey IN (${MIRROR_MEMBER_KEYS})`,
+    [item.groupKey, item.groupKey],
   );
   await cleanUnreferenced(tx);
 }

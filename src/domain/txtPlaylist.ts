@@ -17,7 +17,10 @@ const ALTERNATIVE_SEPARATOR = /#,?(?=[a-z][a-z0-9+.-]*:\/\/)/i;
 /** 部分 TXT 和 M3U 把多个完整地址放在一行。普通 URL 片段是地址的一部分。 */
 export function splitPlaylistRoutes(value: string): string[] {
   return value.split(ALTERNATIVE_SEPARATOR).map((route) => {
-    const trimmed = route.trim();
+    // 某些导出器在绝对地址前多写一个字段分隔符。
+    const trimmed = route
+      .trim()
+      .replace(/^,\s*(?=[a-z][a-z0-9+.-]*:\/\/)/i, "");
     return trimmed.endsWith("#") && trimmed.indexOf("#") === trimmed.length - 1
       ? trimmed.slice(0, -1)
       : trimmed;
@@ -37,7 +40,7 @@ export function isPlaylistUpdateTimestamp(
   return group === "更新时间" && TIMESTAMP.test(name);
 }
 /** 频道行：名称、逗号，以及后面的带协议地址。 */
-const CHANNEL_LINE = /^[^#,\n][^,\n]*,\s*[a-z][a-z0-9+.-]*:\/\//im;
+const CHANNEL_LINE = /^[^#,\n][^,\n]*,\s*(?:,\s*)?[a-z][a-z0-9+.-]*:\/\//im;
 const GENRE_LINE = /^[^,\n]+,\s*#genre#\s*$/im;
 
 /** 文本更像 TXT 频道列表而不是 M3U 时返回 true。 */

@@ -13,6 +13,7 @@ import {
 import type { SqlExecutor, SqlValue } from "./sql";
 import { migrateLegacyTxtGroups } from "./txtGroupMigration";
 import { migrateLegacyM3uGroups } from "./m3uGroupMigration";
+import { rebuildMirrorGroups } from "./mirrorGroups";
 
 export const MAX_BACKUP_BYTES = 32 * 1024 * 1024;
 const MAX_ROWS = 100_000;
@@ -380,6 +381,7 @@ export async function writeBackup(
   }
   if (!backup.txtGroupingVersion) await migrateLegacyTxtGroups(tx);
   if (!backup.m3uGroupingVersion) await migrateLegacyM3uGroups(tx);
+  await rebuildMirrorGroups(tx);
   for (const key of [...PREFERENCES, ...Object.keys(OPTIONAL_PREFERENCES)])
     await tx.runAsync("INSERT INTO settings(key,value) VALUES(?,?)", [
       key,

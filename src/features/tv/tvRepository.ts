@@ -170,16 +170,19 @@ export function createTvRepository(raw: Repository): Repository {
       const epoch = generation;
       const request = Promise.all([
         raw.listChannels({
+          rawGroups: true,
           includeVariants: true,
           includeInactive: true,
           includeHidden: true,
         }),
         raw.listChannels({
+          rawGroups: true,
           includeVariants: true,
           includeDisabled: true,
           includeHidden: true,
         }),
         raw.listChannels({
+          rawGroups: true,
           mode: "recent",
           includeInactive: true,
           includeHidden: true,

@@ -9,8 +9,9 @@ import { synchronizeChecks } from "./availability";
 import { migrateLegacyTxtGroups } from "./txtGroupMigration";
 
 import { migrateLegacyM3uGroups } from "./m3uGroupMigration";
+import { MIRROR_SCHEMA, rebuildMirrorGroups } from "./mirrorGroups";
 
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 /**
  * 在调用方的独占事务中，将任意较旧 user_version 的数据库升级至
@@ -56,6 +57,10 @@ export async function migrateSchema(tx: SqlExecutor): Promise<void> {
   }
   if (current < 12) await migrateLegacyTxtGroups(tx);
   if (current < 13) await migrateLegacyM3uGroups(tx);
+  if (current < 14) {
+    await tx.execAsync(MIRROR_SCHEMA);
+    await rebuildMirrorGroups(tx);
+  }
   await tx.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
 }
 

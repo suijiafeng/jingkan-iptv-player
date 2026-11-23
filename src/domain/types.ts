@@ -143,6 +143,8 @@ export interface ChannelQuery {
   includeHidden?: boolean;
   /** 内部维护操作可能需要读取每一个真实播放地址。 */
   includeVariants?: boolean;
+  /** 电视端在原始组之上独立投影名称、收藏与线路。 */
+  rawGroups?: boolean;
   /** 渐进展示所用的分页参数；各行保持查询定义的稳定顺序。 */
   limit?: number;
   offset?: number;

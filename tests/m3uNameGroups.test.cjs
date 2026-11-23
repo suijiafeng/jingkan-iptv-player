@@ -140,3 +140,26 @@ test("M3U 一行的多个线路逐条验证，保留签名、媒体片段和有�
   assert.equal(preview.stats.duplicates, 1);
   assert.equal(preview.issueCounts.unsupported_protocol, 1);
 });
+
+test("TXT 和 M3U 均容忍绝对地址前多出的逗号，并保留地址中的逗号", async () => {
+  const target = "https://media.example.org/show,1?ids=a,b";
+  for (const text of [
+    "#EXTM3U\n#EXTINF:-1,节目\n," + target,
+    "节目,, " + target,
+  ]) {
+    for (const options of [
+      {},
+      { baseUrl: "https://lists.example.org/live.txt" },
+    ]) {
+      const preview = await parseM3U(text, options);
+      assert.equal(preview.channels[0].streamUrl, target);
+    }
+  }
+  const relative = await parseM3U("#EXTM3U\n#EXTINF:-1,节目\n,part.m3u8", {
+    baseUrl: "https://lists.example.org/list.m3u",
+  });
+  assert.equal(
+    relative.channels[0].streamUrl,
+    "https://lists.example.org/,part.m3u8",
+  );
+});

@@ -9,7 +9,7 @@ const {
 } = require("../src/features/home/playbackQueue.ts");
 const { advanceRound } = require("../src/features/player/sourceFailover.ts");
 
-async function fixture(context) {
+async function emptyRepository(context) {
   const db = new DatabaseSync(":memory:");
   context.after(() => db.close());
   const sql = {
@@ -32,6 +32,11 @@ async function fixture(context) {
   let id = 0;
   const repo = new Repository(sql, { makeId: () => String(++id) });
   await repo.initialize();
+  return repo;
+}
+
+async function fixture(context) {
+  const repo = await emptyRepository(context);
   const importFile = async (name, content) => {
     const preview = await parseM3U(content);
     const source = await repo.importSource({
@@ -179,4 +184,117 @@ test("TXT 收藏、隐藏和来源开关都作用于整组线路", async (contex
   );
   assert.equal((await repo.listChannelSources(station.groupKey)).length, 3);
   assert.deepEqual(await repo.listFavoritesFromDisabledSources(), []);
+});
+
+const twinTxt =
+  "央视频道,#genre#\n示例台,https://media.example.org/a\n示例台,https://media.example.org/b\n生活台,https://media.example.org/c";
+const twinM3u =
+  '#EXTM3U\n#EXTINF:-1 group-title="央视频道",生活台\nhttps://media.example.org/c\n#EXTINF:-1 group-title="央视频道",示例台\nhttps://media.example.org/b\n#EXTINF:-1 group-title="央视频道",示例台\nhttps://media.example.org/a';
+function importTwin(repo, extension, contents) {
+  return parseM3U(contents).then((preview) =>
+    repo.importSource({
+      name: extension,
+      kind: "url",
+      location: "https://list.example.org/live." + extension,
+      preview,
+    }),
+  );
+}
+
+test("两种格式的镜像按频道分页，停用和删除最初收藏的来源后仍可观看", async (context) => {
+  const repo = await emptyRepository(context);
+  const txt = await importTwin(repo, "txt", twinTxt);
+  const [first] = await repo.listChannels({ search: "示例台" });
+  await repo.toggleFavorite(first.id);
+  await repo.recordRecent(first.id);
+  const m3u = await importTwin(repo, "m3u", twinM3u);
+  assert.equal((await repo.listSources()).length, 2);
+  assert.equal(await repo.countChannels(), 2);
+  assert.equal((await repo.listChannels({ limit: 1, offset: 1 })).length, 1);
+  assert.equal((await repo.listChannels({ limit: 1, offset: 2 })).length, 0);
+  for (const source of [txt, m3u]) {
+    const rows = await repo.listChannels({
+      sourceId: source.id,
+      groupName: "央视频道",
+      search: "示例",
+    });
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].sourceId, source.id);
+    assert.equal(
+      (await repo.listChannelSources(rows[0].groupKey, rows[0].id)).length,
+      2,
+    );
+  }
+  await repo.setSourceEnabled(txt.id, false);
+  for (const rows of [await repo.listFavorites(), await repo.listRecent()]) {
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].sourceId, m3u.id);
+  }
+  assert.equal((await repo.listFavoritesFromDisabledSources()).length, 0);
+  await repo.setSourceEnabled(m3u.id, false);
+  assert.equal((await repo.listFavorites()).length, 0);
+  assert.equal((await repo.listFavoritesFromDisabledSources()).length, 1);
+  await repo.setSourceEnabled(m3u.id, true);
+  const [playing] = await repo.listFavorites();
+  await repo.deleteSource(txt.id);
+  const [favorite] = await repo.listFavorites();
+  assert.equal(favorite.sourceId, m3u.id);
+  const alternatives = await repo.listChannelSources(playing.groupKey);
+  assert.equal(alternatives.length, 2);
+  assert.ok(alternatives.every((row) => row.sourceId === m3u.id));
+  assert.equal((await repo.listRecent())[0].sourceId, m3u.id);
+  assert.equal(await repo.toggleFavorite(favorite.id), false);
+  assert.equal((await repo.listFavorites()).length, 0);
+});
+
+test("镜像频道独立勾选，备份恢复后可从另一个来源取消收藏", async (context) => {
+  const repo = await emptyRepository(context);
+  const txt = await importTwin(repo, "txt", twinTxt);
+  const m3u = await importTwin(repo, "m3u", twinM3u);
+  const [txtStation] = await repo.listChannels({
+    sourceId: txt.id,
+    search: "示例",
+  });
+  await repo.toggleFavorite(txtStation.id);
+  const snapshot = await repo.getSourceDraftSnapshot(txt.id);
+  const rawKey = snapshot.channels.find(
+    (row) => row.name === "示例台",
+  ).groupKey;
+  await repo.saveSourceEdit(txt.id, {
+    name: txt.name,
+    expectedRevision: txt.revision,
+    hiddenGroupKeys: [rawKey],
+  });
+  const backup = await repo.exportBackup();
+  await repo.clearAll();
+  await repo.restoreBackup(backup);
+  assert.deepEqual(await repo.getSourceHiddenGroupKeys(txt.id), [rawKey]);
+  assert.equal(
+    await repo.countChannels({ sourceId: txt.id, search: "示例" }),
+    0,
+  );
+  assert.equal(
+    await repo.countChannels({ sourceId: m3u.id, search: "示例" }),
+    1,
+  );
+  const [remaining] = await repo.listFavorites();
+  assert.equal(remaining.sourceId, m3u.id);
+  assert.equal(await repo.toggleFavorite(remaining.id), false);
+  assert.equal((await repo.listFavorites()).length, 0);
+});
+
+test("镜像的一份节目单仅共享部分地址时解组，恢复完整线路后再次合并", async (context) => {
+  const repo = await emptyRepository(context);
+  await importTwin(repo, "txt", twinTxt);
+  let m3u = await importTwin(repo, "m3u", twinM3u);
+  const count = () => repo.countChannels({ search: "示例台" });
+  assert.equal(await count(), 1);
+  const changed = twinM3u.replace(
+    "https://media.example.org/b",
+    "https://media.example.org/other?token=1",
+  );
+  m3u = await repo.refreshSource(m3u.id, m3u.revision, await parseM3U(changed));
+  assert.equal(await count(), 2);
+  await repo.refreshSource(m3u.id, m3u.revision, await parseM3U(twinM3u));
+  assert.equal(await count(), 1);
 });
