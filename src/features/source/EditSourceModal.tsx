@@ -126,16 +126,20 @@ function EditSourceScreen(
           <Text numberOfLines={1} style={styles.heading}>
             {edit.name || props.source.name}
           </Text>
-          {ready && (
-            <Text style={styles.caption} accessibilityLiveRegion="polite">
-              {t("已选 {value0}/{value1} 个频道", {
-                value0: edit.selectedCount,
-                value1: edit.channels.length,
-              })}
-            </Text>
+          {(ready || edit.dirty) && (
+            <View style={editStyles.sourceMeta}>
+              {ready && (
+                <Text style={styles.caption} accessibilityLiveRegion="polite">
+                  {t("已选 {value0}/{value1} 个频道", {
+                    value0: edit.selectedCount,
+                    value1: edit.channels.length,
+                  })}
+                </Text>
+              )}
+              {edit.dirty && <Text style={styles.caption}>{t("未保存")}</Text>}
+            </View>
           )}
         </View>
-        {edit.dirty && <Text style={styles.caption}>{t("未保存")}</Text>}
         <Button
           label={t("来源选项")}
           secondary
@@ -186,6 +190,7 @@ function EditSourceScreen(
           <View style={editStyles.line}>
             <Button
               label={t(hasFilter ? "选中当前结果" : "全选")}
+              compact
               secondary
               disabled={edit.busy || !canSelect}
               onPress={() => edit.setFilteredVisible(true)}
@@ -193,6 +198,7 @@ function EditSourceScreen(
             <Button
               label={t(hasFilter ? "取消当前结果" : "全不选")}
               accessibilityLabel={t(hasFilter ? "取消选中当前结果" : "全不选")}
+              compact
               secondary
               disabled={edit.busy || !canDeselect}
               onPress={() => edit.setFilteredVisible(false)}
@@ -263,6 +269,7 @@ function EditSourceScreen(
             <Button
               label={t("删除来源")}
               secondary
+              danger
               disabled={removing || !!edit.phase || edit.committing}
               onPress={() => void remove()}
             />
@@ -403,7 +410,6 @@ const SourceChannelRow = memo(function SourceChannelRow({
       <Text
         style={[
           styles.caption,
-          status === "available" && editStyles.available,
           status === "unavailable" && editStyles.unavailable,
         ]}
       >
@@ -426,6 +432,7 @@ const editStyles = StyleSheet.create({
   },
   sourceLine: { flexDirection: "row", alignItems: "center", gap: 8 },
   sourceTitle: { flex: 1, gap: 2 },
+  sourceMeta: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   empty: { paddingVertical: 20 },
   channelRow: {
     flexDirection: "row",
@@ -454,7 +461,6 @@ const editStyles = StyleSheet.create({
     color: colors.ink,
   },
   channelName: { ...type.rowTitle, color: colors.text },
-  available: { color: colors.accent },
   unavailable: { color: colors.bad },
   footer: {
     gap: 6,
