@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 require("./register.cjs");
 const {
-  sourceChannelChoices,
+  sourceDraftChannels,
   filterSourceChannelChoices,
   setSourceChannelVisibility,
   sameSourceChannelSelection,
@@ -15,27 +15,37 @@ test("editor retains hidden and disabled source channels and deduplicates raw lo
     groupName: "体育",
     active: false,
   };
-  const channels = sourceChannelChoices([
-    first,
-    { ...first, name: "alternate route" },
-    {
-      groupKey: "sports-plus",
-      name: "CCTV 5+",
-      groupName: "体育",
-      active: false,
-    },
-    {
-      groupKey: "news",
-      name: "中央·新闻／高清",
-      groupName: "新闻",
-      active: true,
-    },
-  ]);
+  const channels = sourceDraftChannels(
+    "source-a",
+    [
+      first,
+      { ...first, name: "alternate route" },
+      {
+        groupKey: "sports-plus",
+        name: "CCTV 5+",
+        groupName: "体育",
+        active: false,
+      },
+      {
+        groupKey: "news",
+        name: "中央·新闻／高清",
+        groupName: "新闻",
+        active: true,
+      },
+    ].map((row, index) => ({
+      ...row,
+      identityKey: `identity-${index}`,
+      streamUrl: `https://example.com/${index}`,
+    })),
+  );
   assert.deepEqual(
     channels.map((row) => row.groupKey),
     ["sports", "sports-plus", "news"],
   );
   assert.equal(channels[0].name, first.name);
+  assert.deepEqual(filterSourceChannelChoices(channels, "alternate route"), [
+    channels[0],
+  ]);
   assert.deepEqual(filterSourceChannelChoices(channels, "cctv_5+"), [
     channels[1],
   ]);
@@ -44,16 +54,18 @@ test("editor retains hidden and disabled source channels and deduplicates raw lo
   ]);
   assert.deepEqual(filterSourceChannelChoices(channels, "   "), channels);
   assert.throws(() =>
-    sourceChannelChoices([{ name: "missing identity", groupName: "" }]),
+    sourceDraftChannels("source-a", [
+      { name: "missing identity", groupName: "" },
+    ]),
   );
 });
 
 test("search bulk changes preserve other channels and hidden tombstones without mutating the baseline", () => {
-  const channels = sourceChannelChoices([
+  const channels = [
     { groupKey: "sports", name: "CCTV-5", groupName: "体育" },
     { groupKey: "sports-plus", name: "CCTV 5+", groupName: "体育" },
     { groupKey: "news", name: "新闻", groupName: "新闻" },
-  ]);
+  ];
   const original = new Set(["old-channel-no-longer-in-playlist", "news"]);
   const matches = filterSourceChannelChoices(channels, "cctv5").map(
     (row) => row.groupKey,

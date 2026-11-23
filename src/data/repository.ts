@@ -8,6 +8,8 @@ export {
   type RefreshOptions,
   type RepositoryOptions,
   type SourceEditOptions,
+  type SourceDraftSnapshot,
+  type SourceCheckResult,
 } from "./channelRepository";
 export {
   RepositoryError,

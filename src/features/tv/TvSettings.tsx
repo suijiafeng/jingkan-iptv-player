@@ -27,14 +27,13 @@ import {
   UrlValidationError,
 } from "../../domain/url";
 import { TvButton, TvNotice, TvTextScaleContext, tvColors } from "./TvUi";
-import { TvSourceChannels } from "./TvSourceChannels";
+import { TvSourceManager, type TvSourceManagerHandle } from "./TvSourceManager";
 import type { TvPreferences } from "./tvPreferences";
 import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
 
 type Section = "sources" | "playback" | "display" | "about";
-type Page = "list" | "detail" | "channels" | "add" | "edit";
-type Confirmation =
-  { kind: "remove" | "disable"; source: Source } | { kind: "discard" };
+type Page = "list" | "channels" | "add";
+type Confirmation = { kind: "discard" };
 type Task = {
   controller: AbortController;
   committing: boolean;
@@ -116,9 +115,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const updatePanel = useRef<UpdatePanelHandle>(null);
-    const [detailFocus, setDetailFocus] = useState<
-      "channels" | "refresh" | "edit" | "enabled" | "remove"
-    >("channels");
+    const sourceManager = useRef<TvSourceManagerHandle>(null);
+    const [managerModal, setManagerModal] = useState(false);
     const [preferenceFocus, setPreferenceFocus] = useState("first");
     const [focusVersion, setFocusVersion] = useState(0);
     const [focusedInput, setFocusedInput] = useState<"name" | "url" | null>(
@@ -137,7 +135,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     // Keep the just-committed detail while the parent reloads its source list.
     const selected = sourceSnapshot;
     const dirty =
-      (page === "add" || page === "edit") &&
+      page === "add" &&
       (draftName !== original.name || draftUrl !== original.url);
 
     useEffect(() => {
@@ -255,6 +253,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
 
     const navigate = (action: () => void) => {
       if (task.current) return;
+      if (page === "channels" && sourceManager.current) {
+        sourceManager.current.leave(action);
+        return;
+      }
       dismissKeyboard();
       if (dirty) {
         afterDiscard.current = action;
@@ -263,12 +265,14 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     };
 
     const closeForm = () => {
-      setPage(page === "edit" ? "detail" : "list");
+      setPage("list");
       clearMessage();
       restoreFocus();
     };
 
     const back = () => {
+      if (section === "sources" && page === "channels" && sourceManager.current)
+        return sourceManager.current.back();
       const keyboardVisible = keyboardShown.current || Keyboard.isVisible();
       if (focusedInput || keyboardVisible) {
         dismissKeyboard();
@@ -292,17 +296,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         return true;
       }
       if (section === "about" && updatePanel.current?.back()) return true;
-      if (section === "sources" && (page === "add" || page === "edit")) {
+      if (section === "sources" && page === "add") {
         navigate(closeForm);
-      } else if (section === "sources" && page === "channels") {
-        setPage("detail");
-        setDetailFocus("channels");
-        clearMessage();
-        restoreFocus();
-      } else if (section === "sources" && page === "detail") {
-        setPage("list");
-        clearMessage();
-        restoreFocus();
       } else onClose();
       return true;
     };
@@ -327,16 +322,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       setPage("add");
       clearMessage();
     };
-    const openEdit = (source: Source) => {
-      setDetailFocus("edit");
-      setDraftName(source.name);
-      setDraftUrl(source.location);
-      setOriginal({ name: source.name, url: source.location });
-      setFormFocus(source.kind === "url" ? "url" : "name");
-      setPage("edit");
-      clearMessage();
-    };
-
     const readDraft = () => {
       dismissKeyboard();
       setFormFocus("save");
@@ -383,155 +368,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       });
     };
 
-    const refreshSource = (source: Source) => {
-      run(
-        "正在刷新节目单…",
-        async (context) => {
-          context.refreshSource(source.id);
-          const token = await repository.beginRefresh(source.id);
-          if (!context.current()) {
-            repository.cancelRefresh(source.id);
-            return;
-          }
-          const downloaded = await downloadPlaylist(
-            source.location,
-            context.signal,
-            true,
-          );
-          const preview = await parseM3U(downloaded.text, {
-            baseUrl: downloaded.url,
-            signal: context.signal,
-          });
-          if (!preview.channels.length) throw new M3UParseError("no_channels");
-          if (!context.commit()) return;
-          const updated = await repository.refreshSource(
-            source.id,
-            token.revision,
-            preview,
-            { generation: token.generation },
-          );
-          if (!context.current()) return;
-          setSourceSnapshot(updated);
-          setNotice(`已刷新，现有 ${updated.channelCount} 个频道。`);
-          onChanged();
-        },
-        " 原频道已保留。",
-      );
-    };
-
-    const saveEdit = () => {
-      if (!selected) return;
-      dismissKeyboard();
-      setFormFocus("save");
-      const source = selected;
-      if (!draftName.trim()) {
-        setError("请输入播放源名称。");
-        return;
-      }
-      if (source.kind === "url" && !draftUrl.trim()) {
-        setError("请输入节目单地址。");
-        return;
-      }
-      const name = draftName.trim();
-      run("正在验证节目单…", async (context) => {
-        const address =
-          source.kind === "url"
-            ? normalizeRemoteUrl(draftUrl)
-            : source.location;
-        let updated = source;
-        if (address !== source.location) {
-          const freshSources = await repository.listSources();
-          if (!context.current()) return;
-          if (
-            freshSources.some(
-              (item) => item.id !== source.id && item.location === address,
-            )
-          ) {
-            setError("该地址已由其他播放源使用。");
-            return;
-          }
-          context.refreshSource(source.id);
-          const token = await repository.beginRefresh(source.id);
-          if (!context.current()) {
-            repository.cancelRefresh(source.id);
-            return;
-          }
-          const downloaded = await downloadPlaylist(
-            address,
-            context.signal,
-            true,
-          );
-          const preview = await parseM3U(downloaded.text, {
-            baseUrl: downloaded.url,
-            signal: context.signal,
-          });
-          if (!preview.channels.length) throw new M3UParseError("no_channels");
-          if (!context.commit()) return;
-          updated = await repository.refreshSource(
-            source.id,
-            token.revision,
-            preview,
-            {
-              generation: token.generation,
-              location: address,
-            },
-          );
-          if (!context.current()) return;
-          setSourceSnapshot(updated);
-          // Updating the address and renaming use distinct repository writes.
-          // Publish a successful first write even if the following rename fails.
-          onChanged();
-        } else if (!context.commit()) return;
-        try {
-          if (updated.name !== name)
-            await repository.renameSource(source.id, name);
-        } catch (cause) {
-          if (context.current() && address !== source.location) {
-            setOriginal({ name: updated.name, url: address });
-            setDraftUrl(address);
-            setError("节目单已更新，但名称未能保存。请再次保存名称。");
-            return;
-          }
-          throw cause;
-        }
-        if (!context.current()) return;
-        setSourceSnapshot({ ...updated, name });
-        setOriginal({ name, url: address });
-        setDraftName(name);
-        setDraftUrl(address);
-        setPage("detail");
-        setNotice("修改已保存。");
-        onChanged();
-      });
-    };
-
-    const changeEnabled = (source: Source) => {
-      run("正在保存…", async (context) => {
-        if (!context.commit()) return;
-        await repository.setSourceEnabled(source.id, !source.enabled);
-        if (!context.current()) return;
-        setSourceSnapshot({ ...source, enabled: !source.enabled });
-        setConfirmation(null);
-        setNotice(
-          source.enabled ? "播放源已停用，可随时重新启用。" : "播放源已启用。",
-        );
-        onChanged();
-        restoreFocus();
-      });
-    };
-    const removeSource = (source: Source) => {
-      run("正在移除…", async (context) => {
-        if (!context.commit()) return;
-        await repository.deleteSource(source.id);
-        if (!context.current()) return;
-        setConfirmation(null);
-        setSourceSnapshot(null);
-        setPage("list");
-        setNotice("播放源已移除。");
-        onChanged();
-        restoreFocus();
-      });
-    };
     const savePreference = (patch: Partial<TvPreferences>) => {
       run("正在保存设置…", async (context) => {
         if (!context.commit()) return;
@@ -546,11 +382,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           ? "播放源"
           : page === "add"
             ? "添加播放源"
-            : page === "edit"
-              ? "修改播放源"
-              : page === "channels"
-                ? `${selected?.name ?? "播放源"} · 频道`
-                : (selected?.name ?? "播放源")
+            : `${selected?.name ?? "播放源"}`
         : section === "playback"
           ? "播放设置"
           : section === "display"
@@ -558,11 +390,17 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             : "关于静看 TV";
     const bodyText = { fontSize: 14 * scale, lineHeight: 21 * scale };
     const smallText = { fontSize: 12 * scale, lineHeight: 18 * scale };
-    const baseDisabled = !!busy || !!confirmation;
+    const baseDisabled = !!busy || !!confirmation || managerModal;
 
     return (
       <View
-        style={[styles.root, section === "about" && styles.aboutBackground]}
+        style={[
+          styles.root,
+          section === "about" && styles.aboutBackground,
+          section === "sources" &&
+            page === "channels" &&
+            styles.sourceManagementBackground,
+        ]}
       >
         <View
           style={styles.layout}
@@ -595,7 +433,19 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               {title}
             </Text>
             {section === "sources" && page === "channels" && selected ? (
-              <TvSourceChannels repository={repository} source={selected} />
+              <TvSourceManager
+                ref={sourceManager}
+                repository={repository}
+                source={selected}
+                currentSourceId={currentSourceId}
+                onChanged={onChanged}
+                onModalChange={setManagerModal}
+                onClose={() => {
+                  setPage("list");
+                  clearMessage();
+                  restoreFocus();
+                }}
+              />
             ) : (
               <ScrollView
                 style={styles.scroll}
@@ -658,8 +508,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         disabled={baseDisabled}
                         onPress={() => {
                           setSourceSnapshot(source);
-                          setDetailFocus("channels");
-                          setPage("detail");
+                          setPage("channels");
                           clearMessage();
                         }}
                       />
@@ -667,85 +516,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   </>
                 ) : null}
 
-                {section === "sources" && page === "detail" && selected ? (
-                  <>
-                    <Text style={[styles.secondary, bodyText]}>
-                      {selected.channelCount} 个频道 ·{" "}
-                      {selected.enabled ? "已启用" : "已停用"}
-                    </Text>
-                    {selected.kind !== "url" ||
-                    selected.name.trim() !== safeHostname(selected.location) ? (
-                      <Text
-                        numberOfLines={2}
-                        style={[styles.secondary, smallText]}
-                      >
-                        {selected.kind === "url"
-                          ? safeHostname(selected.location)
-                          : "本地节目单"}
-                      </Text>
-                    ) : null}
-                    <TvButton
-                      title="查看频道"
-                      preferred={detailFocus === "channels"}
-                      disabled={baseDisabled}
-                      onPress={() => {
-                        setDetailFocus("channels");
-                        setPage("channels");
-                        clearMessage();
-                      }}
-                    />
-                    {selected.kind === "url" ? (
-                      <TvButton
-                        title="刷新节目单"
-                        preferred={detailFocus === "refresh"}
-                        disabled={baseDisabled}
-                        onPress={() => {
-                          setDetailFocus("refresh");
-                          refreshSource(selected);
-                        }}
-                      />
-                    ) : null}
-                    <TvButton
-                      title={
-                        selected.kind === "url" ? "修改名称和链接" : "修改名称"
-                      }
-                      preferred={detailFocus === "edit"}
-                      disabled={baseDisabled}
-                      onPress={() => openEdit(selected)}
-                    />
-                    <TvButton
-                      title={selected.enabled ? "停用播放源" : "启用播放源"}
-                      preferred={detailFocus === "enabled"}
-                      disabled={baseDisabled}
-                      onPress={() => {
-                        setDetailFocus("enabled");
-                        if (
-                          selected.enabled &&
-                          currentSourceId === selected.id
-                        ) {
-                          clearMessage();
-                          setConfirmation({
-                            kind: "disable",
-                            source: selected,
-                          });
-                        } else changeEnabled(selected);
-                      }}
-                    />
-                    <TvButton
-                      title="移除播放源"
-                      preferred={detailFocus === "remove"}
-                      disabled={baseDisabled}
-                      onPress={() => {
-                        setDetailFocus("remove");
-                        clearMessage();
-                        setConfirmation({ kind: "remove", source: selected });
-                      }}
-                    />
-                  </>
-                ) : null}
-
-                {section === "sources" &&
-                (page === "add" || page === "edit") ? (
+                {section === "sources" && page === "add" ? (
                   <>
                     {page === "add" || selected?.kind === "url" ? (
                       <>
@@ -824,7 +595,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       title={page === "add" ? "添加播放源" : "保存修改"}
                       preferred={formFocus === "save"}
                       disabled={baseDisabled}
-                      onPress={page === "add" ? readDraft : saveEdit}
+                      onPress={readDraft}
                     />
                   </>
                 ) : null}
@@ -974,11 +745,15 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             )}
             <Text
               style={[styles.footer, smallText]}
-              accessible={!busy && !confirmation}
-              accessibilityElementsHidden={!!busy || !!confirmation}
-              importantForAccessibility={busy || confirmation ? "no" : "auto"}
+              accessible={!busy && !confirmation && !managerModal}
+              accessibilityElementsHidden={
+                !!busy || !!confirmation || managerModal
+              }
+              importantForAccessibility={
+                busy || confirmation || managerModal ? "no" : "auto"
+              }
             >
-              {busy || confirmation
+              {busy || confirmation || managerModal
                 ? " "
                 : section === "about"
                   ? "返回键 · 取消或返回"
@@ -998,18 +773,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           >
             <View style={styles.confirmation} accessibilityViewIsModal>
               <Text style={[styles.title, { fontSize: 20 * scale }]}>
-                {confirmation.kind === "discard"
-                  ? "放弃未保存的修改？"
-                  : confirmation.kind === "remove"
-                    ? "移除这个播放源？"
-                    : "停用正在播放的来源？"}
+                放弃未保存的修改？
               </Text>
               <Text style={[styles.secondary, bodyText]}>
-                {confirmation.kind === "discard"
-                  ? "输入内容尚未保存。"
-                  : confirmation.kind === "remove"
-                    ? "来自此来源的频道将移除，其他播放源不受影响。"
-                    : "当前频道若没有其他可用线路，将返回选台界面。"}
+                输入内容尚未保存。
               </Text>
               {busy ? (
                 <View
@@ -1024,7 +791,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               {error ? <TvNotice error>{error}</TvNotice> : null}
               <View style={styles.confirmationActions}>
                 <TvButton
-                  title={confirmation.kind === "discard" ? "继续编辑" : "保留"}
+                  title="继续编辑"
                   style={styles.action}
                   preferred
                   disabled={!!busy}
@@ -1036,24 +803,14 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   }}
                 />
                 <TvButton
-                  title={
-                    confirmation.kind === "discard"
-                      ? "放弃修改"
-                      : confirmation.kind === "remove"
-                        ? "移除"
-                        : "停用"
-                  }
+                  title="放弃修改"
                   style={styles.action}
                   disabled={!!busy}
                   onPress={() => {
-                    if (confirmation.kind === "discard") {
-                      const action = afterDiscard.current;
-                      afterDiscard.current = null;
-                      setConfirmation(null);
-                      action?.();
-                    } else if (confirmation.kind === "remove")
-                      removeSource(confirmation.source);
-                    else changeEnabled(confirmation.source);
+                    const action = afterDiscard.current;
+                    afterDiscard.current = null;
+                    setConfirmation(null);
+                    action?.();
                   }}
                 />
               </View>
@@ -1068,6 +825,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
 const styles = StyleSheet.create({
   root: { flex: 1 },
   aboutBackground: { backgroundColor: "rgba(11,17,21,0.38)" },
+  sourceManagementBackground: { backgroundColor: "rgba(11,17,21,0.78)" },
   layout: { flex: 1, flexDirection: "row", padding: 12 },
   sidebar: {
     width: 103,

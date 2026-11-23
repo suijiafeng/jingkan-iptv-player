@@ -1,4 +1,5 @@
-import type { Channel } from "../../domain/types";
+import { channelGroupKey } from "../../domain/channelSources";
+import type { ParsedChannel } from "../../domain/types";
 
 /** 编辑器使用资料库的原始逻辑频道身份，不使用电视端合并后的身份。 */
 export interface SourceChannelChoice {
@@ -7,23 +8,40 @@ export interface SourceChannelChoice {
   groupName: string;
 }
 
-export function sourceChannelChoices(
-  channels: readonly Pick<Channel, "groupKey" | "name" | "groupName">[],
-): SourceChannelChoice[] {
-  const seen = new Set<string>();
-  const choices: SourceChannelChoice[] = [];
-  for (const channel of channels) {
-    // 缺失身份时拒绝保存整份选择，避免把频道误当成新频道或删除偏好。
-    if (!channel.groupKey) throw new Error("Missing source channel group key");
-    if (seen.has(channel.groupKey)) continue;
-    seen.add(channel.groupKey);
-    choices.push({
-      groupKey: channel.groupKey,
-      name: channel.name,
-      groupName: channel.groupName,
-    });
+/** 同一来源内的一台节目，保留所有原始线路供草稿检测。 */
+export interface SourceDraftChannel extends SourceChannelChoice {
+  variants: readonly ParsedChannel[];
+}
+
+/** 已存行保留 raw groupKey，新清单使用与入库完全相同的身份规则。 */
+export function sourceDraftChannels(
+  sourceId: string,
+  rows: readonly ParsedChannel[],
+): SourceDraftChannel[] {
+  if (!sourceId) throw new Error("Missing source identity");
+  const groups = new Map<
+    string,
+    SourceChannelChoice & { variants: ParsedChannel[] }
+  >();
+  for (const row of rows) {
+    if (!row.identityKey || !row.streamUrl)
+      throw new Error("Missing source channel identity or URL");
+    const groupKey =
+      row.groupKey ?? channelGroupKey(sourceId, row.identityKey, row.tvgId);
+    if (!groupKey) throw new Error("Missing source channel group key");
+    const previous = groups.get(groupKey);
+    if (previous) {
+      previous.variants.push(row);
+    } else {
+      groups.set(groupKey, {
+        groupKey,
+        name: row.name,
+        groupName: row.groupName,
+        variants: [row],
+      });
+    }
   }
-  return choices;
+  return [...groups.values()];
 }
 
 function searchText(text: string): string {
@@ -34,13 +52,20 @@ function searchText(text: string): string {
 }
 
 /** 搜索只匹配名称；体育 5 与体育 5+ 中的加号仍有意义。 */
-export function filterSourceChannelChoices(
-  channels: readonly SourceChannelChoice[],
-  query: string,
-): SourceChannelChoice[] {
+export function filterSourceChannelChoices<
+  Choice extends SourceChannelChoice & {
+    variants?: readonly Pick<ParsedChannel, "name">[];
+  },
+>(channels: readonly Choice[], query: string): Choice[] {
   const needle = searchText(query);
   return needle
-    ? channels.filter((channel) => searchText(channel.name).includes(needle))
+    ? channels.filter(
+        (channel) =>
+          searchText(channel.name).includes(needle) ||
+          channel.variants?.some((route) =>
+            searchText(route.name).includes(needle),
+          ),
+      )
     : [...channels];
 }
 

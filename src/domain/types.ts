@@ -15,6 +15,8 @@ export interface Source {
   revision: number;
   /** 逻辑频道数量，与频道列表的显示方式一致。 */
   channelCount: number;
+  /** 此来源已勾选展示的逻辑频道数；不受来源启停影响。 */
+  visibleChannelCount?: number;
   /** 去重后的播放地址数量；频道包含多条线路时可大于 channelCount。 */
   addressCount: number;
   favoriteCount: number;
@@ -57,6 +59,10 @@ export interface Channel extends ParsedChannel {
   /** 手动可用性检测：地址曾响应，不代表能够播放。 */
   checkStatus: "ok" | "unreachable" | null;
   checkedAt: number | null;
+  /** 旧版不可达记录缺少失败证据，不应自动当作明确失败。 */
+  checkFailureKind?: "definite" | "unknown" | null;
+  /** 逻辑频道的全部有效线路共同失败的短期窗口；只读投影，不持久化。 */
+  groupUnavailable?: { observedAt: number; expiresAt: number } | null;
 }
 
 /** 用于构建电视分类的有效线路元数据。 */

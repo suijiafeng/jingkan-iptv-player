@@ -252,10 +252,19 @@ export function useAppSettings({
 
   /** 先在内存中撤销联网许可，阻止任何新联网操作。 */
   const withdrawRemote = () => {
-    permissionEpoch.current++;
+    const previousAllowed = remoteRef.current;
+    const wasPending = revokePending;
+    const epoch = ++permissionEpoch.current;
     remoteRef.current = false;
     setRemoteAllowed(false);
     setRevokePending(true);
+    // 清除或恢复资料失败时，回到操作前的许可。旧网络任务仍然失效。
+    return () => {
+      if (!mounted.current || permissionEpoch.current !== epoch) return;
+      remoteRef.current = previousAllowed;
+      setRemoteAllowed(previousAllowed);
+      setRevokePending(wasPending);
+    };
   };
 
   /**

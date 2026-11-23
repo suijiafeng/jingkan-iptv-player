@@ -235,3 +235,45 @@ test("较新的点播请求出现时不应用旧读取，数据库错误交由�
     /database unavailable/,
   );
 });
+
+test("a filtered channel remains available to switch to when an alternate outside the filter is unconfirmed", async (context) => {
+  const { raw, primary } = await fixture(context);
+  const {
+    isChannelUnavailable,
+  } = require("../src/domain/channelAvailability.ts");
+  const [main] = await raw.listChannels({ search: "综合主线" });
+  const [backup] = await raw.listChannels({ search: "粤语备用专名" });
+  await raw.saveCheckResults([
+    {
+      channelId: main.id,
+      streamUrl: main.streamUrl,
+      ok: false,
+      failureKind: "definite",
+    },
+  ]);
+  const query = { sourceId: primary.id, search: "综合主线" };
+  const [stillSelectable] = await raw.listChannels(query);
+  assert.equal(stillSelectable.checkFailureKind, "definite");
+  assert.equal(stillSelectable.groupUnavailable, null);
+  assert.equal(
+    isChannelUnavailable(stillSelectable, stillSelectable.checkedAt),
+    false,
+  );
+  await raw.saveCheckResults([
+    {
+      channelId: backup.id,
+      streamUrl: backup.streamUrl,
+      ok: false,
+      failureKind: "definite",
+    },
+  ]);
+  const [failed] = await raw.listChannels(query);
+  assert.equal(
+    isChannelUnavailable(failed, failed.groupUnavailable.observedAt),
+    true,
+  );
+  assert.equal(
+    isChannelUnavailable(failed, failed.groupUnavailable.expiresAt),
+    false,
+  );
+});

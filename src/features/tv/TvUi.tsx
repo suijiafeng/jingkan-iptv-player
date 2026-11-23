@@ -1,4 +1,10 @@
-import { createContext, useContext, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   Pressable,
   StyleSheet,
@@ -36,6 +42,7 @@ export function TvButton({
   preferred = false,
   active = false,
   disabled = false,
+  buttonRef,
 }: {
   title: string;
   subtitle?: string;
@@ -49,12 +56,14 @@ export function TvButton({
   preferred?: boolean;
   active?: boolean;
   disabled?: boolean;
+  buttonRef?: Ref<ComponentRef<typeof View>>;
 }) {
   const textScale = useContext(TvTextScaleContext);
   const scaledTitle = { fontSize: 15 * textScale };
   const scaledSubtitle = { fontSize: 11 * textScale };
   return (
     <Pressable
+      ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={[title, subtitle, detail].filter(Boolean).join("，")}
       accessibilityState={{ disabled, selected: active }}

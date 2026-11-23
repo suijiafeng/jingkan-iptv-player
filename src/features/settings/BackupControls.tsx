@@ -1,30 +1,35 @@
 import { t } from "../../i18n/core";
 import React, { useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, Text } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { StorageAccessFramework, deleteAsync } from "expo-file-system/legacy";
 import type { Repository } from "../../data/repository";
 import { BackupError, MAX_BACKUP_BYTES, parseBackup } from "../../data/backup";
 import { confirm } from "../common/confirm";
-import { RowAction, SettingRow } from "./SettingRows";
+import { Chevron, SettingRow } from "./SettingRows";
 import { SettingIcon } from "./SettingIcon";
+import { styles } from "../../theme";
 
-/** 一行备份设置：末尾提供“导出”和“恢复”，结果显示在下方。 */
 export function BackupControls({
   repo,
   onRestore,
+  disabled,
+  onBusyChange,
 }: {
   repo: Repository;
   onRestore: (text: string) => Promise<void>;
+  disabled: boolean;
+  onBusyChange: (busy: boolean) => void;
 }) {
   const running = useRef(false);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const run = async (task: () => Promise<void>) => {
-    if (running.current) return;
+    if (running.current || disabled) return;
     running.current = true;
     setBusy(true);
+    onBusyChange(true);
     setMessage("");
     try {
       await task();
@@ -35,6 +40,7 @@ export function BackupControls({
     } finally {
       running.current = false;
       setBusy(false);
+      onBusyChange(false);
     }
   };
   const exportFile = () =>
@@ -112,30 +118,31 @@ export function BackupControls({
       }
     });
   return (
-    <SettingRow
-      title={t("备份")}
-      icon={<SettingIcon name="backup" />}
-      caption={busy ? t("正在处理备份…") : t(message) || undefined}
-      trailing={
-        <View style={backupStyles.actions}>
-          <RowAction
-            label={t("导出")}
-            accessibilityLabel={t("导出备份")}
-            disabled={busy}
-            onPress={() => void exportFile()}
-          />
-          <RowAction
-            label={t("恢复")}
-            accessibilityLabel={t("从备份恢复")}
-            disabled={busy}
-            onPress={() => void restoreFile()}
-          />
-        </View>
-      }
-    />
+    <>
+      {Platform.OS === "android" && (
+        <SettingRow
+          title={t("导出备份")}
+          trailing={<Chevron />}
+          icon={<SettingIcon name="backup" />}
+          dimmed={busy || disabled}
+          onPress={busy || disabled ? undefined : () => void exportFile()}
+        />
+      )}
+      <SettingRow
+        title={t("从备份恢复")}
+        trailing={<Chevron />}
+        icon={<SettingIcon name="backup" />}
+        dimmed={busy || disabled}
+        onPress={busy || disabled ? undefined : () => void restoreFile()}
+      />
+      {(busy || !!message) && (
+        <Text
+          style={[styles.caption, { padding: 12 }]}
+          accessibilityLiveRegion="polite"
+        >
+          {busy ? t("正在处理备份…") : t(message)}
+        </Text>
+      )}
+    </>
   );
 }
-
-const backupStyles = StyleSheet.create({
-  actions: { flexDirection: "row", gap: 8 },
-});

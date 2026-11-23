@@ -1,8 +1,9 @@
 import { LanguageSettings } from "./LanguageSettings";
 import { t } from "../../i18n/core";
-import React from "react";
+import React, { useState } from "react";
 import { ScrollView, Switch } from "react-native";
-import { Button, Heading } from "../../components/ui";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { BackBar, Button, ErrorNotice, Heading } from "../../components/ui";
 import { colors, styles } from "../../theme";
 import { Chevron, SettingRow, SettingSection } from "./SettingRows";
 import type { Repository } from "../../data/repository";
@@ -10,6 +11,7 @@ import { BackupControls } from "./BackupControls";
 import { About } from "./About";
 import { MINI_WINDOW_SPACE } from "../home/useFloatingWindow";
 import { SettingIcon } from "./SettingIcon";
+import { ScreenModal } from "../common/ScreenModal";
 
 interface Props {
   repo?: Repository | null;
@@ -33,12 +35,22 @@ interface Props {
   onMobileWarningChange: (value: boolean) => void;
   miniPlayer: boolean;
   onMiniPlayerChange: (value: boolean) => void;
-  onClearAll: () => void;
+  onClearAll: () => Promise<void>;
+  dataError: string;
+  onDismissDataError: () => void;
   /** 停靠播放器以小窗形式悬浮在页面底部上方。 */
   reserveMiniBar?: boolean;
 }
 
 export function SettingsScreen(props: Props) {
+  const [dataOpen, setDataOpen] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const closeData = () => {
+    if (backupBusy || clearing) return;
+    props.onDismissDataError();
+    setDataOpen(false);
+  };
   const artworkDisabled =
     props.artworkSaving ||
     props.artworkRevokePending ||
@@ -175,19 +187,62 @@ export function SettingsScreen(props: Props) {
           }
         />
       </SettingSection>
-      {/* 本地资料与应用信息共用一张普通行组成的卡片；备份只占一行，页面末尾不再堆放一组大按钮。 */}
       <SettingSection label={t("资料与应用")}>
-        {props.repo && props.onRestoreBackup && (
-          <BackupControls repo={props.repo} onRestore={props.onRestoreBackup} />
-        )}
-        <About />
         <SettingRow
-          title={t("清除所有数据")}
-          icon={<SettingIcon name="clear" color={colors.bad} />}
-          danger
-          onPress={props.onClearAll}
+          title={t("数据管理")}
+          icon={<SettingIcon name="backup" />}
+          trailing={<Chevron />}
+          onPress={() => {
+            props.onDismissDataError();
+            setDataOpen(true);
+          }}
         />
+        <About />
       </SettingSection>
+      <ScreenModal
+        visible={dataOpen}
+        animationType="slide"
+        onRequestClose={closeData}
+      >
+        <SafeAreaView style={styles.screen}>
+          <BackBar title={t("数据管理")} onBack={closeData} />
+          <ScrollView contentContainerStyle={styles.content}>
+            <ErrorNotice
+              message={props.dataError}
+              onDismiss={props.onDismissDataError}
+            />
+            {props.repo && props.onRestoreBackup && (
+              <SettingSection label={t("备份")}>
+                <BackupControls
+                  repo={props.repo}
+                  onRestore={props.onRestoreBackup}
+                  disabled={clearing}
+                  onBusyChange={setBackupBusy}
+                />
+              </SettingSection>
+            )}
+            <SettingSection>
+              <SettingRow
+                title={t("清除所有数据")}
+                icon={<SettingIcon name="clear" color={colors.bad} />}
+                danger
+                dimmed={backupBusy || clearing}
+                onPress={
+                  backupBusy || clearing
+                    ? undefined
+                    : () => {
+                        setClearing(true);
+                        props.onDismissDataError();
+                        void props
+                          .onClearAll()
+                          .finally(() => setClearing(false));
+                      }
+                }
+              />
+            </SettingSection>
+          </ScrollView>
+        </SafeAreaView>
+      </ScreenModal>
     </ScrollView>
   );
 }

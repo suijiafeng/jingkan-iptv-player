@@ -40,13 +40,13 @@ export function useDataControls({
 }) {
   /** 联网许可已撤销：停止播放和所有远程任务。 */
   const stopRemoteWork = () => {
-    settings.withdrawRemote();
+    const restorePermission = settings.withdrawRemote();
     playback.stopPlayback();
     importer.cancelTask();
-    sourceTasks.stopCheck();
     sourceTasks.stopLanguageLookup();
     cancelAutoCheck();
     region.cancel();
+    return restorePermission;
   };
 
   const removeSource = async (source: Source) => {
@@ -61,7 +61,7 @@ export function useDataControls({
         t("删除"),
       ))
     )
-      return;
+      return false;
     importer.cancelTask();
     sourceTasks.stopForSource(source.id);
     repo.cancelRefresh(source.id);
@@ -78,8 +78,10 @@ export function useDataControls({
       }
       filters.forgetSource(source.id);
       list.changed();
+      return true;
     } catch {
       setError(t("删除未完成，请重试"));
+      return false;
     }
   };
 
@@ -143,31 +145,36 @@ export function useDataControls({
       ))
     )
       return;
-    stopRemoteWork();
+    const restorePermission = stopRemoteWork();
     try {
       await repo.clearAll();
-      settings.resetToDefaults();
-      region.reset();
-      sourceTasks.clearCheckSummaries();
-      filters.forgetSaved();
-      filters.reset();
-      filters.setCountryBypass(null);
-      list.forgetTabOffsets();
-      setTab("all");
-      list.changed();
     } catch {
+      restorePermission();
       setError(t("清空未完成，请重试"));
+      return;
     }
+    settings.resetToDefaults();
+    region.reset();
+    filters.forgetSaved();
+    filters.reset();
+    filters.setCountryBypass(null);
+    list.forgetTabOffsets();
+    setTab("all");
+    list.changed();
   };
 
   const restoreBackup = async (text: string) => {
     if (!repo) throw new Error("Database unavailable");
-    stopRemoteWork();
-    await importer.closeForm();
-    await repo.restoreBackup(text);
+    const restorePermission = stopRemoteWork();
+    try {
+      await importer.closeForm();
+      await repo.restoreBackup(text);
+    } catch (error) {
+      restorePermission();
+      throw error;
+    }
     settings.resetToDefaults();
     region.reset();
-    sourceTasks.clearCheckSummaries();
     filters.forgetSaved();
     filters.reset();
     filters.setCountryBypass(null);

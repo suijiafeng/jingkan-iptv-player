@@ -99,14 +99,20 @@ export function useChannelActions({
       ]);
       const [saved] = await repo.getCheckResults([target.streamUrl]);
       if (!mounted.current || !saved) return;
-      const patch = (channel: Channel): Channel =>
-        channel.streamUrl === target.streamUrl
-          ? {
-              ...channel,
-              checkStatus: saved.checkStatus,
-              checkedAt: saved.checkedAt,
-            }
+      const groupKey = target.groupKey ?? target.id;
+      const patch = (channel: Channel): Channel => {
+        if (channel.streamUrl === target.streamUrl)
+          return {
+            ...channel,
+            checkStatus: saved.checkStatus,
+            checkedAt: saved.checkedAt,
+            checkFailureKind: saved.failureKind,
+            groupUnavailable: null,
+          };
+        return (channel.groupKey ?? channel.id) === groupKey
+          ? { ...channel, groupUnavailable: null }
           : channel;
+      };
       playback.patchChannels(patch);
       list.setChannels((items) => items.map(patch));
       list.setRecent((items) => items.map(patch));

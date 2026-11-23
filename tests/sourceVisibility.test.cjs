@@ -3,6 +3,7 @@ const { test } = require("node:test");
 const { DatabaseSync } = require("node:sqlite");
 require("./register.cjs");
 const { Repository } = require("../src/data/channelRepository.ts");
+const { SCHEMA_VERSION } = require("../src/data/schema.ts");
 const { parseM3U } = require("../src/domain/m3u.ts");
 const { parseBackup } = require("../src/data/backup.ts");
 const { createTvRepository } = require("../src/features/tv/tvRepository.ts");
@@ -102,7 +103,10 @@ test("schema9 upgrades with every existing choice visible and library identities
   database.exec("DROP TABLE source_hidden_groups; PRAGMA user_version=9;");
   const reopened = new Repository(sql);
   await reopened.initialize();
-  assert.equal(database.prepare("PRAGMA user_version").get().user_version, 10);
+  assert.equal(
+    database.prepare("PRAGMA user_version").get().user_version,
+    SCHEMA_VERSION,
+  );
   const after = await reopened.listChannels({ includeVariants: true });
   assert.deepEqual(
     after.map((row) => [row.id, row.groupKey]),

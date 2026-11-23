@@ -1,5 +1,11 @@
 import { t } from "../../i18n/core";
 import type { StoredCheck } from "../../data/availability";
+import {
+  AVAILABILITY_OK_TTL_MS,
+  AVAILABILITY_FAILURE_TTL_MS,
+  isCachedAvailabilityFresh,
+  availabilityStatus,
+} from "../../domain/channelAvailability";
 import { untilAborted } from "../../lib/abort";
 import type { Repository } from "../../data/repository";
 import {
@@ -34,12 +40,12 @@ interface Options {
 }
 
 /** 地址检测成功后，一天内复用结果，之后才再次探测。 */
-export const OK_RESULT_TTL_MS = 24 * 60 * 60 * 1000;
+export const OK_RESULT_TTL_MS = AVAILABILITY_OK_TTL_MS;
 /**
  * 故障往往是暂时的，例如服务器重启或令牌轮换。不可达标记会让频道排到
  * 列表末尾，并在换台时跳过，因此该标记应更早过期。
  */
-export const UNREACHABLE_RESULT_TTL_MS = 6 * 60 * 60 * 1000;
+export const UNREACHABLE_RESULT_TTL_MS = AVAILABILITY_FAILURE_TTL_MS;
 
 /**
  * 每完成指定数量就写入一次结果。即使系统中途结束检测，
@@ -49,10 +55,7 @@ export const CHECK_SAVE_BATCH = 100;
 
 /** 时钟回退会使结果年龄不可知，因此需要重新探测。 */
 function isFresh(entry: StoredCheck, now: number): boolean {
-  const age = now - entry.checkedAt;
-  const ttl =
-    entry.checkStatus === "ok" ? OK_RESULT_TTL_MS : UNREACHABLE_RESULT_TTL_MS;
-  return age >= 0 && age < ttl;
+  return isCachedAvailabilityFresh(entry, now);
 }
 
 /** 每个已打开数据库共用一个队列，由全部 UI 入口共享。 */
@@ -98,6 +101,15 @@ export async function checkAvailability(
           channelId: target.id,
           streamUrl: target.streamUrl,
           ok: entry.checkStatus === "ok",
+          observedAt: entry.checkedAt,
+          ...(entry.checkStatus === "ok"
+            ? {}
+            : {
+                failureKind:
+                  availabilityStatus(entry, now) === "unavailable"
+                    ? "definite"
+                    : "unknown",
+              }),
         });
       else pending.push(target);
     }

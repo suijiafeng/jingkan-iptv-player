@@ -1,10 +1,87 @@
 import { normalizeLanguages } from "../domain/channelFacets";
-import type { SqlExecutor } from "./sql";
+import { normalizeRemoteUrl } from "../domain/url";
+import { RepositoryError, type SqlExecutor } from "./sql";
+
+/** 草稿提交的线路观测，包含明确成功、明确失败和未确认。 */
+export interface SourceCheckResult {
+  streamUrl: string;
+  ok: boolean;
+  observedAt: number;
+  languages?: string[];
+  /** 省略时保持旧草稿 false=明确失败；unknown 会替换旧证据。 */
+  failureKind?: "definite" | "unknown";
+}
 
 export interface StoredCheck {
   streamUrl: string;
-  checkStatus: "ok" | "unreachable";
+  checkStatus: "ok" | "unreachable" | null;
   checkedAt: number;
+  failureKind?: "definite" | "unknown" | null;
+}
+
+/** 在入队前验证并复制，防止调用方在等待事务时改动草稿结果。 */
+export function copySourceChecks(
+  results: readonly SourceCheckResult[] | undefined,
+): SourceCheckResult[] {
+  if (results === undefined) return [];
+  if (!Array.isArray(results) || results.length > 100_000)
+    throw new RepositoryError("invalid_input");
+  return results.map((result) => {
+    if (
+      !result ||
+      typeof result.streamUrl !== "string" ||
+      typeof result.ok !== "boolean" ||
+      !Number.isSafeInteger(result.observedAt) ||
+      result.observedAt < 0 ||
+      (result.failureKind !== undefined &&
+        result.failureKind !== "definite" &&
+        result.failureKind !== "unknown") ||
+      (result.languages !== undefined &&
+        (!Array.isArray(result.languages) ||
+          result.languages.length > 100 ||
+          result.languages.some(
+            (language: unknown) =>
+              typeof language !== "string" || language.length > 256,
+          )))
+    )
+      throw new RepositoryError("invalid_input");
+    normalizeRemoteUrl(result.streamUrl);
+    return {
+      streamUrl: result.streamUrl,
+      ok: result.ok,
+      observedAt: result.observedAt,
+      ...(result.failureKind ? { failureKind: result.failureKind } : {}),
+      ...(result.languages ? { languages: [...result.languages] } : {}),
+    };
+  });
+}
+
+/** 核对本次已保存清单，再与来源修改在同一事务中提交 URL 证据。 */
+export async function writeSourceChecks(
+  db: SqlExecutor,
+  sourceId: string,
+  results: readonly SourceCheckResult[],
+  now: number,
+): Promise<void> {
+  if (!results.length) return;
+  const urls = new Set(
+    (
+      await db.getAllAsync<{ streamUrl: string }>(
+        "SELECT DISTINCT streamUrl FROM channels WHERE sourceId = ? AND active = 1",
+        [sourceId],
+      )
+    ).map((row) => row.streamUrl),
+  );
+  if (results.some((result) => !urls.has(result.streamUrl)))
+    throw new RepositoryError("invalid_input");
+  await writeChecks(
+    db,
+    results.map((result) => ({
+      ...result,
+      failureKind: result.failureKind ?? "definite",
+    })),
+    now,
+  );
 }
 
 /** 检测对象按完整地址识别，而不是频道名称或逻辑分组。 */
@@ -18,11 +95,11 @@ export async function readChecks(
     const batch = unique.slice(start, start + 400);
     results.push(
       ...(await db.getAllAsync<StoredCheck>(
-        `SELECT streamUrl, checkStatus, checkedAt FROM (
-        SELECT streamUrl, checkStatus, checkedAt,
-          ROW_NUMBER() OVER (PARTITION BY streamUrl ORDER BY checkedAt DESC, (checkStatus = 'ok') DESC, id) AS rank
+        `SELECT streamUrl, checkStatus, checkedAt, checkFailureKind AS failureKind FROM (
+        SELECT streamUrl, checkStatus, checkedAt, checkFailureKind,
+          ROW_NUMBER() OVER (PARTITION BY streamUrl ORDER BY checkedAt DESC, (checkStatus = 'ok') DESC, (checkFailureKind = 'definite') DESC, id) AS rank
         FROM channels WHERE streamUrl IN (${batch.map(() => "?").join(",")})
-          AND checkStatus IS NOT NULL AND checkedAt IS NOT NULL
+          AND checkedAt IS NOT NULL
       ) WHERE rank = 1`,
         batch,
       )),
@@ -35,15 +112,16 @@ export async function readChecks(
 export async function synchronizeChecks(
   db: SqlExecutor,
   sourceId?: string,
+  includeFailureKind = true,
 ): Promise<void> {
   await db.runAsync(
-    `UPDATE channels AS c SET (checkStatus, checkedAt) = (
-      SELECT known.checkStatus, known.checkedAt FROM channels known
-      WHERE known.streamUrl = c.streamUrl AND known.checkStatus IS NOT NULL AND known.checkedAt IS NOT NULL
-      ORDER BY known.checkedAt DESC, (known.checkStatus = 'ok') DESC, known.id LIMIT 1
+    `UPDATE channels AS c SET (checkStatus, checkedAt${includeFailureKind ? ", checkFailureKind" : ""}) = (
+      SELECT known.checkStatus, known.checkedAt${includeFailureKind ? ", known.checkFailureKind" : ""} FROM channels known
+      WHERE known.streamUrl = c.streamUrl AND known.checkedAt IS NOT NULL
+      ORDER BY known.checkedAt DESC, (known.checkStatus = 'ok') DESC${includeFailureKind ? ", (known.checkFailureKind = 'definite') DESC" : ""}, known.id LIMIT 1
     ) WHERE ${sourceId === undefined ? "" : "c.sourceId = ? AND "}EXISTS (
       SELECT 1 FROM channels known WHERE known.streamUrl = c.streamUrl
-        AND known.checkStatus IS NOT NULL AND known.checkedAt IS NOT NULL
+        AND known.checkedAt IS NOT NULL
     )`,
     sourceId === undefined ? [] : [sourceId],
   );
@@ -70,11 +148,12 @@ export async function synchronizeStreamLanguages(
 /** 按观察发生的顺序记录地址可达性，而非按保存顺序。同一时间戳下，无论哪次保存先到，成功结果优先。只有检测读取过主清单时，才替换已保存的音轨语言；否则保留上次已知的语言。 */
 export async function writeChecks(
   db: SqlExecutor,
-  results: {
+  results: readonly {
     streamUrl: string;
     ok: boolean;
     observedAt: number;
     languages?: string[];
+    failureKind?: "definite" | "unknown";
   }[],
   now: number,
 ): Promise<void> {
@@ -83,16 +162,25 @@ export async function writeChecks(
     // 无法确定；丢弃这些结果，等待新的明确检测重新观测。
     if (!Number.isFinite(result.observedAt) || result.observedAt > now)
       continue;
-    const status = result.ok ? "ok" : "unreachable";
+    const failureKind = result.ok ? null : (result.failureKind ?? "unknown");
+    const status = result.ok
+      ? "ok"
+      : failureKind === "definite"
+        ? "unreachable"
+        : null;
     await db.runAsync(
-      `UPDATE channels SET checkStatus = ?, checkedAt = ?${result.languages ? ", streamLanguages = ?" : ""}
+      `UPDATE channels SET checkStatus = ?, checkedAt = ?, checkFailureKind = ?${result.languages ? ", streamLanguages = ?" : ""}
       WHERE streamUrl = ? AND (
         checkedAt IS NULL OR checkedAt > ? OR checkedAt < ? OR
-        (checkedAt = ? AND (checkStatus IS NULL OR checkStatus <> 'ok' OR ? = 'ok'))
+        (checkedAt = ? AND (
+          ? = 'ok' OR
+          (checkStatus IS NOT 'ok' AND (checkFailureKind IS NOT 'definite' OR ? = 'definite'))
+        ))
       )`,
       [
         status,
         result.observedAt,
+        failureKind,
         ...(result.languages
           ? [normalizeLanguages(result.languages.join(";")).join(";")]
           : []),
@@ -103,6 +191,7 @@ export async function writeChecks(
         result.observedAt,
         result.observedAt,
         status,
+        failureKind,
       ],
     );
   }

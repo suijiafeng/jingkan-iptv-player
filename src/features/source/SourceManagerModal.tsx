@@ -7,25 +7,19 @@ import { BackBar, ErrorNotice } from "../../components/ui";
 import type { Source, SourceKind } from "../../domain/types";
 import { colors, styles, type } from "../../theme";
 import { Chevron, SettingRow, SettingSection } from "../settings/SettingRows";
-import type { CheckProgress, CheckSummary } from "./availability";
 import { SourceCard } from "./SourceCard";
 
 interface ManagerProps {
   visible: boolean;
   sources: Source[];
-  check: CheckProgress | null;
-  summaries: Record<string, CheckSummary>;
   error?: string;
   onDismissError?: () => void;
   onClose: () => void;
   onDismiss: () => void;
   onAdd: (kind: SourceKind) => void;
-  onRename: (source: Source) => void;
-  onRemove: (source: Source) => void;
+  onOpen: (source: Source) => void;
   sourceSaving?: string | null;
   onEnabledChange: (source: Source, enabled: boolean) => void;
-  onCheck: (source: Source, force?: boolean) => void;
-  onStopCheck: () => void;
   /** 从这里打开的页面；iOS 只能从当前弹层呈现它们。 */
   children?: ReactNode;
 }
@@ -35,7 +29,7 @@ interface ManagerProps {
  * 随后每个来源各占一张卡片。
  */
 export function SourceManagerModal(props: ManagerProps) {
-  const { check, sources } = props;
+  const { sources } = props;
   return (
     <ScreenModal
       visible={props.visible}
@@ -70,14 +64,11 @@ export function SourceManagerModal(props: ManagerProps) {
                 <SourceCard
                   key={source.id}
                   source={source}
-                  check={check}
-                  summary={props.summaries[source.id]}
                   saving={props.sourceSaving === source.id}
-                  onRename={props.onRename}
-                  onRemove={props.onRemove}
-                  onEnabledChange={props.onEnabledChange}
-                  onCheck={props.onCheck}
-                  onStopCheck={props.onStopCheck}
+                  onOpen={() => props.onOpen(source)}
+                  onEnabledChange={(enabled) =>
+                    props.onEnabledChange(source, enabled)
+                  }
                 />
               ))}
             </View>

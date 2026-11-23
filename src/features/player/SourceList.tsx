@@ -1,11 +1,13 @@
 import { t } from "../../i18n/core";
-import React, { useState } from "react";
+import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, type } from "../../theme";
 import type { Channel } from "../../domain/types";
 import { qualityName } from "../../domain/channelSources";
 import { displayStreamAddress } from "../../domain/url";
 import { daysAgo } from "../../domain/timeAgo";
+import { isConfirmedUnavailable } from "../../domain/channelAvailability";
+import { useAvailabilityNow } from "../../lib/useAvailabilityNow";
 
 export function SourceList({
   current,
@@ -16,8 +18,7 @@ export function SourceList({
   sources: Channel[];
   onSelect: (source: Channel) => void;
 }) {
-  // 按天计算：以列表打开时的时间为基准已足够精确。
-  const [now] = useState(() => Date.now());
+  const now = useAvailabilityNow(sources, false);
   // 只有一份节目单时，每行重复来源名称没有意义。
   const manySources =
     new Set(sources.map((source) => source.sourceName)).size > 1;
@@ -59,7 +60,7 @@ export function SourceList({
             <Text style={styles.sourceAddress} numberOfLines={2}>
               {displayStreamAddress(source.streamUrl)}
             </Text>
-            {source.checkStatus === "unreachable" && (
+            {isConfirmedUnavailable(source, now) && (
               // 点击行会开始播放，本身就相当于一次新检测。
               <Text style={styles.sourceWarning}>
                 {t("{value0}检测未连通，点选可再试", {

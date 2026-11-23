@@ -7,51 +7,76 @@ import {
   useState,
   type MutableRefObject,
 } from "react";
+import { AppState } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
-import type { Repository } from "../../data/repository";
-import { RepositoryError } from "../../data/repository";
+import * as Network from "expo-network";
+import { RepositoryError, type Repository } from "../../data/repository";
 import {
   downloadPlaylist,
   ImportIOError,
   readPickedFile,
 } from "../../data/importIO";
-import { M3UParseError, MAX_MIB, parseM3U } from "../../domain/m3u";
-import type { Source } from "../../domain/types";
+import { M3UParseError, parseM3U } from "../../domain/m3u";
+import type { ImportPreview, Source } from "../../domain/types";
+import { untilAborted } from "../../lib/abort";
 import { confirm } from "../common/confirm";
+import { isOffline, mightUseMobileData } from "../player/playbackController";
+import { CHECK_CONCURRENCY, UNMETERED_CHECK_CONCURRENCY } from "./availability";
 import {
   filterSourceChannelChoices,
   sameSourceChannelSelection,
   setSourceChannelVisibility,
-  sourceChannelChoices,
-  type SourceChannelChoice,
+  sourceDraftChannels,
+  type SourceDraftChannel,
 } from "./sourceChannelSelection";
+import {
+  checkSourceDraft,
+  sourceDraftStatuses,
+  SourceDraftCheckCache,
+  type SourceDraftStoredCheck,
+  type SourceDraftStatus,
+  type SourceDraftUrlResult,
+} from "./sourceDraftCheck";
 
-interface ChannelSelection {
-  channels: SourceChannelChoice[];
+type Phase = "reading" | "checking" | null;
+type StatusFilter = "all" | SourceDraftStatus;
+type Preview = { playlist: ImportPreview; location: string; content?: string };
+type Progress = { done: number; total: number };
+
+type Selection = {
+  channels: SourceDraftChannel[];
+  originalChannels: SourceDraftChannel[];
+  originalChecks: SourceDraftStoredCheck[];
   originalHidden: ReadonlySet<string>;
   hidden: ReadonlySet<string>;
-  revision: number;
-}
+  preview?: Preview;
+};
 
-const NO_CHANNELS: SourceChannelChoice[] = [];
-const NO_HIDDEN: ReadonlySet<string> = new Set();
+type Task = {
+  controller: AbortController;
+  network: boolean;
+  epoch: number | undefined;
+  flush?: () => void;
+  checking?: boolean;
+};
 
-/** 编辑页进行联网和回传结果所需的应用接口。 */
+type Observations = Map<string, SourceDraftUrlResult>;
+
+const EMPTY_CHANNELS: SourceDraftChannel[] = [];
+const EMPTY_HIDDEN: ReadonlySet<string> = new Set();
+
 export interface SourceEditDeps {
   mounted: MutableRefObject<boolean>;
   remoteRef: MutableRefObject<boolean>;
-  guardRemote: () => Promise<boolean>;
-  checkNetwork: () => Promise<boolean>;
+  permissionEpoch?: MutableRefObject<number>;
+  guardRemote: (signal?: AbortSignal) => Promise<boolean>;
+  checkNetwork: (signal?: AbortSignal) => Promise<boolean>;
   reconcilePlayingSources: () => Promise<void>;
-  /** 资料已经保存，但旧播放器未能同步时停止播放并在上层报告。 */
   reportPlaybackError: () => void;
+  confirmDiscard?: () => Promise<boolean>;
 }
 
-/**
- * 一次保存中编辑来源名称、链接（本地列表则为文件）和频道显示选择。
- * 新链接或文件会先读取，再通过一个事务替换旧频道；失败时不改变任何数据。
- * 未改动的字段与已有语言配置保持原样，因此只保存新名称不会联网。
- */
+/** 下载、检测与选择都留在草稿中，直到用户提交。 */
 export function useSourceEdit({
   repo,
   source,
@@ -60,140 +85,154 @@ export function useSourceEdit({
   deps,
 }: {
   repo: Repository;
-  /** 页面按来源分别挂载并设置 key，因此初始值就是该来源当前值。 */
   source: Source;
   close: () => void;
   changed: () => void;
   deps: SourceEditDeps;
 }) {
-  const [name, setName] = useState(source.name),
-    [url, setUrl] = useState(source.kind === "url" ? source.location : ""),
-    [file, setFile] = useState<{ name: string; content: string } | null>(null),
-    [busy, setBusy] = useState(false),
-    [committing, setCommitting] = useState(false),
-    [error, setError] = useState(""),
-    [selection, setSelection] = useState<ChannelSelection | null>(null),
-    [channelsLoading, setChannelsLoading] = useState(true),
-    [channelsError, setChannelsError] = useState(""),
-    [channelsRetryable, setChannelsRetryable] = useState(true),
-    [query, setQuery] = useState("");
-  const controller = useRef<AbortController | null>(null),
-    alive = useRef(true),
-    generation = useRef(0),
-    channelsTask = useRef({ generation: 0 }),
-    commitPending = useRef(false),
-    confirmPending = useRef(false),
-    refreshing = useRef(false);
+  const [name, setName] = useState(source.name);
+  const [url, setUrl] = useState(source.kind === "url" ? source.location : "");
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [channelsLoading, setChannelsLoading] = useState(true);
+  const [channelsError, setChannelsError] = useState("");
+  const [channelsRetryable, setChannelsRetryable] = useState(true);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [phase, setPhase] = useState<Phase>(null);
+  const [committing, setCommitting] = useState(false);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [channelStatus, setChannelStatus] = useState<
+    ReadonlyMap<string, SourceDraftStatus>
+  >(new Map());
+  const alive = useRef(true);
+  const loadGeneration = useRef({ value: 0 });
+  const taskRef = useRef<Task | null>(null);
+  const saving = useRef(false);
+  const confirming = useRef(false);
+  const cache = useRef(new SourceDraftCheckCache());
+  const observations = useRef<Observations>(new Map());
+  const [hasResults, setHasResults] = useState(false);
+  const latestDeps = useRef(deps);
 
-  // 离开页面会停止仍在运行的下载或文件读取。
+  useEffect(() => {
+    latestDeps.current = deps;
+    const task = taskRef.current;
+    if (task?.network && task.epoch !== deps.permissionEpoch?.current)
+      task.controller.abort();
+  });
+
   useEffect(() => {
     alive.current = true;
-    generation.current++;
+    const generation = loadGeneration.current;
+    const subscription = AppState.addEventListener("change", (state) => {
+      const task = taskRef.current;
+      if (state !== "active" && task?.network) task.controller.abort();
+    });
     return () => {
       alive.current = false;
-      controller.current?.abort();
-      if (refreshing.current && !commitPending.current)
-        repo.cancelRefresh(source.id);
+      generation.value++;
+      taskRef.current?.controller.abort();
+      taskRef.current = null;
+      subscription.remove();
     };
   }, [repo, source.id]);
 
   const loadChannels = useCallback(async () => {
-    const task = ++channelsTask.current.generation;
+    const generation = ++loadGeneration.current.value;
     const current = () =>
-      alive.current && task === channelsTask.current.generation;
+      alive.current && generation === loadGeneration.current.value;
     setChannelsLoading(true);
     setChannelsError("");
     setChannelsRetryable(true);
     try {
-      // 前后核对版本，避免来源在读取清单期间刷新，形成不一致的草稿。
-      const before = await repo.getSource(source.id);
+      const snapshot = await repo.getSourceDraftSnapshot(source.id);
       if (!current()) return;
-      if (!before) throw new Error("Source not found");
-      if (before.revision !== source.revision)
+      if (snapshot.source.revision !== source.revision)
         throw new RepositoryError("stale_refresh");
-      const [rows, hiddenKeys] = await Promise.all([
-        repo.listChannels({
-          sourceId: source.id,
-          includeDisabled: true,
-          includeHidden: true,
-        }),
-        repo.getSourceHiddenGroupKeys(source.id),
-      ]);
-      const after = await repo.getSource(source.id);
-      if (!current()) return;
-      if (!after || before.revision !== after.revision)
-        throw new RepositoryError("stale_refresh");
-      const hidden = new Set(hiddenKeys);
+      const channels = sourceDraftChannels(source.id, snapshot.channels);
+      const stored = snapshot.channels.flatMap((row) =>
+        row.checkedAt !== null
+          ? [
+              {
+                streamUrl: row.streamUrl,
+                checkStatus: row.checkStatus,
+                checkedAt: row.checkedAt,
+                failureKind: row.checkFailureKind,
+              },
+            ]
+          : [],
+      );
+      const hidden = new Set(snapshot.hiddenGroupKeys);
+      setChannelStatus(sourceDraftStatuses(channels, stored));
       setSelection({
-        channels: sourceChannelChoices(rows),
+        channels,
+        originalChannels: channels,
+        originalChecks: stored,
         originalHidden: hidden,
         hidden,
-        revision: after.revision,
       });
     } catch (failure) {
-      if (current()) {
-        const stale =
-          failure instanceof RepositoryError &&
-          failure.code === "stale_refresh";
-        setChannelsRetryable(!stale);
-        setChannelsError(
-          stale
-            ? t("来源已更新，请重新打开编辑页后再保存")
-            : t("频道未能读取，请重试"),
-        );
-      }
+      if (!current()) return;
+      const stale =
+        failure instanceof RepositoryError && failure.code === "stale_refresh";
+      setChannelsRetryable(!stale);
+      setChannelsError(
+        stale
+          ? t("来源已更新，请重新打开编辑页后再保存")
+          : t("频道未能读取，请重试"),
+      );
     } finally {
       if (current()) setChannelsLoading(false);
     }
   }, [repo, source.id, source.revision]);
 
   useEffect(() => {
-    const lifecycle = channelsTask.current;
-    const pending = setTimeout(() => void loadChannels(), 0);
-    return () => {
-      clearTimeout(pending);
-      lifecycle.generation++;
-    };
+    const timer = setTimeout(() => void loadChannels(), 0);
+    return () => clearTimeout(timer);
   }, [loadChannels]);
 
-  const channels = selection?.channels ?? NO_CHANNELS;
-  const hiddenGroupKeys = selection?.hidden ?? NO_HIDDEN;
+  const channels = selection?.channels ?? EMPTY_CHANNELS;
+  const hiddenGroupKeys = selection?.hidden ?? EMPTY_HIDDEN;
   const filteredChannels = useMemo(
-    () => filterSourceChannelChoices(channels, query),
-    [channels, query],
-  );
-  const selectedCount = useMemo(
     () =>
-      channels.reduce(
-        (total, channel) =>
-          total + Number(!hiddenGroupKeys.has(channel.groupKey)),
-        0,
+      filterSourceChannelChoices(channels, query).filter(
+        (row) =>
+          statusFilter === "all" ||
+          (channelStatus.get(row.groupKey) ?? "unknown") === statusFilter,
       ),
-    [channels, hiddenGroupKeys],
+    [channels, query, statusFilter, channelStatus],
   );
+  const { selectedCount, statusCounts } = useMemo(() => {
+    const counts = { available: 0, unavailable: 0, unknown: 0 };
+    let selected = 0;
+    for (const row of channels) {
+      counts[channelStatus.get(row.groupKey) ?? "unknown"]++;
+      if (!hiddenGroupKeys.has(row.groupKey)) selected++;
+    }
+    return { selectedCount: selected, statusCounts: counts };
+  }, [channels, hiddenGroupKeys, channelStatus]);
 
-  const toggleChannel = useCallback((groupKey: string) => {
-    if (controller.current || confirmPending.current) return;
-    setSelection((previous) => {
-      if (
-        !previous ||
-        !previous.channels.some((row) => row.groupKey === groupKey)
-      )
-        return previous;
-      return {
-        ...previous,
-        hidden: setSourceChannelVisibility(
-          previous.hidden,
-          [groupKey],
-          previous.hidden.has(groupKey),
-        ),
-      };
-    });
-  }, []);
+  const needsLinkPreview =
+    source.kind === "url" &&
+    url.trim() !== (selection?.preview?.location ?? source.location);
+  const dirty =
+    name.trim() !== source.name ||
+    needsLinkPreview ||
+    !!selection?.preview ||
+    hasResults ||
+    (!!selection &&
+      !sameSourceChannelSelection(selection.hidden, selection.originalHidden));
+  const busy = committing || phase === "reading";
 
-  const setFilteredVisible = (visible: boolean) => {
-    if (controller.current || confirmPending.current) return;
-    const keys = filteredChannels.map((channel) => channel.groupKey);
+  const changeVisible = (keys: string[], visible: boolean) => {
+    if (
+      busy ||
+      (taskRef.current && !taskRef.current.checking) ||
+      saving.current ||
+      confirming.current
+    )
+      return;
     setSelection(
       (previous) =>
         previous && {
@@ -202,63 +241,138 @@ export function useSourceEdit({
         },
     );
   };
+  const toggleChannel = useCallback(
+    (groupKey: string) => {
+      if (
+        busy ||
+        (taskRef.current && !taskRef.current.checking) ||
+        saving.current ||
+        confirming.current
+      )
+        return;
+      setSelection(
+        (previous) =>
+          previous && {
+            ...previous,
+            hidden: setSourceChannelVisibility(
+              previous.hidden,
+              [groupKey],
+              previous.hidden.has(groupKey),
+            ),
+          },
+      );
+    },
+    [busy],
+  );
 
-  const dirty =
-    name !== source.name ||
-    (source.kind === "url" && url !== source.location) ||
-    file !== null ||
-    (!!selection &&
-      !sameSourceChannelSelection(selection.hidden, selection.originalHidden));
+  const stopDetection = () => {
+    const task = taskRef.current;
+    if (!task) return;
+    task.flush?.();
+    task.controller.abort();
+    taskRef.current = null;
+    setPhase(null);
+    setProgress(null);
+  };
 
-  const cancel = async () => {
-    // SQLite 提交不能被 AbortSignal 取消；让页面保持
-    // 持续显示，直到所有写入完成，而不是假装它们已经停止。
-    if (commitPending.current || confirmPending.current) return;
-    // 提问之前先停止读取，防止它在对话框后面完成并提交
-    // 用户仍在决定是否放弃时的确认框；保持输入
-    // 让用户在选择留下时可以重新启动该读取。
-    if (controller.current) {
-      generation.current++;
-      controller.current.abort();
-      controller.current = null;
-      if (refreshing.current) repo.cancelRefresh(source.id);
-      refreshing.current = false;
-      setBusy(false);
-      if (dirty) setError(t("读取已停止，修改仍保留；可重新保存"));
+  const confirmLeave = async () => {
+    if (saving.current || confirming.current) return false;
+    stopDetection();
+    if (!dirty && !observations.current.size) return alive.current;
+    confirming.current = true;
+    try {
+      const allowed = await (deps.confirmDiscard?.() ??
+        confirm(
+          t("放弃这次修改？"),
+          t("放弃本页未保存的修改。"),
+          t("放弃修改"),
+        ));
+      return alive.current && allowed;
+    } finally {
+      confirming.current = false;
     }
-    if (dirty) {
-      confirmPending.current = true;
-      try {
-        if (
-          !(await confirm(
-            t("放弃这次修改？"),
-            t("尚未保存的修改和频道选择会被丢弃，正在读取的任务会停止。"),
-            t("放弃修改"),
-          ))
-        )
-          return;
-      } finally {
-        confirmPending.current = false;
-      }
+  };
+
+  const beginTask = (network: boolean) => {
+    if (
+      taskRef.current ||
+      saving.current ||
+      confirming.current ||
+      !selection ||
+      channelsLoading ||
+      channelsError
+    )
+      return;
+    if (network && AppState.currentState !== "active") return;
+    const task: Task = {
+      controller: new AbortController(),
+      network,
+      epoch: deps.permissionEpoch?.current,
+    };
+    taskRef.current = task;
+    setError("");
+    setPhase("reading");
+    return task;
+  };
+
+  const currentTask = (task: Task) =>
+    alive.current &&
+    taskRef.current === task &&
+    !task.controller.signal.aborted &&
+    (!task.network ||
+      task.epoch === latestDeps.current.permissionEpoch?.current);
+
+  const finishTask = (task: Task) => {
+    if (taskRef.current !== task) return;
+    task.flush?.();
+    taskRef.current = null;
+    if (alive.current) {
+      setPhase(null);
+      setProgress(null);
     }
-    if (!alive.current || commitPending.current) return;
-    generation.current++;
-    channelsTask.current.generation++;
-    controller.current = null;
-    if (refreshing.current) repo.cancelRefresh(source.id);
-    refreshing.current = false;
-    setBusy(false);
-    close();
+  };
+
+  const readStored = (rows: SourceDraftChannel[]) =>
+    repo.getCheckResults(
+      rows.flatMap((row) => row.variants.map((variant) => variant.streamUrl)),
+    );
+
+  const showDraftStatuses = (
+    rows: SourceDraftChannel[],
+    stored: SourceDraftStoredCheck[],
+  ) =>
+    sourceDraftStatuses(
+      rows,
+      stored,
+      Date.now(),
+      observations.current.values(),
+    );
+
+  const keepObservationsFor = (rows: readonly SourceDraftChannel[]) => {
+    const urls = new Set(
+      rows.flatMap((row) => row.variants.map((route) => route.streamUrl)),
+    );
+    for (const key of observations.current.keys()) {
+      if (!urls.has(key)) observations.current.delete(key);
+    }
+    setHasResults(observations.current.size > 0);
+  };
+
+  const stagePreview = async (task: Task, preview: Preview) => {
+    const rows = sourceDraftChannels(source.id, preview.playlist.channels);
+    const stored = await readStored(rows);
+    if (!currentTask(task)) return;
+    keepObservationsFor(rows);
+    setChannelStatus(showDraftStatuses(rows, stored));
+    setSelection(
+      (previous) => previous && { ...previous, channels: rows, preview },
+    );
+    return { rows, stored };
   };
 
   const chooseFile = async () => {
-    if (controller.current || confirmPending.current) return;
-    const task = ++generation.current;
-    const abort = new AbortController();
-    controller.current = abort;
-    setBusy(true);
-    const current = () =>
-      alive.current && task === generation.current && !abort.signal.aborted;
+    const task = beginTask(false);
+    if (!task) return;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: [
@@ -270,142 +384,226 @@ export function useSourceEdit({
         copyToCacheDirectory: true,
         multiple: false,
       });
-      if (result.canceled || !current()) return;
+      if (result.canceled || !currentTask(task)) return;
       const asset = result.assets[0];
-      const content = await readPickedFile(asset.uri, abort.signal);
-      if (current()) {
-        setFile({ name: asset.name, content });
-        setError("");
-      }
-    } catch {
-      if (current())
-        setError(t("文件无法打开或超过 {value0} MB", { value0: MAX_MIB }));
+      const signal = task.controller.signal;
+      const content = await readPickedFile(asset.uri, signal);
+      const playlist = await parseM3U(content, { signal });
+      if (!currentTask(task)) return;
+      await stagePreview(task, { playlist, content, location: asset.name });
+    } catch (failure) {
+      if (currentTask(task))
+        setError(
+          failure instanceof ImportIOError || failure instanceof M3UParseError
+            ? failure.message
+            : t("节目单未能读取，请重试"),
+        );
     } finally {
-      if (controller.current === abort) controller.current = null;
-      if (current()) setBusy(false);
+      finishTask(task);
+    }
+  };
+
+  const detect = async () => {
+    if (source.kind === "url" && !url.trim()) {
+      setError(t("请填写链接"));
+      return;
+    }
+    const task = beginTask(true);
+    if (!task) return;
+    const signal = task.controller.signal;
+    const permitted = () => currentTask(task) && deps.remoteRef.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let statuses: Map<string, SourceDraftStatus> | undefined;
+    let latestProgress: Progress | null = null;
+    const flush = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      if (!alive.current || taskRef.current !== task) return;
+      setHasResults(observations.current.size > 0);
+      if (statuses) setChannelStatus(new Map(statuses));
+      setProgress(latestProgress);
+    };
+    task.flush = flush;
+    const schedule = () => {
+      timer ??= setTimeout(flush, 100);
+    };
+    try {
+      if (
+        !(await untilAborted(deps.guardRemote(signal), signal)) ||
+        !permitted()
+      )
+        return;
+      if (
+        !(await untilAborted(deps.checkNetwork(signal), signal)) ||
+        !permitted()
+      )
+        return;
+
+      let rows = channels;
+      let stored: Awaited<ReturnType<typeof readStored>>;
+      if (source.kind === "url") {
+        const location = url.trim();
+        const downloaded = await downloadPlaylist(location, signal, true);
+        const playlist = await parseM3U(downloaded.text, {
+          baseUrl: downloaded.url,
+          signal,
+        });
+        if (!permitted()) return;
+        const staged = await stagePreview(task, { playlist, location });
+        if (!staged) return;
+        ({ rows, stored } = staged);
+      } else {
+        stored = await readStored(rows);
+      }
+      if (!permitted()) return;
+      statuses = showDraftStatuses(rows, stored);
+      task.checking = true;
+      setPhase("checking");
+      setStatusFilter("all");
+      const network = await untilAborted(
+        Network.getNetworkStateAsync().catch(() => null),
+        signal,
+      );
+      if (!permitted()) return;
+      await checkSourceDraft(rows, {
+        signal,
+        cache: cache.current,
+        stored,
+        concurrency:
+          network && !isOffline(network) && !mightUseMobileData(network)
+            ? UNMETERED_CHECK_CONCURRENCY
+            : CHECK_CONCURRENCY,
+        onObservation: (result, probed) => {
+          if (!permitted()) return;
+          if (probed) observations.current.set(result.streamUrl, result);
+        },
+        onResult: (key, status) => {
+          if (!permitted()) return;
+          statuses!.set(key, status);
+          schedule();
+        },
+        onProgress: (done, total) => {
+          if (!permitted()) return;
+          latestProgress = { done, total };
+          schedule();
+        },
+      });
+    } catch (failure) {
+      if (currentTask(task))
+        setError(
+          failure instanceof ImportIOError || failure instanceof M3UParseError
+            ? failure.message
+            : t("频道检测未完成，请重试"),
+        );
+    } finally {
+      clearTimeout(timer);
+      finishTask(task);
     }
   };
 
   const save = async () => {
-    if (controller.current || confirmPending.current) return;
-    // 未完整读取旧选择时绝不提交，防止误清空旧的隐藏记录。
-    if (!selection || channelsLoading || channelsError) return;
-    if (!dirty) {
+    if (
+      !selection ||
+      busy ||
+      (taskRef.current && !taskRef.current.checking) ||
+      saving.current ||
+      confirming.current ||
+      channelsLoading ||
+      channelsError ||
+      needsLinkPreview ||
+      !name.trim()
+    )
+      return;
+    if (!dirty && !observations.current.size) {
       close();
       return;
     }
-    const newName = name.trim();
-    if (!newName) {
-      setError(t("请填写名称"));
-      return;
-    }
-    const newUrl = url.trim();
-    const relink = source.kind === "url" && newUrl !== source.location;
-    if (relink && !newUrl) {
-      setError(t("请填写链接"));
-      return;
-    }
-    const abort = new AbortController();
-    const selectionOptions = {
-      name: newName,
-      hiddenGroupKeys: [...selection.hidden],
-      originalGroupKeys: selection.channels.map((channel) => channel.groupKey),
-    };
-    const task = ++generation.current;
-    const current = () =>
-      alive.current && task === generation.current && !abort.signal.aborted;
-    controller.current = abort;
-    setBusy(true);
+    stopDetection();
+    saving.current = true;
+    setCommitting(true);
     setError("");
     try {
-      if (relink || file) {
-        let text = file?.content ?? "",
-          baseUrl: string | undefined;
-        // 在下载前取得，确保较新的更新会胜过本次更新。
-        const token = await repo.beginRefresh(source.id);
-        if (!current()) return;
-        refreshing.current = true;
-        if (token.revision !== selection.revision)
-          throw new RepositoryError("stale_refresh");
-        if (relink) {
-          if (!(await deps.guardRemote()) || !current()) return;
-          if (!(await deps.checkNetwork()) || !current()) return;
-          const downloaded = await downloadPlaylist(
-            newUrl,
-            abort.signal,
-            deps.remoteRef.current,
-          );
-          text = downloaded.text;
-          baseUrl = downloaded.url;
-        }
-        const parsed = await parseM3U(text, { baseUrl, signal: abort.signal });
-        if (!current()) return;
-        commitPending.current = true;
-        setCommitting(true);
-        await repo.refreshSource(source.id, token.revision, parsed, {
-          generation: token.generation,
-          location: relink ? newUrl : file?.name,
-          content: file?.content,
-          ...selectionOptions,
+      const preview = selection.preview;
+      const originalGroupKeys = [
+        ...new Set([
+          ...selection.originalChannels.map((row) => row.groupKey),
+          ...selection.channels.map((row) => row.groupKey),
+        ]),
+      ];
+      const options = {
+        name: name.trim(),
+        hiddenGroupKeys: [...selection.hidden],
+        originalGroupKeys,
+        checkResults: [...observations.current.values()],
+      };
+      if (preview) {
+        await repo.refreshSource(source.id, source.revision, preview.playlist, {
+          ...options,
+          location: preview.location,
+          content: preview.content,
         });
       } else {
-        if (!current()) return;
-        commitPending.current = true;
-        setCommitting(true);
         await repo.saveSourceEdit(source.id, {
-          ...selectionOptions,
-          expectedRevision: selection.revision,
+          ...options,
+          expectedRevision: source.revision,
         });
       }
       try {
-        await deps.reconcilePlayingSources();
+        await latestDeps.current.reconcilePlayingSources();
       } catch {
-        // 保存不能重试；停止旧播放，防止继续观看已被隐藏的频道。
-        if (deps.mounted.current) deps.reportPlaybackError();
+        if (deps.mounted.current) latestDeps.current.reportPlaybackError();
       }
-      changed();
-      if (current()) close();
+      if (deps.mounted.current) changed();
+      if (alive.current) close();
     } catch (failure) {
-      if (!current() || !deps.mounted.current) return;
-      setError(
-        failure instanceof RepositoryError && failure.code === "stale_refresh"
-          ? t("来源已更新，请重新打开编辑页后再保存")
-          : failure instanceof ImportIOError || failure instanceof M3UParseError
-            ? failure.message
-            : relink || file
-              ? t("节目单未能更新，原频道不变")
-              : t("保存未完成，请重试"),
-      );
+      if (alive.current)
+        setError(
+          failure instanceof RepositoryError && failure.code === "stale_refresh"
+            ? t("来源已更新，请重新打开编辑页后再保存")
+            : t("保存未完成，请重试"),
+        );
     } finally {
-      // 用户开始另一次保存后，已取消的读取仍可能才返回。
-      // 只有仍持有这个控制器的任务，才能解除其写入锁。
-      if (controller.current === abort) {
-        controller.current = null;
-        refreshing.current = false;
-        commitPending.current = false;
-      }
-      if (alive.current && task === generation.current) {
-        setBusy(false);
-        setCommitting(false);
-      }
+      saving.current = false;
+      if (alive.current) setCommitting(false);
     }
   };
 
   return {
     name,
-    setName: (text: string) => {
-      setName(text);
+    setName: (value: string) => {
+      setName(value);
       setError("");
     },
     url,
-    setUrl: (text: string) => {
-      setUrl(text);
+    setUrl: (value: string) => {
+      if (saving.current) return;
+      if (value !== url) stopDetection();
+      setUrl(value);
       setError("");
+      if (
+        !selection?.preview ||
+        value.trim() !== source.location ||
+        selection.preview.location === source.location
+      )
+        return;
+      // 改回原地址时恢复已保存清单，保留仍属于该清单的选择。
+      const { originalChannels, originalChecks, originalHidden } = selection;
+      const originalKeys = new Set(originalChannels.map((row) => row.groupKey));
+      const hidden = new Set(originalHidden);
+      for (const key of originalKeys) {
+        if (selection.hidden.has(key)) hidden.add(key);
+        else hidden.delete(key);
+      }
+      keepObservationsFor(originalChannels);
+      setChannelStatus(showDraftStatuses(originalChannels, originalChecks));
+      setSelection({
+        ...selection,
+        channels: originalChannels,
+        hidden,
+        preview: undefined,
+      });
     },
-    fileName: file?.name ?? (source.kind === "file" ? source.location : ""),
-    playlistChanged:
-      file !== null ||
-      (source.kind === "url" && url.trim() !== source.location),
+    fileName: selection?.preview?.location ?? source.location,
     channels,
     filteredChannels,
     hiddenGroupKeys,
@@ -417,12 +615,25 @@ export function useSourceEdit({
     setQuery,
     selectedCount,
     toggleChannel,
-    setFilteredVisible,
+    setChannelKeysVisible: changeVisible,
+    setFilteredVisible: (visible: boolean) =>
+      changeVisible(
+        filteredChannels.map((row) => row.groupKey),
+        visible,
+      ),
+    hideUnavailable: () =>
+      changeVisible(
+        filteredChannels
+          .filter((row) => channelStatus.get(row.groupKey) === "unavailable")
+          .map((row) => row.groupKey),
+        false,
+      ),
     canSave:
       !!selection &&
       !channelsLoading &&
       !channelsError &&
       !!name.trim() &&
+      !needsLinkPreview &&
       !busy,
     chooseFile: () => void chooseFile(),
     busy,
@@ -430,7 +641,22 @@ export function useSourceEdit({
     error,
     dismissError: () => setError(""),
     save: () => void save(),
-    cancel: () => void cancel(),
+    confirmLeave,
+    cancel: () =>
+      void confirmLeave().then((allowed) => {
+        if (allowed) close();
+      }),
+    phase,
+    progress,
+    detect: () => void detect(),
+    stopDetection,
+    statusFilter,
+    setStatusFilter,
+    channelStatus,
+    statusCounts,
+    previewReady: !!selection?.preview,
+    needsLinkPreview,
+    dirty,
   };
 }
 

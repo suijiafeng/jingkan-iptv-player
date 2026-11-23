@@ -1,7 +1,105 @@
 import { normalizeLanguages } from "../../domain/channelFacets";
 
 export type ProbeStep =
-  { kind: "playlist"; uri: string } | { kind: "segment"; uri: string };
+  | { kind: "playlist"; uri: string }
+  | {
+      kind: "segment";
+      uri: string;
+      initUri?: string;
+      keyUri?: string;
+      encrypted?: boolean;
+      unsupported?: boolean;
+    };
+
+export interface ProbePlan {
+  steps: ProbeStep[];
+  exhaustive: boolean;
+  valid: boolean;
+}
+
+function playlistLines(text: string, complete: boolean): string[] {
+  const body = complete ? text : text.slice(0, text.lastIndexOf("\n") + 1);
+  return body
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .map((line) => line.trim());
+}
+
+function attribute(line: string, name: string): string | undefined {
+  return new RegExp(`(?:^|[:,])${name}=(?:"([^"\\r\\n]*)"|([^,\\r\\n]*))`)
+    .exec(line)
+    ?.slice(1)
+    .find((value) => value !== undefined);
+}
+
+/** 有界收集变体或分片，保留每个分片自己的初始化/密钥依赖。 */
+export function probePlan(
+  text: string,
+  complete: boolean,
+  limit = 3,
+): ProbePlan {
+  const lines = playlistLines(text, complete);
+  if (lines.find(Boolean) !== "#EXTM3U")
+    return { steps: [], exhaustive: false, valid: false };
+  const master = lines.some((line) => line.startsWith("#EXT-X-STREAM-INF:"));
+  const steps: ProbeStep[] = [];
+  let exhaustive = complete;
+  let expectingVariant = false;
+  let expectingSegment = false;
+  let initUri: string | undefined;
+  let keyUri: string | undefined;
+  let encrypted = false;
+  let unsupported = false;
+  let mapUnsupported = false;
+  let byteRange = false;
+  for (const line of lines) {
+    if (line.startsWith("#EXT-X-STREAM-INF:")) {
+      if (expectingVariant) exhaustive = false;
+      expectingVariant = true;
+    } else if (!master && line.startsWith("#EXT-X-MAP:")) {
+      initUri = attribute(line, "URI");
+      mapUnsupported = !initUri || attribute(line, "BYTERANGE") !== undefined;
+    } else if (!master && line.startsWith("#EXT-X-KEY:")) {
+      const method = attribute(line, "METHOD");
+      keyUri = method === "AES-128" ? attribute(line, "URI") : undefined;
+      encrypted = method === "AES-128";
+      unsupported =
+        method !== "NONE" &&
+        (method !== "AES-128" ||
+          !keyUri ||
+          ![undefined, "identity"].includes(attribute(line, "KEYFORMAT")));
+    } else if (!master && line.startsWith("#EXTINF:")) {
+      if (expectingSegment) exhaustive = false;
+      expectingSegment = true;
+    } else if (!master && line.startsWith("#EXT-X-BYTERANGE:")) {
+      byteRange = true;
+    } else if (line && !line.startsWith("#")) {
+      if (master && expectingVariant) {
+        steps.push({ kind: "playlist", uri: line });
+        expectingVariant = false;
+      } else if (!master && expectingSegment) {
+        steps.push({
+          kind: "segment",
+          uri: line,
+          ...(initUri ? { initUri } : {}),
+          ...(keyUri ? { keyUri } : {}),
+          ...(encrypted ? { encrypted: true } : {}),
+          ...(unsupported || mapUnsupported || byteRange
+            ? { unsupported: true }
+            : {}),
+        });
+        expectingSegment = false;
+        byteRange = false;
+      } else exhaustive = false;
+    }
+  }
+  if (expectingVariant || expectingSegment) exhaustive = false;
+  return {
+    steps: steps.slice(0, limit),
+    exhaustive: exhaustive && steps.length <= limit,
+    valid: true,
+  };
+}
 
 /** 响应声明为 HLS，或其正文开头像 HLS 列表时返回 true。 */
 export function looksLikePlaylist(mime: string, head: string): boolean {
@@ -14,18 +112,7 @@ export function nextProbeStep(
   text: string,
   complete: boolean,
 ): ProbeStep | null {
-  const body = complete ? text : text.slice(0, text.lastIndexOf("\n") + 1);
-  const lines = body.split(/\r?\n/).map((line) => line.trim());
-  const isUri = (line: string) => line !== "" && !line.startsWith("#");
-  const variantTag = lines.findIndex((line) =>
-    line.startsWith("#EXT-X-STREAM-INF"),
-  );
-  if (variantTag >= 0) {
-    const uri = lines.slice(variantTag + 1).find(isUri);
-    return uri ? { kind: "playlist", uri } : null;
-  }
-  const uri = lines.find(isUri);
-  return uri ? { kind: "segment", uri } : null;
+  return probePlan(text, complete, 1).steps[0] ?? null;
 }
 
 /**

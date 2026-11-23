@@ -113,6 +113,7 @@ export default function App() {
   const sourceNetwork = {
     mounted,
     remoteRef: settings.remoteRef,
+    permissionEpoch: settings.permissionEpoch,
     guardRemote: settings.guardRemote,
     checkNetwork: settings.checkNetwork,
     reconcilePlayingSources: playback.reconcilePlayingSources,
@@ -125,12 +126,10 @@ export default function App() {
     repo,
     setError,
     mounted,
-    remoteRef: settings.remoteRef,
     permissionEpoch: settings.permissionEpoch,
     guardRemote: settings.guardRemote,
     checkNetwork: settings.checkNetwork,
     changed,
-    reconcilePlayingSources: playback.reconcilePlayingSources,
   });
   const importer = useSourceImport({
     repo,
@@ -157,7 +156,7 @@ export default function App() {
       listComplete:
         !list.listLoading && !list.listIncomplete && !list.listError,
       channels,
-      paused: !!playing || !!sourceTasks.check,
+      paused: !!playing || !!rename,
       remoteAllowed: settings.remoteAllowed && !settings.revokePending,
       mobileWarning: settings.mobileWarning,
       mobileAccepted: settings.mobileAccepted,
@@ -181,17 +180,16 @@ export default function App() {
 
   // 离开应用会停止所有网络任务；播放器自行暂停。
   const { cancelTask, taskRunning } = importer;
-  const { stopCheck, stopLanguageLookup } = sourceTasks;
+  const { stopLanguageLookup } = sourceTasks;
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") return;
       if (taskRunning()) cancelTask();
-      stopCheck();
       stopLanguageLookup();
       cancelAutoCheck();
     });
     return () => subscription.remove();
-  }, [cancelTask, taskRunning, stopCheck, stopLanguageLookup, cancelAutoCheck]);
+  }, [cancelTask, taskRunning, stopLanguageLookup, cancelAutoCheck]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
@@ -363,7 +361,9 @@ export default function App() {
             onMiniPlayerChange={(value) =>
               settings.saveToggle("miniPlayer", value)
             }
-            onClearAll={() => void controls.clearAll()}
+            onClearAll={controls.clearAll}
+            dataError={error}
+            onDismissDataError={() => setError("")}
           />
         ) : (
           <ChannelListPage
@@ -429,8 +429,7 @@ export default function App() {
         error={error}
         setError={setError}
         importer={importer}
-        sourceTasks={sourceTasks}
-        onRemoveSource={(source) => void controls.removeSource(source)}
+        onRemoveSource={controls.removeSource}
         onSetSourceEnabled={controls.setSourceEnabled}
         changed={changed}
         editDeps={sourceNetwork}

@@ -11,6 +11,10 @@ import {
 } from "../domain/channelFacets";
 import type { SqlExecutor } from "./sql";
 import {
+  AVAILABILITY_FAILURE_TTL_MS,
+  isConfirmedUnavailable,
+} from "../domain/channelAvailability";
+import {
   CHANNEL_SELECT,
   EFFECTIVE_LANGUAGES,
   channelFilter,
@@ -18,6 +22,8 @@ import {
   mapChannel,
   type RawChannel,
   VISIBLE_CHANNEL,
+  channelSelect,
+  confirmedUnavailableSql,
 } from "./channelSql";
 
 /** 仓库列表方法背后的只读频道查询。 */
@@ -26,35 +32,77 @@ import {
 export async function queryChannels(
   db: SqlExecutor,
   query: ChannelQuery,
+  now = Date.now(),
 ): Promise<Channel[]> {
   const { where, params } = channelFilter(query);
   const representativeOrder =
     query.mode === "recent"
-      ? "COALESCE(checkStatus = 'unreachable', 0), (id = preferredChannelId) DESC, qualityRank IS NULL, qualityRank, sourceCreatedAt, sourceId, sortIndex, id"
-      : "COALESCE(checkStatus = 'unreachable', 0), qualityRank IS NULL, qualityRank, sourceCreatedAt, sourceId, sortIndex, id";
+      ? "routeUnavailable, (id = preferredChannelId) DESC, qualityRank IS NULL, qualityRank, sourceCreatedAt, sourceId, sortIndex, id"
+      : "routeUnavailable, qualityRank IS NULL, qualityRank, sourceCreatedAt, sourceId, sortIndex, id";
   const order =
     query.mode === "recent"
       ? "lastPlayedAt DESC, id"
       : query.mode === "favorites"
-        ? "COALESCE(checkStatus = 'unreachable', 0), favoriteCreatedAt DESC, id"
-        : "COALESCE(checkStatus = 'unreachable', 0), sourceCreatedAt, sourceId, sortIndex, id";
+        ? "routeUnavailable, favoriteCreatedAt DESC, id"
+        : "routeUnavailable, sourceCreatedAt, sourceId, sortIndex, id";
   let page = "";
   if (query.limit !== undefined || query.offset) {
     page = " LIMIT ? OFFSET ?";
     params.push(query.limit ?? -1, query.offset ?? 0);
   }
-  const groupedSql = `WITH candidates AS (${CHANNEL_SELECT}${where}), ranked AS (
+  const select = channelSelect(now);
+  const groupedSql = `WITH candidates AS (${select}${where}), ranked AS (
       SELECT candidates.*, ROW_NUMBER() OVER (
         PARTITION BY groupKey ORDER BY ${representativeOrder}
       ) AS groupRow FROM candidates
     ) SELECT * FROM ranked WHERE groupRow = 1 ORDER BY ${order}${page}`;
   const rows = await db.getAllAsync<RawChannel>(
     query.includeVariants
-      ? `${CHANNEL_SELECT}${where} ORDER BY ${order}${page}`
+      ? `${select}${where} ORDER BY ${order}${page}`
       : groupedSql,
     params,
   );
-  return rows.map(mapChannel);
+  const channels = rows.map(mapChannel);
+  if (query.includeVariants || !channels.length) return channels;
+  // Group evidence includes every playable route, even if the chosen row was
+  // selected by a source/name/language filter. One unconfirmed backup keeps it selectable.
+  const windows = new Map<string, Channel["groupUnavailable"]>();
+  const keys = [
+    ...new Set(
+      channels
+        .filter((row) => isConfirmedUnavailable(row, now))
+        .map((row) => row.groupKey!)
+        .filter(Boolean),
+    ),
+  ];
+  for (let start = 0; start < keys.length; start += 400) {
+    const batch = keys.slice(start, start + 400);
+    const groups = await db.getAllAsync<{
+      groupKey: string;
+      observedAt: number | null;
+      expiresAt: number | null;
+    }>(
+      `SELECT c.groupKey,
+        CASE WHEN SUM(${confirmedUnavailableSql("c", now)}) = COUNT(*) THEN MAX(c.checkedAt) END AS observedAt,
+        CASE WHEN SUM(${confirmedUnavailableSql("c", now)}) = COUNT(*) THEN MIN(c.checkedAt) + ${AVAILABILITY_FAILURE_TTL_MS} END AS expiresAt
+       FROM channels c JOIN sources s ON s.id = c.sourceId
+       WHERE c.groupKey IN (${batch.map(() => "?").join(",")})
+         AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
+       GROUP BY c.groupKey`,
+      batch,
+    );
+    for (const group of groups)
+      windows.set(
+        group.groupKey,
+        group.observedAt !== null && group.expiresAt !== null
+          ? { observedAt: group.observedAt, expiresAt: group.expiresAt }
+          : null,
+      );
+  }
+  return channels.map((row) => ({
+    ...row,
+    groupUnavailable: windows.get(row.groupKey!) ?? null,
+  }));
 }
 
 /** 一次读取所有有效线路的分类字段。 */
@@ -102,11 +150,12 @@ export async function countChannelRows(
 export async function queryChannelSources(
   db: SqlExecutor,
   groupKey: string,
+  now = Date.now(),
 ): Promise<Channel[]> {
   if (!groupKey) return [];
   const rows = await db.getAllAsync<RawChannel>(
     `${CHANNEL_SELECT} WHERE c.groupKey = ? AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
-     ORDER BY COALESCE(c.checkStatus = 'unreachable', 0),
+     ORDER BY ${confirmedUnavailableSql("c", now)},
        COALESCE(c.id = rg.preferredChannelId, 0) DESC,
        c.qualityRank IS NOT NULL, c.qualityRank,
        s.createdAt, c.sourceId, c.sortIndex, c.id`,

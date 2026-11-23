@@ -7,7 +7,7 @@ import {
 import { RepositoryError, type SqlExecutor } from "./sql";
 import { synchronizeChecks } from "./availability";
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 /**
  * 在调用方的独占事务中，将任意较旧 user_version 的数据库升级至
@@ -31,7 +31,8 @@ export async function migrateSchema(tx: SqlExecutor): Promise<void> {
     await tx.execAsync(
       "CREATE INDEX IF NOT EXISTS channels_stream_check ON channels(streamUrl, checkedAt DESC);",
     );
-    await synchronizeChecks(tx);
+    // v11 的失败证据列此时尚不存在。
+    await synchronizeChecks(tx, undefined, false);
   }
   if (current < 9) await migrateV9(tx);
   if (current < 10)
@@ -39,6 +40,17 @@ export async function migrateSchema(tx: SqlExecutor): Promise<void> {
       sourceId TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
       groupKey TEXT NOT NULL, PRIMARY KEY (sourceId, groupKey)
     );`);
+  if (current < 11) {
+    const columns = new Set(
+      (
+        await tx.getAllAsync<{ name: string }>("PRAGMA table_info(channels)")
+      ).map((column) => column.name),
+    );
+    if (!columns.has("checkFailureKind"))
+      await tx.execAsync(
+        "ALTER TABLE channels ADD COLUMN checkFailureKind TEXT CHECK(checkFailureKind IN ('definite','unknown'));",
+      );
+  }
   await tx.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
 }
 

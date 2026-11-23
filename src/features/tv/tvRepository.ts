@@ -1,6 +1,10 @@
 import type { Repository } from "../../data/channelRepository";
 import { RepositoryError } from "../../data/sql";
 import { splitGroups, UNGROUPED } from "../../domain/channelLabels";
+import {
+  isConfirmedUnavailable,
+  logicalUnavailableWindow,
+} from "../../domain/channelAvailability";
 import type {
   Channel,
   ChannelCatalogMetadata,
@@ -15,6 +19,12 @@ import {
 
 export { rawTvGroupKey, type TvChannel } from "./tvChannelAliases";
 export const TV_CCTV_STATE_KEY = "tv.cctvAliases.v1";
+const sourceRepositories = new WeakMap<Repository, Repository>();
+
+/** Management reads raw source identities; writes retain TV cache/library safeguards. */
+export function getTvSourceRepository(repository: Repository): Repository {
+  return sourceRepositories.get(repository) ?? repository;
+}
 
 interface Recent {
   id: string;
@@ -153,6 +163,7 @@ function selectedRows(snapshot: Snapshot, query: ChannelQuery): Channel[] {
 }
 
 function listRows(snapshot: Snapshot, query: ChannelQuery = {}): TvChannel[] {
+  const now = Date.now();
   const candidates = selectedRows(snapshot, query);
   const order = (row: Channel) =>
     snapshot.order.get(row.id) ?? Number.MAX_SAFE_INTEGER;
@@ -166,8 +177,8 @@ function listRows(snapshot: Snapshot, query: ChannelQuery = {}): TvChannel[] {
         query.mode === "recent" ? snapshot.recents.get(key)?.id : undefined;
       const compare =
         previous &&
-        (Number(row.checkStatus === "unreachable") -
-          Number(previous.checkStatus === "unreachable") ||
+        (Number(isConfirmedUnavailable(row, now)) -
+          Number(isConfirmedUnavailable(previous, now)) ||
           (preferred
             ? Number(previous.id === preferred) - Number(row.id === preferred)
             : 0) ||
@@ -192,7 +203,21 @@ function listRows(snapshot: Snapshot, query: ChannelQuery = {}): TvChannel[] {
     query.limit === undefined || query.limit < 0
       ? undefined
       : offset + query.limit;
-  return rows.slice(offset, end).map((row) => project(snapshot, row));
+  return rows.slice(offset, end).map((row) => {
+    const channel = project(snapshot, row);
+    if (query.includeVariants) return channel;
+    return {
+      ...channel,
+      groupUnavailable: isConfirmedUnavailable(row, now)
+        ? logicalUnavailableWindow(
+            (snapshot.routes.get(channel.groupKey!) ?? []).filter(
+              (route) => route.active,
+            ),
+            now,
+          )
+        : null,
+    };
+  });
 }
 
 /** TV-only aliases and conservative same-name groups. Raw library identities stay intact. */
@@ -404,14 +429,15 @@ export function createTvRepository(raw: Repository): Repository {
     },
     listChannelSources: async (requested) => {
       const snapshot = await read();
+      const now = Date.now();
       const key = resolveKey(snapshot, requested);
       const preferred = snapshot.recents.get(key)?.id;
       return (snapshot.routes.get(key) ?? [])
         .filter((row) => row.active)
         .sort(
           (left, right) =>
-            Number(left.checkStatus === "unreachable") -
-              Number(right.checkStatus === "unreachable") ||
+            Number(isConfirmedUnavailable(left, now)) -
+              Number(isConfirmedUnavailable(right, now)) ||
             Number(right.id === preferred) - Number(left.id === preferred) ||
             Number(left.qualityRank != null) -
               Number(right.qualityRank != null) ||
@@ -495,7 +521,7 @@ export function createTvRepository(raw: Repository): Repository {
     "restoreBackup",
   ]);
   const bound = new Map<PropertyKey, unknown>();
-  return new Proxy(raw, {
+  const projected = new Proxy(raw, {
     get(target, property) {
       if (Object.hasOwn(overrides, property))
         return Reflect.get(overrides, property);
@@ -513,4 +539,19 @@ export function createTvRepository(raw: Repository): Repository {
       return method;
     },
   });
+  const sourceMethods = new Map<PropertyKey, unknown>();
+  sourceRepositories.set(
+    projected,
+    new Proxy(raw, {
+      get(target, property) {
+        if (changing.has(property)) return Reflect.get(projected, property);
+        if (sourceMethods.has(property)) return sourceMethods.get(property);
+        const value = Reflect.get(target, property, target);
+        const method = typeof value === "function" ? value.bind(target) : value;
+        sourceMethods.set(property, method);
+        return method;
+      },
+    }),
+  );
+  return projected;
 }

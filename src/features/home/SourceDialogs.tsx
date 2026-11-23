@@ -6,7 +6,6 @@ import { EditSourceModal } from "../source/EditSourceModal";
 import type { SourceEditDeps } from "../source/useSourceEdit";
 import { SourceManagerModal } from "../source/SourceManagerModal";
 import type { SourceImport } from "./useSourceImport";
-import type { useSourceTasks } from "./useSourceTasks";
 
 /** 来源管理及其打开的对话页，包括将名称和链接一次保存的编辑页，以及添加表单。二者均叠在仍保持打开的管理页之上，退出时只需露出下面的管理页。Android 上若同一时刻关闭一个模态页并打开另一个，新页面可能尚未绘制却已拦截触摸。 */
 export function SourceDialogs({
@@ -19,7 +18,6 @@ export function SourceDialogs({
   error,
   setError,
   importer,
-  sourceTasks,
   onRemoveSource,
   onSetSourceEnabled,
   changed,
@@ -34,24 +32,19 @@ export function SourceDialogs({
   error: string;
   setError: (message: string) => void;
   importer: SourceImport;
-  sourceTasks: ReturnType<typeof useSourceTasks>;
-  onRemoveSource: (source: Source) => void;
+  onRemoveSource: (source: Source) => Promise<boolean>;
   onSetSourceEnabled: (source: Source, enabled: boolean) => Promise<void>;
   changed: () => void;
   /** 编辑页保存操作使用的联网许可和播放相关接口。 */
   editDeps: SourceEditDeps;
 }) {
   const [sourceSaving, setSourceSaving] = useState<string | null>(null);
-  const { stopCheck } = sourceTasks;
 
   // 编辑页从属于来源管理；管理页关闭时它也应关闭，
   // 例如从编辑页保存更新后，界面切换到了频道列表。
   useEffect(() => {
-    if (!managing) {
-      stopCheck();
-      setRenaming(null);
-    }
-  }, [managing, setRenaming, stopCheck]);
+    if (!managing) setRenaming(null);
+  }, [managing, setRenaming]);
   // iOS 只能从下方页面呈现新页面，因此从其中打开的页面
   // 管理页位于它的内部。
   const sourceForm = (
@@ -76,22 +69,13 @@ export function SourceDialogs({
         error={renaming || importer.form ? undefined : error}
         onDismissError={() => setError("")}
         sources={sources}
-        check={sourceTasks.check}
-        summaries={sourceTasks.checkSummaries}
-        onClose={() => {
-          stopCheck();
-          setManaging(false);
-        }}
-        onDismiss={() => {
-          if (!managing) stopCheck();
-          importer.onManagementDismiss();
-        }}
+        onClose={() => setManaging(false)}
+        onDismiss={importer.onManagementDismiss}
         onAdd={(kind) => importer.startForm(kind, true)}
-        onRename={(source) => {
+        onOpen={(source) => {
           setError("");
           setRenaming(source);
         }}
-        onRemove={onRemoveSource}
         sourceSaving={sourceSaving}
         onEnabledChange={(source, enabled) => {
           if (sourceSaving) return;
@@ -100,8 +84,6 @@ export function SourceDialogs({
             setSourceSaving(null),
           );
         }}
-        onCheck={(source, force) => void sourceTasks.runCheck(source, force)}
-        onStopCheck={sourceTasks.stopCheck}
       >
         <EditSourceModal
           source={renaming}
@@ -109,6 +91,9 @@ export function SourceDialogs({
           close={() => setRenaming(null)}
           changed={changed}
           deps={editDeps}
+          onRemove={onRemoveSource}
+          operationError={error}
+          dismissOperationError={() => setError("")}
         />
         {managing && sourceForm}
       </SourceManagerModal>

@@ -539,6 +539,10 @@ export default function TvApp() {
   const scale = preferences.fontSize === "large" ? 1.15 : 1;
   const noChannels = ready && channels.length === 0;
   const noSources = sources.length === 0;
+  const enabledSources = sources.filter((source) => source.enabled);
+  const noSelectedChannels =
+    enabledSources.some((source) => source.channelCount > 0) &&
+    enabledSources.every((source) => source.visibleChannelCount === 0);
 
   return (
     <TvTextScaleContext.Provider value={scale}>
@@ -579,11 +583,17 @@ export default function TvApp() {
         ) : noChannels && layer === "closed" ? (
           <View style={styles.empty}>
             <Text style={[styles.emptyTitle, { fontSize: 23 * scale }]}>
-              {noSources ? "尚未添加播放源" : "没有可播放的频道"}
+              {noSources
+                ? "尚未添加播放源"
+                : noSelectedChannels
+                  ? "尚未选择观看频道"
+                  : "没有可播放的频道"}
             </Text>
             <Text style={[styles.emptyHint, { fontSize: 13 * scale }]}>
               {noSources
                 ? "添加节目单，即可开始看电视"
+                : noSelectedChannels
+                  ? "进入管理播放源，勾选需要显示的频道"
                 : "请启用播放源，或刷新节目单"}
             </Text>
             <TvButton

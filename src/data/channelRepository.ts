@@ -30,7 +30,13 @@ import {
   writeSourceLanguages,
   type SourceLanguages,
 } from "./sourceLanguages";
-import { readChecks, writeChecks } from "./availability";
+import {
+  copySourceChecks,
+  readChecks,
+  writeChecks,
+  writeSourceChecks,
+  type SourceCheckResult,
+} from "./availability";
 import {
   assertVisibilityKeys,
   readHiddenGroupKeys,
@@ -43,7 +49,7 @@ import {
   cleanUnreferenced,
   mapChannel,
   mapSource,
-  SOURCE_SELECT,
+  sourceSelect,
   upsertChannels,
   type RawChannel,
   type RawSource,
@@ -64,6 +70,8 @@ export interface RefreshOptions {
   name?: string;
   hiddenGroupKeys?: readonly string[];
   originalGroupKeys?: readonly string[];
+  /** 与节目单、名称和选择在同一事务中提交检测结果。 */
+  checkResults?: readonly SourceCheckResult[];
 }
 export interface SourceEditOptions {
   name: string;
@@ -71,7 +79,16 @@ export interface SourceEditOptions {
   hiddenGroupKeys: readonly string[];
   /** Only replace choices that were part of this editor's loaded list. */
   originalGroupKeys?: readonly string[];
+  checkResults?: readonly SourceCheckResult[];
 }
+export interface SourceDraftSnapshot {
+  source: Source;
+  /** 当前清单原始变体，包含隐藏与停用来源，不包含历史失效行。 */
+  channels: Channel[];
+  /** 包括本次清单中已不存在的历史隐藏选择。 */
+  hiddenGroupKeys: string[];
+}
+export type { SourceCheckResult } from "./availability";
 export interface RepositoryOptions {
   now?: () => number;
   makeId?: () => string;
@@ -132,14 +149,14 @@ export class Repository {
 
   async listSources(): Promise<Source[]> {
     const rows = await this.db.getAllAsync<RawSource>(
-      `${SOURCE_SELECT} ORDER BY s.createdAt, s.id`,
+      `${sourceSelect(this.now())} ORDER BY s.createdAt, s.id`,
     );
     return rows.map(mapSource);
   }
 
   async getSource(id: string): Promise<Source | null> {
     const row = await this.db.getFirstAsync<RawSource>(
-      `${SOURCE_SELECT} WHERE s.id = ?`,
+      `${sourceSelect(this.now())} WHERE s.id = ?`,
       [id],
     );
     return row ? mapSource(row) : null;
@@ -153,8 +170,28 @@ export class Repository {
     return row?.content ?? null;
   }
 
+  /** 草稿初始化的完整一致快照；读取不推进 revision，也不写入检测状态。 */
+  getSourceDraftSnapshot(sourceId: string): Promise<SourceDraftSnapshot> {
+    return this.transaction(async (tx) => {
+      const source = await tx.getFirstAsync<RawSource>(
+        `${sourceSelect(this.now())} WHERE s.id = ?`,
+        [sourceId],
+      );
+      if (!source) throw new RepositoryError("source_missing");
+      const channels = await tx.getAllAsync<RawChannel>(
+        `${CHANNEL_SELECT} WHERE c.sourceId = ? AND c.active = 1 ORDER BY c.sortIndex, c.id`,
+        [sourceId],
+      );
+      return {
+        source: mapSource(source),
+        channels: channels.map(mapChannel),
+        hiddenGroupKeys: await readHiddenGroupKeys(tx, sourceId),
+      };
+    });
+  }
+
   listChannels(query: ChannelQuery = {}): Promise<Channel[]> {
-    return queryChannels(this.db, query);
+    return queryChannels(this.db, query, this.now());
   }
 
   listChannelCatalogMetadata(
@@ -182,7 +219,7 @@ export class Repository {
 
   /** 有效备选来源：上次播放的优先，其次是未标注版本的主线路，最后按清晰度从低到高排列。 */
   listChannelSources(groupKey: string): Promise<Channel[]> {
-    return queryChannelSources(this.db, groupKey);
+    return queryChannelSources(this.db, groupKey, this.now());
   }
 
   listFavorites(): Promise<Channel[]> {
@@ -213,6 +250,7 @@ export class Repository {
       throw new RepositoryError("invalid_input");
     assertVisibilityKeys(options.hiddenGroupKeys);
     assertVisibilityKeys(options.originalGroupKeys);
+    const checkResults = copySourceChecks(options.checkResults);
     return this.transaction(async (tx) => {
       const source = await tx.getFirstAsync<RawSource>(
         "SELECT * FROM sources WHERE id = ?",
@@ -231,8 +269,9 @@ export class Repository {
         options.hiddenGroupKeys,
         options.originalGroupKeys,
       );
+      await writeSourceChecks(tx, sourceId, checkResults, this.now());
       const updated = await tx.getFirstAsync<RawSource>(
-        `${SOURCE_SELECT} WHERE s.id = ?`,
+        `${sourceSelect(this.now())} WHERE s.id = ?`,
         [sourceId],
       );
       return mapSource(updated!);
@@ -307,7 +346,7 @@ export class Repository {
         );
         await upsertChannels(tx, id, 1, input.preview, this.makeId);
         const row = await tx.getFirstAsync<RawSource>(
-          `${SOURCE_SELECT} WHERE s.id = ?`,
+          `${sourceSelect(this.now())} WHERE s.id = ?`,
           [id],
         );
         source = row ? mapSource(row) : null;
@@ -346,6 +385,7 @@ export class Repository {
       throw new RepositoryError("invalid_input");
     assertVisibilityKeys(options.hiddenGroupKeys);
     assertVisibilityKeys(options.originalGroupKeys);
+    const checkResults = copySourceChecks(options.checkResults);
     if (
       options.originalGroupKeys !== undefined &&
       options.hiddenGroupKeys === undefined
@@ -401,8 +441,9 @@ export class Repository {
             options.originalGroupKeys,
           );
         await cleanUnreferenced(tx);
+        await writeSourceChecks(tx, sourceId, checkResults, this.now());
         const row = await tx.getFirstAsync<RawSource>(
-          `${SOURCE_SELECT} WHERE s.id = ?`,
+          `${sourceSelect(this.now())} WHERE s.id = ?`,
           [sourceId],
         );
         result = row ? mapSource(row) : null;
@@ -443,6 +484,8 @@ export class Repository {
       ok: boolean;
       observedAt?: number;
       languages?: string[];
+      /** 无此字段的旧版失败调用保持 unknown，不能升级为明确失败。 */
+      failureKind?: "definite" | "unknown";
     }[],
   ): Promise<void> {
     if (!results.length) return;

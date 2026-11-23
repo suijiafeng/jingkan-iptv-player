@@ -19,6 +19,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Network from "expo-network";
 import { colors } from "../../theme";
 import type { Channel } from "../../domain/types";
+import { isChannelUnavailable } from "../../domain/channelAvailability";
+import { useAvailabilityNow } from "../../lib/useAvailabilityNow";
 import { qualityName } from "../../domain/channelSources";
 import { channelTitle } from "../../domain/channelLabels";
 import { MediaHandle } from "./mediaHandle";
@@ -244,7 +246,9 @@ export function useChannelSession(props: SessionProps) {
   );
   // 上一个和下一个总会跳过检测发现无法连接的频道；
   // 列表仍允许用户手动选择任意频道。
-  const skip = (channel: Channel) => channel.checkStatus === "unreachable";
+  const availabilityNow = useAvailabilityNow(props.channels);
+  const skip = (channel: Channel) =>
+    isChannelUnavailable(channel, availabilityNow);
   const previous = adjacentPlayableIndex(props.channels, index, -1, skip);
   const next = adjacentPlayableIndex(props.channels, index, 1, skip);
   const selectNext = () => {

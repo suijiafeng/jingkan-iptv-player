@@ -8,23 +8,12 @@ export interface CheckTarget {
   id: string;
   streamUrl: string;
 }
-/** 来源管理页展示的手动批量检测任务。 */
-export interface CheckProgress {
-  sourceId: string;
-  phase: "refreshing" | "saving" | "checking" | "stopping";
-  done: number;
-  /** 仓库正在加载完整且未分组的目标集合时为 null。 */
-  total: number | null;
-}
-export interface CheckSummary {
-  ok: number;
-  unreachable: number;
-  stopped: boolean;
-}
 export interface CheckResult {
   channelId: string;
   streamUrl: string;
   ok: boolean;
+  /** 缺省时只表示旧式失败，不能推断为明确不可用。 */
+  failureKind?: "definite" | "unknown";
   /** 本次探测开始的时间，防止迟到批次覆盖更新的播放结果。 */
   observedAt?: number;
   /** 流声明的音轨语言；未声明时缺省。 */
@@ -57,15 +46,16 @@ export async function checkChannels(
       const observedAt = (options.now ?? Date.now)();
       const answer = await check(target.streamUrl, options.signal);
       if (options.signal.aborted) return;
-      const { ok, languages } =
+      const { ok, languages, failureKind } =
         typeof answer === "boolean"
-          ? { ok: answer, languages: undefined }
+          ? { ok: answer, languages: undefined, failureKind: undefined }
           : answer;
       const result: CheckResult = {
         channelId: target.id,
         streamUrl: target.streamUrl,
         ok,
         observedAt,
+        ...(failureKind ? { failureKind } : {}),
         ...(languages ? { languages } : {}),
       };
       results.push(result);

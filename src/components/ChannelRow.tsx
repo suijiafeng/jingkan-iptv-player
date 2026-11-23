@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/react";
 import { t } from "../i18n/core";
-import React, { memo, useRef } from "react";
+import React, { memo, useMemo, useRef } from "react";
 import {
   View,
   Alert,
@@ -13,6 +13,8 @@ import { Channel } from "../domain/types";
 import { channelTitle, displayGroups } from "../domain/channelLabels";
 import { colors, sizes, styles, type } from "../theme";
 import { ChannelLogo } from "./ChannelLogo";
+import { isChannelUnavailable } from "../domain/channelAvailability";
+import { useAvailabilityNow } from "../lib/useAvailabilityNow";
 
 /** 行间距，由列表作为分隔条或内容间距加入。 */
 export const CHANNEL_ROW_GAP = 4;
@@ -89,7 +91,9 @@ export const ChannelRow = memo(function ChannelRow({
       pressCanceled.current = true;
   };
   const { title, tags } = channelTitle(channel.name);
-  const unreachable = channel.active && channel.checkStatus === "unreachable";
+  const availabilityEvidence = useMemo(() => [channel], [channel]);
+  const availabilityNow = useAvailabilityNow(availabilityEvidence);
+  const unreachable = channel.active && isChannelUnavailable(channel, availabilityNow);
   const spokenLabels = [...tags, ...(unreachable ? [t("暂时无法连接")] : [])];
   const { fontScale } = useWindowDimensions();
   const rowHeight = channelRowHeight(fontScale);

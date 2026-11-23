@@ -14,6 +14,10 @@ import {
   normalizeLanguages,
 } from "../domain/channelFacets";
 import { channelGroupKey } from "../domain/channelSources";
+import {
+  AVAILABILITY_FAILURE_TTL_MS,
+  AVAILABILITY_OK_TTL_MS,
+} from "../domain/channelAvailability";
 import { RepositoryError, type SqlExecutor, type SqlValue } from "./sql";
 
 /** 仓库共用的 SQL 片段、数据行映射及批量写入。 */
@@ -44,11 +48,23 @@ export interface RawChannel extends Omit<
   preferredChannelId?: string | null;
   sourceEnabled?: number;
   visible?: number;
+  routeUnavailable?: number;
 }
 
 /** 只作用于同一来源的原始逻辑组，不改变其它来源的备用线路。 */
 export const VISIBLE_CHANNEL = `NOT EXISTS (SELECT 1 FROM source_hidden_groups vh
   WHERE vh.sourceId = c.sourceId AND vh.groupKey = c.groupKey)`;
+
+/** Only trusted aliases and finite clock values are used to construct these fragments. */
+export function confirmedUnavailableSql(
+  alias: string,
+  now = Date.now(),
+): string {
+  const clock = Math.trunc(Number.isFinite(now) ? now : Date.now());
+  return `CASE WHEN ${alias}.checkStatus = 'unreachable' AND ${alias}.checkFailureKind = 'definite'
+    AND ${alias}.checkedAt <= ${clock} AND ${alias}.checkedAt > ${clock - AVAILABILITY_FAILURE_TTL_MS}
+    THEN 1 ELSE 0 END`;
+}
 
 /**
  * 频道展示和筛选使用的语言：节目单标注优先，其次是 iptv-org 查询结果，
@@ -75,6 +91,8 @@ export const SOURCE_SELECT = `SELECT s.id, s.name, s.kind, s.location, s.created
   s.lastErrorCategory, s.revision, s.enabled,
   (SELECT COUNT(DISTINCT c.groupKey) FROM channels c
     WHERE c.sourceId = s.id AND c.active = 1) AS channelCount,
+  (SELECT COUNT(DISTINCT c.groupKey) FROM channels c
+    WHERE c.sourceId = s.id AND c.active = 1 AND ${VISIBLE_CHANNEL}) AS visibleChannelCount,
   (SELECT COUNT(DISTINCT c.streamUrl) FROM channels c
     WHERE c.sourceId = s.id AND c.active = 1) AS addressCount,
   (SELECT COUNT(DISTINCT c.groupKey) FROM channels c JOIN favorite_groups f ON f.groupKey = c.groupKey
@@ -86,6 +104,17 @@ export const SOURCE_SELECT = `SELECT s.id, s.name, s.kind, s.location, s.created
   (SELECT MAX(c.checkedAt) FROM channels c
     WHERE c.sourceId = s.id AND c.active = 1) AS lastCheckedAt
   FROM sources s`;
+
+export function sourceSelect(now = Date.now()): string {
+  const clock = Math.trunc(Number.isFinite(now) ? now : Date.now());
+  return SOURCE_SELECT.replace(
+    "c.checkStatus = 'unreachable'",
+    confirmedUnavailableSql("c", clock),
+  ).replace(
+    "c.checkStatus = 'ok'",
+    `c.checkStatus = 'ok' AND c.checkedAt <= ${clock} AND c.checkedAt > ${clock - AVAILABILITY_OK_TTL_MS}`,
+  );
+}
 export const CHANNEL_SELECT = `SELECT c.*, s.name AS sourceName, s.createdAt AS sourceCreatedAt,
   s.enabled AS sourceEnabled, CASE WHEN ${VISIBLE_CHANNEL} THEN 1 ELSE 0 END AS visible,
   ${EFFECTIVE_LANGUAGES} AS effectiveLanguages,
@@ -94,6 +123,13 @@ export const CHANNEL_SELECT = `SELECT c.*, s.name AS sourceName, s.createdAt AS 
   FROM channels c JOIN sources s ON s.id = c.sourceId
   LEFT JOIN favorite_groups fg ON fg.groupKey = c.groupKey
   LEFT JOIN recent_groups rg ON rg.groupKey = c.groupKey`;
+
+export function channelSelect(now = Date.now()): string {
+  return CHANNEL_SELECT.replace(
+    "SELECT c.*",
+    `SELECT c.*, ${confirmedUnavailableSql("c", now)} AS routeUnavailable`,
+  );
+}
 // 采用低于 SQLite 旧版 999 个变量限制的保守上限。
 const MAX_INSERT_PARAMETERS = 900;
 const CHANNEL_BOUND_COLUMNS = [
@@ -217,6 +253,7 @@ export function mapChannel(row: RawChannel): Channel {
     preferredChannelId: _preferredChannelId,
     sourceEnabled,
     visible,
+    routeUnavailable: _routeUnavailable,
     ...rest
   } = row;
   return {
@@ -287,6 +324,7 @@ export async function upsertChannels(
       lookupLanguages=CASE WHEN channels.tvgId IS excluded.tvgId THEN channels.lookupLanguages ELSE '' END,
       checkStatus=CASE WHEN channels.streamUrl=excluded.streamUrl THEN channels.checkStatus END,
       checkedAt=CASE WHEN channels.streamUrl=excluded.streamUrl THEN channels.checkedAt END,
+      checkFailureKind=CASE WHEN channels.streamUrl=excluded.streamUrl THEN channels.checkFailureKind END,
       streamLanguages=CASE WHEN channels.streamUrl=excluded.streamUrl THEN channels.streamLanguages ELSE '' END,
       streamUrl=excluded.streamUrl,qualityLabel=excluded.qualityLabel,qualityRank=excluded.qualityRank,
       sortIndex=excluded.sortIndex,active=1,lastSeenRevision=excluded.lastSeenRevision`,

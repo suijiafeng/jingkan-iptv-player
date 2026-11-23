@@ -6,6 +6,7 @@ const { Repository } = require("../src/data/channelRepository.ts");
 const { parseM3U } = require("../src/domain/m3u.ts");
 const {
   createTvRepository,
+  getTvSourceRepository,
   rawTvGroupKey,
   TV_CCTV_STATE_KEY,
 } = require("../src/features/tv/tvRepository.ts");
@@ -732,4 +733,79 @@ test("旧CCTV收藏覆盖可读取，语言使其退出合并后取消，再恢�
   assert.equal(restored.favorite, false);
   assert.equal((await raw.getChannel(channel.row.id)).favorite, false);
   assert.equal((await tv.listFavorites()).length, 0);
+});
+
+test("TV来源管理读取原始组，保存单源勾选后正确失效电视聚合缓存", async (context) => {
+  const { raw, tv, custom, customRow } = await fixture(context);
+  const management = getTvSourceRepository(tv);
+  assert.equal((await tv.listChannelSources("tv:cctv:1")).length, 3);
+  const snapshot = await management.getSourceDraftSnapshot(custom.id);
+  assert.equal(snapshot.channels.length, 1);
+  assert.equal(snapshot.channels[0].groupKey, customRow.groupKey);
+  assert.notEqual(snapshot.channels[0].groupKey, "tv:cctv:1");
+  await management.saveSourceEdit(custom.id, {
+    name: custom.name,
+    expectedRevision: custom.revision,
+    hiddenGroupKeys: [customRow.groupKey],
+    originalGroupKeys: [customRow.groupKey],
+  });
+  assert.deepEqual(await raw.getSourceHiddenGroupKeys(custom.id), [
+    customRow.groupKey,
+  ]);
+  const remaining = await tv.listChannelSources("tv:cctv:1");
+  assert.equal(remaining.length, 2);
+  assert.ok(remaining.every((row) => row.sourceId !== custom.id));
+  assert.equal((await tv.listChannels()).length, 1);
+  const reopened = await management.getSourceDraftSnapshot(custom.id);
+  assert.equal(reopened.channels[0].groupKey, customRow.groupKey);
+  assert.equal(reopened.channels[0].visible, false);
+});
+
+test("TV source management groups saved aliases, counts unique local routes and preserves mixed visibility", () => {
+  const {
+    tvSourceChoices,
+    tvSourceChoiceState,
+  } = require("../src/features/tv/tvSourceChoices.ts");
+  const local = {
+    sourceId: "local",
+    tvgId: null,
+    name: "新闻频道",
+    groupName: "新闻",
+  };
+  const route = (groupKey, streamUrl) => ({ ...local, groupKey, streamUrl });
+  const first = route("source:first", "https://example.com/one.ts");
+  const second = route("source:second", "https://example.com/two.ts");
+  const draft = [first, second].map((row) => ({ ...row, variants: [row] }));
+  const projected = [first, second, { ...second, sourceId: "other" }].map(
+    (row) => ({
+      ...row,
+      rawGroupKey: row.groupKey,
+      groupKey: "tv:name:verified",
+    }),
+  );
+  const [channel] = tvSourceChoices("local", draft, projected);
+  assert.deepEqual(channel.rawKeys, [first.groupKey, second.groupKey]);
+  assert.deepEqual(
+    tvSourceChoiceState(
+      channel,
+      new Set([first.groupKey]),
+      new Map([
+        [first.groupKey, "unavailable"],
+        [second.groupKey, "available"],
+      ]),
+    ),
+    { checked: "mixed", selected: 1, status: "available", lines: 2 },
+  );
+  const changed = { ...second, countries: ["US"] };
+  assert.equal(
+    tvSourceChoices(
+      "local",
+      draft.slice(0, 1).concat({
+        ...changed,
+        variants: [changed],
+      }),
+      projected,
+    ).length,
+    2,
+  );
 });

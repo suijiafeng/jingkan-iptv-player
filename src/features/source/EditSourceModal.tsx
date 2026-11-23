@@ -8,10 +8,13 @@ import React, {
 } from "react";
 import {
   ActivityIndicator,
+  Dimensions,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -26,49 +29,42 @@ import { displayGroups } from "../../domain/channelLabels";
 import type { Source } from "../../domain/types";
 import { colors, styles, type } from "../../theme";
 import type { Repository } from "../../data/repository";
-import {
-  useSourceEdit,
-  type SourceEdit,
-  type SourceEditDeps,
-} from "./useSourceEdit";
+import { useSourceEdit, type SourceEditDeps } from "./useSourceEdit";
 import type { SourceChannelChoice } from "./sourceChannelSelection";
+import type { SourceDraftStatus } from "./sourceDraftCheck";
 
-/**
- * 在一个页面编辑来源名称、链接（本地列表显示文件，点击可重选）。
- * 点击一次“保存”统一应用。
- * 每个来源都挂载新页面，使字段从该来源的原有数据开始。
- */
-export function EditSourceModal({
-  source,
-  repo,
-  close,
-  changed,
-  deps,
-}: {
+interface Props {
   source: Source | null;
   repo: Repository;
   close: () => void;
   changed: () => void;
   deps: SourceEditDeps;
-}) {
-  // 内部页面负责未保存内容的放弃确认；系统返回键
-  // 此处仍可处理关闭，而弹层本身保持挂载以完成退出动画。
-  const requestCloseRef = useRef<() => void>(close);
+  onRemove: (source: Source) => Promise<boolean>;
+  operationError: string;
+  dismissOperationError: () => void;
+}
+
+const STATUS = {
+  available: "可用",
+  unavailable: "暂不可用",
+  unknown: "未确认",
+} as const;
+const FILTERS = ["all", "available", "unavailable", "unknown"] as const;
+
+export function EditSourceModal(props: Props) {
+  const requestCloseRef = useRef(props.close);
   return (
     <ScreenModal
       testID="source-edit-modal"
-      visible={!!source}
+      visible={!!props.source}
       animationType="slide"
       onRequestClose={() => requestCloseRef.current()}
     >
-      {source && (
+      {props.source && (
         <EditSourceScreen
-          key={source.id}
-          source={source}
-          repo={repo}
-          close={close}
-          changed={changed}
-          deps={deps}
+          {...props}
+          key={props.source.id}
+          source={props.source}
           requestCloseRef={requestCloseRef}
         />
       )}
@@ -76,254 +72,365 @@ export function EditSourceModal({
   );
 }
 
-function EditSourceScreen(props: {
-  source: Source;
-  repo: Repository;
-  close: () => void;
-  changed: () => void;
-  deps: SourceEditDeps;
-  requestCloseRef: MutableRefObject<() => void>;
-}) {
+function EditSourceScreen(
+  props: Omit<Props, "source"> & {
+    source: Source;
+    requestCloseRef: MutableRefObject<() => void>;
+  },
+) {
   const edit = useSourceEdit(props);
-  const { requestCloseRef } = props;
-  useEffect(() => {
-    requestCloseRef.current = edit.cancel;
-  });
-  return <EditSourceView source={props.source} edit={edit} />;
-}
-
-/** 将页面视图与状态分离，使页面本身能够单独展示。 */
-export function EditSourceView({
-  source,
-  edit,
-}: {
-  source: Source;
-  edit: SourceEdit;
-}) {
   const { fontScale } = useWindowDimensions();
   const rowHeight = channelRowHeight(fontScale);
-  const [headerHeight, setHeaderHeight] = useState(0);
-  const searching = !!edit.query.trim();
+  const scrollControls =
+    fontScale >= 1.25 || Dimensions.get("screen").height < 600;
+  const [options, setOptions] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const removePending = useRef(false);
+  const { requestCloseRef } = props;
+  const back = () => {
+    if (removePending.current) return;
+    if (options) setOptions(false);
+    else if (bulkOpen) setBulkOpen(false);
+    else edit.cancel();
+  };
+  useEffect(() => {
+    requestCloseRef.current = back;
+  });
+
+  const remove = async () => {
+    if (removePending.current || edit.phase || edit.committing) return;
+    removePending.current = true;
+    setRemoving(true);
+    try {
+      if (await props.onRemove(props.source)) props.close();
+    } finally {
+      removePending.current = false;
+      setRemoving(false);
+    }
+  };
+
+  const checking = edit.phase === "checking";
+  const ready = !edit.channelsLoading && !edit.channelsError;
+  const hasFilter = !!edit.query.trim() || edit.statusFilter !== "all";
+  const canHideUnavailable = edit.filteredChannels.some(
+    (row) =>
+      !edit.hiddenGroupKeys.has(row.groupKey) &&
+      edit.channelStatus.get(row.groupKey) === "unavailable",
+  );
+
+  const controls = (
+    <View
+      style={[editStyles.header, scrollControls && { paddingHorizontal: 0 }]}
+    >
+      <View style={editStyles.sourceLine}>
+        <View style={editStyles.sourceTitle}>
+          <Text numberOfLines={1} style={styles.heading}>
+            {edit.name || props.source.name}
+          </Text>
+          {ready && (
+            <Text style={styles.caption} accessibilityLiveRegion="polite">
+              {t("已选 {value0}/{value1} 个频道", {
+                value0: edit.selectedCount,
+                value1: edit.channels.length,
+              })}
+            </Text>
+          )}
+        </View>
+        {edit.dirty && <Text style={styles.caption}>{t("未保存")}</Text>}
+        <Button
+          label={t("来源选项")}
+          secondary
+          compact
+          disabled={edit.busy || checking}
+          onPress={() => setOptions(true)}
+        />
+      </View>
+      <ErrorNotice message={edit.error} onDismiss={edit.dismissError} />
+      {!edit.name.trim() && (
+        <Text style={styles.caption}>{t("请填写名称")}</Text>
+      )}
+      {edit.channelsError ? (
+        <>
+          <ErrorNotice message={edit.channelsError} />
+          {edit.channelsRetryable && (
+            <Button
+              label={t("重新读取频道")}
+              secondary
+              onPress={edit.reloadChannels}
+            />
+          )}
+        </>
+      ) : edit.channelsLoading ? (
+        <View style={editStyles.line}>
+          <ActivityIndicator color={colors.accent} />
+          <Text style={styles.caption}>{t("正在读取频道…")}</Text>
+        </View>
+      ) : (
+        <>
+          <View style={editStyles.line}>
+            <Button
+              label={
+                edit.phase
+                  ? t("停止")
+                  : t(props.source.kind === "url" ? "更新并检测" : "检测频道")
+              }
+              secondary
+              compact
+              disabled={edit.committing}
+              onPress={() => {
+                Keyboard.dismiss();
+                if (edit.phase) edit.stopDetection();
+                else {
+                  setBulkOpen(false);
+                  edit.detect();
+                }
+              }}
+            />
+            {edit.phase && (
+              <Text style={styles.caption} accessibilityLiveRegion="polite">
+                {edit.progress
+                  ? t("正在检测 {value0}/{value1}", {
+                      value0: edit.progress.done,
+                      value1: edit.progress.total,
+                    })
+                  : t(
+                      edit.phase === "reading"
+                        ? "正在读取节目单…"
+                        : "正在读取待测试频道…",
+                    )}
+              </Text>
+            )}
+            {!edit.phase && edit.needsLinkPreview && (
+              <Text style={styles.caption}>{t("请先读取新链接")}</Text>
+            )}
+          </View>
+          <View style={editStyles.search}>
+            <TextInput
+              accessibilityLabel={t("搜索频道名称")}
+              placeholder={t("搜索频道名称")}
+              placeholderTextColor={colors.muted}
+              style={[styles.input, editStyles.searchInput]}
+              value={edit.query}
+              onChangeText={edit.setQuery}
+              editable={!edit.committing}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              onSubmitEditing={Keyboard.dismiss}
+            />
+            {!!edit.query && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("清除搜索")}
+                onPress={() => edit.setQuery("")}
+                style={editStyles.clearSearch}
+              >
+                <Text style={editStyles.clearIcon}>×</Text>
+              </Pressable>
+            )}
+          </View>
+          <View style={editStyles.line}>
+            {FILTERS.map((filter) => (
+              <Pressable
+                key={filter}
+                accessibilityRole="button"
+                accessibilityState={{
+                  selected: edit.statusFilter === filter,
+                  disabled: checking,
+                }}
+                disabled={checking}
+                onPress={() => edit.setStatusFilter(filter)}
+                style={[
+                  editStyles.filter,
+                  edit.statusFilter === filter && editStyles.filterActive,
+                ]}
+              >
+                <Text
+                  style={
+                    edit.statusFilter === filter
+                      ? editStyles.filterTextActive
+                      : styles.caption
+                  }
+                >
+                  {filter === "all"
+                    ? t("全部")
+                    : `${t(STATUS[filter])} ${edit.statusCounts[filter]}`}
+                </Text>
+              </Pressable>
+            ))}
+            <Button
+              label={t("批量选择")}
+              secondary
+              compact
+              disabled={edit.busy || !edit.filteredChannels.length}
+              onPress={() => {
+                Keyboard.dismiss();
+                setBulkOpen((open) => !open);
+              }}
+            />
+          </View>
+          {bulkOpen && (
+            <View style={editStyles.line}>
+              <Button
+                label={t(hasFilter ? "选中当前结果" : "全选")}
+                secondary
+                compact
+                disabled={edit.busy || !edit.filteredChannels.length}
+                onPress={() => {
+                  edit.setFilteredVisible(true);
+                  setBulkOpen(false);
+                }}
+              />
+              <Button
+                label={t(hasFilter ? "取消选中当前结果" : "全不选")}
+                secondary
+                compact
+                disabled={edit.busy || !edit.filteredChannels.length}
+                onPress={() => {
+                  edit.setFilteredVisible(false);
+                  setBulkOpen(false);
+                }}
+              />
+              {canHideUnavailable && (
+                <Button
+                  label={t("取消勾选暂不可用")}
+                  secondary
+                  compact
+                  disabled={edit.busy || checking}
+                  onPress={() => {
+                    edit.hideUnavailable();
+                    setBulkOpen(false);
+                  }}
+                />
+              )}
+            </View>
+          )}
+        </>
+      )}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.screen}>
-      <BackBar title={t("编辑节目来源")} onBack={edit.cancel} />
+      <BackBar title={options ? t("来源选项") : t("频道管理")} onBack={back} />
       <KeyboardAvoidingView
         style={editStyles.root}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <FlatList
-          testID="source-edit-channel-list"
-          style={editStyles.root}
-          data={edit.filteredChannels}
-          keyExtractor={(channel) => channel.groupKey}
-          extraData={edit.hiddenGroupKeys}
-          renderItem={({ item }) => (
-            <SourceChannelRow
-              channel={item}
-              selected={!edit.hiddenGroupKeys.has(item.groupKey)}
-              disabled={edit.busy}
-              height={rowHeight}
-              toggle={edit.toggleChannel}
+        {options ? (
+          <ScrollView
+            contentContainerStyle={editStyles.options}
+            keyboardShouldPersistTaps="handled"
+          >
+            <ErrorNotice
+              message={props.operationError}
+              onDismiss={props.dismissOperationError}
             />
-          )}
-          getItemLayout={(_rows, index) => ({
-            index,
-            length: rowHeight,
-            offset: headerHeight + rowHeight * index,
-          })}
-          initialNumToRender={16}
-          maxToRenderPerBatch={16}
-          windowSize={9}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={editStyles.content}
-          ListHeaderComponent={
-            <View
-              style={editStyles.header}
-              onLayout={(event) =>
-                setHeaderHeight(event.nativeEvent.layout.height)
-              }
-            >
-              <ErrorNotice message={edit.error} onDismiss={edit.dismissError} />
-              <Text style={styles.caption}>{t("名称")}</Text>
-              <TextInput
-                accessibilityLabel={t("来源名称")}
-                style={styles.input}
-                value={edit.name}
-                editable={!edit.busy}
-                onChangeText={edit.setName}
-                maxLength={100}
+            <Text style={styles.caption}>{t("名称")}</Text>
+            <TextInput
+              accessibilityLabel={t("来源名称")}
+              style={styles.input}
+              value={edit.name}
+              editable={!removing && !edit.phase && !edit.committing}
+              onChangeText={edit.setName}
+              maxLength={100}
+            />
+            <Text style={styles.caption}>
+              {t(props.source.kind === "file" ? "文件" : "链接")}
+            </Text>
+            {props.source.kind === "file" ? (
+              <Button
+                label={t("更换文件，当前 {value0}", {
+                  value0: edit.fileName,
+                })}
+                secondary
+                disabled={removing || !!edit.phase || edit.committing}
+                onPress={() => {
+                  setOptions(false);
+                  edit.chooseFile();
+                }}
               />
-              <Text style={styles.caption}>
-                {source.kind === "file" ? t("文件") : t("链接")}
-              </Text>
-              {source.kind === "file" ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("更换文件，当前 {value0}", {
-                    value0: edit.fileName,
-                  })}
+            ) : (
+              <TextInput
+                accessibilityLabel={t("节目单链接")}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                style={styles.input}
+                value={edit.url}
+                editable={!removing && !edit.phase && !edit.committing}
+                onChangeText={edit.setUrl}
+              />
+            )}
+            <Button
+              label={t("完成")}
+              onPress={() => setOptions(false)}
+              disabled={removing}
+            />
+            <Button
+              label={t("删除来源")}
+              secondary
+              disabled={removing || !!edit.phase || edit.committing}
+              onPress={() => void remove()}
+            />
+          </ScrollView>
+        ) : (
+          <>
+            {!scrollControls && controls}
+            <FlatList
+              testID="source-edit-channel-list"
+              style={editStyles.root}
+              data={ready ? edit.filteredChannels : []}
+              keyExtractor={(channel) => channel.groupKey}
+              ListHeaderComponent={scrollControls ? controls : undefined}
+              getItemLayout={
+                scrollControls
+                  ? undefined
+                  : (_rows, index) => ({
+                      index,
+                      length: rowHeight,
+                      offset: rowHeight * index,
+                    })
+              }
+
+              renderItem={({ item }) => (
+                <SourceChannelRow
+                  channel={item}
+                  selected={!edit.hiddenGroupKeys.has(item.groupKey)}
+                  status={edit.channelStatus.get(item.groupKey) ?? "unknown"}
                   disabled={edit.busy}
-                  onPress={edit.chooseFile}
-                  style={({ pressed }) => [
-                    styles.input,
-                    editStyles.fileRow,
-                    pressed && { opacity: 0.7 },
-                  ]}
-                >
-                  <Text
-                    style={[styles.body, editStyles.fileName]}
-                    numberOfLines={1}
-                  >
-                    {edit.fileName}
-                  </Text>
-                  <Text style={editStyles.fileAction}>{t("更换")}</Text>
-                </Pressable>
-              ) : (
-                <TextInput
-                  accessibilityLabel={t("节目单链接")}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  style={styles.input}
-                  value={edit.url}
-                  editable={!edit.busy}
-                  onChangeText={edit.setUrl}
-                  placeholder="https://example.com/channels.m3u"
-                  placeholderTextColor={colors.muted}
+                  height={rowHeight}
+                  toggle={edit.toggleChannel}
                 />
               )}
-              <View style={editStyles.sectionTitle}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  {t("频道显示")}
-                </Text>
-                {!edit.channelsLoading && !edit.channelsError && (
-                  <Text style={styles.caption} accessibilityLiveRegion="polite">
-                    {t("已选 {value0}/{value1} 个频道", {
-                      value0: edit.selectedCount,
-                      value1: edit.channels.length,
-                    })}
-                  </Text>
-                )}
-              </View>
-              <Text style={styles.muted}>
-                {t(
-                  "勾选的频道会显示在观看列表中；取消勾选不会删除收藏或播放记录。",
-                )}
-              </Text>
-              {edit.playlistChanged && (
-                <Text style={styles.caption}>
-                  {t("当前显示已保存的频道；更换节目单后，新频道默认显示。")}
-                </Text>
-              )}
-              {edit.channelsLoading ? (
-                <View
-                  style={editStyles.loading}
-                  accessibilityLiveRegion="polite"
-                >
-                  <ActivityIndicator color={colors.accent} size="small" />
-                  <Text style={styles.muted}>{t("正在读取频道…")}</Text>
-                </View>
-              ) : edit.channelsError ? (
-                <>
-                  <ErrorNotice message={edit.channelsError} />
-                  {edit.channelsRetryable && (
-                    <Button
-                      label={t("重新读取频道")}
-                      secondary
-                      disabled={edit.busy}
-                      onPress={edit.reloadChannels}
-                    />
-                  )}
-                </>
-              ) : (
-                <>
-                  <View style={editStyles.search}>
-                    <TextInput
-                      accessibilityLabel={t("搜索频道名称")}
-                      placeholder={t("搜索频道名称")}
-                      placeholderTextColor={colors.muted}
-                      style={[styles.input, editStyles.searchInput]}
-                      value={edit.query}
-                      onChangeText={edit.setQuery}
-                      editable={!edit.busy}
-                      autoCorrect={false}
-                      autoCapitalize="none"
-                      returnKeyType="search"
-                    />
-                    {!!edit.query && (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t("清除搜索")}
-                        disabled={edit.busy}
-                        onPress={() => edit.setQuery("")}
-                        style={editStyles.clearSearch}
-                      >
-                        <Text style={editStyles.clearIcon}>×</Text>
-                      </Pressable>
+              initialNumToRender={16}
+              maxToRenderPerBatch={16}
+              windowSize={9}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              contentContainerStyle={editStyles.content}
+              ListEmptyComponent={
+                ready ? (
+                  <Text style={[styles.muted, editStyles.empty]}>
+                    {t(
+                      edit.channels.length
+                        ? "没有匹配的频道"
+                        : "此来源没有可选频道",
                     )}
-                  </View>
-                  <View style={editStyles.bulkActions}>
-                    <Button
-                      label={searching ? t("选中搜索结果") : t("全选")}
-                      secondary
-                      compact
-                      disabled={edit.busy || !edit.filteredChannels.length}
-                      onPress={() => edit.setFilteredVisible(true)}
-                    />
-                    <Button
-                      label={searching ? t("取消选中搜索结果") : t("全不选")}
-                      secondary
-                      compact
-                      disabled={edit.busy || !edit.filteredChannels.length}
-                      onPress={() => edit.setFilteredVisible(false)}
-                    />
-                  </View>
-                </>
-              )}
+                  </Text>
+                ) : undefined
+              }
+            />
+            <View style={editStyles.footer}>
+              <Button
+                label={t(edit.committing ? "正在保存…" : "保存")}
+                disabled={!edit.canSave}
+                onPress={edit.save}
+              />
             </View>
-          }
-          ListEmptyComponent={
-            !edit.channelsLoading && !edit.channelsError ? (
-              <Text style={[styles.muted, editStyles.empty]}>
-                {t(
-                  edit.channels.length
-                    ? "没有匹配的频道"
-                    : "此来源没有可选频道",
-                )}
-              </Text>
-            ) : undefined
-          }
-        />
-        {edit.committing && (
-          <Text
-            style={[styles.muted, editStyles.commitNotice]}
-            accessibilityLiveRegion="polite"
-          >
-            {t("正在写入本地资料，完成后即可返回")}
-          </Text>
+          </>
         )}
-        <View style={editStyles.footer}>
-          <Button
-            style={editStyles.footerButton}
-            label={t("取消")}
-            secondary
-            disabled={edit.committing}
-            onPress={edit.cancel}
-          />
-          <Button
-            style={editStyles.footerButton}
-            label={
-              edit.committing
-                ? t("正在保存…")
-                : edit.busy
-                  ? t("正在读取…")
-                  : t("保存")
-            }
-            disabled={!edit.canSave}
-            onPress={edit.save}
-          />
-        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -332,12 +439,14 @@ export function EditSourceView({
 const SourceChannelRow = memo(function SourceChannelRow({
   channel,
   selected,
+  status,
   disabled,
   height,
   toggle,
 }: {
   channel: SourceChannelChoice;
   selected: boolean;
+  status: SourceDraftStatus;
   disabled: boolean;
   height: number;
   toggle: (groupKey: string) => void;
@@ -345,8 +454,7 @@ const SourceChannelRow = memo(function SourceChannelRow({
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityLabel={channel.name}
-      accessibilityHint={t("控制此频道是否显示在观看列表")}
+      accessibilityLabel={`${channel.name} · ${t(STATUS[status])}`}
       accessibilityState={{ checked: selected, disabled }}
       disabled={disabled}
       onPress={() => toggle(channel.groupKey)}
@@ -360,7 +468,7 @@ const SourceChannelRow = memo(function SourceChannelRow({
       >
         {selected && <Text style={editStyles.checkmark}>✓</Text>}
       </View>
-      <View style={editStyles.channelText}>
+      <View style={editStyles.sourceTitle}>
         <Text numberOfLines={1} style={editStyles.channelName}>
           {channel.name}
         </Text>
@@ -368,6 +476,15 @@ const SourceChannelRow = memo(function SourceChannelRow({
           {displayGroups(channel.groupName) || t("未分组")}
         </Text>
       </View>
+      <Text
+        style={[
+          styles.caption,
+          status === "available" && editStyles.available,
+          status === "unavailable" && editStyles.unavailable,
+        ]}
+      >
+        {t(STATUS[status])}
+      </Text>
     </Pressable>
   );
 });
@@ -375,17 +492,16 @@ const SourceChannelRow = memo(function SourceChannelRow({
 const editStyles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 16 },
-  header: { paddingTop: 16, paddingBottom: 8, gap: 12 },
-  sectionTitle: { marginTop: 12, gap: 4 },
-  fileRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  fileName: { flex: 1 },
-  fileAction: { color: colors.accent, fontWeight: "600" },
-  loading: {
+  header: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 8 },
+  options: { paddingHorizontal: 20, paddingTop: 16, gap: 12 },
+  line: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 8,
+    flexWrap: "wrap",
+    gap: 6,
   },
+  sourceLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sourceTitle: { flex: 1, gap: 2 },
   search: {
     flexDirection: "row",
     alignItems: "center",
@@ -400,7 +516,15 @@ const editStyles = StyleSheet.create({
     justifyContent: "center",
   },
   clearIcon: { fontSize: 26, lineHeight: 30, color: colors.muted },
-  bulkActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  filter: {
+    minHeight: 38,
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderRadius: 19,
+    backgroundColor: colors.surface,
+  },
+  filterActive: { backgroundColor: colors.accent },
+  filterTextActive: { ...type.caption, color: colors.ink },
   empty: { paddingVertical: 20 },
   channelRow: {
     flexDirection: "row",
@@ -428,18 +552,14 @@ const editStyles = StyleSheet.create({
     fontWeight: "700",
     color: colors.ink,
   },
-  channelText: { flex: 1, gap: 2 },
   channelName: { ...type.rowTitle, color: colors.text },
-  commitNotice: { paddingHorizontal: 20, paddingTop: 8 },
+  available: { color: colors.accent },
+  unavailable: { color: colors.bad },
   footer: {
-    flexDirection: "row",
-    gap: 10,
     paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 16,
+    paddingTop: 10,
+    paddingBottom: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
-    backgroundColor: colors.bg,
   },
-  footerButton: { flex: 1 },
 });
