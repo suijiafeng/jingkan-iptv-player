@@ -621,13 +621,6 @@ export function useSourceEdit({
         filteredChannels.map((row) => row.groupKey),
         visible,
       ),
-    hideUnavailable: () =>
-      changeVisible(
-        filteredChannels
-          .filter((row) => channelStatus.get(row.groupKey) === "unavailable")
-          .map((row) => row.groupKey),
-        false,
-      ),
     canSave:
       !!selection &&
       !channelsLoading &&

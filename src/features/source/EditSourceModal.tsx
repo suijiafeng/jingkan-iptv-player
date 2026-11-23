@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Dimensions,
   FlatList,
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -84,14 +83,12 @@ function EditSourceScreen(
   const scrollControls =
     fontScale >= 1.25 || Dimensions.get("screen").height < 600;
   const [options, setOptions] = useState(false);
-  const [bulkOpen, setBulkOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const removePending = useRef(false);
   const { requestCloseRef } = props;
   const back = () => {
     if (removePending.current) return;
     if (options) setOptions(false);
-    else if (bulkOpen) setBulkOpen(false);
     else edit.cancel();
   };
   useEffect(() => {
@@ -112,11 +109,12 @@ function EditSourceScreen(
 
   const checking = edit.phase === "checking";
   const ready = !edit.channelsLoading && !edit.channelsError;
-  const hasFilter = !!edit.query.trim() || edit.statusFilter !== "all";
-  const canHideUnavailable = edit.filteredChannels.some(
-    (row) =>
-      !edit.hiddenGroupKeys.has(row.groupKey) &&
-      edit.channelStatus.get(row.groupKey) === "unavailable",
+  const hasFilter = edit.statusFilter !== "all";
+  const canSelect = edit.filteredChannels.some((row) =>
+    edit.hiddenGroupKeys.has(row.groupKey),
+  );
+  const canDeselect = edit.filteredChannels.some(
+    (row) => !edit.hiddenGroupKeys.has(row.groupKey),
   );
 
   const controls = (
@@ -168,78 +166,16 @@ function EditSourceScreen(
         </View>
       ) : (
         <>
-          <View style={editStyles.line}>
-            <Button
-              label={
-                edit.phase
-                  ? t("停止")
-                  : t(props.source.kind === "url" ? "更新并检测" : "检测频道")
-              }
-              secondary
-              compact
-              disabled={edit.committing}
-              onPress={() => {
-                Keyboard.dismiss();
-                if (edit.phase) edit.stopDetection();
-                else {
-                  setBulkOpen(false);
-                  edit.detect();
-                }
-              }}
-            />
-            {edit.phase && (
-              <Text style={styles.caption} accessibilityLiveRegion="polite">
-                {edit.progress
-                  ? t("正在检测 {value0}/{value1}", {
-                      value0: edit.progress.done,
-                      value1: edit.progress.total,
-                    })
-                  : t(
-                      edit.phase === "reading"
-                        ? "正在读取节目单…"
-                        : "正在读取待测试频道…",
-                    )}
-              </Text>
-            )}
-            {!edit.phase && edit.needsLinkPreview && (
-              <Text style={styles.caption}>{t("请先读取新链接")}</Text>
-            )}
-          </View>
-          <View style={editStyles.search}>
-            <TextInput
-              accessibilityLabel={t("搜索频道名称")}
-              placeholder={t("搜索频道名称")}
-              placeholderTextColor={colors.muted}
-              style={[styles.input, editStyles.searchInput]}
-              value={edit.query}
-              onChangeText={edit.setQuery}
-              editable={!edit.committing}
-              autoCorrect={false}
-              autoCapitalize="none"
-              returnKeyType="search"
-              onSubmitEditing={Keyboard.dismiss}
-            />
-            {!!edit.query && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t("清除搜索")}
-                onPress={() => edit.setQuery("")}
-                style={editStyles.clearSearch}
-              >
-                <Text style={editStyles.clearIcon}>×</Text>
-              </Pressable>
-            )}
-          </View>
-          <View style={editStyles.line}>
+          <View style={editStyles.statusTabs}>
             {FILTERS.map((filter) => (
               <Pressable
                 key={filter}
                 accessibilityRole="button"
                 accessibilityState={{
                   selected: edit.statusFilter === filter,
-                  disabled: checking,
+                  disabled: edit.busy || checking,
                 }}
-                disabled={checking}
+                disabled={edit.busy || checking}
                 onPress={() => edit.setStatusFilter(filter)}
                 style={[
                   editStyles.filter,
@@ -247,11 +183,10 @@ function EditSourceScreen(
                 ]}
               >
                 <Text
-                  style={
-                    edit.statusFilter === filter
-                      ? editStyles.filterTextActive
-                      : styles.caption
-                  }
+                  style={[
+                    styles.caption,
+                    edit.statusFilter === filter && editStyles.filterTextActive,
+                  ]}
                 >
                   {filter === "all"
                     ? t("全部")
@@ -259,53 +194,26 @@ function EditSourceScreen(
                 </Text>
               </Pressable>
             ))}
+          </View>
+          <View style={editStyles.line}>
             <Button
-              label={t("批量选择")}
+              label={t(hasFilter ? "选中当前结果" : "全选")}
               secondary
               compact
-              disabled={edit.busy || !edit.filteredChannels.length}
-              onPress={() => {
-                Keyboard.dismiss();
-                setBulkOpen((open) => !open);
-              }}
+              style={editStyles.bulkAction}
+              disabled={edit.busy || !canSelect}
+              onPress={() => edit.setFilteredVisible(true)}
+            />
+            <Button
+              label={t(hasFilter ? "取消当前结果" : "全不选")}
+              accessibilityLabel={t(hasFilter ? "取消选中当前结果" : "全不选")}
+              secondary
+              compact
+              style={editStyles.bulkAction}
+              disabled={edit.busy || !canDeselect}
+              onPress={() => edit.setFilteredVisible(false)}
             />
           </View>
-          {bulkOpen && (
-            <View style={editStyles.line}>
-              <Button
-                label={t(hasFilter ? "选中当前结果" : "全选")}
-                secondary
-                compact
-                disabled={edit.busy || !edit.filteredChannels.length}
-                onPress={() => {
-                  edit.setFilteredVisible(true);
-                  setBulkOpen(false);
-                }}
-              />
-              <Button
-                label={t(hasFilter ? "取消选中当前结果" : "全不选")}
-                secondary
-                compact
-                disabled={edit.busy || !edit.filteredChannels.length}
-                onPress={() => {
-                  edit.setFilteredVisible(false);
-                  setBulkOpen(false);
-                }}
-              />
-              {canHideUnavailable && (
-                <Button
-                  label={t("取消勾选暂不可用")}
-                  secondary
-                  compact
-                  disabled={edit.busy || checking}
-                  onPress={() => {
-                    edit.hideUnavailable();
-                    setBulkOpen(false);
-                  }}
-                />
-              )}
-            </View>
-          )}
         </>
       )}
     </View>
@@ -423,11 +331,43 @@ function EditSourceScreen(
               }
             />
             <View style={editStyles.footer}>
-              <Button
-                label={t(edit.committing ? "正在保存…" : "保存")}
-                disabled={!edit.canSave}
-                onPress={edit.save}
-              />
+              {edit.phase ? (
+                <Text style={styles.caption} accessibilityLiveRegion="polite">
+                  {edit.progress
+                    ? t("正在检测 {value0}/{value1}", {
+                        value0: edit.progress.done,
+                        value1: edit.progress.total,
+                      })
+                    : t(
+                        edit.phase === "reading"
+                          ? "正在读取节目单…"
+                          : "正在读取待测试频道…",
+                      )}
+                </Text>
+              ) : (
+                edit.needsLinkPreview && (
+                  <Text style={styles.caption}>{t("请先读取新链接")}</Text>
+                )
+              )}
+              <View style={[editStyles.line, editStyles.footerActions]}>
+                <Button
+                  label={
+                    edit.phase
+                      ? t("停止")
+                      : t(props.source.kind === "url" ? "更新并检测" : "检测频道")
+                  }
+                  secondary
+                  style={editStyles.footerAction}
+                  disabled={!ready || edit.committing}
+                  onPress={edit.phase ? edit.stopDetection : edit.detect}
+                />
+                <Button
+                  label={t(edit.committing ? "正在保存…" : "保存")}
+                  style={editStyles.footerAction}
+                  disabled={!edit.canSave}
+                  onPress={edit.save}
+                />
+              </View>
             </View>
           </>
         )}
@@ -502,29 +442,24 @@ const editStyles = StyleSheet.create({
   },
   sourceLine: { flexDirection: "row", alignItems: "center", gap: 8 },
   sourceTitle: { flex: 1, gap: 2 },
-  search: {
+  statusTabs: {
     flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 14,
-    backgroundColor: colors.raised,
+    flexWrap: "wrap",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
   },
-  searchInput: { flex: 1 },
-  clearSearch: {
-    width: 48,
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  clearIcon: { fontSize: 26, lineHeight: 30, color: colors.muted },
   filter: {
-    minHeight: 38,
+    flexGrow: 1,
+    minHeight: 44,
+    alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 10,
-    borderRadius: 19,
-    backgroundColor: colors.surface,
+    paddingHorizontal: 6,
+    borderBottomWidth: 2,
+    borderBottomColor: "transparent",
   },
-  filterActive: { backgroundColor: colors.accent },
-  filterTextActive: { ...type.caption, color: colors.ink },
+  filterActive: { borderBottomColor: colors.accent },
+  filterTextActive: { color: colors.accent, fontWeight: "600" },
+  bulkAction: { minHeight: 44, borderRadius: 8 },
   empty: { paddingVertical: 20 },
   channelRow: {
     flexDirection: "row",
@@ -556,10 +491,13 @@ const editStyles = StyleSheet.create({
   available: { color: colors.accent },
   unavailable: { color: colors.bad },
   footer: {
+    gap: 6,
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
   },
+  footerActions: { gap: 10 },
+  footerAction: { flexBasis: 126, flexGrow: 1, borderRadius: 10 },
 });

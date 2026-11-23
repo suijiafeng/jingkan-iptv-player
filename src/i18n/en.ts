@@ -531,7 +531,7 @@ export const en = {
   "启用来源 {value0}": "Enable source {value0}",
   选中当前结果: "Select current results",
   取消选中当前结果: "Deselect current results",
-  取消勾选暂不可用: "Deselect unavailable channels",
+  取消当前结果: "Deselect results",
   "已停用 · {value0} 个频道": "Disabled · {value0} channels",
   清除所有数据: "Clear all data",
   编辑节目来源: "Edit source",
