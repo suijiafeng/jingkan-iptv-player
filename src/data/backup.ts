@@ -1,9 +1,10 @@
 import { t } from "../i18n/core";
 import { normalizeRemoteUrl } from "../domain/url";
-import { channelGroupKey } from "../domain/channelSources";
+import { channelGroupKey, txtChannelGroupKey } from "../domain/channelSources";
 import { utf8ByteLength } from "../domain/m3u";
 import { normalizeLanguages } from "../domain/channelFacets";
 import type { SqlExecutor, SqlValue } from "./sql";
+import { migrateLegacyTxtGroups } from "./txtGroupMigration";
 
 export const MAX_BACKUP_BYTES = 32 * 1024 * 1024;
 const MAX_ROWS = 100_000;
@@ -55,6 +56,8 @@ type BackupRow = Record<string, SqlValue>;
 export interface LocalBackup {
   format: "jingkan-backup";
   version: 1;
+  /** New exports distinguish deliberately ungrouped M3U rows from legacy TXT rows. */
+  txtGroupingVersion?: 1;
   createdAt: number;
   sources: BackupRow[];
   channels: BackupRow[];
@@ -168,8 +171,8 @@ export function parseBackup(text: string): LocalBackup {
         throw new BackupError();
       channelIds.add(id);
       identities.add(identity);
-      string(row.name);
-      string(row.groupName, true);
+      const name = string(row.name);
+      const groupName = string(row.groupName, true);
       const tvgId = row.tvgId === null ? null : string(row.tvgId);
       normalizeRemoteUrl(string(row.streamUrl));
       if (
@@ -178,8 +181,14 @@ export function parseBackup(text: string): LocalBackup {
       )
         throw new BackupError();
       const groupKey = channelGroupKey(sourceId, identityKey, tvgId);
-      if (row.groupKey !== groupKey) throw new BackupError();
-      groupKeys.add(groupKey);
+      if (
+        row.groupKey !== groupKey &&
+        (tvgId ||
+          !identityKey.startsWith("url:") ||
+          row.groupKey !== txtChannelGroupKey(sourceId, { name, groupName }))
+      )
+        throw new BackupError();
+      groupKeys.add(string(row.groupKey));
       let logoUrl: string | null = null;
       if (row.logoUrl !== null) {
         const logo = string(row.logoUrl, true);
@@ -244,9 +253,12 @@ export function parseBackup(text: string): LocalBackup {
       if (typeof value !== "boolean") throw new BackupError();
       preferences[key] = value;
     }
+    if (data.txtGroupingVersion !== undefined && data.txtGroupingVersion !== 1)
+      throw new BackupError();
     return {
       format: "jingkan-backup",
       version: 1,
+      ...(data.txtGroupingVersion === 1 ? { txtGroupingVersion: 1 } : {}),
       createdAt: integer(data.createdAt),
       sources,
       channels,
@@ -284,6 +296,7 @@ export async function readBackup(
   return {
     format: "jingkan-backup",
     version: 1,
+    txtGroupingVersion: 1,
     createdAt: now,
     sources: await tx.getAllAsync<BackupRow>(
       `SELECT ${SOURCE_COLUMNS.join(",")} FROM sources ORDER BY createdAt,id`,
@@ -335,6 +348,7 @@ export async function writeBackup(
       );
     }
   }
+  if (!backup.txtGroupingVersion) await migrateLegacyTxtGroups(tx);
   for (const key of [...PREFERENCES, ...Object.keys(OPTIONAL_PREFERENCES)])
     await tx.runAsync("INSERT INTO settings(key,value) VALUES(?,?)", [
       key,

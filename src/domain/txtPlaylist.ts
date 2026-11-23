@@ -13,8 +13,16 @@ export type TxtLine =
 const GENRE_MARK = /^#genre#$/i;
 /** 用于开始另一个绝对地址的“#”，而不是 URL 片段。 */
 const ALTERNATIVE_SEPARATOR = /#(?=[a-z][a-z0-9+.-]*:\/\/)/i;
-/** 无查询参数或片段的地址才识别末尾备注，避免截断令牌。 */
-const LINE_LABEL = /\$[^/?=&]*$/;
+const LINE_LABEL = /\$([^$#/?=&]+)$/u;
+// 查询与片段本身可以合法包含 "$"。只剥离能识别的运营商或线路说明。
+const SIGNED_URL_LABEL =
+  /^(?:[\u3400-\u9fff]{0,8}(?:电信|联通|移动|广电)|线路|备用线路)[\dA-Za-z零一二三四五六七八九十 -]{0,12}$/u;
+const TIMESTAMP =
+  /^\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?(?:\s*[（(]北京时间[）)])?$/u;
+
+export function isTxtUpdateTimestamp(group: string, name: string): boolean {
+  return group === "更新时间" && TIMESTAMP.test(name);
+}
 /** 频道行：名称、逗号，以及后面的带协议地址。 */
 const CHANNEL_LINE = /^[^#,\n][^,\n]*,\s*[a-z][a-z0-9+.-]*:\/\//im;
 const GENRE_LINE = /^[^,\n]+,\s*#genre#\s*$/im;
@@ -26,6 +34,11 @@ export function looksLikeTxtPlaylist(text: string): boolean {
 
 export function parseTxtLine(line: string): TxtLine {
   if (line.startsWith("#") || line.startsWith("//")) return { kind: "comment" };
+  if (
+    /^更新时间\s*[:：]/u.test(line) &&
+    TIMESTAMP.test(line.replace(/^更新时间\s*[:：]\s*/u, ""))
+  )
+    return { kind: "comment" };
   const comma = line.indexOf(",");
   if (comma <= 0) return { kind: "invalid" };
   const name = line.slice(0, comma).trim();
@@ -36,7 +49,10 @@ export function parseTxtLine(line: string): TxtLine {
     .split(ALTERNATIVE_SEPARATOR)
     .map((address) => {
       const trimmed = address.trim();
-      return /[?#]/.test(trimmed) ? trimmed : trimmed.replace(LINE_LABEL, "");
+      const label = LINE_LABEL.exec(trimmed);
+      if (!label || (/[?#]/.test(trimmed) && !SIGNED_URL_LABEL.test(label[1])))
+        return trimmed;
+      return trimmed.slice(0, label.index);
     })
     .filter(Boolean);
   return urls.length ? { kind: "channel", name, urls } : { kind: "invalid" };

@@ -194,6 +194,85 @@ test("all hidden groups disappear from viewing but reselecting restores favorite
   assert.equal((await raw.listChannelSources(demo.groupKey)).length, 2);
 });
 
+test("disabled-source favorites choose one source per channel and respect search without masking enabled backups", async (context) => {
+  const { raw, first, second, demo } = await fixture(context);
+  await raw.refreshSource(
+    second.id,
+    second.revision,
+    await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="Demo.cn@FHD",Backup
+https://example.com/b.m3u8`),
+  );
+  await raw.toggleFavorite(demo.id);
+  await raw.setSourceEnabled(first.id, false);
+  const [backup] = await raw.listFavorites();
+  assert.equal(backup.sourceId, second.id);
+  await raw.saveCheckResults([
+    {
+      channelId: backup.id,
+      streamUrl: backup.streamUrl,
+      ok: false,
+      failureKind: "definite",
+    },
+  ]);
+  assert.deepEqual(await raw.listFavoritesFromDisabledSources(), []);
+  assert.deepEqual(await raw.listFavoritesFromDisabledSources("Demo"), []);
+
+  await raw.setSourceEnabled(second.id, false);
+  assert.deepEqual(await raw.listFavorites(), []);
+  const disabled = await raw.listFavoritesFromDisabledSources();
+  assert.equal(disabled.length, 1);
+  assert.equal(disabled[0].groupKey, demo.groupKey);
+  assert.equal(disabled[0].sourceId, first.id);
+  assert.equal(disabled[0].sourceName, first.name);
+  assert.equal(disabled[0].active, false);
+  assert.equal(disabled[0].favorite, true);
+  assert.deepEqual(
+    (await raw.listFavoritesFromDisabledSources(" BACKUP ")).map(
+      (channel) => channel.id,
+    ),
+    [backup.id],
+  );
+  assert.deepEqual(await raw.listFavoritesFromDisabledSources("%"), []);
+
+  await raw.setSourceEnabled(first.id, true);
+  assert.equal((await raw.listFavorites())[0].groupKey, demo.groupKey);
+  assert.deepEqual(await raw.listFavoritesFromDisabledSources(), []);
+});
+
+test("hidden or removed routes cannot restore a favorite or mask a disabled source that can", async (context) => {
+  const { raw, first, second, demo, hide } = await fixture(context);
+  await raw.toggleFavorite(demo.id);
+  await hide(raw, second.id, [demo.groupKey]);
+  await raw.setSourceEnabled(first.id, false);
+  assert.deepEqual(
+    (await raw.listFavoritesFromDisabledSources()).map(
+      (channel) => channel.sourceId,
+    ),
+    [first.id],
+  );
+  await hide(raw, first.id, [demo.groupKey]);
+  assert.deepEqual(await raw.listFavoritesFromDisabledSources(), []);
+  await raw.setSourceEnabled(second.id, false);
+  const source = await hide(raw, first.id, []);
+  await raw.refreshSource(
+    first.id,
+    source.revision,
+    await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="Other.jp",Other
+https://example.com/other.m3u8`),
+  );
+  assert.deepEqual(await raw.listFavoritesFromDisabledSources(), []);
+  await hide(raw, second.id, []);
+  await raw.setSourceEnabled(first.id, true);
+  assert.deepEqual(
+    (await raw.listFavoritesFromDisabledSources()).map(
+      (channel) => channel.sourceId,
+    ),
+    [second.id],
+  );
+});
+
 test("refresh keeps missing hidden choices and new identities default selected", async (context) => {
   const { raw, first, demo, other, hide } = await fixture(context);
   await hide(raw, first.id, [demo.groupKey]);

@@ -1,5 +1,5 @@
 import { t } from "../../i18n/core";
-import React from "react";
+import React, { useMemo } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -17,6 +17,7 @@ import { BackBar, Button, Notice } from "../../components/ui";
 import { colors, styles } from "../../theme";
 import type { SourceFormState } from "./form";
 import { ImportPreviewBody } from "./ImportPreview";
+import { sourceDraftChannels } from "./sourceChannelSelection";
 
 interface Props {
   form: SourceFormState | null;
@@ -47,6 +48,13 @@ export function SourceFormModal({
   onBack,
   onDismiss,
 }: Props) {
+  const preview = form?.preview;
+  const previewSourceId = form?.refresh?.sourceId ?? "preview";
+  const previewChannels = useMemo(
+    () =>
+      preview ? sourceDraftChannels(previewSourceId, preview.channels) : [],
+    [previewSourceId, preview],
+  );
   return (
     <ScreenModal
       visible={!!form}
@@ -60,7 +68,7 @@ export function SourceFormModal({
           <BackBar
             title={
               form.preview
-                ? t("{value0} 个频道", { value0: form.preview.stats.valid })
+                ? t("{value0} 个频道", { value0: previewChannels.length })
                 : form.refresh
                   ? t("刷新节目单")
                   : t("添加节目单")
@@ -77,6 +85,7 @@ export function SourceFormModal({
             // 嵌套在表单 ScrollView 中的列表无法做到这一点。
             <ImportPreviewBody
               preview={form.preview}
+              channels={previewChannels}
               header={<>{error && <Notice title={error} error />}</>}
               busy={busy}
               fillLanguages={form.fillLanguages}

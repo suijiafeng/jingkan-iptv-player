@@ -67,6 +67,8 @@ export function useChannelListData({
     [listError, setListError] = useState(""),
     [sources, setSources] = useState<Source[]>([]),
     [channels, setChannels] = useState<Channel[]>([]),
+    [disabledFavorites, setDisabledFavorites] = useState<Channel[]>([]),
+    [disabledFavoritesError, setDisabledFavoritesError] = useState(""),
     [listIncomplete, setListIncomplete] = useState(false),
     [listTailError, setListTailError] = useState(""),
     [recent, setRecent] = useState<Channel[]>([]),
@@ -204,17 +206,25 @@ export function useChannelListData({
         language: tab === "all" ? (language ?? undefined) : undefined,
         search: query,
       };
-      const [nextSources, firstRows, recentRows] = await Promise.all([
-        repo.listSources(),
-        repo.listChannels(paged ? { ...filter, limit: FIRST_PAGE } : filter),
-        repo.listChannels({ mode: "recent" }),
-      ]);
+      const [nextSources, firstRows, recentRows, disabledRows] =
+        await Promise.all([
+          repo.listSources(),
+          repo.listChannels(paged ? { ...filter, limit: FIRST_PAGE } : filter),
+          repo.listChannels({ mode: "recent" }),
+          tab === "favorites"
+            ? repo.listFavoritesFromDisabledSources(query).catch(() => null)
+            : [],
+        ]);
       if (!current()) return;
       const partial = paged && firstRows.length === FIRST_PAGE;
       setListError("");
       setListTailError("");
       setSources(nextSources);
       setChannels(firstRows);
+      setDisabledFavorites(disabledRows ?? []);
+      setDisabledFavoritesError(
+        disabledRows === null ? t("停用来源的收藏未能读取，请重试") : "",
+      );
       publishedRows = firstRows;
       setListIncomplete(partial);
       setFacets(nextFacets);
@@ -317,6 +327,8 @@ export function useChannelListData({
     setSources,
     channels,
     setChannels,
+    disabledFavorites,
+    disabledFavoritesError,
     listIncomplete,
     listTailError,
     recent,

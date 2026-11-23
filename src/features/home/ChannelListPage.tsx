@@ -1,5 +1,5 @@
 import { useLanguage } from "../../i18n/react";
-import React, { useMemo, useState, type RefObject } from "react";
+import React, { useMemo, useRef, useState, type RefObject } from "react";
 import {
   Animated,
   FlatList,
@@ -26,12 +26,17 @@ import {
 } from "../channel/ChannelListParts";
 import {
   channelListKey,
+  DISABLED_FAVORITES_HEADER,
   EMPTY_ROW,
   type ChannelListItem,
 } from "./channelListItems";
 import { MINI_WINDOW_SPACE } from "./useFloatingWindow";
 import { ChannelLoadNotice } from "../channel/ChannelLoadNotice";
 import { sameChannel } from "../player/playerShared";
+import {
+  DisabledFavoriteRow,
+  DisabledFavoritesHeader,
+} from "./DisabledFavoriteRows";
 
 /** 顶部覆盖层与第一条列表行之间的间距。 */
 const LIST_TOP_GAP = 12;
@@ -67,6 +72,8 @@ export function ChannelListPage({
   listTailError,
   headerProps,
   rows,
+  disabledFavorites,
+  onEnableFavoriteSource,
   currentChannel = null,
   emptyActions,
   artworkEnabled,
@@ -89,6 +96,8 @@ export function ChannelListPage({
   listTailError: string;
   headerProps: HeaderProps;
   rows: Channel[];
+  disabledFavorites: Channel[];
+  onEnableFavoriteSource: (sourceId: string) => Promise<void>;
   currentChannel?: Channel | null;
   emptyActions: ChannelListEmptyActions;
   artworkEnabled: boolean;
@@ -104,11 +113,37 @@ export function ChannelListPage({
   const { fontScale } = useWindowDimensions();
   const [headerHeight, setHeaderHeight] = useState(0),
     [titleSpace, setTitleSpace] = useState(0);
-  const listData: ChannelListItem[] = rows.length ? rows : [EMPTY_ROW];
+  const [expanded, setExpanded] = useState(false);
+  const [pendingSource, setPendingSource] = useState<string | null>(null);
+  const enableInFlight = useRef(false);
+  const favoritesTab = headerProps.tab === "favorites";
+  if (expanded && !favoritesTab) setExpanded(false);
+  const enableSource = async (sourceId: string) => {
+    if (enableInFlight.current) return;
+    enableInFlight.current = true;
+    setPendingSource(sourceId);
+    try {
+      await onEnableFavoriteSource(sourceId);
+    } finally {
+      enableInFlight.current = false;
+      setPendingSource(null);
+    }
+  };
+  const showDisabled =
+    favoritesTab &&
+    disabledFavorites.length > 0 &&
+    (!listIncomplete || !!listTailError);
+  const listData = useMemo<ChannelListItem[]>(() => {
+    if (!showDisabled) return rows.length ? rows : [EMPTY_ROW];
+    return expanded
+      ? [...rows, DISABLED_FAVORITES_HEADER, ...disabledFavorites]
+      : [...rows, DISABLED_FAVORITES_HEADER];
+  }, [rows, showDisabled, expanded, disabledFavorites]);
   const rowState = useMemo(
-    () => ({ headerProps, currentChannel, locale, recentBusy }),
-    [headerProps, currentChannel, locale, recentBusy],
+    () => ({ headerProps, currentChannel, locale, recentBusy, pendingSource }),
+    [headerProps, currentChannel, locale, recentBusy, pendingSource],
   );
+  const rowHeight = channelRowHeight(fontScale);
   const listTop = headerHeight + LIST_TOP_GAP;
   const hiddenGroup = filteredGroup(
     headerProps.tab,
@@ -144,11 +179,7 @@ export function ChannelListPage({
         // 一个单元还包含下方的分隔区域，提前渲染足够远的内容
         // 也能跟上 Android 上快速的惯性滚动。
         getItemLayout={(_items, index) => {
-          const layout = channelRowLayout(
-            channelRowHeight(fontScale),
-            index,
-            listTop,
-          );
+          const layout = channelRowLayout(rowHeight, index, listTop);
           return { ...layout, length: layout.length + CHANNEL_ROW_GAP };
         }}
         initialNumToRender={12}
@@ -183,7 +214,25 @@ export function ChannelListPage({
                 {...emptyActions}
               />
             );
-          const channel = item as Channel;
+          if (item === DISABLED_FAVORITES_HEADER)
+            return (
+              <DisabledFavoritesHeader
+                count={disabledFavorites.length}
+                expanded={expanded}
+                height={rowHeight}
+                onToggle={() => setExpanded((open) => !open)}
+              />
+            );
+          const channel = item;
+          if (favoritesTab && !channel.sourceEnabled)
+            return (
+              <DisabledFavoriteRow
+                channel={channel}
+                height={rowHeight}
+                pendingSource={pendingSource}
+                onEnable={enableSource}
+              />
+            );
           return (
             <ChannelRow
               channel={channel}

@@ -60,6 +60,7 @@ import {
   queryChannels,
   queryChannelSources,
   queryFacetRows,
+  queryFavoritesFromDisabledSources,
   queryGroups,
 } from "./channelReads";
 
@@ -225,6 +226,11 @@ export class Repository {
   listFavorites(): Promise<Channel[]> {
     return this.listChannels({ mode: "favorites" });
   }
+
+  listFavoritesFromDisabledSources(search?: string): Promise<Channel[]> {
+    return queryFavoritesFromDisabledSources(this.db, search);
+  }
+
   listRecent(): Promise<Channel[]> {
     return this.listChannels({ mode: "recent" });
   }

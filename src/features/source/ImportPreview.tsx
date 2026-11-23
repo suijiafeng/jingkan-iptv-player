@@ -19,6 +19,7 @@ import {
 } from "../../domain/types";
 import { colors, sizes, styles, type } from "../../theme";
 import type { SourceFormState } from "./form";
+import type { SourceDraftChannel } from "./sourceChannelSelection";
 import { needsLanguageLookup } from "./iptvOrgLanguages";
 
 /**
@@ -29,6 +30,7 @@ import { needsLanguageLookup } from "./iptvOrgLanguages";
  */
 export function ImportPreviewBody({
   preview,
+  channels,
   header,
   busy,
   fillLanguages,
@@ -37,6 +39,7 @@ export function ImportPreviewBody({
   onBack,
 }: {
   preview: NonNullable<SourceFormState["preview"]>;
+  channels: SourceDraftChannel[];
   /** 页面标题及错误信息，显示在统计数字上方。 */
   header: React.ReactNode;
   busy: boolean;
@@ -58,10 +61,14 @@ export function ImportPreviewBody({
     <View style={previewStyles.root}>
       <FlatList
         testID="import-preview-list"
-        data={preview.channels}
-        keyExtractor={(channel) => channel.identityKey}
+        data={channels}
+        keyExtractor={(channel) => channel.groupKey}
         renderItem={({ item }) => (
-          <PreviewRow channel={item} height={rowHeight} />
+          <PreviewRow
+            channel={item.variants[0]}
+            routeCount={item.variants.length}
+            height={rowHeight}
+          />
         )}
         getItemLayout={(_rows, index) => ({
           length: rowHeight,
@@ -74,9 +81,14 @@ export function ImportPreviewBody({
         ListHeaderComponent={
           <View style={previewStyles.header}>
             {header}
+            {stats.valid > channels.length && (
+              <Text style={styles.muted}>
+                {t("共 {value0} 条线路", { value0: stats.valid })}
+              </Text>
+            )}
             {stats.http > 0 && (
               <Text style={previewStyles.warnText}>
-                {t("{value0} 个频道未加密（HTTP）", { value0: stats.http })}
+                {t("{value0} 条线路未加密（HTTP）", { value0: stats.http })}
               </Text>
             )}
             {unlabelled > 0 && (
@@ -137,7 +149,7 @@ export function ImportPreviewBody({
           style={previewStyles.footerButton}
           label={busy ? t("正在保存…") : t("导入")}
           accessibilityLabel={t("导入 {value0} 个频道", {
-            value0: stats.valid,
+            value0: channels.length,
           })}
           disabled={busy || !stats.valid}
           onPress={onSave}
@@ -149,9 +161,11 @@ export function ImportPreviewBody({
 
 function PreviewRow({
   channel,
+  routeCount,
   height,
 }: {
   channel: ParsedChannel;
+  routeCount: number;
   height: number;
 }) {
   return (
@@ -165,7 +179,12 @@ function PreviewRow({
         )}
       </View>
       <Text style={styles.caption} numberOfLines={1}>
-        {displayGroups(channel.groupName)}
+        {[
+          displayGroups(channel.groupName),
+          routeCount > 1 && t("共 {value0} 条线路", { value0: routeCount }),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </Text>
     </View>
   );

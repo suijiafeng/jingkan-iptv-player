@@ -71,6 +71,31 @@ export function channelGroupKey(
   return `source:${sourceId}:${identityKey}`;
 }
 
+function txtGroupPart(value: string): string {
+  return value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
+}
+
+export function txtChannelGroupKey(
+  sourceId: string,
+  channel: Pick<ParsedChannel, "name" | "groupName">,
+): string {
+  return `txt:${JSON.stringify([sourceId, txtGroupPart(channel.groupName), txtGroupPart(channel.name)])}`;
+}
+
+export function parsedChannelGroupKey(
+  sourceId: string,
+  channel: Pick<
+    ParsedChannel,
+    "fromTxt" | "identityKey" | "tvgId" | "name" | "groupName"
+  >,
+): string {
+  return channel.fromTxt &&
+    !channel.tvgId &&
+    channel.identityKey.startsWith("url:")
+    ? txtChannelGroupKey(sourceId, channel)
+    : channelGroupKey(sourceId, channel.identityKey, channel.tvgId);
+}
+
 export function compareChannelSources(
   left: Pick<
     Channel | ParsedChannel,

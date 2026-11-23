@@ -28,6 +28,8 @@ export interface Source {
 
 export interface ParsedChannel {
   identityKey: string;
+  /** TXT 的每条线路保留 URL 身份，同来源、同分类的同名频道共用分组。 */
+  fromTxt?: boolean;
   /** 稳定的逻辑频道分组，由仓库层填充。 */
   groupKey?: string;
   name: string;
@@ -93,7 +95,7 @@ export const IMPORT_ISSUE_LABELS: Record<ImportIssueReason, string> = {
   unsafe_url: "不支持的本机、局域网或特殊地址",
   unsupported_protocol: "不支持的地址类型",
   relative_without_base: "本地文件中无法解析的相对地址",
-  duplicate: "重复频道",
+  duplicate: "重复线路",
 };
 
 export interface ImportIssue {

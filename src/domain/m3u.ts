@@ -13,7 +13,11 @@ import {
   normalizeLanguages,
 } from "./channelFacets";
 import { parseDeclaredQuality, qualityFromIptvOrgId } from "./channelSources";
-import { looksLikeTxtPlaylist, parseTxtLine } from "./txtPlaylist";
+import {
+  isTxtUpdateTimestamp,
+  looksLikeTxtPlaylist,
+  parseTxtLine,
+} from "./txtPlaylist";
 
 // 8 MiB 足以容纳完整 iptv-org 索引（约 2.5 MiB、超过 1.1 万条），并留有余量；
 // 解析时文本保存在内存中，因此仍需限制大小。
@@ -254,7 +258,8 @@ export async function parseM3U(
       addIssue(lineNumber, "invalid_extinf");
       return;
     }
-    // TXT 不带 tvg-id 或元数据，所以每个地址都是独立条目。
+    if (isTxtUpdateTimestamp(txtGroup, parsed.name)) return;
+    // 保留独立线路，频道列表和来源编辑器在读取时按逻辑频道展示。
     for (const address of parsed.urls) {
       countEntry();
       addCandidate(
@@ -350,6 +355,7 @@ export async function parseM3U(
       identities.add(identityKey);
       channels.push({
         identityKey,
+        ...(format === "txt" && { fromTxt: true }),
         name: candidate.name,
         groupName: candidate.groupName,
         tvgId: candidate.tvgId,

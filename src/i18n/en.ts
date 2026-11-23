@@ -175,6 +175,7 @@ export const en = {
   本地文件中无法解析的相对地址:
     "Relative URL cannot be resolved in a local file",
   重复频道: "Duplicate channel",
+  重复线路: "Duplicate stream",
   "地址格式不正确。": "Invalid URL.",
   "出于安全考虑，不支持包含账号密码、本机、局域网或其他特殊用途的地址。":
     "URLs containing credentials, local, private-network or special-purpose addresses are unsupported.",
@@ -295,6 +296,12 @@ export const en = {
   "删除未完成，请重试": "Deletion did not finish. Please try again.",
   "来源已停用，播放已停止": "Source disabled. Playback stopped.",
   "来源未能启用，请重试": "Could not enable source. Please try again.",
+  "暂不可播放 · {value0}": "Currently unavailable · {value0}",
+  "来源已停用 · {value0}": "Source disabled · {value0}",
+  启用来源: "Enable source",
+  "正在启用…": "Enabling…",
+  "停用来源的收藏未能读取，请重试":
+    "Could not load favorites from disabled sources. Please try again.",
   "来源未能停用，请重试": "Could not disable source. Please try again.",
   "撤销联网许可？": "Revoke network access?",
   "将停止播放并取消导入。下次联网前会再次说明风险。":
@@ -691,6 +698,7 @@ export const en = {
   "共 {value0} 条线路": "{value0} streams",
   "{value0} 条未导入": "{value0} entries skipped",
   "{value0} 个频道未加密（HTTP）": "{value0} channels use unencrypted HTTP",
+  "{value0} 条线路未加密（HTTP）": "{value0} streams use unencrypted HTTP",
   "{value0}：{value1}": "{value0}: {value1}",
   "线路 {value0}": "Stream {value0}",
   "{value0}检测未连通，点选可再试":
@@ -708,6 +716,7 @@ export const enSingular: Record<string, string> = {
   "共 {value0} 条线路": "{value0} stream",
   "{value0} 条未导入": "{value0} entry skipped",
   "{value0} 个频道未加密（HTTP）": "{value0} channel uses unencrypted HTTP",
+  "{value0} 条线路未加密（HTTP）": "{value0} stream uses unencrypted HTTP",
   "前进 {value0} 秒": "Forward {value0} second",
   "后退 {value0} 秒": "Back {value0} second",
 };

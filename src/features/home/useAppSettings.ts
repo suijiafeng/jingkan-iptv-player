@@ -72,7 +72,10 @@ export function useAppSettings({
         const background = await opened.getSetting("backgroundPlayback", true);
         const docking = await opened.getSetting("miniPlayer", true);
         const artwork = await opened.getSetting("artworkAllowed", false);
-        const favorites = await opened.listChannels({ mode: "favorites" });
+        const favoriteCount = await opened.countChannels({
+          mode: "favorites",
+          includeDisabled: true,
+        });
         const guideSeen = await opened.getSetting("guideSeen", false);
         if (active) {
           setLanguagePreference(parseLanguagePreference(language));
@@ -92,7 +95,7 @@ export function useAppSettings({
               })
               .catch(() => undefined);
           if (!preserveTabOnReload.current)
-            setTab(favorites.length ? "favorites" : "all");
+            setTab(favoriteCount ? "favorites" : "all");
           preserveTabOnReload.current = false;
           setRepo(opened);
         }

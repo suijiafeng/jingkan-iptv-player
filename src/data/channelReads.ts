@@ -105,6 +105,29 @@ export async function queryChannels(
   }));
 }
 
+/** 每个只能通过停用来源恢复的收藏频道，选取最早导入且匹配搜索的来源。 */
+export async function queryFavoritesFromDisabledSources(
+  db: SqlExecutor,
+  search?: string,
+): Promise<Channel[]> {
+  const { where, params } = channelFilter({ includeDisabled: true, search });
+  const rows = await db.getAllAsync<RawChannel>(
+    `${CHANNEL_SELECT} WHERE c.id IN (
+       SELECT (
+         SELECT c.id FROM channels c JOIN sources s ON s.id = c.sourceId
+         ${where} AND c.groupKey = f.groupKey AND s.enabled = 0
+         ORDER BY s.createdAt, c.sourceId, c.sortIndex, c.id LIMIT 1
+       ) FROM favorite_groups f
+       WHERE NOT EXISTS (
+         SELECT 1 FROM channels c JOIN sources s ON s.id = c.sourceId
+         WHERE c.groupKey = f.groupKey AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
+       )
+     ) ORDER BY fg.createdAt DESC, c.id`,
+    params,
+  );
+  return rows.map(mapChannel);
+}
+
 /** 一次读取所有有效线路的分类字段。 */
 export async function queryChannelCatalogMetadata(
   db: SqlExecutor,

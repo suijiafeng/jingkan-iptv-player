@@ -6,8 +6,9 @@ import {
 } from "../domain/channelSources";
 import { RepositoryError, type SqlExecutor } from "./sql";
 import { synchronizeChecks } from "./availability";
+import { migrateLegacyTxtGroups } from "./txtGroupMigration";
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 /**
  * 在调用方的独占事务中，将任意较旧 user_version 的数据库升级至
@@ -51,6 +52,7 @@ export async function migrateSchema(tx: SqlExecutor): Promise<void> {
         "ALTER TABLE channels ADD COLUMN checkFailureKind TEXT CHECK(checkFailureKind IN ('definite','unknown'));",
       );
   }
+  if (current < 12) await migrateLegacyTxtGroups(tx);
   await tx.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
 }
 

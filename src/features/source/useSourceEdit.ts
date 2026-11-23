@@ -24,6 +24,7 @@ import { isOffline, mightUseMobileData } from "../player/playbackController";
 import { CHECK_CONCURRENCY, UNMETERED_CHECK_CONCURRENCY } from "./availability";
 import {
   filterSourceChannelChoices,
+  refreshDraftVisibility,
   sameSourceChannelSelection,
   setSourceChannelVisibility,
   sourceDraftChannels,
@@ -365,7 +366,17 @@ export function useSourceEdit({
     keepObservationsFor(rows);
     setChannelStatus(showDraftStatuses(rows, stored));
     setSelection(
-      (previous) => previous && { ...previous, channels: rows, preview },
+      (previous) =>
+        previous && {
+          ...previous,
+          channels: rows,
+          hidden: refreshDraftVisibility(
+            previous.channels,
+            rows,
+            previous.hidden,
+          ),
+          preview,
+        },
     );
     return { rows, stored };
   };

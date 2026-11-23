@@ -13,7 +13,8 @@ import {
   normalizeCountries,
   normalizeLanguages,
 } from "../domain/channelFacets";
-import { channelGroupKey } from "../domain/channelSources";
+import { parsedChannelGroupKey } from "../domain/channelSources";
+import { migrateTxtGroupState } from "./txtGroupMigration";
 import {
   AVAILABILITY_FAILURE_TTL_MS,
   AVAILABILITY_OK_TTL_MS,
@@ -284,11 +285,16 @@ export async function upsertChannels(
   preview: ImportPreview,
   makeId: () => string,
 ): Promise<void> {
-  const existing = await tx.getAllAsync<{ id: string; identityKey: string }>(
-    "SELECT id, identityKey FROM channels WHERE sourceId = ?",
-    [sourceId],
-  );
-  const identities = new Map(existing.map((row) => [row.identityKey, row.id]));
+  const existing = await tx.getAllAsync<{
+    id: string;
+    identityKey: string;
+    groupKey: string;
+  }>("SELECT id, identityKey, groupKey FROM channels WHERE sourceId = ?", [
+    sourceId,
+  ]);
+  const identities = new Map(existing.map((row) => [row.identityKey, row]));
+  const existingGroups: { id: string; oldKey: string; newKey: string }[] = [];
+  const changedGroups = new Set<string>();
   // 根据绑定列数推导每批容量，避免增加元数据后
   // 悄悄超出 SQLite 的变量限制。
   const batchSize = Math.floor(
@@ -298,11 +304,24 @@ export async function upsertChannels(
     const batch = preview.channels.slice(start, start + batchSize);
     const params: SqlValue[] = [];
     batch.forEach((channel, offset) => {
+      const previous = identities.get(channel.identityKey);
+      const groupKey = parsedChannelGroupKey(sourceId, channel);
+      if (
+        previous &&
+        (groupKey.startsWith("txt:") || previous.groupKey.startsWith("txt:"))
+      ) {
+        existingGroups.push({
+          id: previous.id,
+          oldKey: previous.groupKey,
+          newKey: groupKey,
+        });
+        if (previous.groupKey !== groupKey) changedGroups.add(groupKey);
+      }
       params.push(
-        identities.get(channel.identityKey) ?? makeId(),
+        previous?.id ?? makeId(),
         sourceId,
         channel.identityKey,
-        channelGroupKey(sourceId, channel.identityKey, channel.tvgId),
+        groupKey,
         channel.name,
         channel.groupName,
         channel.tvgId,
@@ -329,6 +348,13 @@ export async function upsertChannels(
       streamUrl=excluded.streamUrl,qualityLabel=excluded.qualityLabel,qualityRank=excluded.qualityRank,
       sortIndex=excluded.sortIndex,active=1,lastSeenRevision=excluded.lastSeenRevision`,
       params,
+    );
+  }
+  if (changedGroups.size) {
+    await migrateTxtGroupState(
+      tx,
+      sourceId,
+      existingGroups.filter((row) => changedGroups.has(row.newKey)),
     );
   }
   await synchronizeChecks(tx, sourceId);

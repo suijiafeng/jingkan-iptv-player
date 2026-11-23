@@ -1,4 +1,4 @@
-import { channelGroupKey } from "../../domain/channelSources";
+import { parsedChannelGroupKey } from "../../domain/channelSources";
 import type { ParsedChannel } from "../../domain/types";
 
 /** 编辑器使用资料库的原始逻辑频道身份，不使用电视端合并后的身份。 */
@@ -26,8 +26,7 @@ export function sourceDraftChannels(
   for (const row of rows) {
     if (!row.identityKey || !row.streamUrl)
       throw new Error("Missing source channel identity or URL");
-    const groupKey =
-      row.groupKey ?? channelGroupKey(sourceId, row.identityKey, row.tvgId);
+    const groupKey = row.groupKey ?? parsedChannelGroupKey(sourceId, row);
     if (!groupKey) throw new Error("Missing source channel group key");
     const previous = groups.get(groupKey);
     if (previous) {
@@ -42,6 +41,50 @@ export function sourceDraftChannels(
     }
   }
   return [...groups.values()];
+}
+
+/** 按同批入库时的规则合并旧线路的显示选择；任一已知线路可见就显示频道。 */
+export function refreshDraftVisibility(
+  previous: readonly SourceDraftChannel[],
+  updated: readonly SourceDraftChannel[],
+  hidden: ReadonlySet<string>,
+): ReadonlySet<string> {
+  if (!hidden.size) return hidden;
+  const oldByRoute = new Map<string, string>();
+  for (const channel of previous)
+    for (const route of channel.variants)
+      oldByRoute.set(route.identityKey, channel.groupKey);
+  const next = new Set(hidden);
+  const moved = new Set<string>();
+  const updatedKeys = new Set(updated.map((channel) => channel.groupKey));
+  for (const channel of updated) {
+    const parents = new Set<string>();
+    let changed = false;
+    for (const route of channel.variants) {
+      const key = oldByRoute.get(route.identityKey);
+      if (key === undefined) continue;
+      if (!key.startsWith("txt:") && !channel.groupKey.startsWith("txt:"))
+        continue;
+      parents.add(key);
+      if (key !== channel.groupKey) {
+        moved.add(route.identityKey);
+        changed = true;
+      }
+    }
+    if (changed) {
+      if ([...parents].every((key) => hidden.has(key)))
+        next.add(channel.groupKey);
+      else next.delete(channel.groupKey);
+    }
+  }
+  for (const channel of previous) {
+    if (
+      !updatedKeys.has(channel.groupKey) &&
+      channel.variants.every((row) => moved.has(row.identityKey))
+    )
+      next.delete(channel.groupKey);
+  }
+  return next;
 }
 
 function searchText(text: string): string {

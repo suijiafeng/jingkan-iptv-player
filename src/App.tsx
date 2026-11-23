@@ -312,7 +312,10 @@ export default function App() {
       }
     },
   };
-  const rows = !list.hasCurrentList || list.listError ? [] : channels;
+  const showList = list.hasCurrentList && !list.listError;
+  const rows = showList ? channels : [];
+  const disabledFavoritesError =
+    tab === "favorites" && showList ? list.disabledFavoritesError : "";
   const playerExpanded = !!playing && !playerMini;
   return (
     <SafeAreaView
@@ -373,11 +376,20 @@ export default function App() {
             onScrollBeginDrag={list.scrollRestore.cancel}
             onScrollSettled={list.saveTabOffset}
             listLoading={list.listLoading}
-            listError={list.listError}
+            listError={
+              list.listError || (!rows.length ? disabledFavoritesError : "")
+            }
             listIncomplete={list.listIncomplete}
-            listTailError={list.listTailError}
+            listTailError={list.listTailError || disabledFavoritesError}
             headerProps={listHeaderProps}
             rows={rows}
+            disabledFavorites={
+              tab === "favorites" && showList ? list.disabledFavorites : []
+            }
+            onEnableFavoriteSource={async (id) => {
+              const source = sources.find((item) => item.id === id);
+              if (source) await controls.setSourceEnabled(source, true);
+            }}
             currentChannel={playing}
             emptyActions={{
               hasSources: sources.length > 0,
