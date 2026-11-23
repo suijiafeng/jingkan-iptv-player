@@ -7,7 +7,7 @@ import {
 import { RepositoryError, type SqlExecutor } from "./sql";
 import { synchronizeChecks } from "./availability";
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 /**
  * 在调用方的独占事务中，将任意较旧 user_version 的数据库升级至
@@ -34,6 +34,11 @@ export async function migrateSchema(tx: SqlExecutor): Promise<void> {
     await synchronizeChecks(tx);
   }
   if (current < 9) await migrateV9(tx);
+  if (current < 10)
+    await tx.execAsync(`CREATE TABLE IF NOT EXISTS source_hidden_groups (
+      sourceId TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+      groupKey TEXT NOT NULL, PRIMARY KEY (sourceId, groupKey)
+    );`);
   await tx.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
 }
 

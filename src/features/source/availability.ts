@@ -11,6 +11,7 @@ export interface CheckTarget {
 /** 来源管理页展示的手动批量检测任务。 */
 export interface CheckProgress {
   sourceId: string;
+  phase: "refreshing" | "saving" | "checking" | "stopping";
   done: number;
   /** 仓库正在加载完整且未分组的目标集合时为 null。 */
   total: number | null;

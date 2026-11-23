@@ -56,10 +56,15 @@ export function TvSourceChannels({ repository, source }: Props) {
   useEffect(() => {
     let active = true;
     void Promise.all([
-      repository.listChannels({ sourceId: source.id, includeDisabled: true }),
+      repository.listChannels({
+        sourceId: source.id,
+        includeDisabled: true,
+        includeHidden: true,
+      }),
       repository.listChannelCatalogMetadata({
         sourceId: source.id,
         includeDisabled: true,
+        includeHidden: true,
       }),
     ])
       .then(([channels, metadata]) => {

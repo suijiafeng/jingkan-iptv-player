@@ -24,7 +24,12 @@ export interface RawSource extends Omit<Source, "enabled"> {
 }
 export interface RawChannel extends Omit<
   Channel,
-  "active" | "favorite" | "countries" | "languages"
+  | "active"
+  | "favorite"
+  | "countries"
+  | "languages"
+  | "visible"
+  | "sourceEnabled"
 > {
   active: number;
   favorite: number;
@@ -38,7 +43,12 @@ export interface RawChannel extends Omit<
   groupRow?: number;
   preferredChannelId?: string | null;
   sourceEnabled?: number;
+  visible?: number;
 }
+
+/** 只作用于同一来源的原始逻辑组，不改变其它来源的备用线路。 */
+export const VISIBLE_CHANNEL = `NOT EXISTS (SELECT 1 FROM source_hidden_groups vh
+  WHERE vh.sourceId = c.sourceId AND vh.groupKey = c.groupKey)`;
 
 /**
  * 频道展示和筛选使用的语言：节目单标注优先，其次是 iptv-org 查询结果，
@@ -77,7 +87,8 @@ export const SOURCE_SELECT = `SELECT s.id, s.name, s.kind, s.location, s.created
     WHERE c.sourceId = s.id AND c.active = 1) AS lastCheckedAt
   FROM sources s`;
 export const CHANNEL_SELECT = `SELECT c.*, s.name AS sourceName, s.createdAt AS sourceCreatedAt,
-  s.enabled AS sourceEnabled, ${EFFECTIVE_LANGUAGES} AS effectiveLanguages,
+  s.enabled AS sourceEnabled, CASE WHEN ${VISIBLE_CHANNEL} THEN 1 ELSE 0 END AS visible,
+  ${EFFECTIVE_LANGUAGES} AS effectiveLanguages,
   CASE WHEN fg.groupKey IS NULL THEN 0 ELSE 1 END AS favorite,
   fg.createdAt AS favoriteCreatedAt, rg.lastPlayedAt, rg.preferredChannelId
   FROM channels c JOIN sources s ON s.id = c.sourceId
@@ -132,6 +143,7 @@ export function channelFilter(query: ChannelQuery): {
     where.push("c.active = 1");
     if (!query.includeDisabled) where.push("s.enabled = 1");
   }
+  if (!query.includeHidden) where.push(VISIBLE_CHANNEL);
   if (query.sourceId) {
     where.push("c.sourceId = ?");
     params.push(query.sourceId);
@@ -204,6 +216,7 @@ export function mapChannel(row: RawChannel): Channel {
     groupRow: _groupRow,
     preferredChannelId: _preferredChannelId,
     sourceEnabled,
+    visible,
     ...rest
   } = row;
   return {
@@ -212,7 +225,9 @@ export function mapChannel(row: RawChannel): Channel {
     languages: normalizeLanguages(
       effectiveLanguages ?? (row.languages || lookupLanguages),
     ),
-    active: row.active === 1 && sourceEnabled !== 0,
+    sourceEnabled: sourceEnabled !== 0,
+    visible: visible !== 0,
+    active: row.active === 1 && sourceEnabled !== 0 && visible !== 0,
     favorite: row.favorite === 1,
   };
 }

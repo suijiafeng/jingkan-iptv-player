@@ -585,6 +585,41 @@ export const en = {
   "名称未保存，请重试": "The name was not saved. Please try again.",
   "节目单未能更新，原频道不变":
     "Could not update playlist. Existing channels are unchanged.",
+  "节目单未能更新，原频道不变：{value0}":
+    "Could not update playlist. Existing channels are unchanged: {value0}",
+  "节目单已更新，检测未完成，请重试":
+    "Playlist updated, but the availability check did not finish. Please try again.",
+  "节目单已更新，请重新打开当前频道":
+    "Playlist updated. Please reopen the current channel.",
+  "来源已更改，检测已停止，请重试":
+    "The source changed. The availability check stopped; please try again.",
+  "来源已更新，请重新打开编辑页后再保存":
+    "The source has changed. Reopen the editor before saving again.",
+  "来源已保存，请重新打开频道":
+    "Source saved. Please reopen the channel.",
+  "正在更新节目单…": "Updating playlist…",
+  "正在保存节目单…": "Saving playlist…",
+  "正在停止…": "Stopping…",
+  频道显示: "Channel visibility",
+  "已选 {value0}/{value1} 个频道": "{value0}/{value1} channels selected",
+  全选: "Select all",
+  全不选: "Deselect all",
+  选中搜索结果: "Select search results",
+  取消选中搜索结果: "Deselect search results",
+  "勾选的频道会显示在观看列表中；取消勾选不会删除收藏或播放记录。":
+    "Selected channels appear in your viewing lists. Deselecting a channel does not delete its favorites or watch history.",
+  "频道未能读取，请重试": "Could not load channels. Please try again.",
+  此来源没有可选频道: "This source has no channels to select",
+  没有匹配的频道: "No matching channels",
+  控制此频道是否显示在观看列表:
+    "Control whether this channel appears in viewing lists",
+  当前显示已保存的频道: "Showing the saved channels",
+  "当前显示已保存的频道；更换节目单后，新频道默认显示。":
+    "Showing the saved channels. New channels are shown by default after replacing the playlist.",
+  "更换节目单后，新频道默认显示。":
+    "New channels are shown by default after replacing the playlist.",
+  "尚未保存的修改和频道选择会被丢弃，正在读取的任务会停止。":
+    "Unsaved edits and channel selections will be discarded, and any ongoing loading will stop.",
   "保存未完成，请重试": "Could not save. Please try again.",
   未标注: "Unspecified",
   未分组: "Ungrouped",

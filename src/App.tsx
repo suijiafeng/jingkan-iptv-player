@@ -116,6 +116,10 @@ export default function App() {
     guardRemote: settings.guardRemote,
     checkNetwork: settings.checkNetwork,
     reconcilePlayingSources: playback.reconcilePlayingSources,
+    reportPlaybackError: () => {
+      playback.stopPlayback();
+      setError(t("来源已保存，请重新打开频道"));
+    },
   };
   const sourceTasks = useSourceTasks({
     repo,
@@ -126,6 +130,7 @@ export default function App() {
     guardRemote: settings.guardRemote,
     checkNetwork: settings.checkNetwork,
     changed,
+    reconcilePlayingSources: playback.reconcilePlayingSources,
   });
   const importer = useSourceImport({
     repo,

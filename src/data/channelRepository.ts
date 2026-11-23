@@ -32,6 +32,11 @@ import {
 } from "./sourceLanguages";
 import { readChecks, writeChecks } from "./availability";
 import {
+  assertVisibilityKeys,
+  readHiddenGroupKeys,
+  writeHiddenGroupKeys,
+} from "./sourceVisibility";
+import {
   assertContent,
   assertPreview,
   CHANNEL_SELECT,
@@ -56,6 +61,16 @@ export interface RefreshOptions {
   content?: string;
   location?: string;
   generation?: number;
+  name?: string;
+  hiddenGroupKeys?: readonly string[];
+  originalGroupKeys?: readonly string[];
+}
+export interface SourceEditOptions {
+  name: string;
+  expectedRevision: number;
+  hiddenGroupKeys: readonly string[];
+  /** Only replace choices that were part of this editor's loaded list. */
+  originalGroupKeys?: readonly string[];
 }
 export interface RepositoryOptions {
   now?: () => number;
@@ -143,7 +158,10 @@ export class Repository {
   }
 
   listChannelCatalogMetadata(
-    query: Pick<ChannelQuery, "sourceId" | "includeDisabled"> = {},
+    query: Pick<
+      ChannelQuery,
+      "sourceId" | "includeDisabled" | "includeHidden"
+    > = {},
   ): Promise<ChannelCatalogMetadata[]> {
     return queryChannelCatalogMetadata(this.db, query);
   }
@@ -172,6 +190,53 @@ export class Repository {
   }
   listRecent(): Promise<Channel[]> {
     return this.listChannels({ mode: "recent" });
+  }
+
+  async getSourceHiddenGroupKeys(sourceId: string): Promise<string[]> {
+    if (!(await this.getSource(sourceId)))
+      throw new RepositoryError("source_missing");
+    return readHiddenGroupKeys(this.db, sourceId);
+  }
+
+  /** Atomic editor save; changing display preferences does not claim a playlist refresh. */
+  async saveSourceEdit(
+    sourceId: string,
+    options: SourceEditOptions,
+  ): Promise<Source> {
+    if (
+      typeof options.name !== "string" ||
+      !options.name.trim() ||
+      !Number.isSafeInteger(options.expectedRevision) ||
+      options.expectedRevision < 1 ||
+      !Array.isArray(options.hiddenGroupKeys)
+    )
+      throw new RepositoryError("invalid_input");
+    assertVisibilityKeys(options.hiddenGroupKeys);
+    assertVisibilityKeys(options.originalGroupKeys);
+    return this.transaction(async (tx) => {
+      const source = await tx.getFirstAsync<RawSource>(
+        "SELECT * FROM sources WHERE id = ?",
+        [sourceId],
+      );
+      if (!source) throw new RepositoryError("source_missing");
+      if (source.revision !== options.expectedRevision)
+        throw new RepositoryError("stale_refresh");
+      await tx.runAsync(
+        "UPDATE sources SET name = ?, revision = revision + 1 WHERE id = ?",
+        [options.name.trim(), sourceId],
+      );
+      await writeHiddenGroupKeys(
+        tx,
+        sourceId,
+        options.hiddenGroupKeys,
+        options.originalGroupKeys,
+      );
+      const updated = await tx.getFirstAsync<RawSource>(
+        `${SOURCE_SELECT} WHERE s.id = ?`,
+        [sourceId],
+      );
+      return mapSource(updated!);
+    });
   }
 
   listGroups(sourceId?: string): Promise<string[]> {
@@ -274,6 +339,18 @@ export class Repository {
   ): Promise<Source> {
     assertPreview(preview);
     if (options.content !== undefined) assertContent(options.content);
+    if (
+      options.name !== undefined &&
+      (typeof options.name !== "string" || !options.name.trim())
+    )
+      throw new RepositoryError("invalid_input");
+    assertVisibilityKeys(options.hiddenGroupKeys);
+    assertVisibilityKeys(options.originalGroupKeys);
+    if (
+      options.originalGroupKeys !== undefined &&
+      options.hiddenGroupKeys === undefined
+    )
+      throw new RepositoryError("invalid_input");
     return this.serialize(async () => {
       let result: Source | null = null;
       const checkGeneration = () => {
@@ -304,7 +381,7 @@ export class Repository {
         ]);
         await upsertChannels(tx, sourceId, revision, preview, this.makeId);
         await tx.runAsync(
-          "UPDATE sources SET revision = ?, lastSuccessAt = ?, lastErrorCategory = NULL, location = ?, content = ? WHERE id = ?",
+          "UPDATE sources SET revision = ?, lastSuccessAt = ?, lastErrorCategory = NULL, location = ?, content = ?, name = ? WHERE id = ?",
           [
             revision,
             this.now(),
@@ -312,9 +389,17 @@ export class Repository {
             source.kind === "file"
               ? (options.content ?? source.content ?? null)
               : null,
+            options.name?.trim() ?? source.name,
             sourceId,
           ],
         );
+        if (options.hiddenGroupKeys !== undefined)
+          await writeHiddenGroupKeys(
+            tx,
+            sourceId,
+            options.hiddenGroupKeys,
+            options.originalGroupKeys,
+          );
         await cleanUnreferenced(tx);
         const row = await tx.getFirstAsync<RawSource>(
           `${SOURCE_SELECT} WHERE s.id = ?`,

@@ -42,12 +42,16 @@ export function SourceDialogs({
   editDeps: SourceEditDeps;
 }) {
   const [sourceSaving, setSourceSaving] = useState<string | null>(null);
+  const { stopCheck } = sourceTasks;
 
   // 编辑页从属于来源管理；管理页关闭时它也应关闭，
   // 例如从编辑页保存更新后，界面切换到了频道列表。
   useEffect(() => {
-    if (!managing) setRenaming(null);
-  }, [managing, setRenaming]);
+    if (!managing) {
+      stopCheck();
+      setRenaming(null);
+    }
+  }, [managing, setRenaming, stopCheck]);
   // iOS 只能从下方页面呈现新页面，因此从其中打开的页面
   // 管理页位于它的内部。
   const sourceForm = (
@@ -74,8 +78,14 @@ export function SourceDialogs({
         sources={sources}
         check={sourceTasks.check}
         summaries={sourceTasks.checkSummaries}
-        onClose={() => setManaging(false)}
-        onDismiss={importer.onManagementDismiss}
+        onClose={() => {
+          stopCheck();
+          setManaging(false);
+        }}
+        onDismiss={() => {
+          if (!managing) stopCheck();
+          importer.onManagementDismiss();
+        }}
         onAdd={(kind) => importer.startForm(kind, true)}
         onRename={(source) => {
           setError("");

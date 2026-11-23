@@ -20,6 +20,7 @@ const SOURCE_COLUMNS = [
   "defaultLanguage",
 ] as const;
 const GROUP_LANGUAGE_COLUMNS = ["sourceId", "groupName", "language"] as const;
+const HIDDEN_GROUP_COLUMNS = ["sourceId", "groupKey"] as const;
 const CHANNEL_COLUMNS = [
   "id",
   "sourceId",
@@ -60,6 +61,8 @@ export interface LocalBackup {
   favorites: BackupRow[];
   /** 版本 1 文件写入之后才新增此字段；缺少时视为空。 */
   groupLanguages: BackupRow[];
+  /** Missing in older v1 backups means all channels are selected. */
+  hiddenSourceGroups: BackupRow[];
   preferences: Record<string, boolean>;
 }
 export class BackupError extends Error {
@@ -219,6 +222,18 @@ export function parseBackup(text: string): LocalBackup {
       return select(row, GROUP_LANGUAGE_COLUMNS);
     });
     const preferences: Record<string, boolean> = {};
+    const hiddenPairs = new Set<string>();
+    const hiddenSourceGroups = rows(data.hiddenSourceGroups ?? []).map(
+      (row) => {
+        const sourceId = string(row.sourceId),
+          groupKey = string(row.groupKey);
+        const pair = JSON.stringify([sourceId, groupKey]);
+        if (!sourceIds.has(sourceId) || hiddenPairs.has(pair))
+          throw new BackupError();
+        hiddenPairs.add(pair);
+        return select(row, HIDDEN_GROUP_COLUMNS);
+      },
+    );
     const saved = object(data.preferences);
     for (const key of PREFERENCES) {
       if (typeof saved[key] !== "boolean") throw new BackupError();
@@ -237,6 +252,7 @@ export function parseBackup(text: string): LocalBackup {
       channels,
       favorites,
       groupLanguages,
+      hiddenSourceGroups,
       preferences,
     };
   } catch (error) {
@@ -281,6 +297,9 @@ export async function readBackup(
     groupLanguages: await tx.getAllAsync<BackupRow>(
       `SELECT ${GROUP_LANGUAGE_COLUMNS.join(",")} FROM source_group_languages ORDER BY sourceId,groupName`,
     ),
+    hiddenSourceGroups: await tx.getAllAsync<BackupRow>(
+      "SELECT sourceId,groupKey FROM source_hidden_groups ORDER BY sourceId,groupKey",
+    ),
     preferences,
   };
 }
@@ -291,6 +310,7 @@ export async function writeBackup(
   backup: LocalBackup,
 ): Promise<void> {
   for (const table of [
+    "source_hidden_groups",
     "source_group_languages",
     "recent_groups",
     "favorite_groups",
@@ -304,6 +324,7 @@ export async function writeBackup(
     ["channels", CHANNEL_COLUMNS, backup.channels],
     ["favorite_groups", ["groupKey", "createdAt"], backup.favorites],
     ["source_group_languages", GROUP_LANGUAGE_COLUMNS, backup.groupLanguages],
+    ["source_hidden_groups", HIDDEN_GROUP_COLUMNS, backup.hiddenSourceGroups],
   ] as const) {
     const batchSize = Math.floor(900 / columns.length);
     for (let offset = 0; offset < entries.length; offset += batchSize) {

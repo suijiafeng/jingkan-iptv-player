@@ -17,6 +17,7 @@ import {
   groupOrder,
   mapChannel,
   type RawChannel,
+  VISIBLE_CHANNEL,
 } from "./channelSql";
 
 /** 仓库列表方法背后的只读频道查询。 */
@@ -59,7 +60,10 @@ export async function queryChannels(
 /** 一次读取所有有效线路的分类字段。 */
 export async function queryChannelCatalogMetadata(
   db: SqlExecutor,
-  query: Pick<ChannelQuery, "sourceId" | "includeDisabled"> = {},
+  query: Pick<
+    ChannelQuery,
+    "sourceId" | "includeDisabled" | "includeHidden"
+  > = {},
 ): Promise<ChannelCatalogMetadata[]> {
   const { where, params } = channelFilter(query);
   const rows = await db.getAllAsync<
@@ -101,7 +105,7 @@ export async function queryChannelSources(
 ): Promise<Channel[]> {
   if (!groupKey) return [];
   const rows = await db.getAllAsync<RawChannel>(
-    `${CHANNEL_SELECT} WHERE c.groupKey = ? AND c.active = 1 AND s.enabled = 1
+    `${CHANNEL_SELECT} WHERE c.groupKey = ? AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
      ORDER BY COALESCE(c.checkStatus = 'unreachable', 0),
        COALESCE(c.id = rg.preferredChannelId, 0) DESC,
        c.qualityRank IS NOT NULL, c.qualityRank,
@@ -118,7 +122,7 @@ export async function queryGroups(
 ): Promise<string[]> {
   const rows = await db.getAllAsync<{ groupName: string }>(
     `SELECT DISTINCT c.groupName FROM channels c JOIN sources s ON s.id = c.sourceId
-     WHERE c.active = 1 AND s.enabled = 1${sourceId ? " AND c.sourceId = ?" : ""}`,
+     WHERE c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}${sourceId ? " AND c.sourceId = ?" : ""}`,
     sourceId ? [sourceId] : [],
   );
   const groups = new Set(rows.flatMap((row) => splitGroups(row.groupName)));
@@ -141,7 +145,7 @@ export async function queryFacetRows(
   }>(
     `SELECT DISTINCT c.countries, ${EFFECTIVE_LANGUAGES} AS languages, c.groupName
      FROM channels c JOIN sources s ON s.id = c.sourceId
-     WHERE c.active = 1 AND s.enabled = 1${sourceId ? " AND c.sourceId = ?" : ""}`,
+     WHERE c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}${sourceId ? " AND c.sourceId = ?" : ""}`,
     sourceId ? [sourceId] : [],
   );
   return rows.map((row) => ({

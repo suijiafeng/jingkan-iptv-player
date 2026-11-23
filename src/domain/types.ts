@@ -46,6 +46,10 @@ export interface Channel extends ParsedChannel {
   id: string;
   sourceId: string;
   sourceName: string;
+  /** 来源内逻辑频道的展示选择，与节目单 active 状态分开保存。 */
+  visible: boolean;
+  /** 来源开关；active 还会同时考虑频道状态与展示选择。 */
+  sourceEnabled: boolean;
   active: boolean;
   lastSeenRevision: number;
   favorite: boolean;
@@ -127,6 +131,8 @@ export interface ChannelQuery {
   includeInactive?: boolean;
   /** 只读预览可以包含停用来源，但默认仍排除该来源的失效行。 */
   includeDisabled?: boolean;
+  /** 管理与手动来源检测可读取隐藏频道；观看查询默认排除。 */
+  includeHidden?: boolean;
   /** 内部维护操作可能需要读取每一个真实播放地址。 */
   includeVariants?: boolean;
   /** 渐进展示所用的分页参数；各行保持查询定义的稳定顺序。 */

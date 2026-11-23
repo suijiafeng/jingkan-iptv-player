@@ -3,6 +3,7 @@ import { useRef, useState, type MutableRefObject } from "react";
 import type { Repository } from "../../data/repository";
 import { uniqueStreams } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
+import { readPlaybackSelection, reconcilePlaybackQueue } from "./playbackQueue";
 
 /**
  * 管理当前播放内容、换台队列及前一个频道。每个异步步骤都会重新检查：
@@ -34,10 +35,19 @@ export function usePlayback({
     [playingSources, setPlayingSources] = useState<Channel[]>([]),
     [playQueue, setPlayQueue] = useState<Channel[]>([]);
   const playGeneration = useRef(0);
+  const queueGeneration = useRef(0);
+  const currentPlaying = useRef<Channel | null>(null);
+  const updatePlaying = (channel: Channel | null) => {
+    currentPlaying.current = channel;
+    setPlaying(channel);
+  };
 
   /** 刷新或删除后，重新读取当前频道的来源。 */
   const reconcilePlayingSources = async (current = playing) => {
-    if (!repo || !current) return;
+    if (!repo) return;
+    // 只使旧目录补全失效，不取消用户正在发出的新点播请求。
+    const queueTask = ++queueGeneration.current;
+    if (!current) return;
     const task = playGeneration.current;
     const epoch = permissionEpoch.current;
     const fresh = await repo.getChannel(current.id);
@@ -49,18 +59,22 @@ export function usePlayback({
       await repo.listChannelSources(groupKey),
       current.id,
     );
+    const visible = await repo.listChannels();
     if (
       !mounted.current ||
       task !== playGeneration.current ||
+      queueTask !== queueGeneration.current ||
+      currentPlaying.current?.id !== current.id ||
       epoch !== permissionEpoch.current
     )
       return;
+    setPlayQueue((queue) => reconcilePlaybackQueue(queue, visible));
     setPlayingSources(alternatives);
     if (!alternatives.length) {
-      setPlaying(null);
+      updatePlaying(null);
       return;
     }
-    setPlaying(
+    updatePlaying(
       alternatives.find((source) => source.id === current.id) ??
         alternatives[0],
     );
@@ -69,6 +83,7 @@ export function usePlayback({
   const play = async (channel: Channel, queueFrom?: Channel[]) => {
     if (!repo || !channel.active) return;
     const task = ++playGeneration.current;
+    const queueTask = queueGeneration.current;
     const epoch = permissionEpoch.current;
     const stillWanted = () =>
       mounted.current &&
@@ -81,29 +96,34 @@ export function usePlayback({
       const queue = queueFrom ?? channels;
       // 只读取当前频道，使播放器立即打开；加载一万条以上
       // 先加载整个频道目录，在模拟器上曾耗时约 5 秒。
-      const fresh = await repo.getChannel(channel.id);
-      if (!stillWanted()) return;
-      const representative = fresh?.active ? fresh : null;
-      if (!representative) {
+      const selection = await readPlaybackSelection(
+        repo,
+        channel,
+        queue,
+        queueTask,
+        () => queueGeneration.current,
+        stillWanted,
+      );
+      if (!selection || !stillWanted()) return;
+      const alternatives = selection.sources;
+      // 队列可能仍持有已隐藏或移除的代表行；同一频道的可见备用线路仍可播放。
+      if (!alternatives.length) {
         setError(t("频道已不可用"));
         return;
       }
-      const alternatives = uniqueStreams(
-        await repo.listChannelSources(
-          representative.groupKey ?? representative.id,
-        ),
-      );
-      if (!stillWanted()) return;
-      setPlayQueue(queue.filter((queued) => queued.active));
-      const playable = alternatives[0] ?? representative;
-      setPlayingSources(alternatives.length ? alternatives : [representative]);
-      setPlaying(playable);
+      setPlayQueue(selection.queue);
+      setPlayingSources(alternatives);
+      updatePlaying(alternatives[0]);
       // 从频道页或小窗自身列表选择频道时，打开完整播放器。
       setPlayerMini(false);
       // 列表 Promise 总以已读取到的数据完成，绝不拒绝。
       if (!queueFrom && wholeList)
         void wholeList.then((complete) => {
-          if (stillWanted() && complete.length)
+          if (
+            stillWanted() &&
+            queueTask === queueGeneration.current &&
+            complete.length
+          )
             setPlayQueue(complete.filter((queued) => queued.active));
         });
     } catch {
@@ -113,7 +133,7 @@ export function usePlayback({
 
   const stopPlayback = () => {
     ++playGeneration.current;
-    setPlaying(null);
+    updatePlaying(null);
     setPlayingSources([]);
   };
 
@@ -136,7 +156,7 @@ export function usePlayback({
     )
       return;
     ++playGeneration.current;
-    setPlaying(source);
+    updatePlaying(source);
   };
 
   /**
@@ -147,7 +167,7 @@ export function usePlayback({
     patch: (channel: Channel) => Channel,
     { includeSources = true } = {},
   ) => {
-    setPlaying((current) => (current ? patch(current) : current));
+    if (currentPlaying.current) updatePlaying(patch(currentPlaying.current));
     if (includeSources) setPlayingSources((items) => items.map(patch));
     setPlayQueue((items) => items.map(patch));
   };

@@ -7,6 +7,7 @@ export {
   Repository,
   type RefreshOptions,
   type RepositoryOptions,
+  type SourceEditOptions,
 } from "./channelRepository";
 export {
   RepositoryError,

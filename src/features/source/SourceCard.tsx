@@ -44,6 +44,19 @@ export function SourceCard({
   const { width, fontScale } = useWindowDimensions();
   const stacked = width / Math.max(1, fontScale) < 340;
   const running = check?.sourceId === source.id;
+  const progressText =
+    check?.phase === "refreshing"
+      ? t("正在更新节目单…")
+      : check?.phase === "saving"
+        ? t("正在保存节目单…")
+        : check?.phase === "stopping"
+          ? t("正在停止…")
+          : check?.total == null
+            ? t("正在读取待测试频道…")
+            : t("正在检测 {value0}/{value1}", {
+                value0: check.done,
+                value1: check.total,
+              });
   const checked = !!summary || typeof source.lastCheckedAt === "number";
   const unreachable = summary ? summary.unreachable : source.unreachableCount;
   // 按列表的显示方式统计频道；只有当某些
@@ -58,7 +71,7 @@ export function SourceCard({
   // 切换开关绝不改变卡片高度。
   const attention = [
     // 检测按地址执行，不按频道执行。
-    checked && unreachable > 0
+    !running && checked && unreachable > 0
       ? t("{value0} 个地址暂时无法连接", { value0: unreachable })
       : "",
     summary?.stopped ? t("测试已停止") : "",
@@ -102,22 +115,15 @@ export function SourceCard({
         <View
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel={t("正在检测 {value0}", { value0: source.name })}
+          accessibilityLabel={`${source.name} · ${progressText}`}
           accessibilityValue={
-            check.total === null
+            check.phase !== "checking" || check.total === null
               ? undefined
               : { min: 0, max: check.total, now: check.done }
           }
           style={cardStyles.progressLine}
         >
-          <Text style={styles.caption}>
-            {check.total === null
-              ? t("正在读取待测试频道…")
-              : t("正在检测 {value0}/{value1}", {
-                  value0: check.done,
-                  value1: check.total,
-                })}
-          </Text>
+          <Text style={styles.caption}>{progressText}</Text>
           <View style={cardStyles.progressTrack}>
             <View
               style={[
@@ -141,15 +147,14 @@ export function SourceCard({
           <FooterAction
             label={t("停止测试")}
             accessibilityLabel={t("停止测试 {value0}", { value0: source.name })}
+            disabled={check.phase === "stopping"}
             onPress={props.onStopCheck}
           />
         ) : (
           <FooterAction
             label={t("检测")}
             accessibilityLabel={`${checked ? t("重新检测") : t("检测")} ${source.name}`}
-            disabled={
-              !source.enabled || saving || !!check || !source.channelCount
-            }
+            disabled={!source.enabled || saving || !!check}
             onPress={() =>
               summary ? props.onCheck(source, true) : props.onCheck(source)
             }
@@ -158,7 +163,7 @@ export function SourceCard({
         <FooterAction
           label={t("编辑")}
           accessibilityLabel={t("编辑 {value0}", { value0: source.name })}
-          disabled={saving}
+          disabled={saving || running}
           onPress={() => props.onRename(source)}
         />
         <FooterAction

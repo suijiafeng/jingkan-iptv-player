@@ -119,7 +119,12 @@ function project(snapshot: Snapshot, row: Channel): TvChannel {
 function selectedRows(snapshot: Snapshot, query: ChannelQuery): Channel[] {
   return (query.includeInactive ? snapshot.all : snapshot.current).filter(
     (row) => {
-      if (!query.includeInactive && !query.includeDisabled && !row.active)
+      if (!query.includeHidden && row.visible === false) return false;
+      if (
+        !query.includeInactive &&
+        !query.includeDisabled &&
+        row.sourceEnabled === false
+      )
         return false;
       if (query.sourceId && row.sourceId !== query.sourceId) return false;
       if (query.groupName !== undefined) {
@@ -204,9 +209,21 @@ export function createTvRepository(raw: Repository): Repository {
     if (!pending) {
       const epoch = generation;
       const request = Promise.all([
-        raw.listChannels({ includeVariants: true, includeInactive: true }),
-        raw.listChannels({ includeVariants: true, includeDisabled: true }),
-        raw.listChannels({ mode: "recent", includeInactive: true }),
+        raw.listChannels({
+          includeVariants: true,
+          includeInactive: true,
+          includeHidden: true,
+        }),
+        raw.listChannels({
+          includeVariants: true,
+          includeDisabled: true,
+          includeHidden: true,
+        }),
+        raw.listChannels({
+          mode: "recent",
+          includeInactive: true,
+          includeHidden: true,
+        }),
         raw.getSetting<unknown>(TV_CCTV_STATE_KEY, emptyState()),
       ]).then(([all, current, recentRows, saved]) => {
         const state = readState(saved);
@@ -459,11 +476,13 @@ export function createTvRepository(raw: Repository): Repository {
     "deleteSource",
     "setSourceLanguages",
     "saveLookedUpLanguages",
+    "saveSourceEdit",
   ]);
   const changing = new Set<PropertyKey>([
     "importSource",
     "refreshSource",
     "renameSource",
+    "saveSourceEdit",
     "setSourceEnabled",
     "deleteSource",
     "setSourceLanguages",

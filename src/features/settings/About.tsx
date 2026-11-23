@@ -1,5 +1,5 @@
 import { t } from "../../i18n/core";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
@@ -9,9 +9,7 @@ import { colors, sizes, styles, type } from "../../theme";
 import { RISK } from "../common/confirm";
 import { Chevron, SettingRow } from "./SettingRows";
 import { SettingIcon } from "./SettingIcon";
-
-export const versionLabel = () =>
-  t("版本 {value0}", { value0: Constants.expoConfig?.version ?? t("未知") });
+import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
 
 /**
  * 将应用其它位置无法当场说明的事项放入折叠分组。
@@ -94,6 +92,10 @@ function Section({
 
 export function About() {
   const [open, setOpen] = useState(false);
+  const panel = useRef<UpdatePanelHandle>(null);
+  const back = () => {
+    if (!panel.current?.back()) setOpen(false);
+  };
   return (
     <>
       <SettingRow
@@ -106,15 +108,19 @@ export function About() {
       <ScreenModal
         visible={open}
         animationType="slide"
-        onRequestClose={() => setOpen(false)}
+        onRequestClose={back}
       >
         <SafeAreaView
           style={styles.screen}
           edges={["top", "bottom", "left", "right"]}
         >
-          <BackBar title={t("静看 TV")} onBack={() => setOpen(false)} />
+          <BackBar title={t("关于静看 TV")} onBack={back} />
           <ScrollView contentContainerStyle={styles.content}>
-            <Text style={styles.muted}>{versionLabel()}</Text>
+            {open ? (
+              <View style={styles.card}>
+                <UpdatePanel ref={panel} />
+              </View>
+            ) : null}
             <View>
               {SECTIONS.map((section) => (
                 <Section key={section.title} {...section} />

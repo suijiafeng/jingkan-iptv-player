@@ -1,4 +1,4 @@
-import { cleanUnreferenced } from "./channelSql";
+import { cleanUnreferenced, VISIBLE_CHANNEL } from "./channelSql";
 import { RepositoryError, type SqlExecutor } from "./sql";
 
 /**
@@ -24,7 +24,7 @@ export async function toggleFavorite(
   if (favorite) {
     const active = await tx.getFirstAsync<{ id: string }>(
       `SELECT c.id FROM channels c JOIN sources s ON s.id = c.sourceId
-       WHERE c.groupKey = ? AND c.active = 1 AND s.enabled = 1 LIMIT 1`,
+       WHERE c.groupKey = ? AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL} LIMIT 1`,
       [channel.groupKey],
     );
     if (!active) throw new RepositoryError("channel_missing");
@@ -51,7 +51,7 @@ export async function recordRecent(
     groupKey: string;
   }>(
     `SELECT c.id, c.groupKey FROM channels c JOIN sources s ON s.id = c.sourceId
-     WHERE c.id = ? AND c.active = 1 AND s.enabled = 1`,
+     WHERE c.id = ? AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}`,
     [channelId],
   );
   if (!channel) return;
