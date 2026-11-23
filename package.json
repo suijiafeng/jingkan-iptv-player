@@ -35,6 +35,13 @@
     "@react-native-tvos/config-tv": "0.1.7"
   },
   "main": "expo-router/entry",
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": ["expo-video"]
+      }
+    }
+  },
   "scripts": {
     "postinstall": "node scripts/patch-android-video.cjs",
     "test": "node --test --test-isolation=none tests/*.test.cjs",

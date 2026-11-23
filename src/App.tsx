@@ -29,6 +29,7 @@ import { styles as theme } from "./theme";
 import { useAutoAvailabilityCheck } from "./features/channel/useAutoAvailabilityCheck";
 import { useChannelFilters } from "./features/channel/useChannelFilters";
 import { SettingsScreen } from "./features/settings/SettingsScreen";
+import { hideDiagnostics } from "./features/settings/diagnosticAccess";
 import {
   type HeaderProps,
   type ListTab,
@@ -56,6 +57,7 @@ import { FirstRunGuide } from "./features/guide/FirstRunGuide";
  */
 export default function App() {
   useLanguage();
+  useEffect(() => hideDiagnostics, []);
   const [error, setError] = useState(""),
     [tab, setTab] = useState<Tab>("all"),
     [manage, setManage] = useState(false),
@@ -182,8 +184,6 @@ export default function App() {
       channels,
       paused: (!!playing && !playerMini) || !!rename || manage,
       remoteAllowed: settings.remoteAllowed && !settings.revokePending,
-      mobileWarning: settings.mobileWarning,
-      mobileAccepted: settings.mobileAccepted,
       repo,
       onFinished: changed,
       onError: setError,
@@ -373,19 +373,10 @@ export default function App() {
             artworkRevokePending={settings.artworkRevokePending}
             onRetryArtworkRevoke={() => void settings.changeArtwork(false)}
             onArtworkChange={(value) => void settings.changeArtwork(value)}
-            mobileWarning={settings.mobileWarning}
             onManageSources={openSources}
             onRevoke={() => void controls.revoke()}
             onAllowRemote={() => void settings.guardRemote()}
-            onMobileWarningChange={(value) =>
-              settings.saveToggle("mobileWarning", value)
-            }
             miniPlayer={settings.miniPlayer}
-            backgroundPlayback={settings.backgroundPlayback}
-            backgroundSaving={settings.backgroundSaving}
-            onBackgroundPlaybackChange={(value) =>
-              void settings.changeBackgroundPlayback(value)
-            }
             onMiniPlayerChange={(value) =>
               settings.saveToggle("miniPlayer", value)
             }

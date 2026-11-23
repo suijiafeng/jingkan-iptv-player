@@ -8,16 +8,14 @@ import { useEffect, useRef, useState } from "react";
 import * as Network from "expo-network";
 import { openRepository, Repository } from "../../data/repository";
 import { ImportIOError } from "../../data/importIO";
-import { confirm } from "../common/confirm";
 import { askConsent } from "../common/ConsentDialog";
 import { networkConsentRequest } from "../common/NetworkConsentDialog";
-import { ARTWORK_CONSENT, BACKGROUND_CONSENT } from "../common/consents";
+import { ARTWORK_CONSENT } from "../common/consents";
 import { isOffline, mightUseMobileData } from "../player/playbackController";
 import type { Tab } from "../channel/ChannelListParts";
 
 /** 布尔设置立即显示新值，保存失败时回退。 */
-export type SavedToggleKey =
-  "mobileWarning" | "miniPlayer" | "backgroundPlayback";
+export type SavedToggleKey = "miniPlayer" | "backgroundPlayback";
 
 /**
  * 打开本地数据库，并持有设置与网络许可；
@@ -34,32 +32,20 @@ export function useAppSettings({
     [startupAttempt, setStartupAttempt] = useState(0),
     [remoteAllowed, setRemoteAllowed] = useState(false),
     [revokePending, setRevokePending] = useState(false),
-    [mobileWarning, setMobileWarning] = useState(true),
-    // 默认开启；关闭后再打开时会再次征求许可。
+    // 保留已保存的后台播放偏好。
     [backgroundPlayback, setBackgroundPlayback] = useState(true),
-    [backgroundSaving, setBackgroundSaving] = useState(false),
     // 离开播放器时，将其停靠为小浮窗。
     [miniPlayer, setMiniPlayer] = useState(true),
     [artworkAllowed, setArtworkAllowed] = useState(false),
     [artworkSaving, setArtworkSaving] = useState(false),
     [artworkRevokePending, setArtworkRevokePending] = useState(false),
-    [guideVisible, setGuideVisible] = useState(false),
-    // 一次确认覆盖当前可能计费的连接，重新连上 Wi-Fi 后重置。
-    [mobileAccepted, setMobileAcceptedState] = useState(false);
+    [guideVisible, setGuideVisible] = useState(false);
   const mounted = useRef(true),
-    // 供同一任务中紧接知情确认执行的检查读取，早于
-    // 重新渲染才会让它们拿到新状态。
-    mobileAcceptedRef = useRef(false),
     preserveTabOnReload = useRef(false),
     remoteRef = useRef(false),
     // 撤销许可时递增；基于旧许可世代启动的异步任务会停止。
     permissionEpoch = useRef(0),
     artworkMutation = useRef(false);
-
-  const setMobileAccepted = (accepted: boolean) => {
-    mobileAcceptedRef.current = accepted;
-    setMobileAcceptedState(accepted);
-  };
 
   useEffect(() => {
     mounted.current = true;
@@ -68,7 +54,6 @@ export function useAppSettings({
       .then(async (opened) => {
         const language = await opened.getSetting(LANGUAGE_SETTING, "system");
         const allowed = await opened.getSetting("remoteAllowed", false);
-        const warning = await opened.getSetting("mobileWarning", true);
         const background = await opened.getSetting("backgroundPlayback", true);
         const docking = await opened.getSetting("miniPlayer", true);
         const artwork = await opened.getSetting("artworkAllowed", false);
@@ -81,7 +66,6 @@ export function useAppSettings({
           setLanguagePreference(parseLanguagePreference(language));
           remoteRef.current = allowed;
           setRemoteAllowed(allowed);
-          setMobileWarning(warning);
           setBackgroundPlayback(background);
           setMiniPlayer(docking);
           setArtworkAllowed(artwork);
@@ -109,14 +93,6 @@ export function useAppSettings({
     };
   }, [startupAttempt, setError, setTab]);
 
-  useEffect(() => {
-    const subscription = Network.addNetworkStateListener((network) => {
-      if (!isOffline(network) && !mightUseMobileData(network))
-        setMobileAccepted(false);
-    });
-    return () => subscription.remove();
-  }, []);
-
   const guardRemote = async (signal?: AbortSignal) => {
     if (signal?.aborted) return false;
     if (remoteRef.current) return true;
@@ -125,15 +101,10 @@ export function useAppSettings({
       return false;
     }
     const epoch = permissionEpoch.current;
-    // 使用移动数据时，联网许可也涵盖流量提醒，只询问一次
-    // 首次播放只需要一次确认，避免连续询问两次。
+    // 在节目来源联网许可中一并说明移动数据消耗。
     const network = await Network.getNetworkStateAsync().catch(() => null);
     const cellular =
-      mobileWarning &&
-      !mobileAcceptedRef.current &&
-      !!network &&
-      !isOffline(network) &&
-      mightUseMobileData(network);
+      !!network && !isOffline(network) && mightUseMobileData(network);
     const accepted =
       (await askConsent(networkConsentRequest(cellular))) === "allow";
     if (
@@ -153,7 +124,6 @@ export function useAppSettings({
     if (epoch !== permissionEpoch.current || !mounted.current) return false;
     remoteRef.current = true;
     setRemoteAllowed(true);
-    if (cellular) setMobileAccepted(true);
     return true;
   };
 
@@ -162,23 +132,6 @@ export function useAppSettings({
     if (signal?.aborted) return false;
     if (isOffline(network))
       throw new ImportIOError(t("当前没有可用网络，请连接后重试"));
-    // 与播放采用相同规则：VPN 或未知网络也可能按流量计费。
-    if (
-      mobileWarning &&
-      !mobileAcceptedRef.current &&
-      mightUseMobileData(network)
-    ) {
-      const accepted = await confirm(
-        t("可能使用移动数据？"),
-        t(
-          "下载节目单或播放直播会消耗流量。确认后，在连回 Wi-Fi 之前不再询问。",
-        ),
-        t("继续"),
-      );
-      if (signal?.aborted) return false;
-      if (accepted) setMobileAccepted(true);
-      return accepted;
-    }
     return true;
   };
 
@@ -220,7 +173,6 @@ export function useAppSettings({
   };
 
   const toggleSetters: Record<SavedToggleKey, (value: boolean) => void> = {
-    mobileWarning: setMobileWarning,
     backgroundPlayback: setBackgroundPlayback,
     miniPlayer: setMiniPlayer,
   };
@@ -231,26 +183,6 @@ export function useAppSettings({
       setValue(!value);
       setError(t("设置未保存，请重试"));
     });
-  };
-
-  const changeBackgroundPlayback = async (enabled: boolean) => {
-    if (!repo || backgroundSaving || enabled === backgroundPlayback) return;
-    if (enabled) {
-      const accepted = (await askConsent(BACKGROUND_CONSENT)) === "allow";
-      if (!accepted || !mounted.current) return;
-    }
-    setBackgroundSaving(true);
-    setBackgroundPlayback(enabled);
-    try {
-      await repo.setSetting("backgroundPlayback", enabled);
-    } catch {
-      if (mounted.current) {
-        setBackgroundPlayback(!enabled);
-        setError(t("后台播放设置未保存，请重试"));
-      }
-    } finally {
-      if (mounted.current) setBackgroundSaving(false);
-    }
   };
 
   /** 先在内存中撤销联网许可，阻止任何新联网操作。 */
@@ -283,9 +215,7 @@ export function useAppSettings({
   const resetToDefaults = () => {
     setLanguagePreference("system");
     setRevokePending(false);
-    setMobileWarning(true);
     setBackgroundPlayback(true);
-    setMobileAccepted(false);
     setMiniPlayer(true);
     setArtworkAllowed(false);
     setArtworkRevokePending(false);
@@ -304,11 +234,7 @@ export function useAppSettings({
     remoteAllowed,
     revokePending,
     setRevokePending,
-    mobileWarning,
     backgroundPlayback,
-    backgroundSaving,
-    mobileAccepted,
-    setMobileAccepted,
     miniPlayer,
     artworkAllowed,
     artworkSaving,
@@ -319,7 +245,6 @@ export function useAppSettings({
     checkNetwork,
     changeArtwork,
     saveToggle,
-    changeBackgroundPlayback,
     withdrawRemote,
     resetToDefaults,
     guideVisible,

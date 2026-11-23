@@ -2,6 +2,9 @@
 export const en = {
   检查更新: "Check for updates",
   当前版本: "Current version",
+  版本更新: "App updates",
+  版本更新说明: "Release notes",
+  暂无版本更新说明: "No release notes are available.",
   "更新服务尚未配置。": "The update service has not been configured.",
   "暂未发布可用更新，请稍后重试。":
     "No update has been published yet. Please try again later.",
@@ -233,6 +236,7 @@ export const en = {
     "Unencrypted HTTP content may be viewed or modified in transit",
   "当前可能在用移动数据，会消耗流量":
     "You may be using mobile data; network requests will consume data",
+  使用移动网络时可能产生流量费用: "Mobile networks may incur data charges",
   随时可在设置里撤销: "You can revoke access in Settings at any time",
   不用了: "Not now",
   允许: "Allow",
@@ -298,7 +302,6 @@ export const en = {
   "删除未完成，请重试": "Deletion did not finish. Please try again.",
   "来源已停用，播放已停止": "Source disabled. Playback stopped.",
   "来源未能启用，请重试": "Could not enable source. Please try again.",
-  "暂不可播放 · {value0}": "Currently unavailable · {value0}",
   "来源已停用 · {value0}": "Source disabled · {value0}",
   启用来源: "Enable source",
   "正在启用…": "Enabling…",
@@ -434,7 +437,6 @@ export const en = {
   暂无法判断地区: "Region could not be determined",
   "依据：手机地区与时区设置": "Based on device region and time zone",
   手机地区与时区不一致: "Device region and time zone do not match",
-  手动选择: "Selected manually",
   "识别为{value0}，节目单中无该地区频道":
     "Detected {value0}, but this playlist has no channels from that region",
   "地区偏好读取未完成，暂显示全部":
@@ -458,8 +460,8 @@ export const en = {
   "JSON 备份包含节目来源、频道、收藏及部分偏好，不包含最近播放记录和联网、台标许可。备份未加密，可能包含完整地址与访问令牌，请妥善保管。当前备份导出仅支持 Android。":
     "JSON backups contain sources, channels, favorites and some preferences, but exclude watch history and network/logo permissions. Backups are unencrypted and may contain full URLs and access tokens. Keep them secure. Backup export is currently supported on Android only.",
   后台播放: "Background playback",
-  "后台播放默认开启。播放时切换应用或锁屏后，仍可继续播放并显示系统媒体控制，会持续耗电并消耗网络流量；可在设置中关闭。实际行为受系统限制影响。":
-    "Background playback is enabled by default. Playback and system media controls can continue when switching apps or locking the screen, using battery and network data. You can turn this off in Settings. System restrictions may affect behavior.",
+  "后台播放默认开启。播放时切换应用或锁屏后，仍可继续播放并显示系统媒体控制，会持续耗电并消耗网络流量。实际行为受系统限制影响。":
+    "Background playback is enabled by default. Playback and system media controls can continue when switching apps or locking the screen, using battery and network data. System restrictions may affect behavior.",
   联网说明: "Network access",
   "台标、地区与语言": "Logos, region and languages",
   "台标默认关闭，开启前会单独征求同意。应用仅接受 HTTPS 台标地址；服务器重定向后无法保证全程加密。台标缺失或加载失败时显示频道首字。":
@@ -503,6 +505,7 @@ export const en = {
   "清除诊断日志？": "Clear diagnostic logs?",
   "{value0} 份": "{value0} sources",
   联网与隐私: "Network and privacy",
+  播放与联网: "Playback and network",
   节目来源联网: "Source network access",
   撤销未保存: "Revocation not saved",
   已允许: "Allowed",

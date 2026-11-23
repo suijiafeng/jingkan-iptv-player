@@ -20,19 +20,3 @@ export const ARTWORK_CONSENT: ConsentRequest<"deny" | "allow"> = {
   ],
   dismissValue: "deny",
 };
-
-export const BACKGROUND_CONSENT: ConsentRequest<"deny" | "allow"> = {
-  title: "允许后台播放？",
-  points: [
-    "切走或锁屏后继续联网播放",
-    "持续耗电并使用流量",
-    "随时可在设置里关闭",
-  ],
-  details:
-    "切换应用或锁屏后仍会继续联网播放，并显示系统媒体控制；这会持续耗电和使用流量。",
-  actions: [
-    { label: "不用了", value: "deny" },
-    { label: "允许后台播放", value: "allow" },
-  ],
-  dismissValue: "deny",
-};

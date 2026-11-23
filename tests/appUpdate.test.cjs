@@ -113,6 +113,25 @@ test("更新清单严格区分phone/TV，以实际versionCode判断更新并检�
   );
 });
 
+test("发布说明可用于当前版本，旧版本说明不会显示为当前说明", async () => {
+  let versionCode = 8;
+  const { controller } = fixture({
+    getInstalledInfo: async () => ({ ...installed, versionCode }),
+  });
+  await controller.check();
+  assert.equal(controller.getSnapshot().phase, "current");
+  assert.equal(controller.getSnapshot().release, undefined);
+  assert.deepEqual(controller.getSnapshot().publishedNotes, {
+    version: "1.0.6",
+    releaseNotes: "改进播放体验。",
+  });
+
+  versionCode = 9;
+  await controller.check();
+  assert.equal(controller.getSnapshot().phase, "current");
+  assert.equal(controller.getSnapshot().publishedNotes, undefined);
+});
+
 test("损坏清单、错误平台、HTTP/凭据URL、无hash或异常体积不提供升级", () => {
   for (const patch of [
     { package: "com.jingkan.television" },

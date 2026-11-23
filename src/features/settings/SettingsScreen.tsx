@@ -1,6 +1,7 @@
 import { LanguageSettings } from "./LanguageSettings";
 import { t } from "../../i18n/core";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import Constants from "expo-constants";
 import { ScrollView, Switch } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BackBar, Button, ErrorNotice, Heading } from "../../components/ui";
@@ -14,6 +15,12 @@ import { SettingIcon } from "./SettingIcon";
 import { ScreenModal } from "../common/ScreenModal";
 import { DiagnosticSettings } from "./DiagnosticSettings";
 import { hasDiagnostics } from "./diagnostics";
+import {
+  pressDiagnosticVersion,
+  resetDiagnosticVersionPresses,
+  useDiagnosticAccess,
+} from "./diagnosticAccess";
+import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
 
 interface Props {
   repo?: Repository | null;
@@ -22,10 +29,6 @@ interface Props {
   sourceCount?: number;
   remoteAllowed: boolean;
   revokePending: boolean;
-  mobileWarning: boolean;
-  backgroundPlayback?: boolean;
-  backgroundSaving?: boolean;
-  onBackgroundPlaybackChange?: (value: boolean) => void;
   artworkAllowed: boolean;
   artworkSaving: boolean;
   artworkRevokePending: boolean;
@@ -34,7 +37,6 @@ interface Props {
   onManageSources: () => void;
   onRevoke: () => void;
   onAllowRemote: () => void;
-  onMobileWarningChange: (value: boolean) => void;
   miniPlayer: boolean;
   onMiniPlayerChange: (value: boolean) => void;
   onClearAll: () => Promise<void>;
@@ -46,9 +48,21 @@ interface Props {
 
 export function SettingsScreen(props: Props) {
   const [dataOpen, setDataOpen] = useState(false);
+  const [appInfoPage, setAppInfoPage] = useState<"about" | "update" | null>(
+    null,
+  );
+  const updatePanel = useRef<UpdatePanelHandle>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const diagnosticsVisible = useDiagnosticAccess();
+  const versionTitle = t("当前版本");
+  const version = Constants.expoConfig?.version ?? "—";
   const [backupBusy, setBackupBusy] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const closeAppInfo = () => {
+    if (appInfoPage === "update" && updatePanel.current?.back()) return;
+    resetDiagnosticVersionPresses();
+    setAppInfoPage(null);
+  };
   const closeData = () => {
     if (backupBusy || clearing) return;
     props.onDismissDataError();
@@ -68,7 +82,6 @@ export function SettingsScreen(props: Props) {
       ]}
     >
       <Heading title={t("设置")} />
-      <LanguageSettings repo={props.repo} />
       <SettingSection label={t("节目来源")}>
         <SettingRow
           title={t("管理节目来源")}
@@ -82,7 +95,7 @@ export function SettingsScreen(props: Props) {
           onPress={props.onManageSources}
         />
       </SettingSection>
-      <SettingSection label={t("联网与隐私")}>
+      <SettingSection label={t("播放与联网")}>
         <SettingRow
           title={t("节目来源联网")}
           icon={<SettingIcon name="network" />}
@@ -151,33 +164,6 @@ export function SettingsScreen(props: Props) {
           />
         )}
         <SettingRow
-          title={t("移动网络提醒")}
-          icon={<SettingIcon name="mobile" />}
-          trailing={
-            <Switch
-              accessibilityLabel={t("移动网络提醒")}
-              value={props.mobileWarning}
-              trackColor={{ true: colors.accent }}
-              onValueChange={props.onMobileWarningChange}
-            />
-          }
-        />
-      </SettingSection>
-      <SettingSection label={t("播放")}>
-        <SettingRow
-          title={t("后台播放")}
-          icon={<SettingIcon name="background" />}
-          trailing={
-            <Switch
-              accessibilityLabel={t("后台播放")}
-              value={props.backgroundPlayback ?? true}
-              disabled={props.backgroundSaving}
-              trackColor={{ true: colors.accent }}
-              onValueChange={props.onBackgroundPlaybackChange}
-            />
-          }
-        />
-        <SettingRow
           title={t("应用内浮窗")}
           icon={<SettingIcon name="floating" />}
           trailing={
@@ -191,6 +177,7 @@ export function SettingsScreen(props: Props) {
         />
       </SettingSection>
       <SettingSection label={t("资料与应用")}>
+        <LanguageSettings repo={props.repo} />
         <SettingRow
           title={t("数据管理")}
           icon={<SettingIcon name="backup" />}
@@ -200,15 +187,56 @@ export function SettingsScreen(props: Props) {
             setDataOpen(true);
           }}
         />
-        {hasDiagnostics && (
+        <SettingRow
+          title={versionTitle}
+          icon={<SettingIcon name="version" />}
+          value={version}
+          accessibilityLabel={`${versionTitle} ${version}`}
+          trailing={<Chevron />}
+          onPress={() => setAppInfoPage("update")}
+        />
+        {diagnosticsVisible && (
           <SettingRow
             title={t("诊断日志")}
+            icon={<SettingIcon name="diagnostics" />}
             trailing={<Chevron />}
             onPress={() => setDiagnosticsOpen(true)}
           />
         )}
-        <About />
+        <SettingRow
+          title={t("关于静看 TV")}
+          icon={<SettingIcon name="about" />}
+          trailing={<Chevron />}
+          onPress={() => setAppInfoPage("about")}
+        />
       </SettingSection>
+      <ScreenModal
+        visible={appInfoPage !== null}
+        sheet={false}
+        animationType="slide"
+        onRequestClose={closeAppInfo}
+      >
+        <SafeAreaView
+          style={styles.screen}
+          edges={["top", "bottom", "left", "right"]}
+        >
+          <BackBar
+            title={t(appInfoPage === "update" ? "版本更新" : "关于静看 TV")}
+            onBack={closeAppInfo}
+          />
+          {appInfoPage === "about" && <About />}
+          {appInfoPage === "update" && (
+            <ScrollView contentContainerStyle={styles.content}>
+              <UpdatePanel
+                ref={updatePanel}
+                onVersionPress={
+                  hasDiagnostics ? pressDiagnosticVersion : undefined
+                }
+              />
+            </ScrollView>
+          )}
+        </SafeAreaView>
+      </ScreenModal>
       {diagnosticsOpen && (
         <DiagnosticSettings onClose={() => setDiagnosticsOpen(false)} />
       )}

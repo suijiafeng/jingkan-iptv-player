@@ -43,6 +43,7 @@ export function TvButton({
   active = false,
   disabled = false,
   buttonRef,
+  nextFocusLeft,
 }: {
   title: string;
   subtitle?: string;
@@ -57,6 +58,7 @@ export function TvButton({
   active?: boolean;
   disabled?: boolean;
   buttonRef?: Ref<ComponentRef<typeof View>>;
+  nextFocusLeft?: number;
 }) {
   const textScale = useContext(TvTextScaleContext);
   const scaledTitle = { fontSize: 15 * textScale };
@@ -70,6 +72,7 @@ export function TvButton({
       focusable={!disabled}
       disabled={disabled}
       hasTVPreferredFocus={preferred && !disabled}
+      nextFocusLeft={nextFocusLeft}
       onPress={onPress}
       onLongPress={onLongPress}
       onFocus={onFocus}

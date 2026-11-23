@@ -246,6 +246,7 @@ export function NativeAttempt({
           if (current()) controller.nativeEnded(attemptId);
         }),
         AppState.addEventListener("change", (state) => {
+          if (!live) return;
           if (state === "active" && exitTimer !== undefined) settleExit?.();
           if (state !== "active" && !controller.canContinueOutsideApp()) {
             // 在 React 提交控制器卸载之前，先同步暂停。
@@ -306,7 +307,13 @@ export function NativeAttempt({
       controller.setPictureInPicture(attemptId, false);
       sniff.abort();
       currentInstance.current = null;
-      subscriptions.forEach((subscription) => subscription.remove());
+      for (const subscription of subscriptions) {
+        try {
+          subscription.remove();
+        } catch {
+          controller.diagnostic("player_listener_remove_failed", attemptId);
+        }
+      }
       if (instance) {
         controller.diagnostic("player_release_begin", attemptId);
         media?.detach(instance);

@@ -91,6 +91,15 @@ export function useChannelListData({
     tabRef.current = tab;
   }, [tab]);
   const changed = useCallback(() => setRevision((current) => current + 1), []);
+  const sourceEnabledSaved = (id: string, enabled: boolean) => {
+    ++loadGeneration.current;
+    setSources((current) =>
+      current.map((source) =>
+        source.id === id ? { ...source, enabled } : source,
+      ),
+    );
+    changed();
+  };
 
   // 每一帧都重新发送，直到列表报告目标偏移；参见 scrollRestore。
   const restoreOffset = useCallback(
@@ -325,6 +334,7 @@ export function useChannelListData({
     hasCurrentList,
     sources,
     setSources,
+    sourceEnabledSaved,
     channels,
     setChannels,
     disabledFavorites,

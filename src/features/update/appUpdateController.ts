@@ -45,6 +45,7 @@ export interface UpdateState {
   phase: Phase;
   installed?: InstalledApp;
   release?: AppRelease;
+  publishedNotes?: Pick<AppRelease, "version" | "releaseNotes">;
   error?: string;
   retry?: "check" | "download" | "install";
   downloadedBytes: number;
@@ -158,6 +159,10 @@ export class AppUpdateController {
       this.set({
         phase: newer ? "available" : "current",
         release: newer ? release : undefined,
+        publishedNotes:
+          release.versionCode >= installed.versionCode
+            ? { version: release.version, releaseNotes: release.releaseNotes }
+            : undefined,
       });
     } catch (error) {
       if (task.current())

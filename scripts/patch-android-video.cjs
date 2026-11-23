@@ -168,18 +168,231 @@ function patchPlaybackServiceSource(source) {
   );
 }
 
+function guardServiceRegistration(source) {
+  let patched = replaceExact(
+    source,
+    "      if (destroyed || mediaSessions[player] != null) {",
+    "      if (destroyed || videoPlayer.isClosed || mediaSessions[player] != null) {",
+  );
+  patched = replaceExact(
+    patched,
+    "      val session = mediaSessions.remove(player)\n      session?.release()",
+    "      val session = mediaSessions.remove(player) ?: return@launch\n      session.release()",
+  );
+  return patched;
+}
+
+function patchPlaybackNotifications(source) {
+  let patched = replaceExact(
+    source,
+    "      hidePlayerNotification(player)\n      val session = mediaSessions.remove(player) ?: return@launch\n      session.release()",
+    `      val session = mediaSessions.remove(player) ?: return@launch
+      hidePlayerNotification(player)
+      if (mostRecentInteractionSession === session) {
+        mostRecentInteractionSession = null
+      }
+      session.release()`,
+  );
+  patched = replaceExact(
+    patched,
+    "      if (startInForegroundRequired && session.wantsToShowNotification()) {",
+    `      // Media3 can deliver an update after the old player is removed.
+      if (destroyed || mediaSessions[session.player] !== session) return@launch
+      if (startInForegroundRequired && session.wantsToShowNotification()) {`,
+  );
+  patched = replaceExact(
+    patched,
+    `
+    val notificationManager: NotificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      notificationManager.deleteNotificationChannel(CHANNEL_ID)
+    }
+`,
+    "",
+  );
+  return replaceExact(
+    patched,
+    "      notificationManager.createNotificationChannel(",
+    `      // Android posts foreground notifications asynchronously. The channel
+      // persists across player switches and service restarts.
+      notificationManager.createNotificationChannel(`,
+  );
+}
+
+function patchPlayerLifetime(source) {
+  let patched = replaceExact(
+    source,
+    "import java.lang.ref.WeakReference\n",
+    "import java.lang.ref.WeakReference\nimport java.util.concurrent.atomic.AtomicBoolean\n",
+  );
+  patched = replaceExact(
+    patched,
+    "  val serviceConnection = PlaybackServiceConnection(WeakReference(this), appContext)",
+    `  private val closing = AtomicBoolean()
+  internal val isClosed: Boolean get() = closing.get()
+  // Binding counts before onServiceConnected delivers its callback.
+  private var serviceBound = false
+  val serviceConnection = PlaybackServiceConnection(WeakReference(this), appContext)`,
+  );
+  const begin = patched.indexOf("  override fun close() {");
+  const end = patched.indexOf(
+    "\n  override fun sharedObjectDidRelease()",
+    begin,
+  );
+  if (begin < 0 || end < 0)
+    fail("Android video patch could not find player cleanup.");
+  patched =
+    patched.slice(0, begin) +
+    `  override fun close() {
+    if (!closing.compareAndSet(false, true)) return
+
+    // The view, service callbacks and ExoPlayer use the main looper. Keep
+    // cleanup on that looper and retain it across React context reloads.
+    GlobalScope.launch(Dispatchers.Main) {
+      val attached = currentVideoView
+      if (attached != null && attached.videoPlayer === this@VideoPlayer) {
+        changeVideoView(null)
+        attached.videoPlayer = null
+      }
+      keepScreenOnWhilePlaying = false
+      intervalUpdateClock.interval = 0L
+      synchronized(listeners) { listeners.clear() }
+
+      if (serviceBound) {
+        serviceBound = false
+        try {
+          appContext?.reactContext?.unbindService(serviceConnection)
+        } catch (_: IllegalArgumentException) {
+          // The React context may already have unbound the service on teardown.
+        }
+      }
+      serviceConnection.playbackServiceBinder?.service?.unregisterPlayer(player)
+      mediaSession.release()
+      VideoManager.unregisterVideoPlayer(this@VideoPlayer)
+      firstFrameEventGenerator.release()
+      player.removeListener(playerListener)
+      player.removeAnalyticsListener(analyticsListener)
+      player.release()
+      uncommittedSource = null
+      commitedSource = null
+    }
+  }
+` +
+    patched.slice(end);
+  patched = replaceExact(
+    patched,
+    "  fun prepare() {",
+    "  fun prepare() {\n    if (isClosed) return",
+  );
+  patched = replaceExact(
+    patched,
+    "    if (serviceConnection.playbackServiceBinder?.service != null) {",
+    "    if (isClosed) return false\n    if (serviceBound) {",
+  );
+  patched = replaceExact(
+    patched,
+    "    return serviceStarted",
+    "    serviceBound = serviceStarted\n    return serviceStarted",
+  );
+  patched = replaceExact(
+    patched,
+    "  private fun serviceSetShowNotification(showNotification: Boolean) {",
+    "  private fun serviceSetShowNotification(showNotification: Boolean) {\n    if (isClosed) return",
+  );
+  patched = replaceExact(
+    patched,
+    "  private fun sendEvent(event: PlayerEvent) {",
+    "  private fun sendEvent(event: PlayerEvent) {\n    if (isClosed) return",
+  );
+  return patched;
+}
+
+function patchQueuedPlayerCommands(source) {
+  let patched = replaceExact(
+    source,
+    "        appContext.mainQueue.launch {\n          ref.player.play()",
+    "        appContext.mainQueue.launch {\n          if (ref.isClosed) return@launch\n          ref.player.play()",
+  );
+  patched = replaceExact(
+    patched,
+    "        appContext.mainQueue.launch {\n          ref.player.pause()",
+    "        appContext.mainQueue.launch {\n          if (ref.isClosed) return@launch\n          ref.player.pause()",
+  );
+  patched = replaceExact(
+    patched,
+    "      ref.uncommittedSource = videoSource\n      ref.prepare()\n      promise?.resolve()",
+    `      if (ref.isClosed) {
+        promise?.resolve()
+        return@launch
+      }
+      try {
+        ref.uncommittedSource = videoSource
+        ref.prepare()
+        promise?.resolve()
+      } catch (error: Exception) {
+        if (promise == null) throw error
+        promise.reject("ERR_VIDEO_REPLACE", "Could not prepare the video source", error)
+      }`,
+  );
+  return replaceExact(
+    patched,
+    "    view.videoPlayer = player\n",
+    "    view.videoPlayer = player?.takeUnless { it.isClosed }\n",
+  );
+}
+
+function patchServiceConnection(source) {
+  return replaceExact(
+    source,
+    "    val player = player.get() ?: return\n",
+    "    val player = player.get()?.takeUnless { it.isClosed } ?: return\n",
+  );
+}
+
 const patches = [
   {
     file: "managers/AudioFocusManager.kt",
-    original: "650b80361503b474f53940b9ac3b7da47df9ea28244408b8bbd730939588eeb2",
+    original:
+      "650b80361503b474f53940b9ac3b7da47df9ea28244408b8bbd730939588eeb2",
     patched: "35737fde004eae139deb04715e9e064a1d9e8592b2558591243d588fd5b240a6",
     update: patchAudioFocusSource,
   },
   {
     file: "playbackService/ExpoVideoPlaybackService.kt",
-    original: "f7797529a1dfe7e8f076bf437b50f700c6fbf9c5d0a63432531eeb56c1b33155",
-    patched: "e2ccfddd0ed6158bd1d05a5e3be55e67bdefddd92653b0f399998fc016b58327",
-    update: patchPlaybackServiceSource,
+    original:
+      "f7797529a1dfe7e8f076bf437b50f700c6fbf9c5d0a63432531eeb56c1b33155",
+    previous: {
+      "e2ccfddd0ed6158bd1d05a5e3be55e67bdefddd92653b0f399998fc016b58327": (source) =>
+        patchPlaybackNotifications(guardServiceRegistration(source)),
+      "bfcc95c762ab7e65bb4343b0c4358215e00ced04fd96202569c6139889a8d9a3":
+        patchPlaybackNotifications,
+    },
+    patched: "944e1017ac929655969b6856aa7d45628bc82d9c0bb38cb0ccf4e0b0ed685ae9",
+    update: (source) =>
+      patchPlaybackNotifications(
+        guardServiceRegistration(patchPlaybackServiceSource(source)),
+      ),
+  },
+  {
+    file: "player/VideoPlayer.kt",
+    original:
+      "1d56ccd1c5483ff4d9148a926a84dd6a7d421a62fb76b3c0df5b6442cf7ae5a9",
+    patched: "1e99b09c29066935b43c4c3014ef6f9a27e236324c6ff116993a31418412daa0",
+    update: patchPlayerLifetime,
+  },
+  {
+    file: "VideoModule.kt",
+    original:
+      "85f677d7ea0697813050949ded63cf2bd7d4322538fc4ebfd0cdf93efa466d6e",
+    patched: "340f2204eff07215ad4431f5695f456683bd118ffa4f6f7241191483723f8ed0",
+    update: patchQueuedPlayerCommands,
+  },
+  {
+    file: "playbackService/PlaybackServiceConnection.kt",
+    original:
+      "235ae8a89a7b0c02b7e0d6c1bc5c6e911a1128b18b30b800f9a20e73318ddd56",
+    patched: "b6e954978b8d44c7a0a74ddbb7867b453fac237a7d5738d89d451aca120b4f15",
+    update: patchServiceConnection,
   },
 ];
 
@@ -203,14 +416,16 @@ function patchAndroidVideo() {
     const source = fs.readFileSync(filename, "utf8");
     const digest = hash(source);
     if (digest === patch.patched) continue;
-    if (digest !== patch.original)
+    const update =
+      digest === patch.original ? patch.update : patch.previous?.[digest];
+    if (!update)
       fail(`Unrecognized ${patch.file} for expo-video ${version}.`);
-    const updated = patch.update(source);
+    const updated = update(source);
     if (hash(updated) !== patch.patched)
       fail(`Android video patch output did not match reviewed ${patch.file}.`);
     changes.push({ filename, updated });
   }
-  // Validate every input and output before writing either file.
+  // Validate every input and output before writing any file.
   for (const { filename, updated } of changes)
     fs.writeFileSync(filename, updated, "utf8");
   return changes.length > 0;

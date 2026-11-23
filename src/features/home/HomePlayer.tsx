@@ -94,11 +94,7 @@ export function HomePlayer({
         onEnableBackgroundPlayback={() =>
           settings.saveToggle("backgroundPlayback", true)
         }
-        mobileWarning={settings.mobileWarning && !settings.mobileAccepted}
-        onMobileAccepted={() => settings.setMobileAccepted(true)}
-        onStopMobileReminders={() =>
-          settings.saveToggle("mobileWarning", false)
-        }
+        mobileWarning={false}
       />
       {playerMini && (
         <FloatingChrome

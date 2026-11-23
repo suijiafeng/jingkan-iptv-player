@@ -46,7 +46,7 @@ export function usePlayback({
   };
 
   /** 刷新或删除后，重新读取当前频道的来源。 */
-  const reconcilePlayingSources = async (current = playing) => {
+  const reconcilePlayingSources = async (current = currentPlaying.current) => {
     if (!repo) return;
     // 只使旧目录补全失效，不取消用户正在发出的新点播请求。
     const queueTask = ++queueGeneration.current;

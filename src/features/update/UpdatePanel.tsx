@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   AppState,
   Platform,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -60,10 +61,11 @@ export interface UpdatePanelHandle {
 interface UpdatePanelProps {
   tv?: boolean;
   compactTv?: boolean;
+  onVersionPress?: () => void;
 }
 
 export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
-  function UpdatePanel({ tv = false, compactTv = false }, ref) {
+  function UpdatePanel({ tv = false, compactTv = false, onVersionPress }, ref) {
     const scale = useContext(TvTextScaleContext);
     const [controller] = useState(
       () =>
@@ -189,11 +191,35 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     );
     const installed =
       state.installed?.versionName ?? Constants.expoConfig?.version ?? "—";
+    const versionStyle = !tv || compactTv ? body : muted;
+    const versionLabel = `${text("当前版本")} ${installed}`;
+    const version = onVersionPress ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={versionLabel}
+        onPress={onVersionPress}
+        style={({ focused }) => [
+          styles.versionButton,
+          tv && styles.tvVersionButton,
+          tv && focused && styles.versionFocused,
+        ]}
+      >
+        {({ focused }) => (
+          <Text
+            style={[versionStyle, tv && focused && styles.versionFocusedText]}
+          >
+            {versionLabel}
+          </Text>
+        )}
+      </Pressable>
+    ) : (
+      <Text style={versionStyle}>{versionLabel}</Text>
+    );
     if (tv && compactTv) {
       return (
         <View style={styles.compactContent}>
           <View style={styles.compactHeader}>
-            <Text style={body}>当前版本 {installed}</Text>
+            {version}
             {!state.error && state.phase !== "idle" ? (
               <View
                 style={styles.compactStatus}
@@ -270,9 +296,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     }
     return (
       <View style={styles.content}>
-        <Text style={muted}>
-          {text("当前版本")} {installed}
-        </Text>
+        {version}
         {!android ? (
           <Text style={body}>
             {text(
@@ -281,17 +305,19 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
           </Text>
         ) : (
           <>
-            <View style={styles.status} accessibilityLiveRegion="polite">
-              {(cancellable || state.phase === "installing") && (
-                <ActivityIndicator
-                  color={tv ? tvColors.accent : colors.accent}
-                />
-              )}
-              <Text style={body}>
-                {text(title)}
-                {release ? ` · ${release.version}` : ""}
-              </Text>
-            </View>
+            {(tv || state.phase !== "idle") && (
+              <View style={styles.status} accessibilityLiveRegion="polite">
+                {(cancellable || state.phase === "installing") && (
+                  <ActivityIndicator
+                    color={tv ? tvColors.accent : colors.accent}
+                  />
+                )}
+                <Text style={body}>
+                  {text(title)}
+                  {release ? ` · ${release.version}` : ""}
+                </Text>
+              </View>
+            )}
             {state.error ? (
               <Text
                 accessibilityRole="alert"
@@ -341,7 +367,10 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                   onPress={action}
                 />
               ) : (
-                <Button label={text(label)} onPress={action} />
+                <Button
+                  label={text(state.phase === "idle" ? "检查更新" : label)}
+                  onPress={action}
+                />
               )
             ) : tv ? (
               <View
@@ -356,10 +385,14 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                   {text("安装包大小")}{" "}
                   {(release.sizeBytes / 1048576).toFixed(1)} MB
                 </Text>
-                <Text style={body}>{text("更新说明")}</Text>
-                <Text style={muted}>
-                  {release.releaseNotes || text("此版本未提供更新说明。")}
-                </Text>
+                {tv && (
+                  <>
+                    <Text style={body}>{text("更新说明")}</Text>
+                    <Text style={muted}>
+                      {release.releaseNotes || text("此版本未提供更新说明。")}
+                    </Text>
+                  </>
+                )}
                 <Text style={muted}>
                   {text(
                     "更新会保留节目源、收藏和设置；安装需要你在系统页面确认。",
@@ -375,13 +408,37 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
             ) : null}
           </>
         )}
+        {!tv && (
+          <View style={styles.notes}>
+            <Text accessibilityRole="header" style={appStyles.heading}>
+              {text("版本更新说明")}
+            </Text>
+            {state.publishedNotes?.releaseNotes ? (
+              <>
+                <Text style={body}>{state.publishedNotes.version}</Text>
+                <Text style={muted}>{state.publishedNotes.releaseNotes}</Text>
+              </>
+            ) : (
+              <Text style={muted}>{text("暂无版本更新说明")}</Text>
+            )}
+          </View>
+        )}
       </View>
     );
   },
 );
 
 const styles = StyleSheet.create({
+  versionButton: { alignSelf: "flex-start" },
+  tvVersionButton: {
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  versionFocused: { backgroundColor: tvColors.focus },
+  versionFocusedText: { color: tvColors.ink },
   content: { gap: 12 },
+  notes: { gap: 8 },
   compactContent: { gap: 7 },
   compactHeader: { gap: 5 },
   compactStatus: {

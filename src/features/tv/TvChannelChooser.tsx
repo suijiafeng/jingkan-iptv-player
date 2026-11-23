@@ -1,5 +1,6 @@
-import { useContext, useMemo, useState } from "react";
+import { useCallback, useContext, useMemo, useState, type ComponentRef } from "react";
 import {
+  findNodeHandle,
   FlatList,
   type FlatListProps,
   Pressable,
@@ -103,6 +104,10 @@ export function TvChannelChooser({
   const [entryFocus, setEntryFocus] = useState(!focusSearch);
   const [searchPreferred, setSearchPreferred] = useState(focusSearch);
   const [channelListHeight, setChannelListHeight] = useState(0);
+  const [settingsFocusTag, setSettingsFocusTag] = useState<number>();
+  const setSettingsButton = useCallback((button: ComponentRef<typeof View> | null) => {
+    setSettingsFocusTag(button ? (findNodeHandle(button) ?? undefined) : undefined);
+  }, []);
   const rowHeight = Math.round(44 * scale);
   const entryKey =
     entryFocus && entry.category === category ? entry.id : undefined;
@@ -162,6 +167,7 @@ export function TvChannelChooser({
                             : choice.slice(6)
                       }
                       active={category === choice}
+                      nextFocusLeft={settingsFocusTag}
                       preferred={
                         entryFocus && !entry.id && entry.category === choice
                       }
@@ -182,6 +188,7 @@ export function TvChannelChooser({
                 <View style={styles.settingsEntry}>
                   <TvButton
                     title="搜索"
+                    nextFocusLeft={settingsFocusTag}
                     preferred={searchPreferred}
                     onFocus={() => {
                       setSearchPreferred(false);
@@ -193,6 +200,7 @@ export function TvChannelChooser({
                   />
                   <TvButton
                     title="设置"
+                    buttonRef={setSettingsButton}
                     onFocus={onActivity}
                     onPress={onSettings}
                     style={[styles.categoryButton, { minHeight: rowHeight }]}

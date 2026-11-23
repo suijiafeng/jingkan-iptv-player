@@ -1,20 +1,8 @@
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { t } from "../../i18n/core";
-import React, { useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenModal } from "../common/ScreenModal";
-import Constants from "expo-constants";
-import { BackBar } from "../../components/ui";
-import { colors, sizes, styles, type } from "../../theme";
+import { styles } from "../../theme";
 import { RISK } from "../common/confirm";
-import { Chevron, SettingRow } from "./SettingRows";
-import { SettingIcon } from "./SettingIcon";
-import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
 
-/**
- * 将应用其它位置无法当场说明的事项放入折叠分组。
- * 联网部分保留完整的知情许可说明，绝不缩减。
- */
 const SECTIONS: { title: string; paragraphs: string[] }[] = [
   {
     title: "关于播放器",
@@ -35,7 +23,7 @@ const SECTIONS: { title: string; paragraphs: string[] }[] = [
   {
     title: "后台播放",
     paragraphs: [
-      "后台播放默认开启。播放时切换应用或锁屏后，仍可继续播放并显示系统媒体控制，会持续耗电并消耗网络流量；可在设置中关闭。实际行为受系统限制影响。",
+      "后台播放默认开启。播放时切换应用或锁屏后，仍可继续播放并显示系统媒体控制，会持续耗电并消耗网络流量。实际行为受系统限制影响。",
     ],
   },
   { title: "联网说明", paragraphs: [RISK] },
@@ -55,97 +43,27 @@ const SECTIONS: { title: string; paragraphs: string[] }[] = [
   },
 ];
 
-function Section({
-  title,
-  paragraphs,
-}: {
-  title: string;
-  paragraphs: string[];
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={aboutStyles.section}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t(title)}
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((value) => !value)}
-        style={({ pressed }) => [
-          aboutStyles.sectionHeader,
-          pressed && { opacity: 0.7 },
-        ]}
-      >
-        <Text style={[styles.body, aboutStyles.sectionTitle]}>{t(title)}</Text>
-        <Text style={aboutStyles.arrow} accessible={false}>
-          {open ? "▲" : "▼"}
-        </Text>
-      </Pressable>
-      {open &&
-        paragraphs.map((paragraph) => (
-          <Text key={paragraph} style={styles.muted}>
-            {t(paragraph)}
-          </Text>
-        ))}
-    </View>
-  );
-}
-
 export function About() {
-  const [open, setOpen] = useState(false);
-  const panel = useRef<UpdatePanelHandle>(null);
-  const back = () => {
-    if (!panel.current?.back()) setOpen(false);
-  };
   return (
-    <>
-      <SettingRow
-        title={t("关于静看 TV")}
-        icon={<SettingIcon name="about" />}
-        value={Constants.expoConfig?.version}
-        trailing={<Chevron />}
-        onPress={() => setOpen(true)}
-      />
-      <ScreenModal
-        visible={open}
-        animationType="slide"
-        onRequestClose={back}
-      >
-        <SafeAreaView
-          style={styles.screen}
-          edges={["top", "bottom", "left", "right"]}
-        >
-          <BackBar title={t("关于静看 TV")} onBack={back} />
-          <ScrollView contentContainerStyle={styles.content}>
-            {open ? (
-              <View style={styles.card}>
-                <UpdatePanel ref={panel} />
-              </View>
-            ) : null}
-            <View>
-              {SECTIONS.map((section) => (
-                <Section key={section.title} {...section} />
-              ))}
-            </View>
-          </ScrollView>
-        </SafeAreaView>
-      </ScreenModal>
-    </>
+    <ScrollView contentContainerStyle={aboutStyles.content}>
+      {SECTIONS.map(({ title, paragraphs }) => (
+        <View key={title} style={aboutStyles.section}>
+          <Text accessibilityRole="header" style={aboutStyles.sectionTitle}>
+            {t(title)}
+          </Text>
+          {paragraphs.map((paragraph) => (
+            <Text key={paragraph} style={styles.muted}>
+              {t(paragraph)}
+            </Text>
+          ))}
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 
 const aboutStyles = StyleSheet.create({
-  section: {
-    gap: 8,
-    paddingBottom: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
-  },
-  sectionHeader: {
-    minHeight: sizes.touch,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  sectionTitle: { flex: 1, fontWeight: "600" },
-  arrow: { ...type.body, color: colors.muted, paddingLeft: 12 },
+  content: { ...styles.content, gap: 20 },
+  section: { gap: 8 },
+  sectionTitle: { ...styles.body, fontWeight: "600" },
 });

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { Repository } from "../../data/repository";
 import type { Source } from "../../domain/types";
+import { t } from "../../i18n/core";
 import { SourceFormModal } from "../source/SourceFormModal";
 import { EditSourceModal } from "../source/EditSourceModal";
 import type { SourceEditDeps } from "../source/useSourceEdit";
@@ -40,7 +41,11 @@ export function SourceDialogs({
   /** 编辑页保存操作使用的联网许可和播放相关接口。 */
   editDeps: SourceEditDeps;
 }) {
-  const [sourceSaving, setSourceSaving] = useState<string | null>(null);
+  const [sourceSaving, setSourceSaving] = useState<
+    ReadonlyMap<string, { enabled: boolean }>
+  >(() => new Map());
+  const pendingSources = useRef(new Map<string, { enabled: boolean }>());
+  const saveQueue = useRef(Promise.resolve());
 
   // 编辑页从属于来源管理；管理页关闭时它也应关闭，
   // 例如从编辑页保存更新后，界面切换到了频道列表。
@@ -81,11 +86,25 @@ export function SourceDialogs({
         }}
         sourceSaving={sourceSaving}
         onEnabledChange={(source, enabled) => {
-          if (sourceSaving) return;
-          setSourceSaving(source.id);
-          void onSetSourceEnabled(source, enabled).finally(() =>
-            setSourceSaving(null),
-          );
+          const request = { enabled };
+          pendingSources.current.set(source.id, request);
+          setSourceSaving(new Map(pendingSources.current));
+          // Keep persistence and playback reconciliation in tap order.
+          saveQueue.current = saveQueue.current.then(async () => {
+            if (pendingSources.current.get(source.id) !== request) return;
+            try {
+              await onSetSourceEnabled(source, enabled);
+            } catch {
+              setError(
+                enabled ? t("来源未能启用，请重试") : t("来源未能停用，请重试"),
+              );
+            } finally {
+              if (pendingSources.current.get(source.id) === request) {
+                pendingSources.current.delete(source.id);
+                setSourceSaving(new Map(pendingSources.current));
+              }
+            }
+          });
         }}
       >
         <EditSourceModal

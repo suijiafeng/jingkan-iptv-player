@@ -1,16 +1,17 @@
 import React from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { colors } from "../../theme";
-import { HeadphonesIcon, PictureInPictureIcon } from "../player/playerIcons";
+import { PictureInPictureIcon } from "../player/playerIcons";
 
 type SettingIconName =
   | "sources"
+  | "diagnostics"
+  | "language"
   | "network"
   | "artwork"
-  | "mobile"
-  | "background"
   | "floating"
   | "backup"
+  | "version"
   | "about"
   | "clear";
 
@@ -26,7 +27,34 @@ export function SettingIcon({
   const fill = { backgroundColor: color };
   let shape: React.ReactNode;
   switch (name) {
+    case "language":
+      shape = (
+        <>
+          <Text
+            allowFontScaling={false}
+            style={[
+              iconStyles.languageGlyph,
+              iconStyles.languageHan,
+              { color },
+            ]}
+          >
+            文
+          </Text>
+          <Text
+            allowFontScaling={false}
+            style={[
+              iconStyles.languageGlyph,
+              iconStyles.languageLatin,
+              { color },
+            ]}
+          >
+            A
+          </Text>
+        </>
+      );
+      break;
     case "sources":
+    case "diagnostics":
       shape = (
         <>
           <View style={[iconStyles.document, line]} />
@@ -54,17 +82,6 @@ export function SettingIcon({
         </>
       );
       break;
-    case "mobile":
-      shape = [5, 9, 13, 17].map((height, index) => (
-        <View
-          key={height}
-          style={[iconStyles.signal, fill, { height, left: index * 5 + 1 }]}
-        />
-      ));
-      break;
-    case "background":
-      shape = <HeadphonesIcon size={20} color={color} />;
-      break;
     case "floating":
       shape = <PictureInPictureIcon size={20} color={color} />;
       break;
@@ -84,6 +101,13 @@ export function SettingIcon({
           <View style={[iconStyles.infoDot, fill]} />
           <View style={[iconStyles.infoStem, fill]} />
         </>
+      );
+      break;
+    case "version":
+      shape = (
+        <View style={[iconStyles.tag, line]}>
+          <View style={[iconStyles.tagHole, fill]} />
+        </View>
       );
       break;
     case "clear":
@@ -112,6 +136,15 @@ export function SettingIcon({
 }
 
 const iconStyles = StyleSheet.create({
+  languageGlyph: {
+    position: "absolute",
+    fontSize: 11,
+    lineHeight: 12,
+    fontWeight: "700",
+    includeFontPadding: false,
+  },
+  languageHan: { top: 0, left: 0 },
+  languageLatin: { bottom: 0, right: 0 },
   box: {
     width: 20,
     height: 20,
@@ -158,7 +191,6 @@ const iconStyles = StyleSheet.create({
     borderLeftWidth: 1.6,
     transform: [{ rotate: "45deg" }],
   },
-  signal: { position: "absolute", bottom: 1, width: 3, borderRadius: 1 },
   archive: {
     position: "absolute",
     left: 3,
@@ -194,6 +226,16 @@ const iconStyles = StyleSheet.create({
     borderRadius: 1,
   },
   infoStem: { position: "absolute", top: 9, left: 9, width: 2, height: 6 },
+  tag: {
+    width: 17,
+    height: 12,
+    borderRadius: 3,
+    borderWidth: 1.6,
+    justifyContent: "center",
+    paddingLeft: 2,
+    transform: [{ rotate: "-40deg" }],
+  },
+  tagHole: { width: 2.5, height: 2.5, borderRadius: 1.25 },
   bin: {
     position: "absolute",
     left: 4,

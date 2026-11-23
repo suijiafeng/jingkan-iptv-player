@@ -24,7 +24,7 @@ interface ManagerProps {
   onShow: () => void;
   onAdd: (kind: SourceKind) => void;
   onOpen: (source: Source) => void;
-  sourceSaving?: string | null;
+  sourceSaving: ReadonlyMap<string, { enabled: boolean }>;
   onEnabledChange: (source: Source, enabled: boolean) => void;
   /** 从这里打开的页面；iOS 只能从当前弹层呈现它们。 */
   children?: ReactNode;
@@ -36,32 +36,52 @@ interface ManagerProps {
  */
 export function SourceManagerModal(props: ManagerProps) {
   const { sources } = props;
+  const [groupOrder, setGroupOrder] = useState<ReadonlyMap<string, number>>();
   const subscriptions = useMemo(
-    () => groupSourceSubscriptions(sources),
-    [sources],
+    () => groupSourceSubscriptions(sources, groupOrder),
+    [sources, groupOrder],
   );
   const [expanded, setExpanded] = useState<string | null>(null);
   const labels = useMemo(() => sourceChoiceLabels(sources), [sources]);
-  const card = (source: Source) => (
-    <SourceCard
-      key={source.id}
-      label={labels.get(source.id) ?? source.name}
-      source={source}
-      saving={props.sourceSaving === source.id}
-      onOpen={() => props.onOpen(source)}
-      onEnabledChange={(enabled) => props.onEnabledChange(source, enabled)}
-    />
-  );
+  const close = () => {
+    setGroupOrder(undefined);
+    props.onClose();
+  };
+  const card = (source: Source) => {
+    const pending = props.sourceSaving.get(source.id);
+    return (
+      <SourceCard
+        key={source.id}
+        label={labels.get(source.id) ?? source.name}
+        source={pending ? { ...source, enabled: pending.enabled } : source}
+        saving={pending !== undefined}
+        onOpen={() => props.onOpen(source)}
+        onEnabledChange={(enabled) => props.onEnabledChange(source, enabled)}
+      />
+    );
+  };
   return (
     <ScreenModal
       visible={props.visible}
       animationType="slide"
-      onRequestClose={props.onClose}
-      onShow={props.onShow}
+      onRequestClose={close}
+      onShow={() => {
+        // Reopening can pick a new primary. While visible, keep rows in place.
+        const order = new Map<string, number>();
+        for (const { source, duplicates } of groupSourceSubscriptions(
+          sources,
+        )) {
+          [source, ...duplicates].forEach((item, index) =>
+            order.set(item.id, index),
+          );
+        }
+        setGroupOrder(order);
+        props.onShow();
+      }}
       onDismiss={props.onDismiss}
     >
       <SafeAreaView style={styles.screen}>
-        <BackBar title={t("节目来源")} onBack={props.onClose} />
+        <BackBar title={t("节目来源")} onBack={close} />
         <ScrollView
           contentContainerStyle={[styles.content, managerStyles.content]}
         >

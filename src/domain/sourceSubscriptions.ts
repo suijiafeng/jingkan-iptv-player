@@ -19,6 +19,7 @@ export interface SourceSubscriptionGroup {
 /** 同址的历史配置留在组内。优先展示已启用、添加最早的配置。 */
 export function groupSourceSubscriptions(
   sources: readonly Source[],
+  visibleOrder?: ReadonlyMap<string, number>,
 ): SourceSubscriptionGroup[] {
   const groups = new Map<string, Source[]>();
   for (const source of sources) {
@@ -32,6 +33,8 @@ export function groupSourceSubscriptions(
   return [...groups.values()].map((rows) => {
     rows.sort(
       (left, right) =>
+        (visibleOrder?.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
+          (visibleOrder?.get(right.id) ?? Number.MAX_SAFE_INTEGER) ||
         Number(right.enabled) - Number(left.enabled) ||
         left.createdAt - right.createdAt ||
         (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),

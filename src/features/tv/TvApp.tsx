@@ -18,6 +18,7 @@ import type { Channel, Source } from "../../domain/types";
 import { setLanguagePreference } from "../../i18n/core";
 import { sourceGroupKey } from "../player/sourceFailover";
 import { logDiagnostic } from "../settings/diagnostics";
+import { hideDiagnostics } from "../settings/diagnosticAccess";
 import { TvChannelChooser } from "./TvChannelChooser";
 import { TvChannelSearch, type TvChannelSearchHandle } from "./TvChannelSearch";
 import {
@@ -792,6 +793,7 @@ export default function TvApp() {
                   style={styles.exitButton}
                   onPress={() => {
                     setLayer("closed");
+                    hideDiagnostics();
                     BackHandler.exitApp();
                   }}
                 />

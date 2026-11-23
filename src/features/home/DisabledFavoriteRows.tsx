@@ -1,41 +1,11 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Button } from "../../components/ui";
 import { ChannelLogo } from "../../components/ChannelLogo";
 import { channelTitle } from "../../domain/channelLabels";
 import type { Channel } from "../../domain/types";
 import { t } from "../../i18n/core";
 import { colors, sizes, styles, type } from "../../theme";
-
-export function DisabledFavoritesHeader({
-  count,
-  expanded,
-  height,
-  onToggle,
-}: {
-  count: number;
-  expanded: boolean;
-  height: number;
-  onToggle: () => void;
-}) {
-  const label = t("暂不可播放 · {value0}", { value0: count });
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ expanded }}
-      onPress={onToggle}
-      style={({ pressed }) => [
-        rowStyles.header,
-        { height },
-        pressed && { opacity: 0.7 },
-      ]}
-    >
-      <Text style={rowStyles.headerText}>{label}</Text>
-      <View style={[rowStyles.chevron, expanded && rowStyles.chevronOpen]} />
-    </Pressable>
-  );
-}
 
 export function DisabledFavoriteRow({
   channel,
@@ -78,24 +48,6 @@ export function DisabledFavoriteRow({
 }
 
 const rowStyles = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
-  },
-  headerText: { ...type.rowTitle, flex: 1, color: colors.muted },
-  chevron: {
-    width: 9,
-    height: 9,
-    borderTopWidth: 2,
-    borderRightWidth: 2,
-    borderColor: colors.muted,
-    transform: [{ rotate: "45deg" }],
-  },
-  chevronOpen: { transform: [{ rotate: "135deg" }] },
   channel: {
     flexDirection: "row",
     alignItems: "center",

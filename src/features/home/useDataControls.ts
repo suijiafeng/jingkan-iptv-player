@@ -86,7 +86,7 @@ export function useDataControls({
   };
 
   const setSourceEnabled = async (source: Source, enabled: boolean) => {
-    if (!repo || source.enabled === enabled) return;
+    if (!repo) return;
     setError("");
     if (!enabled) {
       importer.cancelTask();
@@ -95,6 +95,7 @@ export function useDataControls({
     }
     try {
       await repo.setSourceEnabled(source.id, enabled);
+      list.sourceEnabledSaved(source.id, enabled);
       if (!enabled) {
         filters.forgetSource(source.id);
         try {
@@ -104,7 +105,6 @@ export function useDataControls({
           setError(t("来源已停用，播放已停止"));
         }
       }
-      list.changed();
     } catch {
       setError(enabled ? t("来源未能启用，请重试") : t("来源未能停用，请重试"));
     }

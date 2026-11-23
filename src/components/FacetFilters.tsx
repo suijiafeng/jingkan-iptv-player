@@ -51,32 +51,32 @@ export function FacetFilters({
   tabsOnly = false,
   testID = "facet-filters",
 }: FacetFiltersProps) {
-  const [open, setOpen] = useState<FacetKind | null>(null);
-  const [anchor, setAnchor] = useState({ x: 16, y: 60, height: 56 });
-  const bar = useRef<React.ElementRef<typeof View>>(null);
-  const measureGeneration = useRef(0);
+  const [dropdown, setDropdown] = useState<{
+    kind: FacetKind;
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+  } | null>(null);
+  const triggers = useRef<
+    Partial<Record<FacetKind, React.ComponentRef<typeof View>>>
+  >({});
   const { width, height } = useWindowDimensions();
-  const dismiss = () => {
-    measureGeneration.current += 1;
-    setOpen(null);
-  };
-  const toggle = (kind: FacetKind) => {
+  const open = dropdown?.kind ?? null;
+  const dismiss = () => setDropdown(null);
+  const showDropdown = (kind: FacetKind) => {
     Keyboard.dismiss();
-    if (open === kind) {
-      dismiss();
-      return;
-    }
-    const generation = ++measureGeneration.current;
-    setOpen(kind);
-    bar.current?.measureInWindow((windowX, windowY, _width, measuredHeight) => {
-      if (generation !== measureGeneration.current) return;
-      if (
-        Number.isFinite(windowX) &&
-        Number.isFinite(windowY) &&
-        measuredHeight > 0
-      )
-        setAnchor({ x: windowX, y: windowY, height: measuredHeight });
-    });
+    triggers.current[kind]?.measureInWindow(
+      (windowX, windowY, triggerWidth, triggerHeight) => {
+        setDropdown({
+          kind,
+          left: windowX,
+          right: windowX + triggerWidth,
+          top: windowY,
+          bottom: windowY + triggerHeight,
+        });
+      },
+    );
   };
   const choose = (value: string | null) => {
     if (!open) return;
@@ -86,20 +86,20 @@ export function FacetFilters({
     if (kind === "country" || selected[kind] !== value)
       onChange({ ...selected, [kind]: value }, kind);
   };
-  const available = open ? [...new Set(options[OPTION_KEYS[open]])] : [];
-  const panelWidth = Math.max(1, Math.min(420, width - 32));
-  const panelHeight = Math.max(1, Math.min(440, height - 48));
-  const below = anchor.y + anchor.height + 6;
-  const desiredTop =
-    height - below - 24 >= Math.min(240, panelHeight)
-      ? below
-      : Math.max(24, anchor.y - panelHeight - 6);
-  // 旋转到较矮的屏幕后，仍保持此前测量的锚点可用。
-  const top = Math.max(
-    24,
-    Math.min(desiredTop, height - 24 - Math.min(240, panelHeight)),
-  );
-  const maxHeight = Math.max(1, Math.min(panelHeight, height - top - 24));
+  const choices = open ? [null, ...new Set(options[OPTION_KEYS[open]])] : [];
+  const menuWidth = Math.max(1, Math.min(260, width * 0.68, width - 32));
+  const below =
+    !dropdown || height - dropdown.bottom >= Math.min(180, dropdown.top);
+  const offset = dropdown
+    ? below
+      ? dropdown.bottom + 6
+      : height - dropdown.top + 6
+    : 0;
+  const menuLeft = dropdown
+    ? open === "language"
+      ? dropdown.right - menuWidth
+      : dropdown.left
+    : 16;
   const menuKinds = contentAsTabs
     ? KINDS.filter((kind) => kind !== "content")
     : KINDS;
@@ -109,7 +109,6 @@ export function FacetFilters({
   return (
     <View style={styles.column}>
       <View
-        ref={bar}
         testID={testID}
         style={[styles.bar, tabsOnly && styles.hidden]}
         collapsable={false}
@@ -117,11 +116,15 @@ export function FacetFilters({
         {menuKinds.map((kind) => (
           <Pressable
             key={kind}
+            ref={(view) => {
+              if (view) triggers.current[kind] = view;
+              else delete triggers.current[kind];
+            }}
             testID={`${testID}-${kind}`}
             accessibilityRole="button"
             accessibilityLabel={`${t(LABELS[kind])}: ${facetLabel(kind, selected[kind])}`}
             accessibilityState={{ expanded: open === kind }}
-            onPress={() => toggle(kind)}
+            onPress={() => showDropdown(kind)}
             style={({ pressed }) => [
               styles.trigger,
               selected[kind] !== null && styles.selectedTrigger,
@@ -145,7 +148,7 @@ export function FacetFilters({
           animationType="fade"
           onRequestClose={dismiss}
         >
-          {open && (
+          {dropdown && open && (
             <View
               accessibilityViewIsModal
               style={styles.overlay}
@@ -161,41 +164,38 @@ export function FacetFilters({
                 style={[
                   styles.panel,
                   {
-                    width: panelWidth,
-                    maxHeight,
+                    width: menuWidth,
                     left: Math.max(
                       16,
-                      Math.min(anchor.x, width - panelWidth - 16),
+                      Math.min(menuLeft, width - menuWidth - 16),
                     ),
-                    top,
+                    maxHeight: Math.max(1, Math.min(440, height - offset - 16)),
+                    ...(below ? { top: offset } : { bottom: offset }),
                   },
                 ]}
               >
                 <ScrollView
                   testID={`${testID}-options`}
+                  accessibilityRole="radiogroup"
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator
                   contentContainerStyle={styles.menuContent}
                 >
                   {open === "country" && !!countryHint && (
-                    <Text
-                      testID={`${testID}-country-hint`}
-                      numberOfLines={2}
-                      style={styles.hint}
-                    >
+                    <Text testID={`${testID}-country-hint`} style={styles.hint}>
                       {countryHint}
                     </Text>
                   )}
-                  {[null, ...available].map((value, index) => {
+                  {choices.map((value, index) => {
                     const label = facetLabel(open, value);
                     const isSelected = selected[open] === value;
                     return (
                       <Pressable
                         key={value === null ? "all" : `value:${value}`}
                         testID={`${testID}-option-${index}`}
-                        accessibilityRole="button"
+                        accessibilityRole="radio"
                         accessibilityLabel={`${label}${value === "全部" ? t("（内容分类）") : ""}`}
-                        accessibilityState={{ selected: isSelected }}
+                        accessibilityState={{ checked: isSelected }}
                         onPress={() => choose(value)}
                         style={({ pressed }) => [
                           styles.option,
@@ -265,15 +265,14 @@ const styles = StyleSheet.create({
   dimension: { ...type.caption, color: colors.muted },
   value: { ...type.chip, color: colors.text, fontWeight: "600" },
   arrow: { color: colors.accent, fontSize: type.body.fontSize },
-  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.42)" },
+  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.18)" },
   panel: {
     position: "absolute",
     backgroundColor: colors.surface,
     borderColor: colors.line,
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 14,
     overflow: "hidden",
-    elevation: 8,
   },
   menuContent: { padding: 8, gap: 4 },
   hint: {
@@ -292,7 +291,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  chosenOption: { backgroundColor: colors.raised },
+  chosenOption: { backgroundColor: colors.accentSoft },
   optionText: { ...type.body, flex: 1, color: colors.text },
   chosenText: { color: colors.accent, fontWeight: "600" },
 });

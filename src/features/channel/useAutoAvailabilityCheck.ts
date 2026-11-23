@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 import * as Network from "expo-network";
 import type { Channel } from "../../domain/types";
 import type { Repository } from "../../data/repository";
-import { isOffline, mightUseMobileData } from "../player/playbackController";
+import { isOffline } from "../player/playbackController";
 import {
   checkAvailability,
   type CheckStore,
@@ -22,15 +22,13 @@ export interface AutoCheckOptions {
   /** 其他操作需要网络时暂停，例如正在播放。 */
   paused: boolean;
   remoteAllowed: boolean;
-  mobileWarning: boolean;
-  mobileAccepted: boolean;
   repo: (CheckStore & Pick<Repository, "listChannelSources">) | null;
   /** 一轮检测完成且未被取消后调用一次，用于重新排序。 */
   onFinished: () => void;
   onError: (message: string) => void;
 }
 
-/** 切换内容分类后，在后台静默检测可用性，不弹确认；缺少许可、离线或尚未确认使用计费网络时不运行。切换分类、开始播放或调用 cancel() 都会停止该任务。 */
+/** 切换内容分类后，使用节目来源联网许可静默检测可用性。切换分类、开始播放或调用 cancel() 都会停止该任务。 */
 export function useAutoAvailabilityCheck(options: AutoCheckOptions) {
   const [progress, setProgress] = useState<{
     done: number;
@@ -48,15 +46,7 @@ export function useAutoAvailabilityCheck(options: AutoCheckOptions) {
     controller.current = null;
     setProgress(null);
   }, []);
-  const {
-    filterKey,
-    listComplete,
-    paused,
-    remoteAllowed,
-    mobileWarning,
-    mobileAccepted,
-    repo,
-  } = options;
+  const { filterKey, listComplete, paused, remoteAllowed, repo } = options;
   useEffect(() => {
     if (lastFilter.current !== filterKey) {
       lastFilter.current = filterKey;
@@ -102,11 +92,7 @@ export function useAutoAvailabilityCheck(options: AutoCheckOptions) {
         measureResponse: true,
         beforeRequests: async () => {
           const net = await Network.getNetworkStateAsync();
-          return (
-            !abortController.signal.aborted &&
-            !isOffline(net) &&
-            !(mobileWarning && !mobileAccepted && mightUseMobileData(net))
-          );
+          return !abortController.signal.aborted && !isOffline(net);
         },
         isPermitted: () =>
           !abortController.signal.aborted &&
@@ -137,14 +123,6 @@ export function useAutoAvailabilityCheck(options: AutoCheckOptions) {
       app.remove();
       abortController.abort();
     };
-  }, [
-    filterKey,
-    listComplete,
-    paused,
-    remoteAllowed,
-    mobileWarning,
-    mobileAccepted,
-    repo,
-  ]);
+  }, [filterKey, listComplete, paused, remoteAllowed, repo]);
   return { progress, cancel };
 }

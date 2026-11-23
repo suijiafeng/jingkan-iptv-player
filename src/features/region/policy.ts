@@ -164,7 +164,7 @@ export function regionBasis(
   result: RegionResult,
   shownCountry: string | null,
 ): string {
-  if (preference.mode === "manual") return t("手动选择");
+  if (preference.mode === "manual") return "";
   if (result.countryCode && shownCountry === null)
     return t("识别为{value0}，节目单中无该地区频道", {
       value0: countryLabel(result.countryCode),

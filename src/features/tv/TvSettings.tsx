@@ -42,6 +42,11 @@ import {
   exportDiagnostics,
   hasDiagnostics,
 } from "../settings/diagnostics";
+import {
+  pressDiagnosticVersion,
+  resetDiagnosticVersionPresses,
+  useDiagnosticAccess,
+} from "../settings/diagnosticAccess";
 
 type Section = "sources" | "playback" | "display" | "about" | "diagnostics";
 type Page = "list" | "channels" | "add";
@@ -78,7 +83,7 @@ const sections: { id: Section; label: string }[] = [
   { id: "sources", label: "播放源" },
   { id: "playback", label: "播放" },
   { id: "display", label: "显示" },
-  { id: "diagnostics", label: "诊断日志" },
+  { id: "diagnostics", label: "日志" },
   { id: "about", label: "关于" },
 ];
 
@@ -115,6 +120,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
   ) {
     const scale = useContext(TvTextScaleContext);
     const [section, setSection] = useState<Section>("sources");
+    const diagnosticsVisible = useDiagnosticAccess();
+    useEffect(() => {
+      if (section === "about") return resetDiagnosticVersionPresses;
+    }, [section]);
     const [page, setPage] = useState<Page>(
       initialPage === "add" ? "add" : "list",
     );
@@ -416,7 +425,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           : section === "display"
             ? "显示设置"
             : section === "diagnostics"
-              ? "诊断日志"
+              ? "日志"
               : "关于静看 TV";
     const bodyText = { fontSize: 14 * scale, lineHeight: 21 * scale };
     const smallText = { fontSize: 12 * scale, lineHeight: 18 * scale };
@@ -452,7 +461,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         >
           <TVFocusGuideView style={styles.sidebar} trapFocusUp trapFocusDown>
             {sections
-              .filter((item) => item.id !== "diagnostics" || hasDiagnostics)
+              .filter((item) => item.id !== "diagnostics" || diagnosticsVisible)
               .map((item) => (
                 <TvButton
                   key={item.id}
@@ -742,14 +751,14 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 {section === "diagnostics" && (
                   <>
                     <TvButton
-                      title="导出诊断报告"
+                      title="导出日志"
                       disabled={baseDisabled}
                       onPress={() => {
-                        run("正在导出诊断报告…", async (context) => {
+                        run("正在导出日志…", async (context) => {
                           if (!context.commit()) return;
                           const result = await exportDiagnostics(true);
                           if (context.current() && result === "saved")
-                            setNotice("诊断报告已保存，可用文件管理器打开。");
+                            setNotice("日志已保存，可用文件管理器打开。");
                         });
                       }}
                     />
@@ -764,7 +773,14 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 )}
                 {section === "about" ? (
                   <View style={styles.about}>
-                    <UpdatePanel ref={updatePanel} tv compactTv />
+                    <UpdatePanel
+                      ref={updatePanel}
+                      tv
+                      compactTv
+                      onVersionPress={
+                        hasDiagnostics ? pressDiagnosticVersion : undefined
+                      }
+                    />
                     <View style={styles.aboutGuide}>
                       <Text
                         style={[styles.text, bodyText, styles.aboutHeading]}
@@ -828,7 +844,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             <View style={styles.confirmation} accessibilityViewIsModal>
               <Text style={[styles.title, { fontSize: 20 * scale }]}>
                 {confirmation.kind === "clearDiagnostics"
-                  ? "清除诊断日志？"
+                  ? "清除日志？"
                   : "放弃未保存的修改？"}
               </Text>
               {confirmation.kind === "discard" && (
@@ -880,7 +896,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       run("正在清除日志…", async (context) => {
                         if (!context.commit()) return;
                         await clearDiagnostics();
-                        if (context.current()) setNotice("诊断日志已清除。");
+                        if (context.current()) setNotice("日志已清除。");
                       });
                     } else action?.();
                   }}

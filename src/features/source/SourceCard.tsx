@@ -2,7 +2,6 @@ import { t } from "../../i18n/core";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import type { Source } from "../../domain/types";
 import { colors, styles, type } from "../../theme";
-import { Chevron } from "../settings/SettingRows";
 
 export function SourceCard({
   source,
@@ -21,6 +20,7 @@ export function SourceCard({
     <View style={cardStyles.card}>
       <Pressable
         accessibilityRole="button"
+        accessibilityHint={t("编辑节目来源")}
         disabled={saving}
         onPress={onOpen}
         style={({ pressed }) => [
@@ -41,12 +41,10 @@ export function SourceCard({
               : t("已停用 · {value0} 个频道", { value0: source.channelCount })}
           </Text>
         </View>
-        <Chevron />
       </Pressable>
       <Switch
         accessibilityLabel={t("启用来源 {value0}", { value0: label })}
         value={source.enabled}
-        disabled={saving}
         trackColor={{ true: colors.accent }}
         onValueChange={onEnabledChange}
       />

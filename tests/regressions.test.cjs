@@ -478,6 +478,12 @@ test("旧的重复订阅保留各自配置，重复添加定位到已启用的�
     group.duplicates.map((row) => row.id),
     [original.id],
   );
+  const [visibleGroup] = groupSourceSubscriptions(
+    await repository.listSources(),
+    new Map([[original.id, 0], [older.id, 1]]),
+  );
+  assert.equal(visibleGroup.source.id, original.id);
+  assert.equal(visibleGroup.duplicates[0].id, older.id);
   const reused = await repository.importSource({
     ...input,
     location: original.location,
