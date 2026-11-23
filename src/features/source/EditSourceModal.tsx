@@ -166,41 +166,27 @@ function EditSourceScreen(
         </View>
       ) : (
         <>
-          <View style={editStyles.statusTabs}>
+          <View style={editStyles.line}>
             {FILTERS.map((filter) => (
-              <Pressable
+              <Button
                 key={filter}
-                accessibilityRole="button"
-                accessibilityState={{
-                  selected: edit.statusFilter === filter,
-                  disabled: edit.busy || checking,
-                }}
+                label={
+                  filter === "all"
+                    ? t("全部")
+                    : `${t(STATUS[filter])} ${edit.statusCounts[filter]}`
+                }
+                compact
+                secondary={edit.statusFilter !== filter}
+                selected={edit.statusFilter === filter}
                 disabled={edit.busy || checking}
                 onPress={() => edit.setStatusFilter(filter)}
-                style={[
-                  editStyles.filter,
-                  edit.statusFilter === filter && editStyles.filterActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.caption,
-                    edit.statusFilter === filter && editStyles.filterTextActive,
-                  ]}
-                >
-                  {filter === "all"
-                    ? t("全部")
-                    : `${t(STATUS[filter])} ${edit.statusCounts[filter]}`}
-                </Text>
-              </Pressable>
+              />
             ))}
           </View>
           <View style={editStyles.line}>
             <Button
               label={t(hasFilter ? "选中当前结果" : "全选")}
               secondary
-              compact
-              style={editStyles.bulkAction}
               disabled={edit.busy || !canSelect}
               onPress={() => edit.setFilteredVisible(true)}
             />
@@ -208,8 +194,6 @@ function EditSourceScreen(
               label={t(hasFilter ? "取消当前结果" : "全不选")}
               accessibilityLabel={t(hasFilter ? "取消选中当前结果" : "全不选")}
               secondary
-              compact
-              style={editStyles.bulkAction}
               disabled={edit.busy || !canDeselect}
               onPress={() => edit.setFilteredVisible(false)}
             />
@@ -438,28 +422,10 @@ const editStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 6,
+    gap: 8,
   },
   sourceLine: { flexDirection: "row", alignItems: "center", gap: 8 },
   sourceTitle: { flex: 1, gap: 2 },
-  statusTabs: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
-  },
-  filter: {
-    flexGrow: 1,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 6,
-    borderBottomWidth: 2,
-    borderBottomColor: "transparent",
-  },
-  filterActive: { borderBottomColor: colors.accent },
-  filterTextActive: { color: colors.accent, fontWeight: "600" },
-  bulkAction: { minHeight: 44, borderRadius: 8 },
   empty: { paddingVertical: 20 },
   channelRow: {
     flexDirection: "row",
@@ -493,11 +459,12 @@ const editStyles = StyleSheet.create({
   footer: {
     gap: 6,
     paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 12,
+    paddingTop: 12,
+    paddingBottom: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
+    backgroundColor: colors.bg,
   },
   footerActions: { gap: 10 },
-  footerAction: { flexBasis: 126, flexGrow: 1, borderRadius: 10 },
+  footerAction: { flexBasis: 126, flexGrow: 1 },
 });
