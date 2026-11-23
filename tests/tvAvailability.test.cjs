@@ -12,6 +12,29 @@ const {
 const unavailable = { ok: false, failureKind: "definite" };
 const unknown = { ok: false, failureKind: "unknown" };
 const available = { ok: true };
+
+test("分类测速继续检测同频道的备用线路并复用计时缓存", async () => {
+  const availability = new TvAvailability();
+  const urls = ["primary", "backup"];
+  const stations = urls.map((url) => channel("station", url));
+  const calls = [];
+  const scan = () =>
+    availability.scan({
+      channels: [stations[0]],
+      signal: new AbortController().signal,
+      measureResponse: true,
+      listSources: async () => stations,
+      probe: async (url) => {
+        calls.push(url);
+        return available;
+      },
+    });
+  await scan();
+  await scan();
+  assert.deepEqual(calls, urls);
+  for (const url of urls)
+    assert.equal(typeof availability.routeEvidence(url).responseMs, "number");
+});
 const channel = (groupKey, streamUrl) => ({ groupKey, streamUrl });
 
 test("按 URL 跨分类复用，只有所有线路明确失败才标记频道", async () => {

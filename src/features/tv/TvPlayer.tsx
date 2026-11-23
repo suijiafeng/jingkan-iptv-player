@@ -33,6 +33,7 @@ import {
 } from "../player/playbackController";
 import {
   sourceGroupKey,
+  rankedRoutes,
   type AttemptFailure,
   type FailoverRound,
 } from "../player/sourceFailover";
@@ -46,6 +47,7 @@ export interface TvPlayerProps {
   contentFit: VideoContentFit;
   autoFallback: boolean;
   sourcesRevision?: number;
+  routeEvidence?: (url: string) => Partial<Channel> | undefined;
   onStarted?: (actualChannel: Channel) => void;
   onAvailability?: (channel: Channel, unavailable: boolean) => void;
   onRetryAvailable?: (channel: Channel, available: boolean) => void;
@@ -100,6 +102,7 @@ function TvChannelPlayer({
   contentFit,
   autoFallback,
   sourcesRevision,
+  routeEvidence,
   onStarted,
   onAvailability,
   onRetryAvailable,
@@ -124,7 +127,12 @@ function TvChannelPlayer({
         if (active) {
           if (!initialLookupDone.current) {
             initialLookupDone.current = true;
-            const preferred = rows[0];
+            const preferred = rankedRoutes(
+              rows.map((row) => ({
+                ...row,
+                ...routeEvidence?.(row.streamUrl),
+              })),
+            )[0];
             if (preferred) {
               keepSourceId.current = preferred.id;
               setInitialSourceId(preferred.id);
@@ -156,7 +164,7 @@ function TvChannelPlayer({
     return () => {
       active = false;
     };
-  }, [groupKey, repository, sourcesRevision]);
+  }, [groupKey, repository, routeEvidence, sourcesRevision]);
 
   const sources = useMemo(() => {
     // A failed lookup still leaves the selected URL playable. A successful
@@ -196,10 +204,15 @@ function TvChannelPlayer({
   const handleFailure = useCallback(
     (failure: Exclude<AttemptFailure, "unknown">) => {
       if (!source) return;
+      void repository
+        .rememberPlayableStream(source.id, source.streamUrl, false)
+        .catch(() => logDiagnostic("remember_stream_failed", source.id));
       const result = applyTvPlaybackFailure({
         round: failoverRound.current,
         current: source,
-        sources,
+        sources: rankedRoutes(
+          sources.map((row) => ({ ...row, ...routeEvidence?.(row.streamUrl) })),
+        ),
         failure,
         autoFallback,
         sourceListKnown: sourceQuerySettled && sourceQuery.succeeded,
@@ -219,6 +232,8 @@ function TvChannelPlayer({
       autoFallback,
       reportAvailability,
       reportRetry,
+      repository,
+      routeEvidence,
       source,
       sourceQuery,
       sourceQuerySettled,

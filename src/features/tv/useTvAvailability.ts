@@ -17,6 +17,7 @@ interface Options {
   channels: readonly Channel[];
   repo: Pick<Repository, "listChannelSources"> | null;
   sourceRevision: number;
+  measureResponse?: boolean;
 }
 
 function isOffline(network: Network.NetworkState) {
@@ -33,6 +34,7 @@ export function useTvAvailability({
   channels,
   repo,
   sourceRevision,
+  measureResponse,
 }: Options) {
   const [availability] = useState(() => new TvAvailability());
   const unavailableKeys = useSyncExternalStore(
@@ -61,6 +63,7 @@ export function useTvAvailability({
       if (!live || !foreground || offline !== false || stopScanning) return;
       stopScanning = availability.watch({
         channels,
+        measureResponse,
         listSources: (key) => repo.listChannelSources(key),
         probe: (url, signal) =>
           probeStream(url, signal, { retryTemporary: false }),
@@ -101,7 +104,15 @@ export function useTvAvailability({
       networkSubscription?.remove();
       appSubscription.remove();
     };
-  }, [active, availability, categoryKey, channels, repo, sourceRevision]);
+  }, [
+    active,
+    availability,
+    categoryKey,
+    channels,
+    measureResponse,
+    repo,
+    sourceRevision,
+  ]);
 
   const reportPlayback = useCallback(
     (channel: Channel, failed: boolean) => {
@@ -116,5 +127,10 @@ export function useTvAvailability({
     },
     [availability],
   );
-  return { unavailableKeys, reportPlayback, recordPlaybackSuccess };
+  return {
+    unavailableKeys,
+    reportPlayback,
+    recordPlaybackSuccess,
+    routeEvidence: availability.routeEvidence,
+  };
 }

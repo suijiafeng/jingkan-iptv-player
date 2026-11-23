@@ -171,14 +171,16 @@ export default function App() {
   const { progress: autoCheck, cancel: cancelAutoCheck } =
     useAutoAvailabilityCheck({
       filterKey:
-        tab === "all" &&
-        (country !== null || language !== null || group !== null || !!sourceId)
+        tab === "all" && group !== null
           ? JSON.stringify([sourceId, country, language, group, query])
           : null,
       listComplete:
-        !list.listLoading && !list.listIncomplete && !list.listError,
+        list.hasCurrentList &&
+        !list.listLoading &&
+        !list.listIncomplete &&
+        !list.listError,
       channels,
-      paused: !!playing || !!rename,
+      paused: (!!playing && !playerMini) || !!rename || manage,
       remoteAllowed: settings.remoteAllowed && !settings.revokePending,
       mobileWarning: settings.mobileWarning,
       mobileAccepted: settings.mobileAccepted,
@@ -491,7 +493,7 @@ export default function App() {
           onDismissError={() => setError("")}
           onFavorite={(channel) => void actions.favorite(channel)}
           onStarted={actions.recordStarted}
-          onVerified={actions.rememberStream}
+          onRouteResult={actions.rememberStream}
           onAvailability={(channel, ok) =>
             void actions.recordAvailability(channel, ok)
           }

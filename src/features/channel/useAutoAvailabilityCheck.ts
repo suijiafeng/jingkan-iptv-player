@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import * as Network from "expo-network";
 import type { Channel } from "../../domain/types";
+import type { Repository } from "../../data/repository";
 import { isOffline, mightUseMobileData } from "../player/playbackController";
 import {
   checkAvailability,
@@ -23,7 +24,7 @@ export interface AutoCheckOptions {
   remoteAllowed: boolean;
   mobileWarning: boolean;
   mobileAccepted: boolean;
-  repo: CheckStore | null;
+  repo: (CheckStore & Pick<Repository, "listChannelSources">) | null;
   /** 一轮检测完成且未被取消后调用一次，用于重新排序。 */
   onFinished: () => void;
   onError: (message: string) => void;
@@ -79,9 +80,26 @@ export function useAutoAvailabilityCheck(options: AutoCheckOptions) {
       if (state !== "active") abortController.abort();
     });
     const run = async () => {
-      const { refreshed, skipped } = await checkAvailability(repo, targets, {
+      const lists: Channel[][] = [];
+      for (const channel of targets.slice(0, AUTO_CHECK_MAX)) {
+        if (abortController.signal.aborted) return;
+        const lines = await repo.listChannelSources(
+          channel.groupKey ?? channel.id,
+        );
+        lists.push(lines.length ? lines : [channel]);
+      }
+      // 每个频道先分到一次检测机会，再检查后续备用线路。
+      const candidates: Channel[] = [];
+      const maximumDepth = Math.max(...lists.map((lines) => lines.length));
+      for (let depth = 0; depth < maximumDepth; depth++) {
+        for (const lines of lists) {
+          if (lines[depth]) candidates.push(lines[depth]);
+        }
+      }
+      const { refreshed, skipped } = await checkAvailability(repo, candidates, {
         signal: abortController.signal,
         maxRequests: AUTO_CHECK_MAX,
+        measureResponse: true,
         beforeRequests: async () => {
           const net = await Network.getNetworkStateAsync();
           return (

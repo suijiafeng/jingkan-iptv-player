@@ -9,13 +9,19 @@ const PROBE_CONCURRENCY = 2;
 
 type ProbeResult = { ok: boolean; failureKind?: "definite" | "unknown" };
 type ProbeOutcome = "available" | "unavailable" | "unknown";
-type UrlEntry = { outcome: ProbeOutcome; expiresAt: number };
+type UrlEntry = {
+  outcome: ProbeOutcome;
+  expiresAt: number;
+  responseMs?: number;
+  responseMeasuredAt?: number;
+};
 type GroupEntry = { expiresAt: number; playbackFailure?: true };
 interface ScanOptions {
   channels: readonly Channel[];
   signal: AbortSignal;
   listSources: (groupKey: string) => Promise<readonly Channel[]>;
   probe: (url: string, signal: AbortSignal) => Promise<ProbeResult>;
+  measureResponse?: boolean;
   onResult?: (groupKey: string, expiresAt?: number) => void;
 }
 
@@ -55,6 +61,18 @@ export class TvAvailability {
   };
 
   getUnavailableKeys = () => this.unavailableKeys;
+
+  routeEvidence = (url: string): Partial<Channel> | undefined => {
+    const result = this.getFreshUrl(url);
+    if (!result || result.outcome === "unknown") return undefined;
+    return {
+      checkStatus: result.outcome === "available" ? "ok" : "unreachable",
+      checkFailureKind: result.outcome === "unavailable" ? "definite" : null,
+      checkedAt: result.expiresAt - TV_AVAILABILITY_TTL_MS,
+      responseMs: result.responseMs,
+      responseMeasuredAt: result.responseMeasuredAt,
+    };
+  };
 
   private publishUnavailable() {
     clearTimeout(this.expiryTimer);
@@ -113,7 +131,11 @@ export class TvAvailability {
 
   recordPlaybackSuccess(channel: Channel) {
     const expiresAt = this.now() + TV_AVAILABILITY_TTL_MS;
-    this.urls.set(channel.streamUrl, { outcome: "available", expiresAt });
+    this.urls.set(channel.streamUrl, {
+      ...this.getFreshUrl(channel.streamUrl),
+      outcome: "available",
+      expiresAt,
+    });
     const key = sourceGroupKey(channel);
     const known = this.sources.get(key);
     if (known && !known.includes(channel.streamUrl)) this.sources.delete(key);
@@ -183,11 +205,13 @@ export class TvAvailability {
       probe,
       signal,
       onResult,
+      measureResponse,
     }: {
       listSources: (key: string) => Promise<readonly Channel[]>;
       probe: (url: string, signal: AbortSignal) => Promise<ProbeResult>;
       signal: AbortSignal;
       onResult?: (groupKey: string, expiresAt?: number) => void;
+      measureResponse?: boolean;
     },
     active: () => boolean,
   ) {
@@ -206,7 +230,10 @@ export class TvAvailability {
     if (!urls.length) return;
     if (playbackEvidence !== this.playbackEvidence.get(key)) return;
 
-    if (urls.some((url) => this.getFreshUrl(url)?.outcome === "available")) {
+    if (
+      !measureResponse &&
+      urls.some((url) => this.getFreshUrl(url)?.outcome === "available")
+    ) {
       this.groups.delete(key);
       this.publishUnavailable();
       onResult?.(key);
@@ -215,8 +242,15 @@ export class TvAvailability {
 
     let expiresAt = Infinity;
     let allUnavailable = true;
+    let anyAvailable = false;
     for (const url of urls) {
-      const answer = await this.checkUrl(url, signal, probe, active);
+      const answer = await this.checkUrl(
+        url,
+        signal,
+        probe,
+        active,
+        measureResponse,
+      );
       if (
         !answer ||
         !active() ||
@@ -224,6 +258,8 @@ export class TvAvailability {
       )
         return;
       if (answer.outcome === "available") {
+        anyAvailable = true;
+        if (measureResponse) continue;
         this.groups.delete(key);
         this.publishUnavailable();
         onResult?.(key);
@@ -232,7 +268,8 @@ export class TvAvailability {
       if (answer.outcome === "unknown") allUnavailable = false;
       expiresAt = Math.min(expiresAt, answer.expiresAt);
     }
-    if (allUnavailable) this.groups.set(key, { expiresAt });
+    if (anyAvailable) this.groups.delete(key);
+    else if (allUnavailable) this.groups.set(key, { expiresAt });
     else if (!this.groups.get(key)?.playbackFailure) this.groups.delete(key);
     this.publishUnavailable();
     onResult?.(key, this.groups.get(key)?.expiresAt);
@@ -248,14 +285,24 @@ export class TvAvailability {
     signal: AbortSignal,
     probe: (url: string, signal: AbortSignal) => Promise<ProbeResult>,
     active: () => boolean,
+    measureResponse = false,
   ): Promise<UrlEntry | undefined> {
     if (!active()) return undefined;
     const previous = this.urls.get(url);
     const fresh = this.getFreshUrl(url);
-    if (fresh) return fresh;
+    if (
+      fresh &&
+      (!measureResponse ||
+        fresh.outcome !== "available" ||
+        (fresh.responseMeasuredAt !== undefined &&
+          this.now() - fresh.responseMeasuredAt < TV_AVAILABILITY_TTL_MS))
+    )
+      return fresh;
     const inFlight = this.pending.get(url);
     if (inFlight) return inFlight;
     const urlEvidence = this.urlEvidence.get(url);
+    const started = performance.now();
+    const observedAt = this.now();
     const task = (async () => {
       let outcome: ProbeOutcome = "unknown";
       try {
@@ -274,7 +321,16 @@ export class TvAvailability {
         (outcome === "unknown"
           ? TV_UNKNOWN_PROBE_BACKOFF_MS
           : TV_AVAILABILITY_TTL_MS);
-      const entry = { outcome, expiresAt };
+      const entry: UrlEntry = {
+        outcome,
+        expiresAt,
+        ...(measureResponse && outcome === "available"
+          ? {
+              responseMs: Math.round(performance.now() - started),
+              responseMeasuredAt: observedAt,
+            }
+          : {}),
+      };
       this.urls.set(url, entry);
       return entry;
     })();

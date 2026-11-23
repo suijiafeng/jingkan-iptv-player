@@ -543,6 +543,7 @@ export class Repository {
       streamUrl: string;
       ok: boolean;
       observedAt?: number;
+      responseMs?: number;
       languages?: string[];
       /** 无此字段的旧版失败调用保持 unknown，不能升级为明确失败。 */
       failureKind?: "definite" | "unknown";
@@ -626,10 +627,11 @@ export class Repository {
   async rememberPlayableStream(
     id: string,
     streamUrl: string,
+    playable = true,
   ): Promise<boolean> {
     return this.serialize(async () => {
       const result = await this.db.runAsync(
-        `UPDATE channels AS c SET lastPlayableAt = ?
+        `UPDATE channels AS c SET ${playable ? "lastPlayableAt = ?, lastPlaybackFailureAt = NULL" : "lastPlaybackFailureAt = ?"}
          WHERE c.id = ? AND c.streamUrl = ? AND c.active = 1
            AND EXISTS (SELECT 1 FROM sources s WHERE s.id = c.sourceId AND s.enabled = 1)
            AND ${VISIBLE_CHANNEL}`,

@@ -1,6 +1,7 @@
 import type { Channel } from "../../domain/types";
 import type { Repository } from "../../data/repository";
 import { uniqueStreams } from "../../domain/channelSources";
+import { rankedRoutes } from "../player/sourceFailover";
 
 /** 保持原换台顺序；来源改变后用仍可见的线路替换旧代表行。 */
 export function reconcilePlaybackQueue(
@@ -35,12 +36,14 @@ export async function readPlaybackSelection(
     const version = directoryVersion();
     const fresh = await repo.getChannel(channel.id);
     if (!isWanted()) return null;
-    const sources = uniqueStreams(
-      await repo.listChannelSources(
-        fresh?.groupKey ?? channel.groupKey ?? channel.id,
+    const sources = rankedRoutes(
+      uniqueStreams(
+        await repo.listChannelSources(
+          fresh?.groupKey ?? channel.groupKey ?? channel.id,
+          channel.id,
+        ),
         channel.id,
       ),
-      channel.id,
     );
     if (!isWanted()) return null;
     const currentQueue =

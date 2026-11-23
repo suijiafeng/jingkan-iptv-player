@@ -108,18 +108,23 @@ export default function TvApp() {
     () => channelsInCategory(channels, category, catalog),
     [channels, category, catalog],
   );
-  const { unavailableKeys, reportPlayback, recordPlaybackSuccess } =
-    useTvAvailability({
-      active:
-        hasOpenedChooser &&
-        (layer === "channels" || layer === "closed") &&
-        ready &&
-        !error,
-      categoryKey: `${category}:${chooserSession}`,
-      channels: categoryChannels,
-      repo,
-      sourceRevision: revision,
-    });
+  const {
+    unavailableKeys,
+    reportPlayback,
+    recordPlaybackSuccess,
+    routeEvidence,
+  } = useTvAvailability({
+    active:
+      hasOpenedChooser &&
+      (layer === "channels" || layer === "closed") &&
+      ready &&
+      !error,
+    categoryKey: `${category}:${chooserSession}`,
+    channels: categoryChannels,
+    repo,
+    sourceRevision: revision,
+    measureResponse: category !== null && category !== "favorites",
+  });
 
   const setLayer = useCallback((next: Layer) => {
     layerRef.current = next;
@@ -604,6 +609,7 @@ export default function TvApp() {
             sourcesRevision={revision}
             contentFit={preferences.contentFit}
             autoFallback={preferences.autoFallback}
+            routeEvidence={routeEvidence}
             onStarted={onStarted}
             onAvailability={onAvailability}
             onRetryAvailable={onRetryAvailable}

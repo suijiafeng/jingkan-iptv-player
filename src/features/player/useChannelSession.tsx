@@ -73,15 +73,15 @@ export function useChannelSession(props: SessionProps) {
         checkNetwork: Network.getNetworkStateAsync,
         isAppActive: () => AppState.currentState === "active",
         onStarted: () => props.onStarted(props.channel),
-        onVerified: () => props.onVerified(props.channel),
+        onVerified: () => props.onRouteResult(props.channel, true),
         onAvailability: (ok) => props.onAvailability?.(props.channel, ok),
       }),
   );
   const { onStarted, onAvailability, channel } = props;
-  const { onVerified } = props;
+  const { onRouteResult } = props;
   useEffect(() => {
-    controller.setOnVerified(() => onVerified(channel));
-  }, [controller, onVerified, channel]);
+    controller.setOnVerified(() => onRouteResult(channel, true));
+  }, [controller, onRouteResult, channel]);
   useEffect(() => {
     controller.setHasFallback(props.sources.length > 1);
   }, [controller, props.sources.length]);
@@ -136,9 +136,14 @@ export function useChannelSession(props: SessionProps) {
       return;
     if (state.phase !== "timeout" && state.phase !== "error") return;
     reported.current = state;
+    if (
+      state.phase === "timeout" ||
+      (state.failure && state.failure !== "unknown")
+    )
+      onRouteResult(channel, false);
     if (state.phase === "timeout") onFailure("timeout");
     else if (state.phase === "error") onFailure(state.failure ?? "unknown");
-  }, [controller, state, onFailure]);
+  }, [controller, state, channel, onFailure, onRouteResult]);
   useEffect(() => {
     if (state.phase !== "playing") return;
     const timer = setTimeout(() => {

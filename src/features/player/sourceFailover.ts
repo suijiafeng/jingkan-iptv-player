@@ -1,4 +1,9 @@
 import { t } from "../../i18n/core";
+import {
+  freshResponseMs,
+  isConfirmedUnavailable,
+  AVAILABILITY_FAILURE_TTL_MS,
+} from "../../domain/channelAvailability";
 import type { Channel } from "../../domain/types";
 import {
   compareChannelSources,
@@ -36,18 +41,39 @@ export function classifyPlayerError(
   return "unknown";
 }
 
-/** 来源排列顺序与列表展示及自动切源顺序一致。 */
+/** 使用同一排序规则起播和切线。相同证据时保留调用方已有的顺序。 */
+export function rankedRoutes(
+  sources: readonly Channel[],
+  now = Date.now(),
+): Channel[] {
+  const recentlyFailed = (source: Channel) => {
+    const at = source.lastPlaybackFailureAt;
+    return (
+      isConfirmedUnavailable(source, now) ||
+      (at != null && now >= at && now - at < AVAILABILITY_FAILURE_TTL_MS)
+    );
+  };
+  return [...sources].sort((left, right) => {
+    const failed = Number(recentlyFailed(left)) - Number(recentlyFailed(right));
+    if (failed) return failed;
+    const leftSpeed = freshResponseMs(left, now);
+    const rightSpeed = freshResponseMs(right, now);
+    if (leftSpeed !== rightSpeed)
+      return (
+        (leftSpeed ?? Number.POSITIVE_INFINITY) -
+        (rightSpeed ?? Number.POSITIVE_INFINITY)
+      );
+    return (right.lastPlayableAt ?? -1) - (left.lastPlayableAt ?? -1);
+  });
+}
+
 export function orderedSources(sources: readonly Channel[]): Channel[] {
-  return [...sources].sort(
-    (left, right) =>
-      (right.lastPlayableAt ?? -1) - (left.lastPlayableAt ?? -1) ||
-      compareChannelSources(left, right),
-  );
+  return rankedRoutes([...sources].sort(compareChannelSources));
 }
 
 /**
  * 当前地址在给定 `sources` 中的位置，从 1 开始；该顺序就是来源列表
- * 的显示顺序，按钮和切换提示也使用它。故障切换则按清晰度顺序尝试。
+ * 的显示顺序，按钮和切换提示也使用它。
  */
 export function sourcePosition(
   sources: readonly Channel[],

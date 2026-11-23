@@ -25,7 +25,7 @@ export function HomePlayer({
   onDismissError,
   onFavorite,
   onStarted,
-  onVerified,
+  onRouteResult,
   onAvailability,
 }: {
   playing: Channel;
@@ -37,7 +37,7 @@ export function HomePlayer({
   onDismissError: () => void;
   onFavorite: (channel: Channel) => void;
   onStarted: (channel: Channel) => void;
-  onVerified: (channel: Channel) => void;
+  onRouteResult: (channel: Channel, playable: boolean) => void;
   onAvailability: (channel: Channel, ok: boolean) => void;
 }) {
   const { playerMini } = playback;
@@ -87,7 +87,7 @@ export function HomePlayer({
         onClose={playback.closePlayer}
         onFavorite={onFavorite}
         onStarted={onStarted}
-        onVerified={onVerified}
+        onRouteResult={onRouteResult}
         onAvailability={onAvailability}
         remoteAllowed={settings.remoteAllowed}
         backgroundAllowed={settings.backgroundPlayback}

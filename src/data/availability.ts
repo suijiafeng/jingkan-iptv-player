@@ -17,6 +17,8 @@ export interface StoredCheck {
   checkStatus: "ok" | "unreachable" | null;
   checkedAt: number;
   failureKind?: "definite" | "unknown" | null;
+  responseMs?: number | null;
+  responseMeasuredAt?: number | null;
 }
 
 /** 在入队前验证并复制，防止调用方在等待事务时改动草稿结果。 */
@@ -95,8 +97,8 @@ export async function readChecks(
     const batch = unique.slice(start, start + 400);
     results.push(
       ...(await db.getAllAsync<StoredCheck>(
-        `SELECT streamUrl, checkStatus, checkedAt, checkFailureKind AS failureKind FROM (
-        SELECT streamUrl, checkStatus, checkedAt, checkFailureKind,
+        `SELECT streamUrl, checkStatus, checkedAt, checkFailureKind AS failureKind, responseMs, responseMeasuredAt FROM (
+        SELECT streamUrl, checkStatus, checkedAt, checkFailureKind, responseMs, responseMeasuredAt,
           ROW_NUMBER() OVER (PARTITION BY streamUrl ORDER BY checkedAt DESC, (checkStatus = 'ok') DESC, (checkFailureKind = 'definite') DESC, id) AS rank
         FROM channels WHERE streamUrl IN (${batch.map(() => "?").join(",")})
           AND checkedAt IS NOT NULL
@@ -105,7 +107,11 @@ export async function readChecks(
       )),
     );
   }
-  return results;
+  return results.map(({ responseMs, responseMeasuredAt, ...entry }) =>
+    responseMs != null && responseMeasuredAt != null
+      ? { ...entry, responseMs, responseMeasuredAt }
+      : entry,
+  );
 }
 
 /** 迁移及新导入的频道继承其 URL 最近已知的检测结果。 */
@@ -152,6 +158,7 @@ export async function writeChecks(
     streamUrl: string;
     ok: boolean;
     observedAt: number;
+    responseMs?: number;
     languages?: string[];
     failureKind?: "definite" | "unknown";
   }[],
@@ -168,8 +175,14 @@ export async function writeChecks(
       : failureKind === "definite"
         ? "unreachable"
         : null;
+    const measured =
+      result.ok &&
+      typeof result.responseMs === "number" &&
+      Number.isSafeInteger(result.responseMs) &&
+      result.responseMs >= 0;
+    const timing = measured || failureKind === "definite";
     await db.runAsync(
-      `UPDATE channels SET checkStatus = ?, checkedAt = ?, checkFailureKind = ?${result.languages ? ", streamLanguages = ?" : ""}
+      `UPDATE channels SET checkStatus = ?, checkedAt = ?, checkFailureKind = ?${result.languages ? ", streamLanguages = ?" : ""}${timing ? ", responseMs = ?, responseMeasuredAt = ?" : ""}
       WHERE streamUrl = ? AND (
         checkedAt IS NULL OR checkedAt > ? OR checkedAt < ? OR
         (checkedAt = ? AND (
@@ -183,6 +196,12 @@ export async function writeChecks(
         failureKind,
         ...(result.languages
           ? [normalizeLanguages(result.languages.join(";")).join(";")]
+          : []),
+        ...(timing
+          ? [
+              measured ? result.responseMs! : null,
+              measured ? result.observedAt : null,
+            ]
           : []),
         result.streamUrl,
         // 保存在未来的时间戳也属于原先的时钟；

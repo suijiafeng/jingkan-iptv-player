@@ -16,6 +16,7 @@ export interface CheckResult {
   failureKind?: "definite" | "unknown";
   /** 本次探测开始的时间，防止迟到批次覆盖更新的播放结果。 */
   observedAt?: number;
+  responseMs?: number;
   /** 流声明的音轨语言；未声明时缺省。 */
   languages?: string[];
 }
@@ -26,6 +27,7 @@ export async function checkChannels(
   options: {
     signal: AbortSignal;
     concurrency?: number;
+    measureResponse?: boolean;
     /** 观测时钟：每次请求开始前取值，而非请求结束时。 */
     now?: () => number;
     onProgress?: (done: number, total: number) => void;
@@ -44,6 +46,7 @@ export async function checkChannels(
     while (!options.signal.aborted && next < targets.length) {
       const target = targets[next++];
       const observedAt = (options.now ?? Date.now)();
+      const started = performance.now();
       const answer = await check(target.streamUrl, options.signal);
       if (options.signal.aborted) return;
       const { ok, languages, failureKind } =
@@ -55,6 +58,9 @@ export async function checkChannels(
         streamUrl: target.streamUrl,
         ok,
         observedAt,
+        ...(ok && options.measureResponse
+          ? { responseMs: Math.round(performance.now() - started) }
+          : {}),
         ...(failureKind ? { failureKind } : {}),
         ...(languages ? { languages } : {}),
       };

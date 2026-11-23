@@ -9,8 +9,11 @@ const {
   readPlaybackSelection,
 } = require("../src/features/home/playbackQueue.ts");
 const { advanceRound } = require("../src/features/player/sourceFailover.ts");
+const {
+  STREAM_RESPONSE_TTL_MS,
+} = require("../src/domain/channelAvailability.ts");
 
-async function emptyRepository(context) {
+async function emptyRepository(context, now) {
   const db = new DatabaseSync(":memory:");
   context.after(() => db.close());
   const sql = {
@@ -31,13 +34,13 @@ async function emptyRepository(context) {
     },
   };
   let id = 0;
-  const repo = new Repository(sql, { makeId: () => String(++id) });
+  const repo = new Repository(sql, { makeId: () => String(++id), now });
   await repo.initialize();
   return repo;
 }
 
-async function fixture(context) {
-  const repo = await emptyRepository(context);
+async function fixture(context, now) {
+  const repo = await emptyRepository(context, now);
   const importFile = async (name, content) => {
     const preview = await parseM3U(content);
     const source = await repo.importSource({
@@ -104,6 +107,48 @@ test("手机和电视优先加载已验证的线路，且不受清除观看记�
     await repo.rememberPlayableStream(preferred.id, preferred.streamUrl),
     false,
   );
+});
+
+test("检测后按最快线路起播和切线，过期后回到已验证线路", async (context) => {
+  let now = Date.now();
+  context.mock.method(Date, "now", () => now);
+  const { repo, main } = await fixture(context, () => now);
+  const [station] = await repo.listChannels({
+    sourceId: main.id,
+    groupName: "央视频道",
+  });
+  const [slow, medium, fast] = await repo.listChannelSources(station.groupKey);
+  const read = () =>
+    readPlaybackSelection(
+      repo,
+      station,
+      [station],
+      0,
+      () => 0,
+      () => true,
+    );
+  await repo.rememberPlayableStream(slow.id, slow.streamUrl);
+  await repo.saveCheckResults(
+    [slow, medium, fast].map((row, index) => ({
+      channelId: row.id,
+      streamUrl: row.streamUrl,
+      observedAt: now,
+      responseMs: [350, 180, 45][index],
+      ok: true,
+    })),
+  );
+  assert.deepEqual(
+    (await read()).sources.map((row) => row.id),
+    [fast.id, medium.id, slow.id],
+  );
+  assert.equal(
+    advanceRound(null, fast, (await read()).sources, "network").next.id,
+    medium.id,
+  );
+  await repo.rememberPlayableStream(fast.id, fast.streamUrl, false);
+  assert.equal((await read()).sources[0].id, medium.id);
+  now += STREAM_RESPONSE_TTL_MS;
+  assert.equal((await read()).sources[0].id, slow.id);
 });
 
 test("TXT 重复行与行内备用地址在频道页合并，分类、来源和搜索仍按线路筛选", async (context) => {

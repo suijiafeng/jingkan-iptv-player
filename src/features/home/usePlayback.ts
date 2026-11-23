@@ -5,6 +5,7 @@ import { uniqueStreams } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
 import { logDiagnostic } from "../settings/diagnostics";
 import { readPlaybackSelection, reconcilePlaybackQueue } from "./playbackQueue";
+import { rankedRoutes } from "../player/sourceFailover";
 
 /**
  * 管理当前播放内容、换台队列及前一个频道。每个异步步骤都会重新检查：
@@ -57,9 +58,11 @@ export function usePlayback({
       fresh?.active && fresh.groupKey
         ? fresh.groupKey
         : (current.groupKey ?? current.id);
-    const alternatives = uniqueStreams(
-      await repo.listChannelSources(groupKey, current.id),
-      current.id,
+    const alternatives = rankedRoutes(
+      uniqueStreams(
+        await repo.listChannelSources(groupKey, current.id),
+        current.id,
+      ),
     );
     const visible = await repo.listChannels();
     if (

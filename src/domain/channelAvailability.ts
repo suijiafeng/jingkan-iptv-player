@@ -18,6 +18,23 @@ export interface ChannelAvailabilityEvidence extends AvailabilityEvidence {
 export const AVAILABILITY_OK_TTL_MS = 24 * 60 * 60_000;
 export const AVAILABILITY_FAILURE_TTL_MS = 5 * 60_000;
 export const AVAILABILITY_UNKNOWN_TTL_MS = 30_000;
+export const STREAM_RESPONSE_TTL_MS = 5 * 60_000;
+
+export interface StreamResponse {
+  responseMs?: number | null;
+  responseMeasuredAt?: number | null;
+}
+
+export function freshResponseMs(evidence: StreamResponse, now = Date.now()) {
+  const { responseMs, responseMeasuredAt } = evidence;
+  return typeof responseMs === "number" &&
+    Number.isFinite(responseMs) &&
+    responseMs >= 0 &&
+    typeof responseMeasuredAt === "number" &&
+    fresh(responseMeasuredAt, now, STREAM_RESPONSE_TTL_MS)
+    ? responseMs
+    : null;
+}
 
 function fresh(checkedAt: number | null, now: number, ttl: number): boolean {
   return (

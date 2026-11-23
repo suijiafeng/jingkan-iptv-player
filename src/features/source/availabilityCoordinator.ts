@@ -5,6 +5,7 @@ import {
   AVAILABILITY_FAILURE_TTL_MS,
   isCachedAvailabilityFresh,
   availabilityStatus,
+  freshResponseMs,
 } from "../../domain/channelAvailability";
 import { untilAborted } from "../../lib/abort";
 import type { Repository } from "../../data/repository";
@@ -29,6 +30,7 @@ interface Options {
   beforeRequests?: () => Promise<boolean>;
   force?: boolean;
   maxRequests?: number;
+  measureResponse?: boolean;
   /**
    * 同时执行的检测数，在 beforeRequests 通过后读取；调用方根据
    * 该步骤获取的网络类型选择并发数。
@@ -89,7 +91,13 @@ export async function checkAvailability(
     const now = (options.now ?? Date.now)();
     const cached = new Map(
       stored
-        .filter((entry) => isFresh(entry, now))
+        .filter(
+          (entry) =>
+            isFresh(entry, now) &&
+            (!options.measureResponse ||
+              entry.checkStatus !== "ok" ||
+              freshResponseMs(entry, now) !== null),
+        )
         .map((entry) => [entry.streamUrl, entry]),
     );
     const reused: CheckResult[] = [];
@@ -148,6 +156,7 @@ export async function checkAvailability(
           signal: options.signal,
           concurrency: options.concurrency?.(),
           now: options.now,
+          measureResponse: options.measureResponse,
           onResult: (result) => {
             unsaved.push(result);
             if (unsaved.length < CHECK_SAVE_BATCH) return;

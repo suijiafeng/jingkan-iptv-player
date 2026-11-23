@@ -136,10 +136,10 @@ export function useChannelActions({
       .catch(() => setError(t("本次观看未计入最近观看")));
   };
 
-  const rememberStream = (channel: Channel) => {
+  const rememberStream = (channel: Channel, playable: boolean) => {
     if (!repo) return;
     void repo
-      .rememberPlayableStream(channel.id, channel.streamUrl)
+      .rememberPlayableStream(channel.id, channel.streamUrl, playable)
       .catch(() => logDiagnostic("remember_stream_failed", channel.id));
   };
 
