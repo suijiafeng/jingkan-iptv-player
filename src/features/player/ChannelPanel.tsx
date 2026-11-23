@@ -14,7 +14,10 @@ import {
   channelRowHeight,
   channelRowLayout,
 } from "../../components/ChannelRow";
-import { ChannelFilterBar } from "../channel/ChannelListParts";
+import {
+  ChannelCheckProgress,
+  ChannelSearchInput,
+} from "../channel/ChannelListParts";
 import { Button, Notice } from "../../components/ui";
 import { colors, type } from "../../theme";
 import type { Channel } from "../../domain/types";
@@ -52,7 +55,7 @@ interface ChannelPanelProps {
 }
 
 /**
- * 范围标签、频道页筛选栏及频道列表。竖屏时放在画面下方，
+ * 沿用频道页范围的频道列表及已有搜索。竖屏时放在画面下方，
  * 全屏时放在侧栏；只有可见时才挂载，因此挂载时会恢复位置
  * 或定位当前频道。
  */
@@ -67,9 +70,7 @@ export function ChannelPanel(props: ChannelPanelProps) {
   const scrollTarget = useRef<{ index: number; retries: number } | null>(null);
   // 列表最近一次布局的高度；首次布局前为 0。
   const listHeight = useRef(0);
-  // 只保留一行标签；国家和语言沿用页面的选择，并且
-  // 在这里保持折叠；已有搜索条件时显示搜索文本，以便
-  // 以便清除。
+  // 播放页沿用频道页范围；只允许编辑或清除已经存在的搜索。
   const searchActive = !!sheet.filters.search;
   const hiddenGroup = filteredGroup(
     scope,
@@ -83,14 +84,6 @@ export function ChannelPanel(props: ChannelPanelProps) {
       row,
       shownChannels.filter((candidate) => candidate.active),
     );
-  const filtered =
-    !!sheet.filters.search ||
-    (scope === "all" &&
-      (!!sheet.filters.sourceId ||
-        Object.values(sheet.filters.facetSelection).some(
-          (value) => value !== null,
-        )));
-
   useEffect(() => {
     const previous = savedPosition.get();
     if (previous?.range === range && previous.channelId === channel.id) {
@@ -135,15 +128,15 @@ export function ChannelPanel(props: ChannelPanelProps) {
           </Pressable>
         </View>
       )}
-      {/* 两种布局均只显示一行内容标签。搜索、国家和语言入口只在对应条件已生效时出现，使列表变短的原因始终可见且可清除。 */}
-      <ChannelFilterBar
+      <View
         key={scope}
-        {...sheet.filters}
-        idPrefix="player"
-        compact
-        foldSearch={!searchActive}
-        foldTriggers
-      />
+        style={[styles.searchLine, !searchActive && styles.hidden]}
+      >
+        <ChannelSearchInput {...sheet.filters} />
+      </View>
+      {scope === "all" && sheet.filters.autoCheck && (
+        <ChannelCheckProgress progress={sheet.filters.autoCheck} />
+      )}
       {!!props.error && (
         <View>
           <Notice title={props.error} error />
@@ -231,9 +224,9 @@ export function ChannelPanel(props: ChannelPanelProps) {
             </View>
           ) : (
             <Text style={styles.empty}>
-              {filtered
+              {searchActive
                 ? t("没有匹配频道，试试清除搜索{value0}", {
-                    value0: scope === "all" ? t("或调整筛选") : "",
+                    value0: "",
                   })
                 : scope === "recent"
                   ? t("还没有最近观看记录")
@@ -260,6 +253,8 @@ export function ChannelPanel(props: ChannelPanelProps) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  searchLine: { flexDirection: "row" },
+  hidden: { display: "none" },
   heading: {
     flexDirection: "row",
     alignItems: "center",

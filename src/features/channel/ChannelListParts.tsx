@@ -62,26 +62,74 @@ export function ChannelListTitle(props: HeaderProps) {
   );
 }
 
-/** 搜索、来源选择、内容维度和范围标签始终固定在顶部，长列表滚动后也无需返回顶部才能筛选。 */
-export function ChannelFilterBar(
-  props: HeaderProps & {
-    /** testID 前缀，用于区分频道页和播放器选台面板。 */
-    idPrefix?: string;
-    /** 播放器面板内部不再自带背景或垂直留白。 */
-    compact?: boolean;
-    /** 播放器中折叠搜索框，仅在已有搜索条件时显示。 */
-    foldSearch?: boolean;
-    /** 播放器：收起国家和语言触发器，选中任一条件时显示。 */
-    foldTriggers?: boolean;
-  },
+/** 在频道页及播放选台面板中复用同一搜索输入。 */
+export function ChannelSearchInput(
+  props: Pick<HeaderProps, "search" | "onSearchChange" | "onClearSearch">,
 ) {
-  const { tab, idPrefix = "channel" } = props;
+  return (
+    <View style={[partStyles.searchRow, { flex: 1 }]}>
+      <TextInput
+        accessibilityLabel={t("搜索频道名称")}
+        style={partStyles.searchInput}
+        placeholder={t("搜索")}
+        placeholderTextColor={colors.muted}
+        value={props.search}
+        onChangeText={props.onSearchChange}
+        returnKeyType="search"
+        onSubmitEditing={Keyboard.dismiss}
+        autoCorrect={false}
+      />
+      {!!props.search && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("清除搜索")}
+          onPress={props.onClearSearch}
+          style={partStyles.clearSearch}
+        >
+          <Text accessible={false} style={partStyles.clearText}>
+            ×
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** 分类后台检测进度，不提供额外的筛选入口。 */
+export function ChannelCheckProgress({
+  progress,
+}: {
+  progress: NonNullable<HeaderProps["autoCheck"]>;
+}) {
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={t("正在检测")}
+      accessibilityValue={{ min: 0, max: progress.total, now: progress.done }}
+      style={partStyles.checkTrack}
+    >
+      <View
+        style={[
+          partStyles.checkFill,
+          {
+            width: `${Math.round((progress.done / Math.max(progress.total, 1)) * 100)}%`,
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
+/** 搜索、来源选择、内容维度和范围标签始终固定在顶部，长列表滚动后也无需返回顶部才能筛选。 */
+export function ChannelFilterBar(props: HeaderProps) {
+  const { tab } = props;
   const [sourceMenuKey, setSourceMenuKey] = useState<string | null>(null);
   const sourceKey = JSON.stringify(props.sources.map((source) => source.id));
   const sourcesOpen = props.sources.length > 1 && sourceMenuKey === sourceKey;
   // 国家/地区和语言菜单默认折叠到一个图标后，用户需要时再展开。
   const [facetsOpen, setFacetsOpen] = useState(false);
-  const facetMenus = tab === "all" && !props.foldTriggers;
+  const facetMenus = tab === "all";
   const showSourceSelect = tab === "all" && props.sources.length > 1;
   const filterActive =
     hasActiveFacets(props.facetSelection) ||
@@ -104,37 +152,9 @@ export function ChannelFilterBar(
     (source) => source.id === props.sourceId,
   );
   return (
-    <View
-      style={[partStyles.filterBar, props.compact && partStyles.compactBar]}
-    >
-      <View
-        style={[partStyles.searchLine, props.foldSearch && partStyles.hidden]}
-      >
-        <View style={[partStyles.searchRow, { flex: 1 }]}>
-          <TextInput
-            accessibilityLabel={t("搜索频道名称")}
-            style={partStyles.searchInput}
-            placeholder={t("搜索")}
-            placeholderTextColor={colors.muted}
-            value={props.search}
-            onChangeText={props.onSearchChange}
-            returnKeyType="search"
-            onSubmitEditing={Keyboard.dismiss}
-            autoCorrect={false}
-          />
-          {!!props.search && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("清除搜索")}
-              onPress={props.onClearSearch}
-              style={partStyles.clearSearch}
-            >
-              <Text accessible={false} style={partStyles.clearText}>
-                ×
-              </Text>
-            </Pressable>
-          )}
-        </View>
+    <View style={partStyles.filterBar}>
+      <View style={partStyles.searchLine}>
+        <ChannelSearchInput {...props} />
         {(showSourceSelect || facetMenus) && (
           <View style={partStyles.filterActions}>
             {showSourceSelect && (
@@ -232,34 +252,12 @@ export function ChannelFilterBar(
           onChange={props.onFacetChange}
           countryHint={props.countryHint}
           contentAsTabs
-          tabsOnly={!facetMenus || !facetsOpen}
-          testID={`${idPrefix}-facet-filters`}
+          tabsOnly={!facetsOpen}
+          testID="channel-facet-filters"
         />
       )}
       {tab === "all" && props.autoCheck && (
-        <View
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel={t("正在检测")}
-          accessibilityValue={{
-            min: 0,
-            max: props.autoCheck.total,
-            now: props.autoCheck.done,
-          }}
-          style={partStyles.checkTrack}
-        >
-          <View
-            style={[
-              partStyles.checkFill,
-              {
-                width: `${Math.round(
-                  (props.autoCheck.done / Math.max(props.autoCheck.total, 1)) *
-                    100,
-                )}%`,
-              },
-            ]}
-          />
-        </View>
+        <ChannelCheckProgress progress={props.autoCheck} />
       )}
     </View>
   );
@@ -398,8 +396,6 @@ const partStyles = StyleSheet.create({
   },
   // 使用不透明背景，防止下方滚动的行透过固定栏显示。
   filterBar: { gap: 10, paddingVertical: 8, backgroundColor: colors.bg },
-  compactBar: { gap: 8, paddingVertical: 0, backgroundColor: "transparent" },
-  hidden: { display: "none" },
   searchLine: { flexDirection: "row", alignItems: "center", gap: 8 },
   filterActions: {
     flexDirection: "row",

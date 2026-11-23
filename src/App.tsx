@@ -456,7 +456,6 @@ export default function App() {
           }
           sheet={{
             filters: listHeaderProps,
-            onTabChange: changeTab,
             channels: rows,
             rangeKey: list.hasCurrentList
               ? JSON.stringify([

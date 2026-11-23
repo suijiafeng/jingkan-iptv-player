@@ -1,12 +1,19 @@
 import type { Channel } from "../../domain/types";
 import type { PlaybackSnapshot } from "./playbackController";
-import type { HeaderProps, ListTab } from "../channel/ChannelListParts";
+import type { HeaderProps } from "../channel/ChannelListParts";
 
-/** 频道页的列表与筛选，在播放器选台面板中显示。 */
+/** 频道页当前结果及搜索，在播放器选台面板中显示。 */
 export interface ChannelSheetProps {
-  /** 页面共享的唯一筛选状态，包括标签、搜索、来源和维度。 */
-  filters: HeaderProps;
-  onTabChange: (tab: ListTab) => void;
+  /** 沿用频道页范围，仅提供已有搜索的编辑及清除操作。 */
+  filters: Pick<
+    HeaderProps,
+    | "tab"
+    | "autoCheck"
+    | "search"
+    | "onSearchChange"
+    | "onClearSearch"
+    | "facetSelection"
+  >;
   /** 页面当前结果及其顺序；不可用频道放在最后。 */
   channels: Channel[];
   /** 标识当前显示的结果；下一份结果加载期间为 null。 */
