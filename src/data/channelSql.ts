@@ -367,6 +367,7 @@ export async function upsertChannels(
       lookupLanguages=CASE WHEN channels.tvgId IS excluded.tvgId THEN channels.lookupLanguages ELSE '' END,
       checkStatus=CASE WHEN channels.streamUrl=excluded.streamUrl THEN channels.checkStatus END,
       checkedAt=CASE WHEN channels.streamUrl=excluded.streamUrl THEN channels.checkedAt END,
+      lastPlayableAt=CASE WHEN channels.streamUrl=excluded.streamUrl THEN channels.lastPlayableAt END,
       checkFailureKind=CASE WHEN channels.streamUrl=excluded.streamUrl THEN channels.checkFailureKind END,
       streamLanguages=CASE WHEN channels.streamUrl=excluded.streamUrl THEN channels.streamLanguages ELSE '' END,
       streamUrl=excluded.streamUrl,qualityLabel=excluded.qualityLabel,qualityRank=excluded.qualityRank,

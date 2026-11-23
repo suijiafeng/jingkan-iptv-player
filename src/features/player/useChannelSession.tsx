@@ -1,4 +1,5 @@
 import { t } from "../../i18n/core";
+import { logDiagnostic } from "../settings/diagnostics";
 import React, {
   useCallback,
   useEffect,
@@ -64,6 +65,7 @@ export function useChannelSession(props: SessionProps) {
   const [controller] = useState(
     () =>
       new PlaybackController({
+        diagnostic: logDiagnostic,
         hasFallback: props.sources.length > 1,
         remoteAllowed: props.remoteAllowed,
         backgroundAllowed: props.backgroundAllowed,
@@ -71,10 +73,15 @@ export function useChannelSession(props: SessionProps) {
         checkNetwork: Network.getNetworkStateAsync,
         isAppActive: () => AppState.currentState === "active",
         onStarted: () => props.onStarted(props.channel),
+        onVerified: () => props.onVerified(props.channel),
         onAvailability: (ok) => props.onAvailability?.(props.channel, ok),
       }),
   );
   const { onStarted, onAvailability, channel } = props;
+  const { onVerified } = props;
+  useEffect(() => {
+    controller.setOnVerified(() => onVerified(channel));
+  }, [controller, onVerified, channel]);
   useEffect(() => {
     controller.setHasFallback(props.sources.length > 1);
   }, [controller, props.sources.length]);

@@ -38,7 +38,11 @@ export function classifyPlayerError(
 
 /** 来源排列顺序与列表展示及自动切源顺序一致。 */
 export function orderedSources(sources: readonly Channel[]): Channel[] {
-  return [...sources].sort(compareChannelSources);
+  return [...sources].sort(
+    (left, right) =>
+      (right.lastPlayableAt ?? -1) - (left.lastPlayableAt ?? -1) ||
+      compareChannelSources(left, right),
+  );
 }
 
 /**

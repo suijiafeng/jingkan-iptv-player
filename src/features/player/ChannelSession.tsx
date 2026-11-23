@@ -119,6 +119,7 @@ export function ChannelSession(props: SessionProps) {
           <NativeAttempt
             key={state.attemptId}
             uri={props.channel.streamUrl}
+            channelId={props.channel.id}
             attemptId={state.attemptId}
             controller={controller}
             media={media}

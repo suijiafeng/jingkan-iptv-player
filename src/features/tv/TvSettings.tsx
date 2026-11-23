@@ -37,10 +37,15 @@ import { TvButton, TvNotice, TvTextScaleContext, tvColors } from "./TvUi";
 import { TvSourceManager, type TvSourceManagerHandle } from "./TvSourceManager";
 import type { TvPreferences } from "./tvPreferences";
 import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
+import {
+  clearDiagnostics,
+  exportDiagnostics,
+  hasDiagnostics,
+} from "../settings/diagnostics";
 
-type Section = "sources" | "playback" | "display" | "about";
+type Section = "sources" | "playback" | "display" | "about" | "diagnostics";
 type Page = "list" | "channels" | "add";
-type Confirmation = { kind: "discard" };
+type Confirmation = { kind: "discard" | "clearDiagnostics" };
 type Task = {
   controller: AbortController;
   committing: boolean;
@@ -73,6 +78,7 @@ const sections: { id: Section; label: string }[] = [
   { id: "sources", label: "播放源" },
   { id: "playback", label: "播放" },
   { id: "display", label: "显示" },
+  { id: "diagnostics", label: "诊断日志" },
   { id: "about", label: "关于" },
 ];
 
@@ -409,7 +415,9 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           ? "播放设置"
           : section === "display"
             ? "显示设置"
-            : "关于静看 TV";
+            : section === "diagnostics"
+              ? "诊断日志"
+              : "关于静看 TV";
     const bodyText = { fontSize: 14 * scale, lineHeight: 21 * scale };
     const smallText = { fontSize: 12 * scale, lineHeight: 18 * scale };
     const baseDisabled = !!busy || !!confirmation || managerModal;
@@ -443,15 +451,17 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           }
         >
           <TVFocusGuideView style={styles.sidebar} trapFocusUp trapFocusDown>
-            {sections.map((item) => (
-              <TvButton
-                key={item.id}
-                title={item.label}
-                active={section === item.id}
-                disabled={baseDisabled}
-                onPress={() => selectSection(item.id)}
-              />
-            ))}
+            {sections
+              .filter((item) => item.id !== "diagnostics" || hasDiagnostics)
+              .map((item) => (
+                <TvButton
+                  key={item.id}
+                  title={item.label}
+                  active={section === item.id}
+                  disabled={baseDisabled}
+                  onPress={() => selectSection(item.id)}
+                />
+              ))}
           </TVFocusGuideView>
           <TVFocusGuideView
             key={`${section}:${page}:${sourceSnapshot?.id ?? ""}:${focusVersion}`}
@@ -729,6 +739,29 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   </>
                 ) : null}
 
+                {section === "diagnostics" && (
+                  <>
+                    <TvButton
+                      title="导出诊断报告"
+                      disabled={baseDisabled}
+                      onPress={() => {
+                        run("正在导出诊断报告…", async (context) => {
+                          if (!context.commit()) return;
+                          const result = await exportDiagnostics(true);
+                          if (context.current() && result === "saved")
+                            setNotice("诊断报告已保存，可用文件管理器打开。");
+                        });
+                      }}
+                    />
+                    <TvButton
+                      title="清除日志"
+                      disabled={baseDisabled}
+                      onPress={() =>
+                        setConfirmation({ kind: "clearDiagnostics" })
+                      }
+                    />
+                  </>
+                )}
                 {section === "about" ? (
                   <View style={styles.about}>
                     <UpdatePanel ref={updatePanel} tv compactTv />
@@ -794,11 +827,15 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           >
             <View style={styles.confirmation} accessibilityViewIsModal>
               <Text style={[styles.title, { fontSize: 20 * scale }]}>
-                放弃未保存的修改？
+                {confirmation.kind === "clearDiagnostics"
+                  ? "清除诊断日志？"
+                  : "放弃未保存的修改？"}
               </Text>
-              <Text style={[styles.secondary, bodyText]}>
-                输入内容尚未保存。
-              </Text>
+              {confirmation.kind === "discard" && (
+                <Text style={[styles.secondary, bodyText]}>
+                  输入内容尚未保存。
+                </Text>
+              )}
               {busy ? (
                 <View
                   focusable
@@ -812,7 +849,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               {error ? <TvNotice error>{error}</TvNotice> : null}
               <View style={styles.confirmationActions}>
                 <TvButton
-                  title="继续编辑"
+                  title={
+                    confirmation.kind === "clearDiagnostics"
+                      ? "取消"
+                      : "继续编辑"
+                  }
                   style={styles.action}
                   preferred
                   disabled={!!busy}
@@ -824,14 +865,24 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   }}
                 />
                 <TvButton
-                  title="放弃修改"
+                  title={
+                    confirmation.kind === "clearDiagnostics"
+                      ? "清除日志"
+                      : "放弃修改"
+                  }
                   style={styles.action}
                   disabled={!!busy}
                   onPress={() => {
                     const action = afterDiscard.current;
                     afterDiscard.current = null;
                     setConfirmation(null);
-                    action?.();
+                    if (confirmation.kind === "clearDiagnostics") {
+                      run("正在清除日志…", async (context) => {
+                        if (!context.commit()) return;
+                        await clearDiagnostics();
+                        if (context.current()) setNotice("诊断日志已清除。");
+                      });
+                    } else action?.();
                   }}
                 />
               </View>

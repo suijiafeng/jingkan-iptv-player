@@ -58,6 +58,8 @@ export interface Channel extends ParsedChannel {
   lastSeenRevision: number;
   favorite: boolean;
   lastPlayedAt: number | null;
+  /** 上一次出画或播放进度确实推进的时间，只用于线路排序。 */
+  lastPlayableAt?: number | null;
   /** 手动可用性检测：地址曾响应，不代表能够播放。 */
   checkStatus: "ok" | "unreachable" | null;
   checkedAt: number | null;

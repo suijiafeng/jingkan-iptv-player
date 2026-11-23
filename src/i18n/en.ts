@@ -493,6 +493,14 @@ export const en = {
   从备份恢复: "Restore from backup",
   节目来源: "Sources",
   "其他配置（{value0}）": "Other configurations ({value0})",
+  诊断日志: "Diagnostic logs",
+  "诊断日志保存在本机。遇到闪退，重新打开应用后即可导出。":
+    "Diagnostic logs stay on this device. Reopen the app after a crash to export them.",
+  "诊断日志操作失败，请重试。":
+    "Could not access diagnostic logs. Please try again.",
+  导出诊断报告: "Export diagnostic report",
+  清除日志: "Clear logs",
+  "清除诊断日志？": "Clear diagnostic logs?",
   "{value0} 份": "{value0} sources",
   联网与隐私: "Network and privacy",
   节目来源联网: "Source network access",

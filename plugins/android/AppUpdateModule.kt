@@ -32,7 +32,7 @@ import java.util.zip.ZipFile
 class JingkanAppUpdatePackage : ReactPackage {
   @Suppress("OVERRIDE_DEPRECATION")
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-    listOf(JingkanAppUpdateModule(reactContext))
+    listOf(JingkanAppUpdateModule(reactContext), JingkanDiagnosticsModule(reactContext))
 
   override fun createViewManagers(
     reactContext: ReactApplicationContext,

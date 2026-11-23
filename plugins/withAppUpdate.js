@@ -8,10 +8,15 @@ const {
   withMainApplication,
 } = require("expo/config-plugins");
 
-const FILES = ["AppUpdateModule.kt", "AppUpdatePolicy.kt"];
+const FILES = [
+  "AppUpdateModule.kt",
+  "AppUpdatePolicy.kt",
+  "DiagnosticsModule.kt",
+];
 const PATHS = `<?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
   <files-path name="verified_updates" path="app-updates/" />
+  <cache-path name="diagnostic_reports" path="diagnostic-reports/" />
 </paths>
 `;
 
@@ -109,6 +114,18 @@ module.exports = (config) => {
     config.modResults.contents = registerUpdatePackage(
       config.modResults.contents,
     );
+    const startup = "    super.onCreate()";
+    const install = "    runCatching { DiagnosticLog.install(this) }";
+    if (!config.modResults.contents.includes(install)) {
+      if (config.modResults.contents.split(startup).length !== 2)
+        throw new Error(
+          "Diagnostics requires the expected MainApplication onCreate",
+        );
+      config.modResults.contents = config.modResults.contents.replace(
+        startup,
+        `${startup}\n${install}`,
+      );
+    }
     return config;
   });
   return withDangerousMod(config, [

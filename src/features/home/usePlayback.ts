@@ -3,6 +3,7 @@ import { useRef, useState, type MutableRefObject } from "react";
 import type { Repository } from "../../data/repository";
 import { uniqueStreams } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
+import { logDiagnostic } from "../settings/diagnostics";
 import { readPlaybackSelection, reconcilePlaybackQueue } from "./playbackQueue";
 
 /**
@@ -83,6 +84,7 @@ export function usePlayback({
 
   const play = async (channel: Channel, queueFrom?: Channel[]) => {
     if (!repo || !channel.active) return;
+    logDiagnostic("channel_selected", currentPlaying.current?.id, channel.id);
     const task = ++playGeneration.current;
     pendingPlay.current = task;
     const queueTask = queueGeneration.current;
@@ -115,6 +117,8 @@ export function usePlayback({
       }
       setPlayQueue(selection.queue);
       setPlayingSources(alternatives);
+      if (alternatives[0].lastPlayableAt != null)
+        logDiagnostic("remembered_stream_selected", alternatives[0].id);
       updatePlaying(alternatives[0]);
       // 从频道页或小窗自身列表选择频道时，打开完整播放器。
       setPlayerMini(false);

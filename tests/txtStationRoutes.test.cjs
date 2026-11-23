@@ -3,6 +3,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { test } = require("node:test");
 require("./register.cjs");
 const { Repository } = require("../src/data/channelRepository.ts");
+const { createTvRepository } = require("../src/features/tv/tvRepository.ts");
 const { parseM3U } = require("../src/domain/m3u.ts");
 const {
   readPlaybackSelection,
@@ -67,6 +68,43 @@ CCTV1,https://example.com/four`,
   );
   return { repo, main, backup, preview };
 }
+
+test("手机和电视优先加载已验证的线路，且不受清除观看记录影响", async (context) => {
+  const { repo, main } = await fixture(context);
+  const [station] = await repo.listChannels({
+    sourceId: main.id,
+    groupName: "央视频道",
+  });
+  const tv = createTvRepository(repo);
+  const [tvStation] = await tv.listChannels({
+    sourceId: main.id,
+    groupName: "央视频道",
+  });
+  const [original, preferred] = await repo.listChannelSources(station.groupKey);
+  await tv.listChannelSources(tvStation.groupKey);
+  assert.equal(
+    await tv.rememberPlayableStream(preferred.id, preferred.streamUrl),
+    true,
+  );
+  await repo.clearRecent();
+  assert.equal(
+    (await repo.listChannelSources(station.groupKey))[0].id,
+    preferred.id,
+  );
+  assert.equal(
+    (await tv.listChannelSources(tvStation.groupKey))[0].id,
+    preferred.id,
+  );
+  assert.equal(
+    await repo.rememberPlayableStream(original.id, preferred.streamUrl),
+    false,
+  );
+  await repo.setSourceEnabled(main.id, false);
+  assert.equal(
+    await repo.rememberPlayableStream(preferred.id, preferred.streamUrl),
+    false,
+  );
+});
 
 test("TXT 重复行与行内备用地址在频道页合并，分类、来源和搜索仍按线路筛选", async (context) => {
   const { repo, main, backup, preview } = await fixture(context);

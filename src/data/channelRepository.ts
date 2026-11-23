@@ -50,6 +50,7 @@ import {
   assertContent,
   assertPreview,
   CHANNEL_SELECT,
+  VISIBLE_CHANNEL,
   channelSelect,
   cleanUnreferenced,
   mapChannel,
@@ -620,6 +621,22 @@ export class Repository {
   /** 仅在当前会话真正开始播放后调用。 */
   recordRecent(channelId: string): Promise<void> {
     return this.transaction((tx) => recordRecent(tx, channelId, this.now()));
+  }
+
+  async rememberPlayableStream(
+    id: string,
+    streamUrl: string,
+  ): Promise<boolean> {
+    return this.serialize(async () => {
+      const result = await this.db.runAsync(
+        `UPDATE channels AS c SET lastPlayableAt = ?
+         WHERE c.id = ? AND c.streamUrl = ? AND c.active = 1
+           AND EXISTS (SELECT 1 FROM sources s WHERE s.id = c.sourceId AND s.enabled = 1)
+           AND ${VISIBLE_CHANNEL}`,
+        [this.now(), id, streamUrl],
+      );
+      return result.changes > 0;
+    });
   }
 
   removeRecent(channelId: string): Promise<void> {

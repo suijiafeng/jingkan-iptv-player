@@ -37,6 +37,7 @@ export interface PlayerScreenProps {
   onClose: () => void;
   onFavorite: (channel: Channel) => void;
   onStarted: (channel: Channel) => void;
+  onVerified: (channel: Channel) => void;
   onAvailability?: (channel: Channel, ok: boolean) => void;
   remoteAllowed: boolean;
   mobileWarning: boolean;

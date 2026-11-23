@@ -491,6 +491,7 @@ export default function App() {
           onDismissError={() => setError("")}
           onFavorite={(channel) => void actions.favorite(channel)}
           onStarted={actions.recordStarted}
+          onVerified={actions.rememberStream}
           onAvailability={(channel, ok) =>
             void actions.recordAvailability(channel, ok)
           }

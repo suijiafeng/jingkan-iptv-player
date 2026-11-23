@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import type { Channel } from "../../domain/types";
+import { logDiagnostic } from "../settings/diagnostics";
 import {
   advanceRound,
   type AttemptFailure,
@@ -40,7 +41,10 @@ export function useSourceFailover(
     (failure: AttemptFailure) => {
       const result = advanceRound(round, channel, sources, failure);
       setRound(result.round);
-      if (result.next) onSelectSource(result.next);
+      if (result.next) {
+        logDiagnostic("auto_switch_stream", channel.id, result.next.id);
+        onSelectSource(result.next);
+      }
     },
     [round, channel, sources, onSelectSource],
   );
@@ -49,6 +53,7 @@ export function useSourceFailover(
   }, [channel]);
   const onManualSelect = useCallback(
     (source: Channel) => {
+      logDiagnostic("manual_stream_selected", source.id);
       setRound(freshRound(source));
       onSelectSource(source);
     },

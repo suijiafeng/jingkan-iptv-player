@@ -376,6 +376,7 @@ export function createTvRepository(raw: Repository): Repository {
           (left, right) =>
             Number(isConfirmedUnavailable(left, now)) -
               Number(isConfirmedUnavailable(right, now)) ||
+            (right.lastPlayableAt ?? -1) - (left.lastPlayableAt ?? -1) ||
             Number(right.id === preferred) - Number(left.id === preferred) ||
             Number(left.qualityRank != null) -
               Number(right.qualityRank != null) ||
@@ -453,6 +454,7 @@ export function createTvRepository(raw: Repository): Repository {
     "saveLookedUpLanguages",
     "saveCheckResults",
     "recordRecent",
+    "rememberPlayableStream",
     "removeRecent",
     "clearRecent",
     "clearAll",

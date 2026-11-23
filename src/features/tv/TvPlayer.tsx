@@ -23,6 +23,7 @@ import { channelTitle } from "../../domain/channelLabels";
 import { uniqueStreams } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
 import { NativeAttempt } from "../player/NativeAttempt";
+import { logDiagnostic } from "../settings/diagnostics";
 import {
   PlaybackController,
   STABLE_PLAYBACK_MS,
@@ -110,6 +111,8 @@ function TvChannelPlayer({
     rows?: Channel[];
     succeeded: boolean;
   }>();
+  const [initialSourceId, setInitialSourceId] = useState<string>();
+  const initialLookupDone = useRef(false);
   const [selectedSourceId, setSelectedSourceId] = useState<string>();
   const keepSourceId = useRef(channel.id);
   const failoverRound = useRef<FailoverRound | null>(null);
@@ -118,16 +121,28 @@ function TvChannelPlayer({
     let active = true;
     void repository.listChannelSources(groupKey, keepSourceId.current).then(
       (rows) => {
-        if (active)
+        if (active) {
+          if (!initialLookupDone.current) {
+            initialLookupDone.current = true;
+            const preferred = rows[0];
+            if (preferred) {
+              keepSourceId.current = preferred.id;
+              setInitialSourceId(preferred.id);
+              if (preferred.lastPlayableAt != null)
+                logDiagnostic("remembered_stream_selected", preferred.id);
+            }
+          }
           setSourceQuery({
             repository,
             revision: sourcesRevision,
             rows,
             succeeded: true,
           });
+        }
       },
       () => {
-        if (active)
+        if (active) {
+          initialLookupDone.current = true;
           setSourceQuery((previous) => ({
             repository,
             revision: sourcesRevision,
@@ -135,6 +150,7 @@ function TvChannelPlayer({
               previous?.repository === repository ? previous.rows : undefined,
             succeeded: false,
           }));
+        }
       },
     );
     return () => {
@@ -152,11 +168,15 @@ function TvChannelPlayer({
         ? channel
         : row,
     );
-    return uniqueStreams(rows, selectedSourceId ?? channel.id);
-  }, [channel, repository, selectedSourceId, sourceQuery]);
+    return uniqueStreams(
+      rows,
+      selectedSourceId ?? initialSourceId ?? channel.id,
+    );
+  }, [channel, repository, selectedSourceId, initialSourceId, sourceQuery]);
   const source =
-    sources.find(({ id }) => id === (selectedSourceId ?? channel.id)) ??
-    sources[0];
+    sources.find(
+      ({ id }) => id === (selectedSourceId ?? initialSourceId ?? channel.id),
+    ) ?? sources[0];
   const sourceQuerySettled =
     sourceQuery?.repository === repository &&
     sourceQuery.revision === sourcesRevision;
@@ -186,6 +206,7 @@ function TvChannelPlayer({
       });
       failoverRound.current = result.round;
       if (result.next) {
+        logDiagnostic("auto_switch_stream", source.id, result.next.id);
         reportRetry(false);
         keepSourceId.current = result.next.id;
         setSelectedSourceId(result.next.id);
@@ -205,7 +226,7 @@ function TvChannelPlayer({
     ],
   );
 
-  if (!source) return null;
+  if (!sourceQuery || !source) return null;
 
   return (
     <TvPlaybackAttempt
@@ -259,6 +280,7 @@ function TvPlaybackAttempt({
   const [controller] = useState(
     () =>
       new PlaybackController({
+        diagnostic: logDiagnostic,
         hasFallback,
         remoteAllowed: true,
         mobileWarning: false,
@@ -272,6 +294,11 @@ function TvPlaybackAttempt({
         },
         isAppActive,
         onStarted: () => {},
+        onVerified: () => {
+          void repository
+            .rememberPlayableStream(source.id, source.streamUrl)
+            .catch(() => logDiagnostic("remember_stream_failed", source.id));
+        },
       }),
   );
   const state = useSyncExternalStore(
@@ -429,6 +456,7 @@ function TvPlaybackAttempt({
         <NativeAttempt
           key={attemptId}
           uri={source.streamUrl}
+          channelId={source.id}
           attemptId={attemptId}
           controller={controller}
           title={title}

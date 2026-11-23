@@ -12,6 +12,8 @@ import { About } from "./About";
 import { MINI_WINDOW_SPACE } from "../home/useFloatingWindow";
 import { SettingIcon } from "./SettingIcon";
 import { ScreenModal } from "../common/ScreenModal";
+import { DiagnosticSettings } from "./DiagnosticSettings";
+import { hasDiagnostics } from "./diagnostics";
 
 interface Props {
   repo?: Repository | null;
@@ -44,6 +46,7 @@ interface Props {
 
 export function SettingsScreen(props: Props) {
   const [dataOpen, setDataOpen] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [clearing, setClearing] = useState(false);
   const closeData = () => {
@@ -197,8 +200,18 @@ export function SettingsScreen(props: Props) {
             setDataOpen(true);
           }}
         />
+        {hasDiagnostics && (
+          <SettingRow
+            title={t("诊断日志")}
+            trailing={<Chevron />}
+            onPress={() => setDiagnosticsOpen(true)}
+          />
+        )}
         <About />
       </SettingSection>
+      {diagnosticsOpen && (
+        <DiagnosticSettings onClose={() => setDiagnosticsOpen(false)} />
+      )}
       <ScreenModal
         visible={dataOpen}
         animationType="slide"

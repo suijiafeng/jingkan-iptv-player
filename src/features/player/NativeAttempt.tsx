@@ -23,6 +23,7 @@ interface Props {
   title?: string;
   contentFit?: VideoContentFit;
   uri: string;
+  channelId: string;
   attemptId: number;
   controller: PlaybackController;
   /** 应用自己的覆盖控件通过此句柄驱动播放、暂停和跳转。 */
@@ -48,6 +49,7 @@ const playbackBuffer = (audioOnly: boolean) => ({
 /** 一次尝试只持有一个播放器实例，绝不替换上一频道的实例。 */
 export function NativeAttempt({
   uri,
+  channelId,
   attemptId,
   controller,
   media,
@@ -72,6 +74,7 @@ export function NativeAttempt({
     timer: ReturnType<typeof setTimeout>;
   } | null>(null);
   const alive = useRef(false);
+  const firstFrameReported = useRef(false);
   const currentInstance = useRef<VideoPlayer | null>(null);
   useEffect(() => {
     audioPolicy.current = audioOnly;
@@ -119,6 +122,7 @@ export function NativeAttempt({
     alive.current = true;
     let live = true;
     let instance: VideoPlayer | undefined;
+    firstFrameReported.current = false;
     let exitTimer: ReturnType<typeof setTimeout> | undefined;
     // 收到未播放报告后，先等待以确认是否只是缓冲。
     let stopTimer: ReturnType<typeof setTimeout> | undefined;
@@ -132,7 +136,9 @@ export function NativeAttempt({
     const current = () => live && controller.isCurrentAttempt(attemptId);
     try {
       // 先创建空实例：控制器允许后，才向它提供媒体来源。
+      controller.diagnostic("player_create_begin", attemptId, channelId);
       instance = createVideoPlayer(null);
+      controller.diagnostic("player_created", attemptId);
       const ownedPlayer = instance;
       currentInstance.current = instance;
       ownedPlayer.audioMixingMode = "doNotMix";
@@ -200,6 +206,13 @@ export function NativeAttempt({
           if (status !== "readyToPlay") cancelStop();
           media?.sample(ownedPlayer);
           // 只有粗粒度错误分类离开这个闭包，原始错误消息不会外传。
+          if (status === "error") {
+            const http = /\bResponse code:\s*([45]\d{2})\b/i.exec(
+              error?.message ?? "",
+            )?.[1];
+            if (http)
+              controller.diagnostic("player_http_error", attemptId, http);
+          }
           controller.nativeStatus(
             attemptId,
             status,
@@ -256,6 +269,7 @@ export function NativeAttempt({
               metadata: { title },
               ...(contentType === "auto" ? {} : { contentType }),
             };
+            controller.diagnostic("player_load_begin", attemptId, contentType);
             return ownedPlayer.replaceAsync(source).then(() => {
               if (current()) ownedPlayer.play();
             });
@@ -274,6 +288,7 @@ export function NativeAttempt({
           });
       }
     } catch {
+      controller.diagnostic("player_setup_failed", attemptId);
       if (current()) controller.nativeStatus(attemptId, "error");
     }
     return () => {
@@ -293,6 +308,7 @@ export function NativeAttempt({
       currentInstance.current = null;
       subscriptions.forEach((subscription) => subscription.remove());
       if (instance) {
+        controller.diagnostic("player_release_begin", attemptId);
         media?.detach(instance);
         try {
           instance.pause();
@@ -301,12 +317,13 @@ export function NativeAttempt({
         }
         try {
           instance.release();
+          controller.diagnostic("player_release_requested", attemptId);
         } catch {
-          /* 原生对象销毁后，只能尽力释放资源。 */
+          controller.diagnostic("player_release_failed", attemptId);
         }
       }
     };
-  }, [uri, attemptId, controller, media, title]);
+  }, [uri, channelId, attemptId, controller, media, title]);
 
   if (!player) return null;
   return (
@@ -342,8 +359,13 @@ export function NativeAttempt({
       }}
       useExoShutter
       onFirstFrameRender={() => {
-        if (alive.current && player === currentInstance.current)
-          controller.nativeStarted(attemptId);
+        if (alive.current && player === currentInstance.current) {
+          if (!firstFrameReported.current) {
+            firstFrameReported.current = true;
+            controller.diagnostic("player_first_frame", attemptId);
+          }
+          controller.nativeFirstFrame(attemptId);
+        }
       }}
     />
   );

@@ -23,6 +23,27 @@ function createController(testContext, remoteAllowed = true) {
   return controller;
 }
 
+test("只在首帧或播放进度推进后记住线路，忽略旧尝试的迟到事件", async (context) => {
+  const controller = createController(context);
+  let verified = 0;
+  controller.setOnVerified(() => verified++);
+  await controller.requestPlay();
+  const first = controller.getSnapshot().attemptId;
+  controller.nativeStarted(first);
+  assert.equal(verified, 0);
+  controller.nativeFirstFrame(first);
+  controller.nativeFirstFrame(first);
+  assert.equal(verified, 1);
+  await controller.requestPlay();
+  const second = controller.getSnapshot().attemptId;
+  controller.nativeFirstFrame(first);
+  controller.nativeStarted(second);
+  controller.nativeProgress(second, 0);
+  assert.equal(verified, 1);
+  controller.nativeProgress(second, 1);
+  assert.equal(verified, 2);
+});
+
 test("确认断网可覆盖已结束的尝试，联网恢复不会自行起播", async (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
   for (const terminal of ["error", "timeout", "ended"]) {

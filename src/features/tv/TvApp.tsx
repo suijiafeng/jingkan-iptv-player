@@ -17,6 +17,7 @@ import { createTvRepository, rawTvGroupKey } from "./tvRepository";
 import type { Channel, Source } from "../../domain/types";
 import { setLanguagePreference } from "../../i18n/core";
 import { sourceGroupKey } from "../player/sourceFailover";
+import { logDiagnostic } from "../settings/diagnostics";
 import { TvChannelChooser } from "./TvChannelChooser";
 import { TvChannelSearch, type TvChannelSearchHandle } from "./TvChannelSearch";
 import {
@@ -406,6 +407,7 @@ export default function TvApp() {
         return;
       }
       selectionGeneration.current++;
+      logDiagnostic("channel_zapped", playing?.id, next.id);
       setChannel(next);
       setRetryKey((value) => value + 1);
       setNotice(next.name);
@@ -498,6 +500,7 @@ export default function TvApp() {
   }, [setLayer]);
 
   const play = (channel: Channel) => {
+    logDiagnostic("channel_selected", playbackRef.current?.id, channel.id);
     selectionGeneration.current++;
     actualSource.current = undefined;
     setActualSourceId(channel.sourceId);

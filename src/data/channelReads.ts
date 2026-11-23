@@ -201,6 +201,7 @@ export async function queryChannelSources(
        AND ${VIEW_GROUP_KEY} = (SELECT key FROM requested)
        AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
      ORDER BY ${confirmedUnavailableSql("c", now)},
+       c.lastPlayableAt DESC,
        COALESCE(c.id = rg.preferredChannelId, 0) DESC,
        c.qualityRank IS NOT NULL, c.qualityRank,
        s.createdAt, c.sourceId, c.sortIndex, c.id`,

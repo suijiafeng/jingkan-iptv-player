@@ -1,5 +1,12 @@
 import type { AttemptFailure } from "./sourceFailover";
 
+type PlaybackDiagnostic = (
+  event: string,
+  attempt?: string,
+  detail?: string,
+) => void;
+let nextControllerId = 0;
+
 /** 不持有来源内容的状态机：播放 URL 和原生错误均不进入 UI 状态。 */
 export type PlaybackPhase =
   | "paused"
@@ -28,6 +35,7 @@ export interface ConnectionState {
   isInternetReachable?: boolean;
 }
 interface ControllerOptions {
+  diagnostic?: PlaybackDiagnostic;
   hasFallback?: boolean;
   backgroundAllowed?: boolean;
   remoteAllowed: boolean;
@@ -35,6 +43,7 @@ interface ControllerOptions {
   checkNetwork: () => Promise<ConnectionState>;
   isAppActive: () => boolean;
   onStarted: () => void;
+  onVerified?: () => void;
   onAvailability?: (ok: boolean) => void;
 }
 export const INITIAL_PLAY_TIMEOUT_MS = 30_000;
@@ -69,6 +78,7 @@ export const mightUseMobileData = (network: ConnectionState) =>
   !["WIFI", "ETHERNET", "BLUETOOTH"].includes(network.type ?? "UNKNOWN");
 
 export class PlaybackController {
+  private readonly diagnosticId = ++nextControllerId;
   private options: ControllerOptions;
   private snapshot: PlaybackSnapshot;
   private listeners = new Set<() => void>();
@@ -77,6 +87,7 @@ export class PlaybackController {
   private latestNetwork: ConnectionState | undefined;
   private timeout: ReturnType<typeof setTimeout> | undefined;
   private startedAttempt: number | null = null;
+  private verifiedAttempt: number | null = null;
   private lastMediaTime: number | null = null;
   private connectionStartedAt = 0;
   private disposed = false;
@@ -123,8 +134,25 @@ export class PlaybackController {
   };
   private publish(snapshot: PlaybackSnapshot) {
     if (this.disposed) return;
+    if (
+      snapshot.phase !== this.snapshot.phase ||
+      snapshot.attemptId !== this.snapshot.attemptId
+    )
+      this.diagnostic(
+        `playback_${snapshot.phase}`,
+        snapshot.attemptId ?? this.snapshot.attemptId,
+        snapshot.failure ?? snapshot.pauseReason ?? "",
+      );
     this.snapshot = snapshot;
     this.listeners.forEach((listener) => listener());
+  }
+
+  diagnostic(event: string, attemptId: number | null, detail = "") {
+    this.options.diagnostic?.(
+      event,
+      `${this.diagnosticId}-${attemptId ?? 0}`,
+      detail,
+    );
   }
   private clearTimer() {
     if (this.timeout !== undefined) clearTimeout(this.timeout);
@@ -154,6 +182,9 @@ export class PlaybackController {
   }
   setOnStarted(onStarted: () => void) {
     this.options = { ...this.options, onStarted };
+  }
+  setOnVerified(onVerified: ControllerOptions["onVerified"]) {
+    this.options = { ...this.options, onVerified };
   }
   setHasFallback(hasFallback: boolean) {
     if (!!this.options.hasFallback === hasFallback) return;
@@ -210,6 +241,7 @@ export class PlaybackController {
     if (networkVersion !== this.networkVersion && this.latestNetwork)
       network = this.latestNetwork;
     this.latestNetwork = network;
+    this.diagnostic("network_checked", token, network.type);
     if (!this.options.remoteAllowed) {
       this.stop("blocked");
       return;
@@ -303,6 +335,23 @@ export class PlaybackController {
       this.options.onStarted();
     }
   }
+
+  nativeFirstFrame(id: number) {
+    this.nativeStarted(id);
+    this.verifyPlayback(id);
+  }
+
+  private verifyPlayback(id: number) {
+    if (
+      !this.isCurrentAttempt(id) ||
+      this.snapshot.phase !== "playing" ||
+      this.verifiedAttempt === id
+    )
+      return;
+    this.verifiedAttempt = id;
+    this.diagnostic("stream_verified", id);
+    this.options.onVerified?.();
+  }
   /** 原生播放器报告缓冲，或曾经前进的播放时钟停止更新时，给当前线路恢复的时间。 */
   private watchForStall(id: number) {
     this.clearTimer();
@@ -325,7 +374,10 @@ export class PlaybackController {
       return;
     const moved = this.lastMediaTime !== null && seconds !== this.lastMediaTime;
     this.lastMediaTime = seconds;
-    if (moved) this.watchForStall(id);
+    if (moved) {
+      this.watchForStall(id);
+      this.verifyPlayback(id);
+    }
   }
   /** 错误默认归类为 "unknown"，这种情况只允许手动重试。 */
   nativeStatus(
