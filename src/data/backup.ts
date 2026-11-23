@@ -1,10 +1,18 @@
 import { t } from "../i18n/core";
 import { normalizeRemoteUrl } from "../domain/url";
-import { channelGroupKey, txtChannelGroupKey } from "../domain/channelSources";
+import {
+  channelGroupKey,
+  m3uNameGroupKeys,
+  txtChannelGroupKey,
+} from "../domain/channelSources";
 import { utf8ByteLength } from "../domain/m3u";
-import { normalizeLanguages } from "../domain/channelFacets";
+import {
+  normalizeCountries,
+  normalizeLanguages,
+} from "../domain/channelFacets";
 import type { SqlExecutor, SqlValue } from "./sql";
 import { migrateLegacyTxtGroups } from "./txtGroupMigration";
+import { migrateLegacyM3uGroups } from "./m3uGroupMigration";
 
 export const MAX_BACKUP_BYTES = 32 * 1024 * 1024;
 const MAX_ROWS = 100_000;
@@ -58,6 +66,7 @@ export interface LocalBackup {
   version: 1;
   /** New exports distinguish deliberately ungrouped M3U rows from legacy TXT rows. */
   txtGroupingVersion?: 1;
+  m3uGroupingVersion?: 1;
   createdAt: number;
   sources: BackupRow[];
   channels: BackupRow[];
@@ -180,15 +189,31 @@ export function parseBackup(text: string): LocalBackup {
         (!tvgId || identityKey !== `id:${tvgId}`)
       )
         throw new BackupError();
-      const groupKey = channelGroupKey(sourceId, identityKey, tvgId);
-      if (
-        row.groupKey !== groupKey &&
-        (tvgId ||
-          !identityKey.startsWith("url:") ||
-          row.groupKey !== txtChannelGroupKey(sourceId, { name, groupName }))
-      )
-        throw new BackupError();
-      groupKeys.add(string(row.groupKey));
+      const groupKey = string(row.groupKey);
+      const countries = string(row.countries, true);
+      const languages = string(row.languages, true);
+      if (groupKey !== channelGroupKey(sourceId, identityKey, tvgId)) {
+        if (tvgId || !identityKey.startsWith("url:")) throw new BackupError();
+        if (groupKey !== txtChannelGroupKey(sourceId, { name, groupName })) {
+          // 合并过的频道在导出时可能只剩一条线路，仍须校验完整的身份键。
+          const route = {
+            name,
+            groupName,
+            tvgId,
+            identityKey,
+            countries: normalizeCountries(countries),
+            languages: normalizeLanguages(languages),
+          };
+          if (
+            data.m3uGroupingVersion !== 1 ||
+            !m3uNameGroupKeys(sourceId, [route], new Set([groupKey])).has(
+              groupKey,
+            )
+          )
+            throw new BackupError();
+        }
+      }
+      groupKeys.add(groupKey);
       let logoUrl: string | null = null;
       if (row.logoUrl !== null) {
         const logo = string(row.logoUrl, true);
@@ -198,8 +223,7 @@ export function parseBackup(text: string): LocalBackup {
           // 台标是可选信息；旧资料中的相对或不安全地址不应阻断备份。
         }
       }
-      for (const key of ["countries", "languages", "lookupLanguages"])
-        string(row[key], true);
+      string(row.lookupLanguages, true);
       integer(row.sortIndex);
       integer(row.lastSeenRevision, 1);
       if (row.active !== 0 && row.active !== 1) throw new BackupError();
@@ -253,11 +277,16 @@ export function parseBackup(text: string): LocalBackup {
       if (typeof value !== "boolean") throw new BackupError();
       preferences[key] = value;
     }
-    if (data.txtGroupingVersion !== undefined && data.txtGroupingVersion !== 1)
+    if (
+      (data.txtGroupingVersion !== undefined &&
+        data.txtGroupingVersion !== 1) ||
+      (data.m3uGroupingVersion !== undefined && data.m3uGroupingVersion !== 1)
+    )
       throw new BackupError();
     return {
       format: "jingkan-backup",
       version: 1,
+      ...(data.m3uGroupingVersion === 1 ? { m3uGroupingVersion: 1 } : {}),
       ...(data.txtGroupingVersion === 1 ? { txtGroupingVersion: 1 } : {}),
       createdAt: integer(data.createdAt),
       sources,
@@ -297,6 +326,7 @@ export async function readBackup(
     format: "jingkan-backup",
     version: 1,
     txtGroupingVersion: 1,
+    m3uGroupingVersion: 1,
     createdAt: now,
     sources: await tx.getAllAsync<BackupRow>(
       `SELECT ${SOURCE_COLUMNS.join(",")} FROM sources ORDER BY createdAt,id`,
@@ -349,6 +379,7 @@ export async function writeBackup(
     }
   }
   if (!backup.txtGroupingVersion) await migrateLegacyTxtGroups(tx);
+  if (!backup.m3uGroupingVersion) await migrateLegacyM3uGroups(tx);
   for (const key of [...PREFERENCES, ...Object.keys(OPTIONAL_PREFERENCES)])
     await tx.runAsync("INSERT INTO settings(key,value) VALUES(?,?)", [
       key,

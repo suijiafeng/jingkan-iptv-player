@@ -34,6 +34,7 @@ export function useSourceImport({
   reconcilePlayingSources,
   changed,
   onImported,
+  onExistingSource,
   onReturnToManagement,
   onFillLanguages,
 }: {
@@ -47,6 +48,7 @@ export function useSourceImport({
   changed: () => void;
   /** 导入或刷新保存成功后，重新显示完整频道列表。 */
   onImported: () => void;
+  onExistingSource: (source: Source) => void;
   /** 从来源管理打开的表单被取消后，应返回来源管理。 */
   onReturnToManagement: () => void;
   /** 保存后的列表若在预览中请求补全，则继续补全其语言。 */
@@ -63,6 +65,7 @@ export function useSourceImport({
       sourceId: string;
       fillLanguages: boolean;
     } | null>(null),
+    pendingExistingSource = useRef<Source | null>(null),
     pendingLanguageSource = useRef<string | null>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
@@ -77,6 +80,13 @@ export function useSourceImport({
 
   /** iOS 先结束内层表单的原生关闭动画，再退出下方管理页。 */
   const onFormDismiss = () => {
+    const existing = pendingExistingSource.current;
+    pendingExistingSource.current = null;
+    if (existing && mounted.current) {
+      fromManagement.current = false;
+      onExistingSource(existing);
+      return;
+    }
     const imported = pendingImport.current;
     pendingImport.current = null;
     if (!imported || !mounted.current) return;
@@ -88,6 +98,13 @@ export function useSourceImport({
     onImported();
     if (imported.fillLanguages && !waitForManagement)
       onFillLanguages(imported.sourceId);
+  };
+
+  const openExisting = (source: Source) => {
+    pendingExistingSource.current = source;
+    setForm(null);
+    // iOS notifies us once its sheet has closed. Android removes the host on the next render.
+    if (Platform.OS !== "ios") requestAnimationFrame(onFormDismiss);
   };
 
   const onManagementDismiss = () => {
@@ -172,7 +189,7 @@ export function useSourceImport({
   };
 
   const preview = async () => {
-    if (!form || busy) return;
+    if (!form || !repo || busy || controller.current) return;
     const snapshot = form;
     const task = ++generation.current;
     const abort = new AbortController();
@@ -184,6 +201,14 @@ export function useSourceImport({
       let text = snapshot.content,
         baseUrl: string | undefined;
       if (snapshot.kind === "url") {
+        if (!snapshot.refresh) {
+          const existing = await repo.findSourceByUrl(snapshot.url.trim());
+          if (task !== generation.current || abort.signal.aborted) return;
+          if (existing) {
+            openExisting(existing);
+            return;
+          }
+        }
         if (!(await guardRemote()) || task !== generation.current) return;
         if (!(await checkNetwork()) || task !== generation.current) return;
         const downloaded = await downloadPlaylist(
@@ -255,7 +280,7 @@ export function useSourceImport({
           (submitted.kind === "file"
             ? submitted.fileName
             : new URL(submitted.url).hostname);
-        ({ id: sourceId } = await repo.importSource({
+        const source = await repo.importSource({
           name,
           kind: submitted.kind,
           location:
@@ -264,7 +289,13 @@ export function useSourceImport({
               : submitted.url.trim(),
           preview: submitted.preview!,
           content: submitted.kind === "file" ? submitted.content : undefined,
-        }));
+        });
+        if (source.alreadyExists) {
+          changed();
+          openExisting(source);
+          return;
+        }
+        sourceId = source.id;
       }
       pendingImport.current = {
         sourceId,

@@ -1,3 +1,4 @@
+import { subscriptionUrlKey } from "../../domain/sourceSubscriptions";
 import { t } from "../../i18n/core";
 import {
   useCallback,
@@ -48,6 +49,7 @@ type Selection = {
   channels: SourceDraftChannel[];
   originalChannels: SourceDraftChannel[];
   originalChecks: SourceDraftStoredCheck[];
+  knownM3uGroupKeys: ReadonlySet<string>;
   originalHidden: ReadonlySet<string>;
   hidden: ReadonlySet<string>;
   preview?: Preview;
@@ -170,6 +172,12 @@ export function useSourceEdit({
         channels,
         originalChannels: channels,
         originalChecks: stored,
+        knownM3uGroupKeys: new Set(
+          snapshot.knownM3uGroupKeys ?? [
+            ...channels.map((row) => row.groupKey),
+            ...snapshot.hiddenGroupKeys,
+          ],
+        ),
         originalHidden: hidden,
         hidden,
       });
@@ -360,7 +368,11 @@ export function useSourceEdit({
   };
 
   const stagePreview = async (task: Task, preview: Preview) => {
-    const rows = sourceDraftChannels(source.id, preview.playlist.channels);
+    const rows = sourceDraftChannels(
+      source.id,
+      preview.playlist.channels,
+      selection?.knownM3uGroupKeys,
+    );
     const stored = await readStored(rows);
     if (!currentTask(task)) return;
     keepObservationsFor(rows);
@@ -440,6 +452,16 @@ export function useSourceEdit({
     };
     try {
       if (
+        source.kind === "url" &&
+        subscriptionUrlKey(url.trim()) !== subscriptionUrlKey(source.location)
+      ) {
+        const existing = await repo.findSourceByUrl(url.trim());
+        if (!currentTask(task)) return;
+        if (existing && existing.id !== source.id)
+          throw new RepositoryError("duplicate_source_url");
+      }
+
+      if (
         !(await untilAborted(deps.guardRemote(signal), signal)) ||
         !permitted()
       )
@@ -502,7 +524,9 @@ export function useSourceEdit({
     } catch (failure) {
       if (currentTask(task))
         setError(
-          failure instanceof ImportIOError || failure instanceof M3UParseError
+          failure instanceof ImportIOError ||
+            failure instanceof M3UParseError ||
+            failure instanceof RepositoryError
             ? failure.message
             : t("频道检测未完成，请重试"),
         );
@@ -571,7 +595,10 @@ export function useSourceEdit({
         setError(
           failure instanceof RepositoryError && failure.code === "stale_refresh"
             ? t("来源已更新，请重新打开编辑页后再保存")
-            : t("保存未完成，请重试"),
+            : failure instanceof RepositoryError &&
+                failure.code === "duplicate_source_url"
+              ? failure.message
+              : t("保存未完成，请重试"),
         );
     } finally {
       saving.current = false;

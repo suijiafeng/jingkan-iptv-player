@@ -1,4 +1,7 @@
-import { parsedChannelGroupKey } from "../../domain/channelSources";
+import {
+  m3uNameGroupKeys,
+  parsedChannelGroupKey,
+} from "../../domain/channelSources";
 import type { ParsedChannel } from "../../domain/types";
 
 /** 编辑器使用资料库的原始逻辑频道身份，不使用电视端合并后的身份。 */
@@ -17,16 +20,21 @@ export interface SourceDraftChannel extends SourceChannelChoice {
 export function sourceDraftChannels(
   sourceId: string,
   rows: readonly ParsedChannel[],
+  knownKeys?: ReadonlySet<string>,
 ): SourceDraftChannel[] {
   if (!sourceId) throw new Error("Missing source identity");
   const groups = new Map<
     string,
     SourceChannelChoice & { variants: ParsedChannel[] }
   >();
+  const m3uKeys = rows.every((row) => row.groupKey !== undefined)
+    ? undefined
+    : m3uNameGroupKeys(sourceId, rows, knownKeys);
   for (const row of rows) {
     if (!row.identityKey || !row.streamUrl)
       throw new Error("Missing source channel identity or URL");
-    const groupKey = row.groupKey ?? parsedChannelGroupKey(sourceId, row);
+    const groupKey =
+      row.groupKey ?? parsedChannelGroupKey(sourceId, row, m3uKeys);
     if (!groupKey) throw new Error("Missing source channel group key");
     const previous = groups.get(groupKey);
     if (previous) {
@@ -63,7 +71,10 @@ export function refreshDraftVisibility(
     for (const route of channel.variants) {
       const key = oldByRoute.get(route.identityKey);
       if (key === undefined) continue;
-      if (!key.startsWith("txt:") && !channel.groupKey.startsWith("txt:"))
+      if (
+        !/^(?:txt|m3u):/u.test(key) &&
+        !/^(?:txt|m3u):/u.test(channel.groupKey)
+      )
         continue;
       parents.add(key);
       if (key !== channel.groupKey) {

@@ -13,6 +13,7 @@ export function SourceDialogs({
   sources,
   managing,
   setManaging,
+  onManagementShow,
   renaming,
   setRenaming,
   error,
@@ -26,6 +27,7 @@ export function SourceDialogs({
   repo: Repository;
   sources: Source[];
   managing: boolean;
+  onManagementShow: () => void;
   setManaging: (open: boolean) => void;
   renaming: Source | null;
   setRenaming: (source: Source | null) => void;
@@ -71,6 +73,7 @@ export function SourceDialogs({
         sources={sources}
         onClose={() => setManaging(false)}
         onDismiss={importer.onManagementDismiss}
+        onShow={onManagementShow}
         onAdd={(kind) => importer.startForm(kind, true)}
         onOpen={(source) => {
           setError("");

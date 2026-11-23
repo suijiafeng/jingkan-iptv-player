@@ -1,12 +1,17 @@
 import { t } from "../../i18n/core";
-import React, { type ReactNode } from "react";
+import React, { type ReactNode, useState, useMemo } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
 import { BackBar, ErrorNotice } from "../../components/ui";
+import {
+  groupSourceSubscriptions,
+  subscriptionUrlKey,
+} from "../../domain/sourceSubscriptions";
 import type { Source, SourceKind } from "../../domain/types";
 import { colors, styles, type } from "../../theme";
 import { Chevron, SettingRow, SettingSection } from "../settings/SettingRows";
+import { sourceChoiceLabels } from "./sourceChoiceLabels";
 import { SourceCard } from "./SourceCard";
 
 interface ManagerProps {
@@ -16,6 +21,7 @@ interface ManagerProps {
   onDismissError?: () => void;
   onClose: () => void;
   onDismiss: () => void;
+  onShow: () => void;
   onAdd: (kind: SourceKind) => void;
   onOpen: (source: Source) => void;
   sourceSaving?: string | null;
@@ -30,11 +36,28 @@ interface ManagerProps {
  */
 export function SourceManagerModal(props: ManagerProps) {
   const { sources } = props;
+  const subscriptions = useMemo(
+    () => groupSourceSubscriptions(sources),
+    [sources],
+  );
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const labels = useMemo(() => sourceChoiceLabels(sources), [sources]);
+  const card = (source: Source) => (
+    <SourceCard
+      key={source.id}
+      label={labels.get(source.id) ?? source.name}
+      source={source}
+      saving={props.sourceSaving === source.id}
+      onOpen={() => props.onOpen(source)}
+      onEnabledChange={(enabled) => props.onEnabledChange(source, enabled)}
+    />
+  );
   return (
     <ScreenModal
       visible={props.visible}
       animationType="slide"
       onRequestClose={props.onClose}
+      onShow={props.onShow}
       onDismiss={props.onDismiss}
     >
       <SafeAreaView style={styles.screen}>
@@ -60,17 +83,34 @@ export function SourceManagerModal(props: ManagerProps) {
             </View>
           ) : (
             <View style={managerStyles.list}>
-              {sources.map((source) => (
-                <SourceCard
-                  key={source.id}
-                  source={source}
-                  saving={props.sourceSaving === source.id}
-                  onOpen={() => props.onOpen(source)}
-                  onEnabledChange={(enabled) =>
-                    props.onEnabledChange(source, enabled)
-                  }
-                />
-              ))}
+              {subscriptions.map(({ source, duplicates }) => {
+                const key =
+                  source.kind === "url"
+                    ? (subscriptionUrlKey(source.location) ?? source.id)
+                    : source.id;
+                const open = expanded === key;
+                return (
+                  <View key={key} style={managerStyles.group}>
+                    {card(source)}
+                    {duplicates.length > 0 && (
+                      <View style={managerStyles.secondary}>
+                        <SettingRow
+                          title={t("其他配置（{value0}）", {
+                            value0: duplicates.length,
+                          })}
+                          trailing={
+                            <Text accessible={false} style={styles.caption}>
+                              {open ? "▴" : "▾"}
+                            </Text>
+                          }
+                          onPress={() => setExpanded(open ? null : key)}
+                        />
+                        {open && duplicates.map(card)}
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
             </View>
           )}
         </ScrollView>
@@ -83,6 +123,8 @@ export function SourceManagerModal(props: ManagerProps) {
 const managerStyles = StyleSheet.create({
   content: { gap: 16 },
   list: { gap: 10 },
+  group: { gap: 2 },
+  secondary: { marginLeft: 12, gap: 2 },
   emptyCard: {
     minHeight: 200,
     borderRadius: 14,

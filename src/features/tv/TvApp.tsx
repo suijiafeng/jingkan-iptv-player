@@ -22,7 +22,10 @@ import { TvChannelSearch, type TvChannelSearchHandle } from "./TvChannelSearch";
 import {
   buildTvCatalog,
   channelsInCategory,
-  defaultCategoryForChannel,
+  browseCategory,
+  channelsInScope,
+  populatedTvCategories,
+  type TvLanguageScope,
   type TvCategory,
   type TvCatalog,
 } from "./tvCatalog";
@@ -59,14 +62,13 @@ export default function TvApp() {
   );
   const [playback, setPlayback] = useState<Channel>();
   const [retryKey, setRetryKey] = useState(0);
+  const [retryAvailable, setRetryAvailable] = useState(false);
   const [layer, setLayerState] = useState<Layer>("closed");
   const [chooserSession, setChooserSession] = useState(0);
   const [focusSearch, setFocusSearch] = useState(false);
-  const [searchScope, setSearchScope] = useState<"all" | "international">(
-    "all",
-  );
+  const [searchScope, setSearchScope] = useState<TvLanguageScope>("chinese");
   const [hasOpenedChooser, setHasOpenedChooser] = useState(false);
-  const [category, setCategory] = useState<TvCategory>("all");
+  const [selectedCategory, setCategory] = useState<TvCategory | null>(null);
   const [settingsPage, setSettingsPage] = useState<"sources" | "add">(
     "sources",
   );
@@ -88,6 +90,19 @@ export default function TvApp() {
   );
   const lastSaved = useRef("");
   const alive = useRef(true);
+  const categoryChoices = useMemo(
+    () => populatedTvCategories(channels, catalog),
+    [channels, catalog],
+  );
+  const category =
+    selectedCategory && categoryChoices.includes(selectedCategory)
+      ? selectedCategory
+      : browseCategory(channels, catalog, playback);
+  // Update the focus target after the selected category disappears.
+  if (selectedCategory && selectedCategory !== category) {
+    setCategory(category);
+    setChooserSession((value) => value + 1);
+  }
   const categoryChannels = useMemo(
     () => channelsInCategory(channels, category, catalog),
     [channels, category, catalog],
@@ -117,6 +132,7 @@ export default function TvApp() {
       playbackRef.current?.streamUrl !== next?.streamUrl
     ) {
       actualSource.current = undefined;
+      setRetryAvailable(false);
       setActualSourceId(next?.sourceId);
     }
     playbackRef.current = next;
@@ -185,7 +201,18 @@ export default function TvApp() {
           preferencesRef.current = prefs;
           setPreferences(prefs);
           if (typeof saved.groupKey === "string" && saved.groupKey) {
-            const variants = await repo.listChannelSources(saved.groupKey);
+            let variants = await repo.listChannelSources(
+              saved.groupKey,
+              saved.id,
+            );
+            if (!variants.length && typeof saved.id === "string") {
+              const previous = await repo.getChannel(saved.id);
+              if (previous?.active)
+                variants = await repo.listChannelSources(
+                  sourceGroupKey(previous),
+                  previous.id,
+                );
+            }
             nextPlayback =
               variants.find((item) => item.id === saved.id) ?? variants[0];
             if (!nextPlayback && nextChannels.length)
@@ -197,6 +224,7 @@ export default function TvApp() {
           if (base && actual) {
             const variants = await repo.listChannelSources(
               sourceGroupKey(actual),
+              actual.id,
             );
             if (!current) return;
             const stillValid = variants.find((item) => item.id === actual.id);
@@ -218,11 +246,24 @@ export default function TvApp() {
           const importedChannels = nextChannels.filter((item) =>
             importedKeys.has(sourceGroupKey(item)),
           );
-          nextPlayback =
-            channelsInCategory(importedChannels, "all", nextCatalog)[0] ??
-            channelsInCategory(nextChannels, "all", nextCatalog)[0] ??
-            importedChannels[0] ??
-            nextChannels[0];
+          const importedChinese = channelsInScope(
+            importedChannels,
+            "chinese",
+            nextCatalog,
+          );
+          const pool = importedChinese.length
+            ? importedChinese
+            : channelsInScope(nextChannels, "chinese", nextCatalog);
+          const candidates = pool.length
+            ? pool
+            : importedChannels.length
+              ? importedChannels
+              : nextChannels;
+          nextPlayback = channelsInCategory(
+            candidates,
+            browseCategory(candidates, nextCatalog),
+            nextCatalog,
+          )[0];
         }
         if (!current) return;
         loadedRepository.current = repo;
@@ -235,16 +276,17 @@ export default function TvApp() {
         const selectionUnchanged = generation === selectionGeneration.current;
         if (selectionUnchanged) setChannel(nextPlayback);
         setCategory((old) => {
-          const fallback = nextPlayback
-            ? defaultCategoryForChannel(nextPlayback, nextCatalog)
-            : "all";
           if (selectionUnchanged && (initial || (!hadPlayback && imported)))
-            return fallback;
+            return browseCategory(nextChannels, nextCatalog, nextPlayback);
           if (
-            old !== "favorites" &&
+            !old ||
             !channelsInCategory(nextChannels, old, nextCatalog).length
           )
-            return fallback;
+            return browseCategory(
+              nextChannels,
+              nextCatalog,
+              selectionUnchanged ? nextPlayback : playbackRef.current,
+            );
           return old;
         });
         if (message && selectionUnchanged) setNotice(message);
@@ -269,7 +311,7 @@ export default function TvApp() {
           layerRef.current !== "exit"
         ) {
           setLayer(nextChannels.length ? "channels" : "closed");
-          setCategory("all");
+          setCategory(browseCategory(nextChannels, nextCatalog));
           setChooserSession((value) => value + 1);
         }
       } catch {
@@ -304,6 +346,7 @@ export default function TvApp() {
       ready &&
       !error &&
       playbackRef.current &&
+      !retryAvailable &&
       ["left", "right", "longLeft", "longRight"].includes(event.eventType) &&
       (event.eventKeyAction === undefined || Number(event.eventKeyAction) === 1)
     ) {
@@ -342,7 +385,7 @@ export default function TvApp() {
       )
         choices = channelsInCategory(
           channels,
-          playing ? defaultCategoryForChannel(playing, catalog) : "all",
+          browseCategory(channels, catalog, playing, category),
           catalog,
         );
       if (!choices.length) return;
@@ -389,6 +432,18 @@ export default function TvApp() {
     const timer = setTimeout(() => setNotice(""), 3200);
     return () => clearTimeout(timer);
   }, [notice]);
+  const onRetryAvailable = useCallback(
+    (channel: Channel, available: boolean) => {
+      const current = playbackRef.current;
+      if (
+        alive.current &&
+        current &&
+        sourceGroupKey(current) === sourceGroupKey(channel)
+      )
+        setRetryAvailable(available);
+    },
+    [],
+  );
   const onAvailability = useCallback(
     (channel: Channel, unavailable: boolean) => {
       const current = playbackRef.current;
@@ -402,18 +457,12 @@ export default function TvApp() {
   const openChannels = useCallback(() => {
     setFocusSearch(false);
     const playing = playbackRef.current;
-    if (
-      playing &&
-      !channelsInCategory(channels, category, catalog).some(
-        (row) => sourceGroupKey(row) === sourceGroupKey(playing),
-      )
-    )
-      setCategory(defaultCategoryForChannel(playing, catalog));
+    setCategory(browseCategory(channels, catalog, playing, category));
     setChooserSession((value) => value + 1);
     setLayer("channels");
   }, [category, channels, catalog, setLayer]);
   const openSearch = () => {
-    setSearchScope(category === "international" ? "international" : "all");
+    setSearchScope(category === "international" ? "international" : "chinese");
     setLayer("search");
   };
   const closeSearch = () => {
@@ -453,6 +502,7 @@ export default function TvApp() {
     actualSource.current = undefined;
     setActualSourceId(channel.sourceId);
     setChannel(channel);
+    setRetryAvailable(false);
     setRetryKey((value) => value + 1);
     setLayer("closed");
     setNotice("");
@@ -480,12 +530,6 @@ export default function TvApp() {
         );
         if (playbackRef.current && sourceGroupKey(playbackRef.current) === key)
           setChannel({ ...playbackRef.current, favorite: selected });
-        if (
-          !selected &&
-          category === "favorites" &&
-          channels.filter((row) => row.favorite).length === 1
-        )
-          setChooserSession((value) => value + 1);
         setNotice(selected ? "已收藏频道" : "已取消收藏");
       })
       .catch(() => {
@@ -559,6 +603,7 @@ export default function TvApp() {
             autoFallback={preferences.autoFallback}
             onStarted={onStarted}
             onAvailability={onAvailability}
+            onRetryAvailable={onRetryAvailable}
           />
         )}
         {(!ready || error) && layer !== "settings" && layer !== "exit" ? (
@@ -589,18 +634,36 @@ export default function TvApp() {
                   ? "尚未选择观看频道"
                   : "没有可播放的频道"}
             </Text>
-            <Text style={[styles.emptyHint, { fontSize: 13 * scale }]}>
-              {noSources
-                ? "添加节目单，即可开始看电视"
-                : noSelectedChannels
-                  ? "进入管理播放源，勾选需要显示的频道"
-                : "请启用播放源，或刷新节目单"}
-            </Text>
+            {!noSources && (
+              <Text style={[styles.emptyHint, { fontSize: 13 * scale }]}>
+                {noSelectedChannels
+                  ? "在播放源中勾选频道"
+                  : "请启用播放源，或刷新节目单"}
+              </Text>
+            )}
             <TvButton
               title={noSources ? "添加播放源" : "管理播放源"}
               preferred
               style={styles.emptyButton}
               onPress={() => openSettings(noSources ? "add" : "sources")}
+            />
+          </View>
+        ) : ready && layer === "closed" && playback && retryAvailable ? (
+          <View style={styles.retryActions}>
+            <TvButton
+              title="重试"
+              preferred
+              style={styles.retryButton}
+              onPress={() => {
+                setRetryAvailable(false);
+                setNotice("");
+                setRetryKey((value) => value + 1);
+              }}
+            />
+            <TvButton
+              title="选台"
+              style={styles.retryButton}
+              onPress={openChannels}
             />
           </View>
         ) : ready && layer === "closed" ? (
@@ -647,6 +710,7 @@ export default function TvApp() {
                   catalog={catalog}
                   background={preferences.background}
                   category={category}
+                  choices={categoryChoices}
                   focusSearch={focusSearch}
                   current={playback}
                   unavailableKeys={unavailableKeys}
@@ -668,7 +732,9 @@ export default function TvApp() {
                   unavailableKeys={unavailableKeys}
                   hideUnavailable={preferences.hideUnavailable}
                   onPlay={(channel) => {
-                    setCategory(defaultCategoryForChannel(channel, catalog));
+                    setCategory(
+                      browseCategory(channels, catalog, channel, category),
+                    );
                     play(channel);
                   }}
                   onFavorite={favorite}
@@ -705,9 +771,6 @@ export default function TvApp() {
               <Text style={[styles.emptyTitle, { fontSize: 22 * scale }]}>
                 退出静看 TV？
               </Text>
-              <Text style={[styles.emptyHint, { fontSize: 13 * scale }]}>
-                下次打开将继续播放上次观看的频道
-              </Text>
               <View style={styles.exitActions}>
                 <TvButton
                   title="继续观看"
@@ -739,6 +802,16 @@ export default function TvApp() {
   );
 }
 const styles = StyleSheet.create({
+  retryActions: {
+    position: "absolute",
+    top: "62%",
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 10,
+  },
+  retryButton: { minWidth: 88 },
   root: { flex: 1, backgroundColor: "#05090c" },
   fullscreenTarget: {
     ...StyleSheet.absoluteFill,

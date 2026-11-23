@@ -8,6 +8,8 @@ import type {
   Source,
 } from "../domain/types";
 import { normalizeRemoteUrl } from "../domain/url";
+import { uniqueStreams } from "../domain/channelSources";
+import { subscriptionUrlKey } from "../domain/sourceSubscriptions";
 import { parseBackup, readBackup, writeBackup } from "./backup";
 import {
   buildFacetOptions,
@@ -40,6 +42,7 @@ import {
 import {
   assertVisibilityKeys,
   readHiddenGroupKeys,
+  readKnownM3uGroupKeys,
   writeHiddenGroupKeys,
 } from "./sourceVisibility";
 import {
@@ -88,6 +91,8 @@ export interface SourceDraftSnapshot {
   channels: Channel[];
   /** 包括本次清单中已不存在的历史隐藏选择。 */
   hiddenGroupKeys: string[];
+  /** 曾合并过的频道，节目单仅剩一条线路时仍保留原选择。 */
+  knownM3uGroupKeys?: string[];
 }
 export type { SourceCheckResult } from "./availability";
 export interface RepositoryOptions {
@@ -102,6 +107,18 @@ function makeId(): string {
     const digit = Math.floor(Math.random() * 16);
     return (char === "x" ? digit : (digit & 3) | 8).toString(16);
   });
+}
+
+/** 旧备份可能保留大小写、默认端口或片段的不同写法，按规范化请求地址比较。 */
+async function findSubscriptionId(
+  db: SqlExecutor,
+  key: string,
+): Promise<string | undefined> {
+  const sources = await db.getAllAsync<{ id: string; location: string }>(
+    "SELECT id, location FROM sources WHERE kind = 'url' ORDER BY enabled DESC, createdAt, id",
+  );
+  return sources.find((source) => subscriptionUrlKey(source.location) === key)
+    ?.id;
 }
 
 /**
@@ -163,6 +180,20 @@ export class Repository {
     return row ? mapSource(row) : null;
   }
 
+  async findSourceByUrl(location: string): Promise<Source | null> {
+    const key = subscriptionUrlKey(location);
+    if (!key) return null;
+    return this.transaction(async (tx) => {
+      const id = await findSubscriptionId(tx, key);
+      if (!id) return null;
+      const row = await tx.getFirstAsync<RawSource>(
+        `${sourceSelect(this.now())} WHERE s.id = ?`,
+        [id],
+      );
+      return row ? mapSource(row) : null;
+    });
+  }
+
   async getSourceContent(id: string): Promise<string | null> {
     const row = await this.db.getFirstAsync<{ content: string | null }>(
       "SELECT content FROM sources WHERE id = ?",
@@ -187,6 +218,7 @@ export class Repository {
         source: mapSource(source),
         channels: channels.map(mapChannel),
         hiddenGroupKeys: await readHiddenGroupKeys(tx, sourceId),
+        knownM3uGroupKeys: [...(await readKnownM3uGroupKeys(tx, sourceId))],
       };
     });
   }
@@ -219,8 +251,12 @@ export class Repository {
   }
 
   /** 有效备选来源：上次播放的优先，其次是未标注版本的主线路，最后按清晰度从低到高排列。 */
-  listChannelSources(groupKey: string): Promise<Channel[]> {
-    return queryChannelSources(this.db, groupKey, this.now());
+  async listChannelSources(
+    groupKey: string,
+    keepId?: string,
+  ): Promise<Channel[]> {
+    const rows = await queryChannelSources(this.db, groupKey, this.now());
+    return uniqueStreams(rows, keepId);
   }
 
   listFavorites(): Promise<Channel[]> {
@@ -320,8 +356,9 @@ export class Repository {
     return queryFacetRows(this.db, sourceId);
   }
 
-  async importSource(input: ImportSourceInput): Promise<Source> {
-    assertPreview(input.preview);
+  async importSource(
+    input: ImportSourceInput,
+  ): Promise<Source & { alreadyExists?: true }> {
     if (!input.name.trim() || !input.location.trim())
       throw new RepositoryError("invalid_input");
     const location =
@@ -333,11 +370,13 @@ export class Repository {
         throw new RepositoryError("invalid_input");
       assertContent(input.content);
     }
-    return this.serialize(async () => {
-      const id = this.makeId();
-      const now = this.now();
-      let source: Source | null = null;
-      await this.db.withExclusiveTransactionAsync(async (tx) => {
+    return this.transaction(async (tx) => {
+      const key = input.kind === "url" ? subscriptionUrlKey(location) : null;
+      const existingId = key ? await findSubscriptionId(tx, key) : undefined;
+      const id = existingId ?? this.makeId();
+      if (!existingId) {
+        assertPreview(input.preview);
+        const now = this.now();
         await tx.runAsync(
           "INSERT INTO sources(id,name,kind,location,content,createdAt,lastSuccessAt,lastErrorCategory,revision) VALUES(?,?,?,?,?,?,?,NULL,1)",
           [
@@ -351,13 +390,14 @@ export class Repository {
           ],
         );
         await upsertChannels(tx, id, 1, input.preview, this.makeId);
-        const row = await tx.getFirstAsync<RawSource>(
-          `${sourceSelect(this.now())} WHERE s.id = ?`,
-          [id],
-        );
-        source = row ? mapSource(row) : null;
-      });
-      return source!;
+      }
+      const row = await tx.getFirstAsync<RawSource>(
+        `${sourceSelect(this.now())} WHERE s.id = ?`,
+        [id],
+      );
+      if (!row) throw new RepositoryError("source_missing");
+      const source = mapSource(row);
+      return existingId ? { ...source, alreadyExists: true } : source;
     });
   }
 
@@ -422,6 +462,15 @@ export class Repository {
             : source.kind === "url"
               ? normalizeRemoteUrl(options.location)
               : options.location;
+        if (source.kind === "url" && options.location !== undefined) {
+          const nextKey = subscriptionUrlKey(location);
+          if (
+            nextKey &&
+            nextKey !== subscriptionUrlKey(source.location) &&
+            (await findSubscriptionId(tx, nextKey))
+          )
+            throw new RepositoryError("duplicate_source_url");
+        }
         await tx.runAsync("UPDATE channels SET active = 0 WHERE sourceId = ?", [
           sourceId,
         ]);

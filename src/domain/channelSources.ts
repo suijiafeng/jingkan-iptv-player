@@ -1,4 +1,6 @@
 import { t } from "../i18n/core";
+import { normalizeRemoteUrl } from "./url";
+import { splitPlaylistRoutes } from "./txtPlaylist";
 import type { Channel, ParsedChannel } from "./types";
 
 export interface DeclaredQuality {
@@ -71,7 +73,7 @@ export function channelGroupKey(
   return `source:${sourceId}:${identityKey}`;
 }
 
-function txtGroupPart(value: string): string {
+function normalizedGroupPart(value: string): string {
   return value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
 }
 
@@ -79,21 +81,85 @@ export function txtChannelGroupKey(
   sourceId: string,
   channel: Pick<ParsedChannel, "name" | "groupName">,
 ): string {
-  return `txt:${JSON.stringify([sourceId, txtGroupPart(channel.groupName), txtGroupPart(channel.name)])}`;
+  return `txt:${JSON.stringify([sourceId, normalizedGroupPart(channel.groupName), normalizedGroupPart(channel.name)])}`;
+}
+
+type NameGroupFields = Pick<
+  ParsedChannel,
+  "name" | "groupName" | "countries" | "languages"
+>;
+
+type ChannelIdentityFields = NameGroupFields &
+  Pick<ParsedChannel, "fromTxt" | "identityKey" | "tvgId">;
+
+function sortedGroupParts(values: readonly string[] = []): string[] {
+  return [...new Set(values.map(normalizedGroupPart).filter(Boolean))].sort();
+}
+
+/** 输入使用节目单声明的国家/语言。分组和标签集合的顺序不影响频道身份。 */
+export function m3uNameGroupKey(
+  sourceId: string,
+  channel: NameGroupFields,
+): string {
+  return `m3u:${JSON.stringify([
+    sourceId,
+    sortedGroupParts(channel.groupName.split(/[;；]/u)).join(";"),
+    normalizedGroupPart(channel.name),
+    sortedGroupParts(channel.countries),
+    sortedGroupParts(channel.languages),
+  ])}`;
+}
+
+const UNNAMED_CHANNELS = new Set([
+  "",
+  "未命名频道",
+  "未命名",
+  "unnamed channel",
+  "untitled",
+  "unknown",
+]);
+
+/** 同一来源有不同地址，或此前已合并且此次仍有有效线路，才使用名称键。 */
+export function m3uNameGroupKeys(
+  sourceId: string,
+  rows: readonly ChannelIdentityFields[],
+  knownKeys?: ReadonlySet<string>,
+): Set<string> {
+  const selected = new Set<string>();
+  const firstIdentity = new Map<string, string>();
+  for (const row of rows) {
+    if (
+      row.fromTxt ||
+      row.tvgId ||
+      !row.identityKey.startsWith("url:") ||
+      UNNAMED_CHANNELS.has(normalizedGroupPart(row.name))
+    )
+      continue;
+    const key = m3uNameGroupKey(sourceId, row);
+    const previous = firstIdentity.get(key);
+    if (
+      knownKeys?.has(key) ||
+      (previous !== undefined && previous !== row.identityKey)
+    )
+      selected.add(key);
+    else if (previous === undefined) firstIdentity.set(key, row.identityKey);
+  }
+  return selected;
 }
 
 export function parsedChannelGroupKey(
   sourceId: string,
-  channel: Pick<
-    ParsedChannel,
-    "fromTxt" | "identityKey" | "tvgId" | "name" | "groupName"
-  >,
+  channel: ChannelIdentityFields,
+  m3uKeys?: ReadonlySet<string>,
 ): string {
-  return channel.fromTxt &&
-    !channel.tvgId &&
-    channel.identityKey.startsWith("url:")
-    ? txtChannelGroupKey(sourceId, channel)
-    : channelGroupKey(sourceId, channel.identityKey, channel.tvgId);
+  if (!channel.tvgId && channel.identityKey.startsWith("url:")) {
+    if (channel.fromTxt) return txtChannelGroupKey(sourceId, channel);
+    if (m3uKeys?.size) {
+      const key = m3uNameGroupKey(sourceId, channel);
+      if (m3uKeys.has(key)) return key;
+    }
+  }
+  return channelGroupKey(sourceId, channel.identityKey, channel.tvgId);
 }
 
 export function compareChannelSources(
@@ -121,22 +187,28 @@ export function qualityName(
   return t(channel.qualityLabel ?? "未知清晰度");
 }
 
-/**
- * 每个流地址只保留一行。两个来源可能给出相同地址，播放任意一个
- * 都是同一条流，因此播放器只显示一次。保留原顺序；当 keepId 指定
- * 当前播放行时，同地址保留该行。
- */
-export function uniqueStreams<T extends Pick<Channel, "id" | "streamUrl">>(
-  sources: T[],
-  keepId?: string,
-): T[] {
-  const kept = sources.find((source) => source.id === keepId);
-  const seen = new Set<string>();
-  const unique: T[] = [];
-  for (const source of sources) {
-    if (seen.has(source.streamUrl)) continue;
-    seen.add(source.streamUrl);
-    unique.push(kept && kept.streamUrl === source.streamUrl ? kept : source);
+/** 旧资料可能留下空片段或把备用地址附加在 "#https://" 后。
+ * 比较地址时保留签名参数、非空媒体片段、路径大小写和传输协议。 */
+export function streamAddressKey(address: string): string {
+  const primary = address.includes("#")
+    ? splitPlaylistRoutes(address)[0]
+    : address;
+  try {
+    return normalizeRemoteUrl(primary);
+  } catch {
+    return primary;
   }
-  return unique;
+}
+
+/** 在一个频道的线路内去重，沿用原排列；相同地址优先保留当前播放行。 */
+export function uniqueStreams<
+  T extends Pick<Channel, "streamUrl"> & { id?: string },
+>(sources: readonly T[], keepId?: string): T[] {
+  const unique = new Map<string, T>();
+  for (const source of sources) {
+    const key = streamAddressKey(source.streamUrl);
+    if (!unique.has(key) || (keepId !== undefined && source.id === keepId))
+      unique.set(key, source);
+  }
+  return [...unique.values()];
 }

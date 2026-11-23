@@ -20,6 +20,7 @@ export class RepositoryError extends Error {
   constructor(
     public readonly code:
       | "source_missing"
+      | "duplicate_source_url"
       | "stale_refresh"
       | "empty_import"
       | "invalid_input"
@@ -29,6 +30,7 @@ export class RepositoryError extends Error {
     super(
       {
         source_missing: t("来源已删除。"),
+        duplicate_source_url: t("此订阅地址已用于其他来源。"),
         stale_refresh: t("本次刷新已被新的刷新取代，请重新刷新。"),
         empty_import: t("没有有效频道，原数据保持不变。"),
         invalid_input: t("导入内容不完整，请重新导入。"),

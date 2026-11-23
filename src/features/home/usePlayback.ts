@@ -35,6 +35,7 @@ export function usePlayback({
     [playingSources, setPlayingSources] = useState<Channel[]>([]),
     [playQueue, setPlayQueue] = useState<Channel[]>([]);
   const playGeneration = useRef(0);
+  const pendingPlay = useRef<number | null>(null);
   const queueGeneration = useRef(0);
   const currentPlaying = useRef<Channel | null>(null);
   const updatePlaying = (channel: Channel | null) => {
@@ -56,7 +57,7 @@ export function usePlayback({
         ? fresh.groupKey
         : (current.groupKey ?? current.id);
     const alternatives = uniqueStreams(
-      await repo.listChannelSources(groupKey),
+      await repo.listChannelSources(groupKey, current.id),
       current.id,
     );
     const visible = await repo.listChannels();
@@ -83,6 +84,7 @@ export function usePlayback({
   const play = async (channel: Channel, queueFrom?: Channel[]) => {
     if (!repo || !channel.active) return;
     const task = ++playGeneration.current;
+    pendingPlay.current = task;
     const queueTask = queueGeneration.current;
     const epoch = permissionEpoch.current;
     const stillWanted = () =>
@@ -128,11 +130,14 @@ export function usePlayback({
         });
     } catch {
       if (stillWanted()) setError(t("频道读取未完成，请重试"));
+    } finally {
+      if (pendingPlay.current === task) pendingPlay.current = null;
     }
   };
 
   const stopPlayback = () => {
     ++playGeneration.current;
+    pendingPlay.current = null;
     updatePlaying(null);
     setPlayingSources([]);
   };
@@ -146,6 +151,9 @@ export function usePlayback({
   const selectSource = (source: Channel) => {
     if (
       !playing ||
+      pendingPlay.current !== null ||
+      currentPlaying.current?.id !== playing.id ||
+      currentPlaying.current.streamUrl !== playing.streamUrl ||
       !source.active ||
       !playingSources.some(
         (available) =>

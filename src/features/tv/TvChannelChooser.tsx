@@ -33,12 +33,13 @@ const TOP_OFFSET = { x: 0, y: 0 };
 interface Props {
   channels: Channel[];
   catalog: TvCatalog;
-  category: TvCategory;
+  category: TvCategory | null;
   current?: Channel;
   unavailableKeys?: ReadonlySet<string>;
   hideUnavailable?: boolean;
   background?: ChooserBackground;
   focusSearch?: boolean;
+  choices: readonly TvCategory[];
   onCategory: (category: TvCategory) => void;
   onPlay: (channel: Channel) => void;
   onFavorite: (channel: Channel) => void;
@@ -48,7 +49,7 @@ interface Props {
 }
 
 type OrderSnapshot = {
-  category: TvCategory;
+  category: TvCategory | null;
   unavailableKeys?: ReadonlySet<string>;
 };
 
@@ -56,6 +57,7 @@ export function TvChannelChooser({
   channels,
   catalog,
   category,
+  choices,
   current,
   unavailableKeys,
   hideUnavailable = true,
@@ -104,19 +106,6 @@ export function TvChannelChooser({
   const rowHeight = Math.round(44 * scale);
   const entryKey =
     entryFocus && entry.category === category ? entry.id : undefined;
-  const choices: { key: TvCategory; label: string }[] = [
-    { key: "all", label: "全部中文" },
-    { key: "favorites", label: "收藏" },
-    ...catalog.groups.map((name) => ({
-      key: `group:${name}` as TvCategory,
-      label: name,
-    })),
-    ...(channels.some(
-      (item) => !catalog.byGroupKey.get(sourceGroupKey(item))?.chinese,
-    )
-      ? [{ key: "international" as const, label: "国际频道" }]
-      : []),
-  ];
   return (
     <TVFocusGuideView
       autoFocus
@@ -164,21 +153,27 @@ export function TvChannelChooser({
                 >
                   {choices.map((choice) => (
                     <TvButton
-                      key={choice.key}
-                      title={choice.label}
-                      active={category === choice.key}
+                      key={choice}
+                      title={
+                        choice === "favorites"
+                          ? "收藏"
+                          : choice === "international"
+                            ? "国际频道"
+                            : choice.slice(6)
+                      }
+                      active={category === choice}
                       preferred={
-                        entryFocus && !entry.id && entry.category === choice.key
+                        entryFocus && !entry.id && entry.category === choice
                       }
                       onFocus={() => {
                         setEntryFocus(false);
                         onActivity();
-                        onCategory(choice.key);
+                        onCategory(choice);
                       }}
                       onPress={() => {
                         setEntryFocus(false);
                         onActivity();
-                        onCategory(choice.key);
+                        onCategory(choice);
                       }}
                       style={[styles.categoryButton, { minHeight: rowHeight }]}
                     />
@@ -261,20 +256,7 @@ export function TvChannelChooser({
                   <Text style={[styles.emptyTitle, { fontSize: 17 * scale }]}>
                     {hideUnavailable && categoryRows.length > 0
                       ? "本分类频道暂不可用"
-                      : category === "favorites"
-                        ? "还没有收藏的频道"
-                        : category === "all"
-                          ? "暂无已识别的中文频道"
-                          : "这个分类暂无频道"}
-                  </Text>
-                  <Text style={[styles.hint, { fontSize: 12 * scale }]}>
-                    {hideUnavailable && categoryRows.length > 0
-                      ? "稍后自动复查，或在设置中关闭隐藏后重试"
-                      : category === "favorites"
-                        ? "到左侧选择有频道的分类"
-                        : category === "all"
-                          ? "选择「国际频道」查看其他频道"
-                          : "按左键选择其他分类"}
+                      : "暂无频道"}
                   </Text>
                 </View>
               )}
@@ -480,5 +462,4 @@ const styles = StyleSheet.create({
   },
   empty: { flex: 1, justifyContent: "center", alignItems: "center", gap: 10 },
   emptyTitle: { color: tvColors.text, textAlign: "center" },
-  hint: { color: tvColors.secondary, textAlign: "center" },
 });

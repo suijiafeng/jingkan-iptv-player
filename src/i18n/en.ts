@@ -140,6 +140,8 @@ export const en = {
   "所选文件无法访问，请重新选择":
     "The selected file is inaccessible. Choose it again.",
   "文件超过 {value0} MB）": "The file exceeds {value0} MB.",
+  "此订阅地址已用于其他来源。":
+    "Another source already uses this subscription URL.",
   "来源已删除。": "This source has been deleted.",
   "本次刷新已被新的刷新取代，请重新刷新。":
     "A newer refresh replaced this one. Refresh again.",
@@ -490,6 +492,7 @@ export const en = {
   恢复: "Restore",
   从备份恢复: "Restore from backup",
   节目来源: "Sources",
+  "其他配置（{value0}）": "Other configurations ({value0})",
   "{value0} 份": "{value0} sources",
   联网与隐私: "Network and privacy",
   节目来源联网: "Source network access",

@@ -2,6 +2,18 @@ import { RepositoryError, type SqlExecutor } from "./sql";
 
 const MAX_KEYS = 100_000;
 
+export async function readKnownM3uGroupKeys(
+  tx: SqlExecutor,
+  sourceId: string,
+): Promise<Set<string>> {
+  const rows = await tx.getAllAsync<{ groupKey: string }>(
+    `SELECT groupKey FROM channels WHERE sourceId = ? AND groupKey GLOB 'm3u:*'
+     UNION SELECT groupKey FROM source_hidden_groups WHERE sourceId = ? AND groupKey GLOB 'm3u:*'`,
+    [sourceId, sourceId],
+  );
+  return new Set(rows.map((row) => row.groupKey));
+}
+
 export function assertVisibilityKeys(
   keys: readonly string[] | undefined,
 ): void {

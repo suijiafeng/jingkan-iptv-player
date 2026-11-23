@@ -38,7 +38,9 @@ export async function readPlaybackSelection(
     const sources = uniqueStreams(
       await repo.listChannelSources(
         fresh?.groupKey ?? channel.groupKey ?? channel.id,
+        channel.id,
       ),
+      channel.id,
     );
     if (!isWanted()) return null;
     const currentQueue =

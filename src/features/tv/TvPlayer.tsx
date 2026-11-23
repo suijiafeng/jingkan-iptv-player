@@ -25,6 +25,7 @@ import type { Channel } from "../../domain/types";
 import { NativeAttempt } from "../player/NativeAttempt";
 import {
   PlaybackController,
+  STABLE_PLAYBACK_MS,
   type ConnectionState,
   type PlaybackPhase,
   type PlaybackSnapshot,
@@ -46,6 +47,7 @@ export interface TvPlayerProps {
   sourcesRevision?: number;
   onStarted?: (actualChannel: Channel) => void;
   onAvailability?: (channel: Channel, unavailable: boolean) => void;
+  onRetryAvailable?: (channel: Channel, available: boolean) => void;
 }
 
 function normalizeNetwork(network: Network.NetworkState): ConnectionState {
@@ -99,6 +101,7 @@ function TvChannelPlayer({
   sourcesRevision,
   onStarted,
   onAvailability,
+  onRetryAvailable,
 }: TvPlayerProps) {
   const groupKey = sourceGroupKey(channel);
   const [sourceQuery, setSourceQuery] = useState<{
@@ -108,12 +111,12 @@ function TvChannelPlayer({
     succeeded: boolean;
   }>();
   const [selectedSourceId, setSelectedSourceId] = useState<string>();
+  const keepSourceId = useRef(channel.id);
   const failoverRound = useRef<FailoverRound | null>(null);
 
   useEffect(() => {
     let active = true;
-    failoverRound.current = null;
-    void repository.listChannelSources(groupKey).then(
+    void repository.listChannelSources(groupKey, keepSourceId.current).then(
       (rows) => {
         if (active)
           setSourceQuery({
@@ -159,11 +162,17 @@ function TvChannelPlayer({
     sourceQuery.revision === sourcesRevision;
   const reportAvailability = useCallback(
     (unavailable: boolean) => {
-      if (!unavailable) failoverRound.current = null;
       onAvailability?.(channel, unavailable);
     },
     [channel, onAvailability],
   );
+  const reportRetry = useCallback(
+    (available: boolean) => onRetryAvailable?.(channel, available),
+    [channel, onRetryAvailable],
+  );
+  const onStable = useCallback(() => {
+    failoverRound.current = null;
+  }, []);
   const handleFailure = useCallback(
     (failure: Exclude<AttemptFailure, "unknown">) => {
       if (!source) return;
@@ -177,14 +186,18 @@ function TvChannelPlayer({
       });
       failoverRound.current = result.round;
       if (result.next) {
+        reportRetry(false);
+        keepSourceId.current = result.next.id;
         setSelectedSourceId(result.next.id);
         return;
       }
       if (result.unavailable) reportAvailability(true);
+      reportRetry(true);
     },
     [
       autoFallback,
       reportAvailability,
+      reportRetry,
       source,
       sourceQuery,
       sourceQuerySettled,
@@ -203,6 +216,10 @@ function TvChannelPlayer({
       contentFit={contentFit}
       onFailure={sourceQuerySettled ? handleFailure : undefined}
       onAvailability={reportAvailability}
+      onRetryChange={reportRetry}
+      onStable={onStable}
+      hasFallback={sources.length > 1 && autoFallback}
+      tryingBackup={source.id === selectedSourceId}
       onStarted={onStarted}
     />
   );
@@ -215,6 +232,10 @@ interface TvPlaybackAttemptProps {
   contentFit: VideoContentFit;
   onFailure?: (failure: Exclude<AttemptFailure, "unknown">) => void;
   onAvailability: (unavailable: boolean) => void;
+  onRetryChange: (available: boolean) => void;
+  onStable: () => void;
+  hasFallback: boolean;
+  tryingBackup: boolean;
   onStarted?: TvPlayerProps["onStarted"];
 }
 
@@ -225,6 +246,10 @@ function TvPlaybackAttempt({
   contentFit,
   onFailure,
   onAvailability,
+  onRetryChange,
+  onStable,
+  hasFallback,
+  tryingBackup,
   onStarted,
 }: TvPlaybackAttemptProps) {
   const [recentSaveFailed, setRecentSaveFailed] = useState(false);
@@ -234,6 +259,7 @@ function TvPlaybackAttempt({
   const [controller] = useState(
     () =>
       new PlaybackController({
+        hasFallback,
         remoteAllowed: true,
         mobileWarning: false,
         checkNetwork: async () => {
@@ -253,6 +279,16 @@ function TvPlaybackAttempt({
     controller.getSnapshot,
     controller.getSnapshot,
   );
+  useEffect(() => {
+    controller.setHasFallback(hasFallback);
+  }, [controller, hasFallback]);
+  useEffect(() => {
+    if (state.phase !== "playing") return;
+    const timer = setTimeout(() => {
+      if (controller.getSnapshot() === state) onStable();
+    }, STABLE_PLAYBACK_MS);
+    return () => clearTimeout(timer);
+  }, [controller, state, onStable]);
   const present = useRef(false);
   const reportedTerminal = useRef<PlaybackSnapshot | null>(null);
   useLayoutEffect(() => {
@@ -262,9 +298,11 @@ function TvPlaybackAttempt({
     };
   }, []);
   const notifyStarted = useEffectEvent(() => {
+    onRetryChange(false);
     onAvailability(false);
     onStarted?.(source);
   });
+  const clearRetry = useEffectEvent(() => onRetryChange(false));
   const notifyOffline = useEffectEvent(() => {
     const snapshot = controller.getSnapshot();
     if (
@@ -274,6 +312,7 @@ function TvPlaybackAttempt({
     )
       return;
     reportedTerminal.current = snapshot;
+    onRetryChange(false);
     onAvailability(false);
   });
 
@@ -290,6 +329,7 @@ function TvPlaybackAttempt({
       void controller.requestPlay();
     };
     controller.activate();
+    clearRetry();
     controller.setOnStarted(() => {
       if (!active || !present.current) return;
       canRetryOnNetworkRecovery = true;
@@ -358,6 +398,7 @@ function TvPlaybackAttempt({
     ) {
       reportedTerminal.current = state;
       onAvailability(false);
+      onRetryChange(true);
       return;
     }
     if (state.phase !== "error" && state.phase !== "timeout") return;
@@ -365,20 +406,19 @@ function TvPlaybackAttempt({
     if (!onFailure || !failure || failure === "unknown") return;
     reportedTerminal.current = state;
     onFailure(failure);
-  }, [controller, onAvailability, onFailure, state]);
+  }, [controller, onAvailability, onRetryChange, onFailure, state]);
 
   const { attemptId, phase } = state;
   const status = overlayVisible
     ? undefined
     : state.pauseReason === "interrupted"
       ? "播放已中断"
-      : playbackMessages[phase];
+      : tryingBackup && (phase === "checking" || phase === "connecting")
+        ? "正在尝试备用线路…"
+        : playbackMessages[phase];
   const buffering = phase === "buffering";
   const loading = phase === "checking" || phase === "connecting" || buffering;
-  const hint =
-    phase === "offline"
-      ? "请检查网络连接，恢复后会自动重试"
-      : "按上下键换台 · 按 OK 重新选台";
+  const hint = phase === "offline" ? "请检查网络连接，恢复后会自动重试" : null;
   return (
     <TVFocusGuideView
       focusable={false}
@@ -412,7 +452,7 @@ function TvPlaybackAttempt({
                 {status}
               </Text>
             </View>
-            {!loading && <Text style={styles.hint}>{hint}</Text>}
+            {hint && <Text style={styles.hint}>{hint}</Text>}
           </View>
         </View>
       )}

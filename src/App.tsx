@@ -1,6 +1,12 @@
 import { useLanguage } from "./i18n/react";
 import { t, subscribeLanguage } from "./i18n/core";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AppState,
   BackHandler,
@@ -10,6 +16,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Channel, Source } from "./domain/types";
+import { groupSourceSubscriptions } from "./domain/sourceSubscriptions";
 import {
   effectiveCountry,
   regionBasis,
@@ -32,6 +39,7 @@ import { useAppSettings } from "./features/home/useAppSettings";
 import { useChannelListData } from "./features/home/useChannelListData";
 import { usePlayback } from "./features/home/usePlayback";
 import { useSourceImport } from "./features/home/useSourceImport";
+import { sourceChoiceLabels } from "./features/source/sourceChoiceLabels";
 import { useSourceTasks } from "./features/home/useSourceTasks";
 import { useChannelActions } from "./features/home/useChannelActions";
 import { useDataControls } from "./features/home/useDataControls";
@@ -87,6 +95,11 @@ export default function App() {
     countryBypassed,
   });
   const { changed, channels, sources } = list;
+  const sourceLabels = useMemo(() => sourceChoiceLabels(sources), [sources]);
+  const sourceCount = useMemo(
+    () => groupSourceSubscriptions(sources).length,
+    [sources],
+  );
   const country = countryBypassed
     ? null
     : effectiveCountry(region.preference, region.result, list.facets.countries);
@@ -131,6 +144,7 @@ export default function App() {
     checkNetwork: settings.checkNetwork,
     changed,
   });
+  const pendingSourceEditor = useRef<Source | null>(null);
   const importer = useSourceImport({
     repo,
     setError,
@@ -141,6 +155,14 @@ export default function App() {
       setManage(false);
       setTab("all");
       filters.reset();
+    },
+    onExistingSource: (source) => {
+      setError("");
+      if (manage) setRename(source);
+      else {
+        pendingSourceEditor.current = source;
+        setManage(true);
+      }
     },
     onReturnToManagement: () => setManage(true),
     onFillLanguages: (sourceId) => void sourceTasks.runLanguageLookup(sourceId),
@@ -281,6 +303,7 @@ export default function App() {
   const listHeaderProps: HeaderProps = {
     tab: listTab,
     sources: enabledSources,
+    sourceLabels,
     search,
     sourceId,
     facets: list.facets,
@@ -340,7 +363,7 @@ export default function App() {
             reserveMiniBar={!!playing && playerMini}
             repo={repo}
             onRestoreBackup={controls.restoreBackup}
-            sourceCount={sources.length}
+            sourceCount={sourceCount}
             remoteAllowed={settings.remoteAllowed}
             revokePending={settings.revokePending}
             artworkAllowed={settings.artworkAllowed}
@@ -435,6 +458,11 @@ export default function App() {
         repo={repo}
         sources={sources}
         managing={manage}
+        onManagementShow={() => {
+          const source = pendingSourceEditor.current;
+          pendingSourceEditor.current = null;
+          if (source) setRename(source);
+        }}
         setManaging={setManage}
         renaming={rename}
         setRenaming={setRename}

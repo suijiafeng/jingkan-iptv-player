@@ -12,15 +12,28 @@ export type TxtLine =
 
 const GENRE_MARK = /^#genre#$/i;
 /** 用于开始另一个绝对地址的“#”，而不是 URL 片段。 */
-const ALTERNATIVE_SEPARATOR = /#(?=[a-z][a-z0-9+.-]*:\/\/)/i;
+const ALTERNATIVE_SEPARATOR = /#,?(?=[a-z][a-z0-9+.-]*:\/\/)/i;
+
+/** 部分 TXT 和 M3U 把多个完整地址放在一行。普通 URL 片段是地址的一部分。 */
+export function splitPlaylistRoutes(value: string): string[] {
+  return value.split(ALTERNATIVE_SEPARATOR).map((route) => {
+    const trimmed = route.trim();
+    return trimmed.endsWith("#") && trimmed.indexOf("#") === trimmed.length - 1
+      ? trimmed.slice(0, -1)
+      : trimmed;
+  });
+}
 const LINE_LABEL = /\$([^$#/?=&]+)$/u;
 // 查询与片段本身可以合法包含 "$"。只剥离能识别的运营商或线路说明。
 const SIGNED_URL_LABEL =
   /^(?:[\u3400-\u9fff]{0,8}(?:电信|联通|移动|广电)|线路|备用线路)[\dA-Za-z零一二三四五六七八九十 -]{0,12}$/u;
 const TIMESTAMP =
-  /^\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?(?:\s*[（(]北京时间[）)])?$/u;
+  /^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{8})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?(?:\s*[（(]北京时间[）)])?$/u;
 
-export function isTxtUpdateTimestamp(group: string, name: string): boolean {
+export function isPlaylistUpdateTimestamp(
+  group: string,
+  name: string,
+): boolean {
   return group === "更新时间" && TIMESTAMP.test(name);
 }
 /** 频道行：名称、逗号，以及后面的带协议地址。 */
@@ -45,10 +58,8 @@ export function parseTxtLine(line: string): TxtLine {
   const rest = line.slice(comma + 1).trim();
   if (!name) return { kind: "invalid" };
   if (GENRE_MARK.test(rest)) return { kind: "group", name };
-  const urls = rest
-    .split(ALTERNATIVE_SEPARATOR)
-    .map((address) => {
-      const trimmed = address.trim();
+  const urls = splitPlaylistRoutes(rest)
+    .map((trimmed) => {
       const label = LINE_LABEL.exec(trimmed);
       if (!label || (/[?#]/.test(trimmed) && !SIGNED_URL_LABEL.test(label[1])))
         return trimmed;

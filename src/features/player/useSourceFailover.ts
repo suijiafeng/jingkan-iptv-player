@@ -18,6 +18,7 @@ export interface FailoverView {
   onFailure: (failure: AttemptFailure) => void;
   /** 用户开始播放、重试或继续时，启动新一轮尝试。 */
   onUserPlay: () => void;
+  onStable: () => void;
 }
 
 /**
@@ -31,6 +32,8 @@ export function useSourceFailover(
   onSelectSource: (source: Channel) => void,
 ): FailoverView & { onManualSelect: (source: Channel) => void } {
   const [round, setRound] = useState<FailoverRound | null>(null);
+  if (round && round.groupKey !== sourceGroupKey(channel)) setRound(null);
+  const onStable = useCallback(() => setRound(null), []);
   const current =
     round && round.groupKey === sourceGroupKey(channel) ? round : null;
   const onFailure = useCallback(
@@ -59,5 +62,5 @@ export function useSourceFailover(
     current?.autoSelected === channel.id && position
       ? switchingTitle(position)
       : null;
-  return { connectingTitle, onFailure, onUserPlay, onManualSelect };
+  return { connectingTitle, onFailure, onUserPlay, onManualSelect, onStable };
 }

@@ -14,9 +14,10 @@ import {
 } from "./channelFacets";
 import { parseDeclaredQuality, qualityFromIptvOrgId } from "./channelSources";
 import {
-  isTxtUpdateTimestamp,
+  isPlaylistUpdateTimestamp,
   looksLikeTxtPlaylist,
   parseTxtLine,
+  splitPlaylistRoutes,
 } from "./txtPlaylist";
 
 // 8 MiB 足以容纳完整 iptv-org 索引（约 2.5 MiB、超过 1.1 万条），并留有余量；
@@ -216,7 +217,7 @@ export async function parseM3U(
     lines: 0,
   };
   const format = detectFormat(text);
-  let pending: PendingChannel | null = null;
+  let pending: PendingChannel | "timestamp" | null = null;
   let headerSeen = false;
   // TXT：最近一条“名称,#genre#”所指定的分组。
   let txtGroup = normalizeGroups(undefined);
@@ -258,7 +259,7 @@ export async function parseM3U(
       addIssue(lineNumber, "invalid_extinf");
       return;
     }
-    if (isTxtUpdateTimestamp(txtGroup, parsed.name)) return;
+    if (isPlaylistUpdateTimestamp(txtGroup, parsed.name)) return;
     // 保留独立线路，频道列表和来源编辑器在读取时按逻辑频道展示。
     for (const address of parsed.urls) {
       countEntry();
@@ -312,9 +313,17 @@ export async function parseM3U(
     // 手工编辑的频道目录中，零散的 #EXT-X-* 行会被忽略。
     if (HLS_STRUCTURE_TAG.test(line)) throw new M3UParseError("hls_playlist");
     if (/^#EXTINF:/i.test(line)) {
-      if (pending) addIssue(pending.line, "dangling_extinf");
-      countEntry();
+      if (pending && pending !== "timestamp")
+        addIssue(pending.line, "dangling_extinf");
       pending = parseExtinf(line, lineNumber);
+      if (
+        pending &&
+        isPlaylistUpdateTimestamp(pending.groupName, pending.name)
+      ) {
+        pending = "timestamp";
+        continue;
+      }
+      countEntry();
       if (!pending) addIssue(lineNumber, "invalid_extinf");
       continue;
     }
@@ -324,10 +333,16 @@ export async function parseM3U(
       addIssue(lineNumber, "missing_extinf");
       continue;
     }
-    addCandidate(pending, line, lineNumber);
+    if (pending !== "timestamp") {
+      for (const [index, address] of splitPlaylistRoutes(line).entries()) {
+        if (index > 0) countEntry();
+        addCandidate(pending, address, lineNumber);
+      }
+    }
     pending = null;
   }
-  if (pending) addIssue(pending.line, "dangling_extinf");
+  if (pending && pending !== "timestamp")
+    addIssue(pending.line, "dangling_extinf");
   const idUrls = new Map<string, Set<string>>();
   for (let index = 0; index < candidates.length; index += 1) {
     const candidate = candidates[index];

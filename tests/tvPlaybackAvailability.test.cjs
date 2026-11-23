@@ -53,7 +53,17 @@ test("只有完整线路列表中每条线路都实际失败，才报告频道�
   assert.equal(exhausted.next, null);
   assert.equal(exhausted.unavailable, true);
 
-  const newRoute = { ...backup, id: "new-route" };
+  const copy = { ...backup, id: "copy" };
+  assert.equal(
+    failure({ round: exhausted.round, sources: [primary, backup, copy] })
+      .unavailable,
+    true,
+  );
+  const newRoute = {
+    ...backup,
+    id: "new-route",
+    streamUrl: "https://example.com/new.m3u8",
+  };
   assert.equal(
     failure({
       round: exhausted.round,

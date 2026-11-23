@@ -206,8 +206,10 @@ export function NativeAttempt({
             classifyPlayerError(error?.message),
           );
         }),
-        ownedPlayer.addListener("timeUpdate", () => {
-          if (current()) media?.sample(ownedPlayer);
+        ownedPlayer.addListener("timeUpdate", ({ currentTime }) => {
+          if (!current()) return;
+          media?.sample(ownedPlayer);
+          controller.nativeProgress(attemptId, currentTime);
         }),
         ownedPlayer.addListener("playingChange", ({ isPlaying }) => {
           if (!current()) return;

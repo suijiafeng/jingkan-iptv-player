@@ -6,11 +6,13 @@ import { Chevron } from "../settings/SettingRows";
 
 export function SourceCard({
   source,
+  label,
   saving,
   onOpen,
   onEnabledChange,
 }: {
   source: Source;
+  label: string;
   saving: boolean;
   onOpen: () => void;
   onEnabledChange: (enabled: boolean) => void;
@@ -28,7 +30,7 @@ export function SourceCard({
       >
         <View style={cardStyles.text}>
           <Text numberOfLines={2} style={cardStyles.title}>
-            {source.name}
+            {label}
           </Text>
           <Text style={styles.caption}>
             {source.enabled
@@ -42,7 +44,7 @@ export function SourceCard({
         <Chevron />
       </Pressable>
       <Switch
-        accessibilityLabel={t("启用来源 {value0}", { value0: source.name })}
+        accessibilityLabel={t("启用来源 {value0}", { value0: label })}
         value={source.enabled}
         disabled={saving}
         trackColor={{ true: colors.accent }}

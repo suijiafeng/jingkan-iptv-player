@@ -10,6 +10,7 @@ export const TV_GENRES = [
   "央视",
   "卫视",
   "地方",
+  "港澳台",
   "新闻",
   "影视",
   "体育",
@@ -20,8 +21,8 @@ export const TV_GENRES = [
   "其他",
 ] as const;
 export type TvGenre = (typeof TV_GENRES)[number];
-export type TvCategory =
-  "all" | "favorites" | "international" | `group:${TvGenre}`;
+export type TvCategory = "favorites" | "international" | `group:${TvGenre}`;
+export type TvLanguageScope = "chinese" | "international";
 type CatalogSource = Pick<Source, "id" | "location" | "kind">;
 type ClassifiedChannel = { chinese: boolean; categories: readonly TvGenre[] };
 
@@ -44,8 +45,28 @@ const groupAliases: Record<Exclude<TvGenre, "其他">, readonly string[]> = {
     "北京频道",
     "广东频道",
     "廣東頻道",
+  ],
+  港澳台: [
+    "港澳台",
+    "港澳臺",
+    "港澳台「p」",
+    "香港",
+    "澳门",
+    "澳門",
+    "台湾",
+    "台灣",
+    "臺灣",
     "香港频道",
     "香港頻道",
+    "澳门频道",
+    "澳門頻道",
+    "台湾频道",
+    "台灣頻道",
+    "臺灣頻道",
+    "hong kong",
+    "macao",
+    "macau",
+    "taiwan",
   ],
   新闻: ["新闻", "新聞", "财经", "財經", "新闻频道", "新聞頻道", "news"],
   影视: [
@@ -104,6 +125,7 @@ const groupAliases: Record<Exclude<TvGenre, "其他">, readonly string[]> = {
     "綜藝",
     "娱乐",
     "娛樂",
+    "春晚",
     "春晚频道",
     "春晚頻道",
     "entertainment",
@@ -115,6 +137,16 @@ const genreByGroup = new Map<string, TvGenre>(
     aliases.map((alias) => [alias, genre as TvGenre]),
   ),
 );
+
+const mainlandRegionGroup =
+  /^(?:北京|天津|河北|山西|内蒙(?:古)?|內蒙(?:古)?|辽宁|遼寧|吉林|黑龙江|黑龍江|上海|江苏|江蘇|浙江|安徽|福建|江西|山东|山東|河南|湖北|湖南|广东|廣東|广西|廣西|海南|重庆|重慶|四川|贵州|貴州|云南|雲南|西藏|陕西|陝西|甘肃|甘肅|青海|宁夏|寧夏|新疆|深圳|厦门|廈門|广州|廣州|杭州|苏州|蘇州|南京|武汉|武漢|成都)(?:省|市)?(?:频道|頻道)$/u;
+
+function genreForGroup(group: string): TvGenre | undefined {
+  return (
+    genreByGroup.get(group) ??
+    (mainlandRegionGroup.test(group) ? "地方" : undefined)
+  );
+}
 
 const chineseLanguages = new Set([
   "zh",
@@ -155,10 +187,23 @@ const chineseAreaGroups = new Set([
 ]);
 const chineseNetworkGroups = new Set([
   "newtv系列",
+  "newtv",
+  "直播中国",
   "求索系列",
   "咪咕",
   "ipv6·咪咕",
   "咪咕「移动」",
+]);
+const chineseProgramGroups = new Set([
+  "游戏频道",
+  "遊戲頻道",
+  "解说频道",
+  "解說頻道",
+  "收音机频道",
+  "收音機頻道",
+  "戏曲频道",
+  "戲曲頻道",
+  "mtv",
 ]);
 const cctvGenres: Readonly<Partial<Record<string, TvGenre>>> = {
   "2": "新闻",
@@ -285,9 +330,15 @@ function languageEvidence(
   const regionalGroup = groupTokens.some(
     (group) =>
       chineseAreaGroups.has(group) ||
-      ["央视", "卫视", "地方"].includes(genreByGroup.get(group) ?? ""),
+      ["央视", "卫视", "地方", "港澳台"].includes(genreForGroup(group) ?? ""),
   );
-  if (regionalGroup || (chineseSource && hanName)) return "likely";
+  const chineseTheme = groupTokens.some(
+    (group) =>
+      chineseProgramGroups.has(group) ||
+      (/[\u3400-\u9fff]/u.test(group) && genreForGroup(group) !== undefined),
+  );
+  if (regionalGroup || (hanName && (chineseSource || chineseTheme)))
+    return "likely";
   // Brand groups and Chinese program names remain weaker than language tags.
   if (
     groupTokens.some((group) => chineseNetworkGroups.has(group)) ||
@@ -309,6 +360,7 @@ function addNameGenres(name: string, genres: Set<TvGenre>) {
   const cctv = cctvName.exec(name);
   if (
     cctv ||
+    cctvUltraHd.test(name) ||
     /^(?:cctv(?=$|[-_\s\u3400-\u9fff])|cgtn(?=$|[-_\s\u3400-\u9fff])|央视|央視|中央(?:电视台|電視[台臺]))/i.test(
       name,
     )
@@ -376,9 +428,11 @@ export function buildTvCatalog(
       ),
     );
     for (const group of groups) {
-      const genre = genreByGroup.get(group);
+      const genre = genreForGroup(group);
       if (genre) evidence.genres.add(genre);
     }
+    if (variant.countries.some((country) => /^(?:HK|MO|TW)$/i.test(country)))
+      evidence.genres.add("港澳台");
     addNameGenres(name, evidence.genres);
   }
 
@@ -400,30 +454,80 @@ export function buildTvCatalog(
   };
 }
 
-export function defaultCategoryForChannel(
-  channel: Pick<Channel, "id" | "groupKey">,
+export function channelsInScope(
+  channels: readonly Channel[],
+  scope: TvLanguageScope,
   catalog: TvCatalog,
-): "all" | "international" {
-  return catalog.byGroupKey.get(sourceGroupKey(channel))?.chinese
-    ? "all"
-    : "international";
+): Channel[] {
+  return channels.filter(
+    (channel) =>
+      Boolean(catalog.byGroupKey.get(sourceGroupKey(channel))?.chinese) ===
+      (scope === "chinese"),
+  );
+}
+
+function belongsToCategory(
+  channel: Channel,
+  category: TvCategory,
+  catalog: TvCatalog,
+): boolean {
+  if (category === "favorites") return channel.favorite;
+  const entry = catalog.byGroupKey.get(sourceGroupKey(channel));
+  if (category === "international") return !entry?.chinese;
+  return Boolean(
+    entry?.chinese && entry.categories.includes(category.slice(6) as TvGenre),
+  );
 }
 
 export function channelsInCategory(
   channels: readonly Channel[],
-  category: TvCategory,
+  category: TvCategory | null,
   catalog: TvCatalog,
 ): Channel[] {
-  if (category === "favorites")
-    return channels.filter((channel) => channel.favorite);
-  if (category === "all" || category === "international")
-    return channels.filter(
-      (channel) => defaultCategoryForChannel(channel, catalog) === category,
-    );
+  return category
+    ? channels.filter((channel) =>
+        belongsToCategory(channel, category, catalog),
+      )
+    : [];
+}
 
-  const genre = category.slice("group:".length) as TvGenre;
-  return channels.filter((channel) => {
+export function populatedTvCategories(
+  channels: readonly Channel[],
+  catalog: TvCatalog,
+): TvCategory[] {
+  const present = new Set<TvCategory>();
+  for (const channel of channels) {
+    if (channel.favorite) present.add("favorites");
     const entry = catalog.byGroupKey.get(sourceGroupKey(channel));
-    return entry?.chinese && entry.categories.includes(genre);
-  });
+    if (entry?.chinese) {
+      for (const genre of entry.categories) present.add(`group:${genre}`);
+    } else present.add("international");
+  }
+  const ordered: TvCategory[] = [
+    "favorites",
+    ...TV_GENRES.map((genre) => `group:${genre}` as const),
+    "international",
+  ];
+  return ordered.filter((category) => present.has(category));
+}
+
+/** Use the actual airing group, preserving an already-selected matching category. */
+export function browseCategory(
+  channels: readonly Channel[],
+  catalog: TvCatalog,
+  playing?: Channel,
+  selected?: TvCategory | null,
+): TvCategory | null {
+  const current =
+    playing &&
+    channels.find(
+      (channel) => sourceGroupKey(channel) === sourceGroupKey(playing),
+    );
+  if (!current) return populatedTvCategories(channels, catalog)[0] ?? null;
+  if (selected && belongsToCategory(current, selected, catalog))
+    return selected;
+  const entry = catalog.byGroupKey.get(sourceGroupKey(current));
+  if (!entry?.chinese) return "international";
+  const primary = entry.categories.find((genre) => genre !== "地方") ?? "地方";
+  return `group:${primary}`;
 }

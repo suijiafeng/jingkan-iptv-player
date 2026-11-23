@@ -291,7 +291,10 @@ https://example.com/hd-live.m3u8`),
   assert.equal(visible.length, 1);
   assert.equal(visible[0].groupKey, channel.groupKey);
   assert.equal(visible[0].favorite, true);
-  assert.equal((await repository.listChannels({ includeVariants: true })).length, 2);
+  assert.equal(
+    (await repository.listChannels({ includeVariants: true })).length,
+    2,
+  );
   const routes = await repository.listChannelSources(channel.groupKey);
   assert.equal(routes.length, 2);
   assert.equal(new Set(routes.map((row) => row.streamUrl)).size, 2);
@@ -303,7 +306,9 @@ https://example.com/hd-live.m3u8`),
 
   await repository.setSourceEnabled(channel.sourceId, false);
   assert.deepEqual(
-    (await repository.listChannelSources(channel.groupKey)).map((row) => row.id),
+    (await repository.listChannelSources(channel.groupKey)).map(
+      (row) => row.id,
+    ),
     [backup.id],
   );
   assert.deepEqual(
@@ -322,7 +327,10 @@ https://example.com/hd-live.m3u8`),
   await repository.recordRecent(backup.id);
   await repository.setSourceEnabled(channel.sourceId, true);
   assert.equal((await repository.listChannels()).length, 1);
-  assert.equal((await repository.listChannelSources(channel.groupKey)).length, 2);
+  assert.equal(
+    (await repository.listChannelSources(channel.groupKey)).length,
+    2,
+  );
   assert.equal((await repository.listFavorites()).length, 1);
   assert.equal((await repository.listRecent())[0].id, backup.id);
 });
@@ -397,4 +405,122 @@ https://example.com/retired.m3u8`),
       (row) => row.sourceId === sourceId && row.groupKey === channel.groupKey,
     ),
   );
+});
+
+test("同时添加同址订阅只创建一次，地址路径和查询参数保持区分", async (context) => {
+  const { repository } = await createFixture(context);
+  const preview = await parseM3U(
+    "#EXTM3U\n#EXTINF:-1,示例\nhttps://example.com/live",
+  );
+  const input = { name: "同名来源", kind: "url", preview };
+  const url = "https://example.com/TV?auth=AbC&index=2";
+  const imports = await Promise.all([
+    repository.importSource({ ...input, location: url }),
+    repository.importSource({
+      ...input,
+      location: "HTTPS://EXAMPLE.COM:443/TV?auth=AbC&index=2#top",
+    }),
+  ]);
+  assert.equal(imports[0].id, imports[1].id);
+  assert.deepEqual(
+    imports.map((source) => !!source.alreadyExists),
+    [false, true],
+  );
+  const distinct = [
+    url.replace("TV", "tv"),
+    url.replace("AbC", "abc"),
+    url.replace("auth=AbC&index=2", "index=2&auth=AbC"),
+  ];
+  for (const location of distinct) {
+    assert.equal(await repository.findSourceByUrl(location), null);
+    assert.notEqual(
+      (await repository.importSource({ ...input, location })).id,
+      imports[0].id,
+    );
+  }
+  const local = {
+    ...input,
+    kind: "file",
+    location: "same.txt",
+    content: "示例,https://example.com/live",
+  };
+  const first = await repository.importSource(local);
+  const second = await repository.importSource(local);
+  assert.notEqual(first.id, second.id);
+});
+
+test("旧的重复订阅保留各自配置，重复添加定位到已启用的配置，来源改址冲突原子回滚", async (context) => {
+  const { repository, database, channel } = await createFixture(context);
+  const [original] = await repository.listSources();
+  const preview = await parseM3U(
+    "#EXTM3U\n#EXTINF:-1,不同频道\nhttps://example.com/other",
+  );
+  const input = { name: "新的名字", kind: "url", preview };
+  const older = await repository.importSource({
+    ...input,
+    location: "https://example.com/other",
+  });
+  database
+    .prepare("UPDATE sources SET location=? WHERE id=?")
+    .run("HTTPS://EXAMPLE.COM:443/list.m3u#legacy", older.id);
+  await repository.saveSourceEdit(original.id, {
+    name: original.name,
+    expectedRevision: original.revision,
+    hiddenGroupKeys: [channel.groupKey],
+  });
+  await repository.setSourceEnabled(original.id, false);
+  const {
+    groupSourceSubscriptions,
+  } = require("../src/domain/sourceSubscriptions.ts");
+  const [group] = groupSourceSubscriptions(await repository.listSources());
+  assert.equal(group.source.id, older.id);
+  assert.deepEqual(
+    group.duplicates.map((row) => row.id),
+    [original.id],
+  );
+  const reused = await repository.importSource({
+    ...input,
+    location: original.location,
+  });
+  assert.equal(reused.alreadyExists, true);
+  assert.equal(reused.id, older.id);
+  assert.equal(
+    (await repository.findSourceByUrl(original.location)).id,
+    older.id,
+  );
+  await repository.setSourceEnabled(older.id, false);
+  const disabled = await repository.importSource({
+    ...input,
+    location: original.location,
+  });
+  assert.equal(disabled.id, original.id);
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.name, original.name);
+  assert.deepEqual(await repository.getSourceHiddenGroupKeys(disabled.id), [
+    channel.groupKey,
+  ]);
+  assert.equal((await repository.getChannel(channel.id)).favorite, true);
+
+  const third = await repository.importSource({
+    ...input,
+    location: "https://example.com/new",
+  });
+  const before = await repository.getSourceDraftSnapshot(third.id);
+  await assert.rejects(
+    repository.refreshSource(third.id, third.revision, preview, {
+      location: original.location,
+      name: "不应提交",
+    }),
+    { code: "duplicate_source_url" },
+  );
+  assert.deepEqual(await repository.getSourceDraftSnapshot(third.id), before);
+  await repository.refreshSource(older.id, older.revision, preview, {
+    location: original.location,
+  });
+  const backup = await repository.exportBackup();
+  await repository.restoreBackup(backup);
+  assert.equal((await repository.listSources()).length, 3);
+  assert.deepEqual(await repository.getSourceHiddenGroupKeys(original.id), [
+    channel.groupKey,
+  ]);
 });

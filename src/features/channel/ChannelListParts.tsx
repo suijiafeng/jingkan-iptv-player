@@ -30,6 +30,7 @@ export interface HeaderProps {
   /** 分类切换后执行的后台可用性检测。 */
   autoCheck?: { done: number; total: number } | null;
   sources: Source[];
+  sourceLabels: ReadonlyMap<string, string>;
   search: string;
   sourceId: string;
   facets: ChannelFacetOptions;
@@ -125,6 +126,7 @@ export function ChannelCheckProgress({
 export function ChannelFilterBar(props: HeaderProps) {
   const { tab } = props;
   const [sourceMenuKey, setSourceMenuKey] = useState<string | null>(null);
+  const { sourceLabels } = props;
   const sourceKey = JSON.stringify(props.sources.map((source) => source.id));
   const sourcesOpen = props.sources.length > 1 && sourceMenuKey === sourceKey;
   // 国家/地区和语言菜单默认折叠到一个图标后，用户需要时再展开。
@@ -179,7 +181,9 @@ export function ChannelFilterBar(props: HeaderProps) {
                 >
                   <Text numberOfLines={1} style={partStyles.sourceText}>
                     {props.sourceId
-                      ? selectedSource?.name || t("来源")
+                      ? (selectedSource &&
+                          sourceLabels.get(selectedSource.id)) ||
+                        t("来源")
                       : t("来源 {value0}", {
                           value0: sourcesOpen ? "▴" : "▾",
                         })}
@@ -233,7 +237,7 @@ export function ChannelFilterBar(props: HeaderProps) {
             {props.sources.map((source) => (
               <Button
                 key={source.id}
-                label={source.name}
+                label={sourceLabels.get(source.id) ?? source.name}
                 secondary={props.sourceId !== source.id}
                 selected={props.sourceId === source.id}
                 onPress={() => {

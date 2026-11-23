@@ -3,6 +3,8 @@ const { test } = require("node:test");
 require("./register.cjs");
 const {
   INITIAL_PLAY_TIMEOUT_MS,
+  FALLBACK_CONNECT_TIMEOUT_MS,
+  STALLED_PLAY_TIMEOUT_MS,
   PlaybackController,
 } = require("../src/features/player/playbackController.ts");
 
@@ -43,6 +45,71 @@ test("确认断网可覆盖已结束的尝试，联网恢复不会自行起播",
     controller.networkChanged(connected);
     assert.equal(controller.getSnapshot(), offline);
   }
+});
+
+test("播放后持续缓冲会超时，正常进度、用户暂停或换台会取消旧计时", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const controller = createController(context);
+  const begin = async () => {
+    await controller.requestPlay();
+    const id = controller.getSnapshot().attemptId;
+    controller.nativeStarted(id);
+    return id;
+  };
+  const first = await begin();
+  controller.nativeStatus(first, "loading");
+  context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS - 1);
+  controller.nativeStatus(first, "loading");
+  context.mock.timers.tick(1);
+  assert.equal(controller.getSnapshot().phase, "timeout");
+  const second = await begin();
+  controller.nativeProgress(second, 1);
+  controller.nativeProgress(second, 2);
+  context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS - 1);
+  controller.nativeProgress(second, 3);
+  context.mock.timers.tick(1);
+  assert.equal(controller.getSnapshot().phase, "playing");
+  controller.userPaused(second);
+  context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS);
+  assert.equal(controller.getSnapshot().phase, "paused");
+  const third = await begin();
+  controller.nativeStatus(second, "loading");
+  controller.nativeProgress(second, 4);
+  context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS);
+  assert.equal(controller.getSnapshot().attemptId, third);
+  controller.nativeProgress(third, 1);
+  controller.nativeProgress(third, 2);
+  context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS);
+  assert.equal(controller.getSnapshot().phase, "timeout");
+});
+
+test("已有备用地址时，已起播线路的媒体故障直接交给自动切线", async (context) => {
+  const controller = createController(context);
+  controller.setHasFallback(true);
+  await controller.requestPlay();
+  const id = controller.getSnapshot().attemptId;
+  controller.nativeStarted(id);
+  controller.nativeStatus(id, "error", "media");
+  assert.equal(controller.getSnapshot().phase, "error");
+  assert.equal(controller.getSnapshot().failure, "media");
+});
+
+test("延迟读取到备用线路时沿用原连接起点，单路等待时间不变", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
+  const controller = createController(context);
+  await controller.requestPlay();
+  context.mock.timers.tick(5000);
+  controller.setHasFallback(true);
+  context.mock.timers.tick(FALLBACK_CONNECT_TIMEOUT_MS - 5001);
+  assert.equal(controller.getSnapshot().phase, "connecting");
+  context.mock.timers.tick(1);
+  assert.equal(controller.getSnapshot().phase, "timeout");
+  controller.setHasFallback(false);
+  await controller.requestPlay();
+  context.mock.timers.tick(INITIAL_PLAY_TIMEOUT_MS - 1);
+  assert.equal(controller.getSnapshot().phase, "connecting");
+  context.mock.timers.tick(1);
+  assert.equal(controller.getSnapshot().phase, "timeout");
 });
 
 test("断网不会改变已暂停或禁止联网的播放状态", async (context) => {

@@ -1,9 +1,11 @@
 import {
+  Fragment,
   forwardRef,
   useContext,
   useEffect,
   useImperativeHandle,
   useRef,
+  useMemo,
   useState,
   type ComponentRef,
 } from "react";
@@ -17,6 +19,11 @@ import {
   TVFocusGuideView,
   View,
 } from "react-native";
+import {
+  groupSourceSubscriptions,
+  subscriptionUrlKey,
+} from "../../domain/sourceSubscriptions";
+import { sourceChoiceLabels } from "../source/sourceChoiceLabels";
 import { downloadPlaylist, ImportIOError } from "../../data/importIO";
 import { RepositoryError, type Repository } from "../../data/repository";
 import { M3UParseError, parseM3U } from "../../domain/m3u";
@@ -105,6 +112,12 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const [page, setPage] = useState<Page>(
       initialPage === "add" ? "add" : "list",
     );
+    const [expandedSource, setExpandedSource] = useState<string | null>(null);
+    const subscriptions = useMemo(
+      () => groupSourceSubscriptions(sources),
+      [sources],
+    );
+    const sourceLabels = useMemo(() => sourceChoiceLabels(sources), [sources]);
     const [sourceSnapshot, setSourceSnapshot] = useState<Source | null>(null);
     const [draftName, setDraftName] = useState("");
     const [draftUrl, setDraftUrl] = useState("");
@@ -322,6 +335,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       setPage("add");
       clearMessage();
     };
+    const openSource = (source: Source) => {
+      setSourceSnapshot(source);
+      setPage("channels");
+      clearMessage();
+    };
     const readDraft = () => {
       dismissKeyboard();
       setFormFocus("save");
@@ -331,10 +349,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       }
       run("正在读取节目单…", async (context) => {
         const address = normalizeRemoteUrl(draftUrl);
-        const freshSources = await repository.listSources();
+        const existing = await repository.findSourceByUrl(address);
         if (!context.current()) return;
-        if (freshSources.some((source) => source.location === address)) {
-          setError("该播放源已添加，请到播放源列表中刷新。");
+        if (existing) {
+          openSource(existing);
           return;
         }
         const downloaded = await downloadPlaylist(
@@ -359,6 +377,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           preview,
         });
         if (!context.current()) return;
+        if (source.alreadyExists) {
+          openSource(source);
+          onChanged();
+          return;
+        }
         setSourceSnapshot(source);
         setOriginal({ name: draftName, url: draftUrl });
         setPage("list");
@@ -372,7 +395,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       run("正在保存设置…", async (context) => {
         if (!context.commit()) return;
         await onPreferencesChange(patch);
-        if (context.current()) setNotice("设置已保存。");
       });
     };
 
@@ -391,6 +413,17 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const bodyText = { fontSize: 14 * scale, lineHeight: 21 * scale };
     const smallText = { fontSize: 12 * scale, lineHeight: 18 * scale };
     const baseDisabled = !!busy || !!confirmation || managerModal;
+
+    const sourceButton = (source: Source) => (
+      <TvButton
+        key={source.id}
+        title={sourceLabels.get(source.id) ?? source.name}
+        subtitle={`${source.channelCount} 个频道 · ${source.enabled ? "已启用" : "已停用"}`}
+        preferred={source.id === sourceSnapshot?.id}
+        disabled={baseDisabled}
+        onPress={() => openSource(source)}
+      />
+    );
 
     return (
       <View
@@ -466,15 +499,9 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     }
                   >
                     <ActivityIndicator color={tvColors.accent} />
-                    <View style={styles.progressText}>
-                      <Text style={[styles.text, bodyText]}>{busy}</Text>
-                      {!committing &&
-                      !task.current?.controller.signal.aborted ? (
-                        <Text style={[styles.secondary, smallText]}>
-                          按返回键取消
-                        </Text>
-                      ) : null}
-                    </View>
+                    <Text style={[styles.text, bodyText, styles.progressText]}>
+                      {busy}
+                    </Text>
                   </View>
                 ) : null}
                 {error && !confirmation ? (
@@ -495,24 +522,33 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       onPress={openAdd}
                     />
                     {!sources.length ? (
-                      <TvNotice>
-                        尚未添加播放源。添加 M3U / TXT 节目单后即可选台。
-                      </TvNotice>
+                      <TvNotice>尚未添加播放源</TvNotice>
                     ) : null}
-                    {sources.map((source) => (
-                      <TvButton
-                        key={source.id}
-                        title={source.name}
-                        subtitle={`${source.channelCount} 个频道 · ${source.enabled ? "已启用" : "已停用"}`}
-                        preferred={source.id === sourceSnapshot?.id}
-                        disabled={baseDisabled}
-                        onPress={() => {
-                          setSourceSnapshot(source);
-                          setPage("channels");
-                          clearMessage();
-                        }}
-                      />
-                    ))}
+                    {subscriptions.map(({ source, duplicates }) => {
+                      const key =
+                        source.kind === "url"
+                          ? (subscriptionUrlKey(source.location) ?? source.id)
+                          : source.id;
+                      const open = expandedSource === key;
+                      return (
+                        <Fragment key={key}>
+                          {sourceButton(source)}
+                          {duplicates.length > 0 && (
+                            <View style={styles.otherSources}>
+                              <TvButton
+                                title={`其他配置（${duplicates.length}）`}
+                                disabled={baseDisabled}
+                                active={open}
+                                onPress={() =>
+                                  setExpandedSource(open ? null : key)
+                                }
+                              />
+                              {open && duplicates.map(sourceButton)}
+                            </View>
+                          )}
+                        </Fragment>
+                      );
+                    })}
                   </>
                 ) : null}
 
@@ -626,7 +662,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       }}
                     />
                     <TvButton
-                      title="自动尝试备用线路"
+                      title="线路故障自动切换"
                       preferred={preferenceFocus === "second"}
                       disabled={baseDisabled}
                       detail={preferences.autoFallback ? "开启" : "关闭"}
@@ -649,12 +685,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         });
                       }}
                     />
-                    <Text style={[styles.secondary, smallText]}>
-                      已确认不可用的频道暂时隐藏，恢复后重新显示。关闭后可查看全部频道并手动重试。
-                    </Text>
-                    <Text style={[styles.secondary, smallText]}>
-                      按 OK 更改选项。启动时自动播放上次观看的频道。
-                    </Text>
                   </>
                 ) : null}
 
@@ -696,10 +726,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         });
                       }}
                     />
-                    <Text style={[styles.secondary, smallText]}>
-                      频道浮框在 6
-                      秒无操作后收起。设置、输入和确认页面不会自动关闭。
-                    </Text>
                   </>
                 ) : null}
 
@@ -713,10 +739,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         遥控器
                       </Text>
                       {[
-                        ["确认 OK", "打开频道列表，再按播放"],
-                        ["长按 OK", "收藏或取消收藏"],
-                        ["方向键", "观看时上下换台、左右调音量"],
-                        ["返回键", "收起键盘或返回上一层"],
+                        ["上下键", "换台"],
+                        ["左右键", "调音量"],
                       ].map(([key, description]) => (
                         <View key={key} style={styles.guideRow}>
                           <Text
@@ -736,9 +760,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         </View>
                       ))}
                     </View>
-                    <Text style={[styles.secondary, smallText]}>
-                      节目源、收藏和设置保存在本机。
-                    </Text>
                   </View>
                 ) : null}
               </ScrollView>
@@ -823,6 +844,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
 );
 
 const styles = StyleSheet.create({
+  otherSources: { marginLeft: 14, gap: 4 },
   root: { flex: 1 },
   aboutBackground: { backgroundColor: "rgba(11,17,21,0.38)" },
   sourceManagementBackground: { backgroundColor: "rgba(11,17,21,0.78)" },

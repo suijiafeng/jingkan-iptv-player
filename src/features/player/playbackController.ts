@@ -28,6 +28,7 @@ export interface ConnectionState {
   isInternetReachable?: boolean;
 }
 interface ControllerOptions {
+  hasFallback?: boolean;
   backgroundAllowed?: boolean;
   remoteAllowed: boolean;
   mobileWarning: boolean;
@@ -37,6 +38,9 @@ interface ControllerOptions {
   onAvailability?: (ok: boolean) => void;
 }
 export const INITIAL_PLAY_TIMEOUT_MS = 30_000;
+export const FALLBACK_CONNECT_TIMEOUT_MS = 12_000;
+export const STALLED_PLAY_TIMEOUT_MS = 15_000;
+export const STABLE_PLAYBACK_MS = 60_000;
 /**
  * 已经播放过的直播再报告来源错误时，通常是落后于节目单窗口
  * （BehindLiveWindowException），或服务器停止更新节目单。expo-video
@@ -73,6 +77,8 @@ export class PlaybackController {
   private latestNetwork: ConnectionState | undefined;
   private timeout: ReturnType<typeof setTimeout> | undefined;
   private startedAttempt: number | null = null;
+  private lastMediaTime: number | null = null;
+  private connectionStartedAt = 0;
   private disposed = false;
   private pictureInPicture = false;
   private liveReconnects: number[] = [];
@@ -149,6 +155,15 @@ export class PlaybackController {
   setOnStarted(onStarted: () => void) {
     this.options = { ...this.options, onStarted };
   }
+  setHasFallback(hasFallback: boolean) {
+    if (!!this.options.hasFallback === hasFallback) return;
+    this.options = { ...this.options, hasFallback };
+    if (
+      this.snapshot.phase === "connecting" &&
+      this.snapshot.attemptId !== null
+    )
+      this.watchForConnection(this.snapshot.attemptId);
+  }
   setPolicy(remoteAllowed: boolean, mobileWarning: boolean) {
     const revoked = this.options.remoteAllowed && !remoteAllowed;
     const newlyWarned = !this.options.mobileWarning && mobileWarning;
@@ -216,13 +231,25 @@ export class PlaybackController {
       return;
     }
     this.startedAttempt = null;
+    this.lastMediaTime = null;
+    this.connectionStartedAt = Date.now();
     this.publish({ phase: "connecting", attemptId: token });
-    this.timeout = setTimeout(() => {
-      if (this.isCurrentAttempt(token) && this.startedAttempt !== token) {
-        this.options.onAvailability?.(false);
-        this.stop("timeout");
-      }
-    }, INITIAL_PLAY_TIMEOUT_MS);
+    this.watchForConnection(token);
+  }
+  private watchForConnection(token: number) {
+    this.clearTimer();
+    const limit = this.options.hasFallback
+      ? FALLBACK_CONNECT_TIMEOUT_MS
+      : INITIAL_PLAY_TIMEOUT_MS;
+    this.timeout = setTimeout(
+      () => {
+        if (this.isCurrentAttempt(token) && this.startedAttempt !== token) {
+          this.options.onAvailability?.(false);
+          this.stop("timeout");
+        }
+      },
+      Math.max(0, limit - (Date.now() - this.connectionStartedAt)),
+    );
   }
   pause(reason: PauseReason = "manual") {
     this.stop(this.options.remoteAllowed ? "paused" : "blocked", reason);
@@ -267,6 +294,7 @@ export class PlaybackController {
     retainedAttemptPhases.includes(this.snapshot.phase);
   nativeStarted(id: number) {
     if (!this.isCurrentAttempt(id)) return;
+    if (this.snapshot.phase === "playing") return;
     this.clearTimer();
     this.publish({ phase: "playing", attemptId: id });
     if (this.startedAttempt !== id) {
@@ -274,6 +302,30 @@ export class PlaybackController {
       this.options.onAvailability?.(true);
       this.options.onStarted();
     }
+  }
+  /** 原生播放器报告缓冲，或曾经前进的播放时钟停止更新时，给当前线路恢复的时间。 */
+  private watchForStall(id: number) {
+    this.clearTimer();
+    this.timeout = setTimeout(() => {
+      if (
+        this.isCurrentAttempt(id) &&
+        (this.snapshot.phase === "buffering" ||
+          this.snapshot.phase === "playing")
+      )
+        this.stop("timeout");
+    }, STALLED_PLAY_TIMEOUT_MS);
+  }
+  nativeProgress(id: number, seconds: number) {
+    if (
+      !this.isCurrentAttempt(id) ||
+      this.startedAttempt !== id ||
+      this.snapshot.phase === "paused" ||
+      !Number.isFinite(seconds)
+    )
+      return;
+    const moved = this.lastMediaTime !== null && seconds !== this.lastMediaTime;
+    this.lastMediaTime = seconds;
+    if (moved) this.watchForStall(id);
   }
   /** 错误默认归类为 "unknown"，这种情况只允许手动重试。 */
   nativeStatus(
@@ -292,16 +344,24 @@ export class PlaybackController {
     }
     if (status === "error") {
       const played = this.startedAttempt === id;
-      if (played && failure === "media" && this.takeLiveReconnect())
+      if (
+        played &&
+        failure === "media" &&
+        !this.options.hasFallback &&
+        this.takeLiveReconnect()
+      )
         // requestPlay 会丢弃旧的播放尝试及其原生播放器；
         // 用户已经允许此媒体流在当前网络上播放。
         void this.requestPlay(true);
       else this.fail(failure, played);
-    } else if (status === "loading")
+    } else if (status === "loading") {
+      if (this.startedAttempt === id && this.snapshot.phase !== "buffering")
+        this.watchForStall(id);
       this.publish({
         phase: this.startedAttempt === id ? "buffering" : "connecting",
         attemptId: id,
       });
+    }
     // readyToPlay 不能证明媒体已经真正播放。
   }
   private takeLiveReconnect(): boolean {

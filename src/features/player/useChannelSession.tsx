@@ -46,6 +46,7 @@ import {
 import {
   adjacentPlayableIndex,
   PlaybackController,
+  STABLE_PLAYBACK_MS,
 } from "./playbackController";
 import {
   CONTROLS_FIRST_HIDE_MS,
@@ -63,6 +64,7 @@ export function useChannelSession(props: SessionProps) {
   const [controller] = useState(
     () =>
       new PlaybackController({
+        hasFallback: props.sources.length > 1,
         remoteAllowed: props.remoteAllowed,
         backgroundAllowed: props.backgroundAllowed,
         mobileWarning: props.mobileWarning,
@@ -73,6 +75,9 @@ export function useChannelSession(props: SessionProps) {
       }),
   );
   const { onStarted, onAvailability, channel } = props;
+  useEffect(() => {
+    controller.setHasFallback(props.sources.length > 1);
+  }, [controller, props.sources.length]);
   useEffect(() => {
     controller.setOnAvailability((ok) => onAvailability?.(channel, ok));
   }, [controller, onAvailability, channel]);
@@ -117,11 +122,23 @@ export function useChannelSession(props: SessionProps) {
   }, [controller, props.backgroundAllowed]);
   // 未能出画面的已结束尝试只报告一次；故障切换逻辑
   // 由它决定当前频道是否还有值得尝试的其它地址。
-  const { onFailure, onUserPlay } = props.failover;
+  const { onFailure, onUserPlay, onStable } = props.failover;
+  const reported = useRef<typeof state | null>(null);
   useEffect(() => {
+    if (controller.getSnapshot() !== state || reported.current === state)
+      return;
+    if (state.phase !== "timeout" && state.phase !== "error") return;
+    reported.current = state;
     if (state.phase === "timeout") onFailure("timeout");
     else if (state.phase === "error") onFailure(state.failure ?? "unknown");
-  }, [state.phase, state.failure, onFailure]);
+  }, [controller, state, onFailure]);
+  useEffect(() => {
+    if (state.phase !== "playing") return;
+    const timer = setTimeout(() => {
+      if (controller.getSnapshot() === state) onStable();
+    }, STABLE_PLAYBACK_MS);
+    return () => clearTimeout(timer);
+  }, [controller, state, onStable]);
 
   // 两种模式的覆盖控件：轻触画面切换显示；控件会自动隐藏
   // 只有真正播放时才自动隐藏，启用读屏时绝不隐藏。

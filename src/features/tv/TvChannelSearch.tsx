@@ -21,17 +21,20 @@ import {
 import type { Channel } from "../../domain/types";
 import { ChannelLogo } from "../../components/ChannelLogo";
 import { sourceGroupKey } from "../player/sourceFailover";
-import { channelsInCategory, type TvCatalog } from "./tvCatalog";
+import {
+  channelsInScope,
+  type TvCatalog,
+  type TvLanguageScope,
+} from "./tvCatalog";
 import { searchTvChannels } from "./tvSearch";
 import { visibleTvChannels } from "./tvChannelOrder";
 import { TvMarqueeText } from "./TvMarqueeText";
 import { TvButton, TvTextScaleContext, tvColors } from "./TvUi";
 
-type Scope = "all" | "international";
 interface Props {
   channels: Channel[];
   catalog: TvCatalog;
-  initialScope: Scope;
+  initialScope: TvLanguageScope;
   current?: Channel;
   unavailableKeys?: ReadonlySet<string>;
   hideUnavailable?: boolean;
@@ -44,8 +47,8 @@ export interface TvChannelSearchHandle {
 }
 
 const TOP_OFFSET = { x: 0, y: 0 };
-const scopes: { key: Scope; title: string }[] = [
-  { key: "all", title: "中文频道" },
+const scopes: { key: TvLanguageScope; title: string }[] = [
+  { key: "chinese", title: "中文频道" },
   { key: "international", title: "国际频道" },
 ];
 
@@ -65,7 +68,7 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
     ref,
   ) {
     const scale = useContext(TvTextScaleContext);
-    const [scope, setScope] = useState<Scope>(initialScope);
+    const [scope, setScope] = useState<TvLanguageScope>(initialScope);
     const [query, setQuery] = useState("");
     const [sortKeys, setSortKeys] = useState(unavailableKeys);
     const [editing, setEditing] = useState(true);
@@ -83,8 +86,7 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
     const hasQuery = query.trim().length > 0;
     const blockResults = editing && keyboardVisible;
     const matched = useMemo(
-      () =>
-        searchTvChannels(channelsInCategory(channels, scope, catalog), query),
+      () => searchTvChannels(channelsInScope(channels, scope, catalog), query),
       [channels, scope, catalog, query],
     );
     const rows = useMemo(
@@ -245,44 +247,40 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
             />
           ) : null}
         </View>
-        <View style={styles.summary}>
-          <Text style={[styles.secondary, { fontSize: 12 * scale }]}>
-            {rows.length} 个结果
-          </Text>
-          <Text
-            numberOfLines={1}
-            style={[styles.summaryHint, { fontSize: 12 * scale }]}
-          >
-            {rows.length ? "长按 OK 收藏" : " "}
-          </Text>
-        </View>
+        {rows.length > 0 && (
+          <View style={styles.summary}>
+            <Text style={[styles.secondary, { fontSize: 12 * scale }]}>
+              {rows.length} 个结果
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[styles.summaryHint, { fontSize: 12 * scale }]}
+            >
+              长按 OK 收藏
+            </Text>
+          </View>
+        )}
         <View
           style={styles.viewport}
           onLayout={({ nativeEvent }) =>
             setViewportHeight(Math.max(0, nativeEvent.layout.height))
           }
         >
-          {!hasQuery || !rows.length ? (
+          {!hasQuery ? null : !rows.length ? (
             <View style={styles.empty}>
               <Text style={[styles.emptyTitle, { fontSize: 17 * scale }]}>
-                {hasQuery
-                  ? matched.length
-                    ? "匹配的频道暂不可用"
-                    : "没有找到相关频道"
-                  : "输入频道名称"}
+                {matched.length ? "匹配的频道暂不可用" : "没有找到相关频道"}
               </Text>
-              <Text
-                style={[
-                  styles.emptyHint,
-                  { fontSize: 12 * scale, lineHeight: 19 * scale },
-                ]}
-              >
-                {hasQuery
-                  ? matched.length
-                    ? "稍后自动复查，或在设置中关闭隐藏后重试"
-                    : "试试较短的名称，或切换搜索范围"
-                  : "支持中文、英文和数字"}
-              </Text>
+              {matched.length > 0 && (
+                <Text
+                  style={[
+                    styles.emptyHint,
+                    { fontSize: 12 * scale, lineHeight: 19 * scale },
+                  ]}
+                >
+                  可在播放设置中显示暂不可用频道
+                </Text>
+              )}
             </View>
           ) : viewportHeight > 0 ? (
             <TVFocusGuideView

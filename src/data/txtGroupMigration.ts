@@ -135,18 +135,27 @@ export async function migrateLegacyTxtGroups(tx: SqlExecutor): Promise<void> {
       oldKey: row.groupKey,
       newKey: txtChannelGroupKey(source.id, row),
     }));
-    const changed = moves.filter((move) => move.oldKey !== move.newKey);
-    for (let start = 0; start < changed.length; start += 300) {
-      const batch = changed.slice(start, start + 300);
-      await tx.runAsync(
-        `UPDATE channels SET groupKey = CASE id ${batch.map(() => "WHEN ? THEN ?").join(" ")} END
-         WHERE id IN (${batch.map(() => "?").join(",")})`,
-        [
-          ...batch.flatMap(({ id, newKey }) => [id, newKey]),
-          ...batch.map(({ id }) => id),
-        ],
-      );
-    }
-    await migrateTxtGroupState(tx, source.id, moves);
+    await applyLegacyGroupMoves(tx, source.id, moves);
   }
+}
+
+/** 批量更新旧频道身份，并在同一事务中继承使用这些身份的本地记录。 */
+export async function applyLegacyGroupMoves(
+  tx: SqlExecutor,
+  sourceId: string,
+  moves: readonly TxtGroupMove[],
+): Promise<void> {
+  const changed = moves.filter((move) => move.oldKey !== move.newKey);
+  for (let start = 0; start < changed.length; start += 300) {
+    const batch = changed.slice(start, start + 300);
+    await tx.runAsync(
+      `UPDATE channels SET groupKey = CASE id ${batch.map(() => "WHEN ? THEN ?").join(" ")} END
+         WHERE id IN (${batch.map(() => "?").join(",")})`,
+      [
+        ...batch.flatMap(({ id, newKey }) => [id, newKey]),
+        ...batch.map(({ id }) => id),
+      ],
+    );
+  }
+  await migrateTxtGroupState(tx, sourceId, moves);
 }

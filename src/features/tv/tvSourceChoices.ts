@@ -1,4 +1,5 @@
 import type { Channel, ParsedChannel } from "../../domain/types";
+import { uniqueStreams } from "../../domain/channelSources";
 import type { SourceDraftChannel } from "../source/sourceChannelSelection";
 import type { SourceDraftStatus } from "../source/sourceDraftCheck";
 import { rawTvGroupKey } from "./tvChannelAliases";
@@ -76,6 +77,6 @@ export function tvSourceChoiceState(
     checked,
     selected,
     status,
-    lines: new Set(row.variants.map((variant) => variant.streamUrl)).size,
+    lines: uniqueStreams(row.variants).length,
   } as const;
 }

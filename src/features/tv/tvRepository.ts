@@ -1,6 +1,7 @@
 import type { Repository } from "../../data/channelRepository";
 import { RepositoryError } from "../../data/sql";
 import { splitGroups, UNGROUPED } from "../../domain/channelLabels";
+import { uniqueStreams } from "../../domain/channelSources";
 import {
   isConfirmedUnavailable,
   logicalUnavailableWindow,
@@ -361,12 +362,12 @@ export function createTvRepository(raw: Repository): Repository {
         languages: row.languages ?? [],
       }));
     },
-    listChannelSources: async (requested) => {
+    listChannelSources: async (requested, keepId) => {
       const snapshot = await read();
       const now = Date.now();
       const key = resolveKey(snapshot, requested);
       const preferred = snapshot.recents.get(key)?.id;
-      return (snapshot.routes.get(key) ?? [])
+      const rows = (snapshot.routes.get(key) ?? [])
         .filter((row) => row.active)
         .sort(
           (left, right) =>
@@ -378,8 +379,8 @@ export function createTvRepository(raw: Repository): Repository {
             (left.qualityRank ?? 0) - (right.qualityRank ?? 0) ||
             (snapshot.order.get(left.id) ?? 0) -
               (snapshot.order.get(right.id) ?? 0),
-        )
-        .map((row) => project(snapshot, row));
+        );
+      return uniqueStreams(rows, keepId).map((row) => project(snapshot, row));
     },
     toggleFavorite: (id) =>
       mutate(async () => {

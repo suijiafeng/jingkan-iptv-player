@@ -1,0 +1,40 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+require("./register.cjs");
+const { uniqueStreams } = require("../src/domain/channelSources.ts");
+const { advanceRound } = require("../src/features/player/sourceFailover.ts");
+
+test("同一频道规范化地址后保留当前行，保留不同签名、参数顺序、路径和媒体片段", () => {
+  const primary = "https://example.com/Live?token=A&quality=HD";
+  const distinct = [
+    primary.replace("token=A", "token=B"),
+    primary.replace("quality=HD", "quality=SD"),
+    primary.replace("token=A&quality=HD", "quality=HD&token=A"),
+    primary.replace("/Live", "/live"),
+    primary + "#t=15",
+    primary.replace("https:", "http:"),
+  ];
+  const urls = [
+    primary,
+    primary.replace("example.com", "EXAMPLE.COM:443") + "#",
+    primary + "#,https://example.com/alt",
+    primary + "#rtmp://example.com/alt",
+    ...distinct,
+  ];
+  const rows = urls.map((streamUrl, index) => ({
+    streamUrl,
+    id: String(index),
+    groupKey: "one",
+    sortIndex: index,
+  }));
+  assert.deepEqual(uniqueStreams(rows, "1"), [rows[1], ...rows.slice(4)]);
+  const first = advanceRound(null, rows[0], rows, "timeout");
+  assert.equal(first.next, rows[4]);
+  const changed = advanceRound(
+    first.round,
+    rows[4],
+    [rows[1], rows[4], rows[5]],
+    "network",
+  );
+  assert.equal(changed.next, rows[5]);
+});

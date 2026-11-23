@@ -12,6 +12,7 @@ import {
 import { Button } from "../../components/ui";
 import { channelRowHeight } from "../../components/ChannelRow";
 import { displayGroups } from "../../domain/channelLabels";
+import { uniqueStreams } from "../../domain/channelSources";
 import {
   IMPORT_ISSUE_LABELS,
   type ImportIssueReason,
@@ -53,6 +54,22 @@ export function ImportPreviewBody({
   const [skippedOpen, setSkippedOpen] = useState(false);
   const { stats } = preview;
   const skipped = stats.duplicates + stats.ignored;
+  const grouped = useMemo(() => {
+    let total = 0;
+    let http = 0;
+    const rows = [];
+    for (const channel of channels) {
+      const routes = uniqueStreams(channel.variants);
+      total += routes.length;
+      http += routes.filter((row) => row.streamUrl.startsWith("http:")).length;
+      rows.push({
+        key: channel.groupKey,
+        first: routes[0],
+        count: routes.length,
+      });
+    }
+    return { rows, total, http };
+  }, [channels]);
   const unlabelled = useMemo(
     () => preview.channels.filter(needsLanguageLookup).length,
     [preview.channels],
@@ -61,12 +78,12 @@ export function ImportPreviewBody({
     <View style={previewStyles.root}>
       <FlatList
         testID="import-preview-list"
-        data={channels}
-        keyExtractor={(channel) => channel.groupKey}
+        data={grouped.rows}
+        keyExtractor={(row) => row.key}
         renderItem={({ item }) => (
           <PreviewRow
-            channel={item.variants[0]}
-            routeCount={item.variants.length}
+            channel={item.first}
+            routeCount={item.count}
             height={rowHeight}
           />
         )}
@@ -81,14 +98,14 @@ export function ImportPreviewBody({
         ListHeaderComponent={
           <View style={previewStyles.header}>
             {header}
-            {stats.valid > channels.length && (
+            {grouped.total > channels.length && (
               <Text style={styles.muted}>
-                {t("共 {value0} 条线路", { value0: stats.valid })}
+                {t("共 {value0} 条线路", { value0: grouped.total })}
               </Text>
             )}
-            {stats.http > 0 && (
+            {grouped.http > 0 && (
               <Text style={previewStyles.warnText}>
-                {t("{value0} 条线路未加密（HTTP）", { value0: stats.http })}
+                {t("{value0} 条线路未加密（HTTP）", { value0: grouped.http })}
               </Text>
             )}
             {unlabelled > 0 && (

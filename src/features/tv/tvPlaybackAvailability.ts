@@ -1,4 +1,5 @@
 import type { Channel } from "../../domain/types";
+import { streamAddressKey } from "../../domain/channelSources";
 import {
   advanceRound,
   type AttemptFailure,
@@ -41,6 +42,8 @@ export function applyTvPlaybackFailure({
     next: autoFallback ? result.next : null,
     unavailable:
       sources.length > 0 &&
-      sources.every((source) => result.round.tried.includes(source.id)),
+      sources.every((source) =>
+        result.round.triedUrls.includes(streamAddressKey(source.streamUrl)),
+      ),
   };
 }

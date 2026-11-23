@@ -13,8 +13,12 @@ import {
   normalizeCountries,
   normalizeLanguages,
 } from "../domain/channelFacets";
-import { parsedChannelGroupKey } from "../domain/channelSources";
+import {
+  m3uNameGroupKeys,
+  parsedChannelGroupKey,
+} from "../domain/channelSources";
 import { migrateTxtGroupState } from "./txtGroupMigration";
+import { readKnownM3uGroupKeys } from "./sourceVisibility";
 import {
   AVAILABILITY_FAILURE_TTL_MS,
   AVAILABILITY_OK_TTL_MS,
@@ -293,6 +297,11 @@ export async function upsertChannels(
     sourceId,
   ]);
   const identities = new Map(existing.map((row) => [row.identityKey, row]));
+  const m3uKeys = m3uNameGroupKeys(
+    sourceId,
+    preview.channels,
+    await readKnownM3uGroupKeys(tx, sourceId),
+  );
   const existingGroups: { id: string; oldKey: string; newKey: string }[] = [];
   const changedGroups = new Set<string>();
   // 根据绑定列数推导每批容量，避免增加元数据后
@@ -305,10 +314,12 @@ export async function upsertChannels(
     const params: SqlValue[] = [];
     batch.forEach((channel, offset) => {
       const previous = identities.get(channel.identityKey);
-      const groupKey = parsedChannelGroupKey(sourceId, channel);
+      const groupKey = parsedChannelGroupKey(sourceId, channel, m3uKeys);
       if (
         previous &&
-        (groupKey.startsWith("txt:") || previous.groupKey.startsWith("txt:"))
+        [groupKey, previous.groupKey].some(
+          (key) => key.startsWith("txt:") || key.startsWith("m3u:"),
+        )
       ) {
         existingGroups.push({
           id: previous.id,

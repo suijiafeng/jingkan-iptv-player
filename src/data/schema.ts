@@ -8,7 +8,9 @@ import { RepositoryError, type SqlExecutor } from "./sql";
 import { synchronizeChecks } from "./availability";
 import { migrateLegacyTxtGroups } from "./txtGroupMigration";
 
-export const SCHEMA_VERSION = 12;
+import { migrateLegacyM3uGroups } from "./m3uGroupMigration";
+
+export const SCHEMA_VERSION = 13;
 
 /**
  * 在调用方的独占事务中，将任意较旧 user_version 的数据库升级至
@@ -53,6 +55,7 @@ export async function migrateSchema(tx: SqlExecutor): Promise<void> {
       );
   }
   if (current < 12) await migrateLegacyTxtGroups(tx);
+  if (current < 13) await migrateLegacyM3uGroups(tx);
   await tx.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
 }
 
