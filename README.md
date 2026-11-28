@@ -98,29 +98,12 @@ npm run android
 在 macOS 上使用模拟器运行（模拟器无需配置 Apple 签名）：
 
 ```bash
-npm run ios
-```
-
-如果本地残留了旧版生成的 `ios/` 目录（例如提示缺少 `TV` Scheme），先重新生成原生工程并安装 CocoaPods 依赖：
-
-```bash
 npx expo prebuild --platform ios --clean --no-install --skip-dependency-update react,react-native
 pod install --project-directory=ios
 npm run ios
 ```
 
-若要在真实 iPhone / iPad 设备上安装，需在 Xcode 登录 Apple ID（免费个人账号自签 7 天有效，开发者账号 1 年有效），并通过环境变量传入 `Team ID` 与唯一的 `Bundle Identifier`（`app.config.js` 会优先读取环境变量，避免把个人签名信息提交进仓库）：
-
-```bash
-EXPO_IOS_TEAM_ID="<Your Team ID>" \
-EXPO_IOS_BUNDLE_IDENTIFIER="com.yourname.jingkan" \
-npx expo prebuild --platform ios
-EXPO_IOS_TEAM_ID="<Your Team ID>" \
-EXPO_IOS_BUNDLE_IDENTIFIER="com.yourname.jingkan" \
-npm run ios:device
-```
-
-首次运行会生成对应平台的原生工程并构建应用。`android/` 和 `ios/` 为生成目录，原生配置通过 `app.json`、`app.config.js` 与 `plugins/` 维护。
+真机签名安装、预编译依赖缓存及常见报错排查见下方 [iOS 打包与安装](#ios-打包与安装)。`android/` 和 `ios/` 为生成目录（已在 `.gitignore` 中忽略），原生配置统一通过 `app.json`、`app.config.js` 与 `plugins/` 维护。
 
 后续需要单独启动 Metro 开发服务时：
 
@@ -180,23 +163,19 @@ npm start
 
 ## 打包与安装
 
-### Android APK
+### Android 打包与安装
 
-构建测试 APK：
+#### 1. 前置条件
 
-```bash
-npm run release:test
-```
-
-此命令用于生成测试安装包，并非单元测试。它不要求配置正式密钥，也不会自动升版；已有签名配置时使用该密钥，否则使用调试密钥。
-
-首次正式打包前，由开发者本人创建并妥善保管签名密钥：
+- **Node.js 与依赖**：Node.js **>= 24.13.0**（与 `.nvmrc` 一致），在项目根目录执行 `npm ci`（会自动安装三端统一的 `react-native-tvos@0.88.1-0`，并通过 `postinstall` 执行 `scripts/patch-android-video.cjs` 应用播放器常亮与生命周期补丁）。
+- **Java 与 Android 工具链**：JDK 21（推荐 Android Studio 自带 JBR 或 Temurin 21），安装 Android SDK Platform 37、Build-Tools 37.0.0、NDK 27.1.12297006、CMake 3.22.1，并配置好 `ANDROID_HOME` 环境变量。
+- **正式签名密钥**（仅正式包需要，测试包可跳过）：首次打包前由开发者创建并独立备份 keystore，后续同包名覆盖升级与开启应用内更新都必须沿用同一套签名：
 
 ```bash
 bash scripts/create-release-keystore.sh
 ```
 
-脚本默认将密钥保存在仓库外的 `~/.jingkan/`，将签名配置写入 `~/.gradle/gradle.properties`。也可通过以下环境变量提供配置：
+脚本默认将密钥保存在仓库外的 `~/.jingkan/`，并将配置写入 `~/.gradle/gradle.properties`；也可通过环境变量传入：
 
 ```text
 JINGKAN_UPLOAD_STORE_FILE
@@ -205,44 +184,119 @@ JINGKAN_UPLOAD_KEY_ALIAS
 JINGKAN_UPLOAD_KEY_PASSWORD
 ```
 
-在已提交且干净的工作区，推荐使用统一构建入口（不修改工作区版本文件，输出位于 `dist/android/`）：
+- **真机安装准备**：直接传 APK 到手机/电视允许安装未知来源即可；若使用 ADB 命令行安装，需在设备「设置 → 开发者选项」中开启「USB 调试」（电视端开启网络 ADB）。
+
+#### 2. 打包与安装过程
+
+1. **快速构建测试包**（无需配置正式密钥，不会递增版本号；有正式密钥则用正式密钥，否则回退调试签名）：
+
+```bash
+npm run release:test
+```
+
+2. **构建正式签名包（推荐统一入口）**：要求工作区干净，不改动仓库版本文件，自动校验签名证书、包名、权限、ABI 与离线 JS，产物输出至 `dist/android/phone/` 或 `dist/android/tv/`：
 
 ```bash
 node scripts/ci-android.cjs phone
 node scripts/ci-android.cjs tv
 ```
 
-也可以使用传统候选发布脚本（输出位于 `release/`，附带第三方许可证清单）：
+3. **传统候选发布脚本**（生成手机端 **arm64-v8a** 正式包至 `release/`，附带 SHA-256、签名信息与第三方许可证清单）：
 
 ```bash
 npm run release:check
 npm run release:build
 ```
 
-> **版本文件说明**：项目现通过 `version-policy.json` 与 `scripts/auto-version.cjs` 按 `main` 分支提交计数自动计算三端发布版本号，单测要求仓库中 `app.json`、`package.json`、`package-lock.json` 的静态版本与 `version-policy.json` 基准保持一致。运行 `npm run release:build` 取用产物后，请执行 `git checkout -- app.json package.json package-lock.json` 还原本地升版改动（除非同步更新 `version-policy.json` 基准）。
+> **版本文件还原说明**：项目通过 `version-policy.json` 与 `scripts/auto-version.cjs` 按 `main` 分支提交数自动计算发布版本，单测要求 `app.json`、`package.json`、`package-lock.json` 与 `version-policy.json` 静态基准一致。执行 `npm run release:build` 取走产物后，请运行 `git checkout -- app.json package.json package-lock.json` 还原本地升版改动。
 
-当前发布脚本生成 **arm64-v8a APK**，产物位于 `release/`，附带 SHA-256 校验和、签名信息、构建信息及第三方依赖说明。签名密钥和密码应独立备份，同一应用后续覆盖升级需要使用相同签名。
+4. **安装到真机**：将生成的 `.apk` 传到手机点击安装，或连接设备执行：
 
-### iOS 真机
+```bash
+# 手机 USB 直装（覆盖安装保留数据）
+adb install -r <生成的手机APK路径>
 
-日常安装使用 Release 包，JavaScript 与资源会打包进应用，启动不依赖电脑上的 Metro 服务。
+# Android TV 局域网安装
+adb connect <电视IP>:5555
+adb install -r <生成的电视APK路径>
+```
 
-1. 在 Xcode 中登录自己的 Apple 账号，连接并解锁 iPhone，完成设备信任及开发者模式设置。
-2. 先设置自己的签名信息：`EXPO_IOS_TEAM_ID` 为 Apple Team ID，`EXPO_IOS_BUNDLE_IDENTIFIER` 为唯一的 iOS Bundle Identifier。也可在 Xcode 中选择团队并手动调整签名配置；不要把别人的 Team ID 或个人 Bundle ID 提交进仓库。
-3. 同步原生配置并运行：
+#### 3. 常见异常处理（Android）
+
+- **类型检查报 `TS2305: Module '"react-native"' has no exported member 'TVFocusGuideView'`**（或切分支后原生代码异常）：本地 `node_modules` 残留了旧依赖或未执行视频补丁，重新运行 `npm ci` 即可修复。
+- **`release:check` / `release:build` 报工作区存在已暂存改动或版本单测失败**：打包前确保 `git status` 无暂存文件；若之前跑过 `release:build` 留下了版本改动，先执行 `git checkout -- app.json package.json package-lock.json`。
+- **APK 权限审计报错（`APK 出现未审阅权限`）**：正式构建脚本会严格白名单校验 `AndroidManifest` 权限，新增原生模块引入非预期权限时会被拦截，需排查插件配置或更新 `scripts/release.mjs` 审阅列表。
+- **手机安装报签名冲突（`INSTALL_FAILED_UPDATE_INCOMPATIBLE`）**：手机上已安装的旧版与当前 APK 使用了不同签名密钥（例如之前装过调试包，现在装正式包）；先在应用内备份数据（或记录来源链接），卸载旧版后再安装新版，后续固定同一正式密钥即可直接覆盖升级。
+- **Gradle 报 JDK 版本不兼容或找不到 SDK**：检查 `java -version` 是否为 21，并确认 `ANDROID_HOME` 指向包含 `platforms/android-37` 与对应 NDK 的 SDK 目录。
+
+---
+
+### iOS 打包与安装
+
+日常安装到 iPhone / iPad 真机建议使用 **Release** 配置：JavaScript 与资源会离线打包进应用内，拔掉数据线、关闭电脑后仍可独立运行（仓库中的 `release:*` 脚本仅用于 Android，iOS 签名与安装通过 Xcode 工具链处理）。
+
+#### 1. 前置条件
+
+- **系统与基础工具**：macOS 系统、Node.js **>= 24.13.0**（已执行 `npm ci`）、完整版 **Xcode**（安装后执行 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`，首次打开同意协议并安装 iOS Platform SDK）以及 **CocoaPods**（`brew install cocoapods`）。
+- **目标环境变量**：确认未开启电视模式（默认不设或 `EXPO_TV=0`），确保使用手机端入口与配置。
+- **真机额外准备**（仅装真机需要，模拟器无需签名）：
+  1. 准备一个 Apple ID（普通免费个人账号即可自签，有效期 7 天；付费开发者账号有效期 1 年）；
+  2. 用数据线将 iPhone 连接至 Mac，在手机弹窗点击「信任此电脑」并输入锁屏密码；
+  3. iOS 16 及以上需开启开发者模式：前往 iPhone **设置 → 隐私与安全性 → 开发者模式** 打开并按提示重启手机。
+
+#### 2. 打包与安装过程
+
+##### 第一步：生成原生工程并安装 CocoaPods 依赖
+
+```bash
+npx expo prebuild --platform ios --clean --no-install --skip-dependency-update react,react-native
+pod install --project-directory=ios
+```
+
+##### 第二步（场景 A）：模拟器运行与无签名验证包
+
+- **启动模拟器开发调试**：执行 `npm run ios`。
+- **构建无签名模拟器 Release 验证包**：执行 `node scripts/ci-ios.cjs`，产物输出至 `dist/ios/simulator/`（仅供 Mac 上的 Xcode 模拟器使用，**不能安装到真机 iPhone**）。
+
+##### 第二步（场景 B）：安装到 iPhone / iPad 真机（方式一：Xcode 图形界面，推荐新手）
+
+1. 打开 CocoaPods 生成的工作区（注意后缀是 `.xcworkspace`）：
+
+```bash
+open ios/TV.xcworkspace
+```
+
+2. 在 Xcode 左侧选中最顶层的 `TV` 工程 → 切换到 **Signing & Capabilities**：
+   - 勾选 **Automatically manage signing**；
+   - 在 **Team** 下拉框点击 `Add an Account...` 登录你的 Apple ID 并选中个人团队；
+   - 将 **Bundle Identifier** 改为全局唯一名称（例如 `com.yourname.jingkan`，免费账号不能复用他人已注册的标识；不要把个人签名改动提交进仓库）。
+3. 切换为脱离电脑独立运行的 Release 模式：点击 Xcode 顶部工具栏 `TV` → **Edit Scheme... → Run → Info → Build Configuration**，将 `Debug` 改为 **`Release`**。
+4. 在顶部设备栏选择你的真机 iPhone，点击左上角 **▶（Run）** 编译并安装到手机（免费账号 7 天到期后重新连线点一次 ▶ 覆盖即可，只要不卸载应用，频道与收藏数据都会保留）。
+
+##### 第二步（场景 B）：安装到 iPhone / iPad 真机（方式二：命令行一键安装）
+
+若已在 Xcode 登录账号并知晓自己的 10 位 `Team ID`，可通过环境变量将签名信息传给 `app.config.js`（无需手改仓库文件）并直接构建安装 Release 包：
 
 ```bash
 EXPO_IOS_TEAM_ID="<Your Team ID>" \
 EXPO_IOS_BUNDLE_IDENTIFIER="com.yourname.jingkan" \
-npx expo prebuild --platform ios
+npx expo prebuild --platform ios --no-install --skip-dependency-update react,react-native
+pod install --project-directory=ios
 EXPO_IOS_TEAM_ID="<Your Team ID>" \
 EXPO_IOS_BUNDLE_IDENTIFIER="com.yourname.jingkan" \
 npm run ios:device
 ```
 
-也可以在 Xcode 中打开生成的 `ios/TV.xcworkspace`，选择签名团队和目标设备，将 Scheme 的 Run → Build Configuration 设为 Release 后运行。仓库中的 `release:*` 脚本仅用于 Android，iOS 签名与分发通过 Xcode 处理。
+需要联机热更新调试时，改用 `npm run ios -- --device` 并保持电脑端 `npm start` 运行。
 
-需要热更新调试时，使用 `npm run ios -- --device`。Debug 包不内置 JavaScript，需保持 `npm start` 运行，确保 iPhone 与电脑处于可互通的局域网，并允许应用访问本地网络。出现 `No script URL provided` 时，先检查 Metro 是否运行及手机能否访问电脑的 8081 端口；需要脱离电脑运行时，重新安装 Release 包。
+#### 3. 常见异常处理（iOS）
+
+- **执行 `pod install` 报 `[!] No 'Podfile' found in the project directory.`**：`Podfile` 位于生成的 `ios/` 子目录内，不能直接在项目根目录裸跑 `pod install`；若尚未生成 `ios/` 请先运行 `expo prebuild`，再执行 `pod install --project-directory=ios`（或 `cd ios && pod install`）。
+- **报 `The workspace named "TV" does not contain a scheme named "TV"` 或编译找不到 Pods 模块**：本地残留了旧版不完整的 `ios/` 目录，或在 Xcode 中误打开了 `ios/TV.xcodeproj`；请重新执行带 `--clean` 的 `expo prebuild` 与 `pod install --project-directory=ios`，且在 Xcode 中始终打开 **`ios/TV.xcworkspace`**。
+- **首次 `pod install` 报 `curl: (92) HTTP/2 stream 1 was not closed cleanly: PROTOCOL_ERROR`**：首次安装需从海外 Maven 仓库下载 `ReactNativeCore`、`Hermes` 等大体积预编译 `.xcframework`（下载成功后会永久缓存至 `~/Library/Caches/ReactNative`，后续秒级复用）。若当前网络在 HTTP/2 下断流，可新建临时目录写入 `.curlrc`（内容为两行：`http1.1` 与 `retry = 10`），再执行 `CURL_HOME=<该临时目录> pod install --project-directory=ios`。
+- **Xcode 签名报 `cannot be registered to your development team`**：默认的 `com.jingkan.iptv` 已被占用，免费个人账号必须修改为自己独有的 `Bundle Identifier`（如 `com.yourname.jingkan`）。
+- **手机点开图标提示「不受信任的开发者」**：前往 iPhone **设置 → 通用 → VPN 与设备管理**，在「开发者 App」下点击你的 Apple ID 并选择「信任」。
+- **真机启动红屏提示 `No script URL provided`**：当前安装的是 Debug 包，但手机无法访问电脑上的 Metro 服务（8081 端口未启动、不在同一局域网或未授予应用「本地网络」权限）；若需脱离电脑日常使用，请按上文步骤使用 **Release** 配置重新安装。
 
 ## 本地资料与隐私
 

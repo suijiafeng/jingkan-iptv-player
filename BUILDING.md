@@ -89,7 +89,7 @@ iOS 暂未接入 TestFlight/App Store 分发，应用中明确说明渠道未开
 
 手机来源编辑支持按本来源的逻辑频道选择显示，默认全选；同组备用线路一起选择，其他来源独立。选择保存于 schema 10 的 `source_hidden_groups`，不改写频道身份、收藏或观看记录，旧数据升级后保持全选。刷新保留旧选择及暂时消失频道的隐藏记录，新频道默认显示；备份新增可选 `hiddenSourceGroups` 字段，旧 v1 备份仍可恢复。手机和电视点击来源进入频道管理。链接来源可先预览新节目单并检测全部地址（包含隐藏项），本地文件可检测已导入内容。保存时统一应用预览清单、频道选择和最新检测结果。schema 11 区分明确失败和未确认状态，近期确认失败且没有可尝试的备用线路时才会跳过换台。观看列表、筛选、搜索和备用播放统一排除隐藏线路。
 
-iOS 应明确使用 `EXPO_TV=0`，沿用现有 Team ID 和 Bundle Identifier。无签名模拟器 Release `.app` 可用于 CI 编译验证和模拟器运行，不能当作可安装到 iPhone 的 IPA。
+iOS 应明确使用 `EXPO_TV=0`，沿用现有 Team ID 和 Bundle Identifier。本地安装 CocoaPods 依赖时需指定 `pod install --project-directory=ios`，在 Xcode 中打开 `ios/TV.xcworkspace`；完整的 Android / iOS 本地打包前置条件、流程与异常排查见 [README 打包与安装说明](./README.md#打包与安装)。无签名模拟器 Release `.app` 可用于 CI 编译验证和模拟器运行，不能当作可安装到 iPhone 的 IPA。
 
 [iOS simulator workflow](.github/workflows/ios-build.yml) 可单独手动运行；本地入口为 `node scripts/ci-ios.cjs`。产物位于 `dist/ios/simulator/`，包括明确标注 simulator 的 `.app.zip`、`SHA256SUMS` 和 `BUILD_INFO.json`。
 
