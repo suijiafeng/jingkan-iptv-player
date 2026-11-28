@@ -227,6 +227,7 @@ try {
           "WAKE_LOCK",
           "FOREGROUND_SERVICE",
           "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+          "REQUEST_INSTALL_PACKAGES",
         ].map((name) => `android.permission.${name}`),
       );
       allowed.add(
