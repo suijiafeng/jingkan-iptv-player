@@ -349,6 +349,54 @@ function patchServiceConnection(source) {
   );
 }
 
+function patchVideoManagerKeepAwake(source) {
+  return replaceExact(
+    source,
+    "  fun registerVideoView(videoView: VideoView) {\n    videoViews[videoView.videoViewId] = videoView\n",
+    "  fun registerVideoView(videoView: VideoView) {\n    videoViews[videoView.videoViewId] = videoView\n    videoView.keepScreenOn = playersRequestingKeepAwake.isNotEmpty()\n",
+  );
+}
+
+function patchVideoPlayerKeepAwake(source) {
+  let patched = replaceExact(
+    source,
+    "    set(value) {\n      if (value) {",
+    "    set(value) {\n      if (field == value) return\n      if (value) {",
+  );
+  patched = replaceExact(
+    patched,
+    "        if (isPlaying) {\n          VideoManager.requestKeepAwake(videoPlayer)\n        } else {",
+    "        if (isPlaying || (videoPlayer.player.playWhenReady && videoPlayer.player.playbackState == Player.STATE_BUFFERING)) {\n          VideoManager.requestKeepAwake(videoPlayer)\n        } else {",
+  );
+  patched = replaceExact(
+    patched,
+    "      override fun onPlaybackStateChanged(playbackState: Int) {",
+    `      override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        val videoPlayer = this@VideoPlayerKeepAwake.videoPlayer.get() ?: return
+        val state = videoPlayer.player.playbackState
+        if (playWhenReady && (state == Player.STATE_READY || state == Player.STATE_BUFFERING)) {
+          VideoManager.requestKeepAwake(videoPlayer)
+        } else if (!playWhenReady) {
+          VideoManager.releaseKeepAwake(videoPlayer)
+        }
+      }
+
+      override fun onPlaybackStateChanged(playbackState: Int) {`,
+  );
+  return replaceExact(
+    patched,
+    "          Player.STATE_ENDED, Player.STATE_IDLE -> {\n            VideoManager.requestKeepAwake(videoPlayer)\n          }",
+    `          Player.STATE_ENDED -> {
+            VideoManager.releaseKeepAwake(videoPlayer)
+          }
+          Player.STATE_IDLE -> {
+            if (!videoPlayer.player.playWhenReady) {
+              VideoManager.releaseKeepAwake(videoPlayer)
+            }
+          }`,
+  );
+}
+
 const patches = [
   {
     file: "managers/AudioFocusManager.kt",
@@ -394,7 +442,23 @@ const patches = [
     patched: "b6e954978b8d44c7a0a74ddbb7867b453fac237a7d5738d89d451aca120b4f15",
     update: patchServiceConnection,
   },
+  {
+    file: "managers/VideoManager.kt",
+    original:
+      "1384ee3fa34b2f3966ddaeb269ba6e5df9a79bc594de8587b0c7673858a4fb73",
+    patched: "911dd6e270efb145e2970c9de87b686c57fe3e65ce6ab3aad46e060d9cd2edc4",
+    update: patchVideoManagerKeepAwake,
+  },
+  {
+    file: "player/VideoPlayerKeepAwake.kt",
+    original:
+      "2d0cfb57b90ff1ae65f16b2fd97d079ad1294e26caa33e4c16e0dea6840712ee",
+    patched: "311fce669cb0a93429c82a19f1172a9269c5d60cd4a487abb2f12f7aa34f87f1",
+    update: patchVideoPlayerKeepAwake,
+  },
 ];
+
+module.exports = { patchAndroidVideo };
 
 /** Called after dependency installation for both Android targets; iOS code is untouched. */
 function patchAndroidVideo() {

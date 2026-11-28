@@ -211,3 +211,29 @@ test("本轮备用线路耗尽后不再报告存在未试备用线路", () => {
   assert.equal(step.next?.id, "b");
   assert.equal(hasUntriedFallback(sources, step.next, step.round), false);
 });
+
+test("安卓视频补丁在视图延迟挂载与直播缓冲期间同步保持屏幕常亮", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const { patchAndroidVideo } = require("../scripts/patch-android-video.cjs");
+  patchAndroidVideo();
+  assert.equal(patchAndroidVideo(), false);
+  const root = path.join(
+    path.dirname(require.resolve("expo-video/package.json")),
+    "android/src/main/java/expo/modules/video",
+  );
+  const manager = fs.readFileSync(
+    path.join(root, "managers/VideoManager.kt"),
+    "utf8",
+  );
+  const keepAwake = fs.readFileSync(
+    path.join(root, "player/VideoPlayerKeepAwake.kt"),
+    "utf8",
+  );
+  assert.match(
+    manager,
+    /fun registerVideoView\(videoView: VideoView\) \{\s*videoViews\[videoView\.videoViewId\] = videoView\s*videoView\.keepScreenOn = playersRequestingKeepAwake\.isNotEmpty\(\)/,
+  );
+  assert.match(keepAwake, /override fun onPlayWhenReadyChanged/);
+  assert.match(keepAwake, /Player\.STATE_BUFFERING/);
+});
