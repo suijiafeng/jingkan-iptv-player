@@ -56,7 +56,7 @@ Actions 使用其官方仓库的稳定 release，并固定完整 commit SHA：[c
 
 相同源码提交重跑仍是相同版本，Android 和 iOS 的独立工作流也得到相同增量。失败的提交可能留下编号空缺；不会回写版本提交或产生构建循环。不要重写基准之后的 `main` 历史；工作流使用 `fetch-depth: 0`，浅克隆或找不到基准会明确失败。
 
-`node scripts/auto-version.cjs` 可只读预览当前提交版本。本地需要应用同样版本时，给构建命令设置 `JINGKAN_AUTO_VERSION=1`。调整主/次版本时，应更新版本策略的基准版本、基准提交和内部编号，并确保新编号高于已发布版本。
+`node scripts/auto-version.cjs` 可只读预览当前提交版本。本地需要应用同样版本时，给构建命令设置 `JINGKAN_AUTO_VERSION=1`。调整主/次版本时，应更新版本策略的基准版本、基准提交和内部编号，并确保新编号高于已发布版本。注意 `npm run release:build` 会在工作区临时递增 `app.json`、`package.json`、`package-lock.json`；取用产物后应还原这三个文件，保持与 `version-policy.json` 基准一致。
 
 ## Releases 下载与自动发布
 
@@ -81,7 +81,7 @@ Release 附件不受 Actions 的 14 天 artifact 保留期限影响。手机与�
 
 ## 应用内检查更新
 
-手机端在设置中打开“关于静看 TV”，顶部自动检查更新，版本、下载进度和安装入口集中在该页，下方保留原应用说明；电视端进入设置的“关于”页即自动检查，版本、下载进度和安装入口也在同一页。默认地址是公开下载仓库最新 Release 的 `update-manifest.json`；`JINGKAN_UPDATE_ENDPOINT` 可覆盖地址，显式空串关闭检查。Android 按实际安装的 `versionCode`、平台与设备兼容性判断升级，支持下载进度、取消、重试；安装前核对 APK 大小、SHA-256、真实包名、版本号及当前安装签名，再交给系统确认。首次未知来源授权返回后，需要用户再次点击安装，不会静默安装。
+手机端在「设置 → 版本更新」中自动检查更新（应用与隐私说明独立位于「设置 → 关于静看 TV」），电视端在「设置 → 关于」页自动检查更新；页面精简展示当前版本、内联包体积、下载进度、安装操作及非空更新说明。默认地址是公开下载仓库最新 Release 的 `update-manifest.json`；`JINGKAN_UPDATE_ENDPOINT` 可覆盖地址，显式空串关闭检查。Android 按实际安装的 `versionCode`、平台与设备兼容性判断升级，支持下载进度、取消、重试；安装前核对 APK 大小、SHA-256、真实包名、版本号及当前安装签名，再交给系统确认。首次未知来源授权返回后，需要用户再次点击安装，不会静默安装。
 
 iOS 暂未接入 TestFlight/App Store 分发，应用中明确说明渠道未开放，不显示下载 IPA 的按钮。
 

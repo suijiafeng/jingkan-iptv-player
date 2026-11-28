@@ -26,7 +26,7 @@
 | 节目单导入 | 支持远程链接和本地 M3U / TXT 文件，兼容 UTF-8、GBK 编码，预览后保存 |
 | 频道浏览 | 按名称搜索，按来源、分组、国家或地区、语言筛选 |
 | 收藏与最近播放 | 收藏常看频道，从最近列表继续播放 |
-| 多线路播放 | 同一播放地址只显示一次。连接超时、持续卡顿或线路报错时，自动尝试同一频道的备用线路，也可手动选择 |
+| 多线路播放 | 同一播放地址只显示一次。具体分类下后台测速并记住已验证线路，优先使用低延迟可用地址；连接超时或线路报错时自动切源（含未试备用时 15 秒、本轮末条线路 30 秒），也可手动选择 |
 | 播放操作 | 支持竖屏、横屏全屏、全屏频道列表、暂停、静音和进度拖动（限支持定位的内容） |
 | 手势与浮窗 | 全屏左侧上下拖动调节亮度，右侧调节音量；支持应用内浮窗和设备支持时的系统画中画 |
 | 后台播放 | 支持纯音频模式和后台播放，可在设置中调整 |
@@ -95,15 +95,30 @@ npm run android
 
 ### iOS
 
-在 macOS 上执行，按提示选择模拟器：
+在 macOS 上使用模拟器运行（模拟器无需配置 Apple 签名）：
+
+```bash
+npm run ios
+```
+
+如果本地残留了旧版生成的 `ios/` 目录（例如提示缺少 `TV` Scheme），先重新生成原生工程并安装 CocoaPods 依赖：
+
+```bash
+npx expo prebuild --platform ios --clean --no-install --skip-dependency-update react,react-native
+pod install --project-directory=ios
+npm run ios
+```
+
+若要在真实 iPhone / iPad 设备上安装，需在 Xcode 登录 Apple ID（免费个人账号自签 7 天有效，开发者账号 1 年有效），并通过环境变量传入 `Team ID` 与唯一的 `Bundle Identifier`（`app.config.js` 会优先读取环境变量，避免把个人签名信息提交进仓库）：
 
 ```bash
 EXPO_IOS_TEAM_ID="<Your Team ID>" \
 EXPO_IOS_BUNDLE_IDENTIFIER="com.yourname.jingkan" \
-npx expo run:ios
+npx expo prebuild --platform ios
+EXPO_IOS_TEAM_ID="<Your Team ID>" \
+EXPO_IOS_BUNDLE_IDENTIFIER="com.yourname.jingkan" \
+npm run ios:device
 ```
-
-若要在真实设备上安装，需在 Apple Developer 账号中创建相应的 iOS 开发配置，并确保 `Team ID` 与 `Bundle Identifier` 与你的开发证书/描述文件匹配。`app.config.js` 会优先读取环境变量，避免把个人 Team ID 或 Bundle ID 提交进仓库。
 
 首次运行会生成对应平台的原生工程并构建应用。`android/` 和 `ios/` 为生成目录，原生配置通过 `app.json`、`app.config.js` 与 `plugins/` 维护。
 
@@ -124,19 +139,25 @@ npm start
 | `npm run typecheck` | TypeScript 类型检查 |
 | `npm run lint` | ESLint 静态检查 |
 | `npm run check` | 依次运行类型检查和静态检查 |
-| `npm test` | 运行解析与 SQLite 备份回归测试 |
+| `npm test` | 运行解析、播放状态机、线路择优与 SQLite 备份回归测试 |
 | `npm run prebuild` | 生成或更新 Android 原生工程 |
 | `npm run build:bundle` | 导出 Android JavaScript 与资源，不生成 APK |
+| `npm run release:check` | 预检本地 Android 正式发布环境与签名配置 |
+| `npm run release:build` | 本地构建正式签名手机 APK（输出至 `release/`） |
+| `npm run release:test` | 本地构建测试 APK（无正式密钥时回退调试签名） |
+| `npm run build:android-tv` | 构建 Android TV 32 位 ARM 正式 APK |
+| `node scripts/ci-android.cjs phone\|tv` | 统一构建手机或电视正式签名 APK（输出至 `dist/android/`，不改动版本文件） |
+| `node scripts/ci-ios.cjs` | 构建无签名 iOS 模拟器 Release 验证包（输出至 `dist/ios/simulator/`） |
 | `npm run brand:generate` | 生成应用品牌资源 |
 
 ### 技术栈
 
 | 用途 | 技术 |
 | --- | --- |
-| 应用框架 | Expo 58、React Native 0.88、React 19 |
+| 应用框架 | Expo 58、`react-native-tvos` 0.88.1（三端统一）、React 19 |
 | 开发语言 | TypeScript 6，启用严格类型检查 |
-| 应用入口 | Expo Router |
-| 视频播放 | Expo Video |
+| 应用入口 | Expo Router（按 `EXPO_TV` 切换触屏与电视入口） |
+| 视频播放 | Expo Video（Android 源码编译并应用生命周期与常亮补丁） |
 | 本地数据 | Expo SQLite |
 | 文件导入与处理 | Expo Document Picker、Expo File System |
 | 横屏与亮度控制 | Expo Screen Orientation、Expo Brightness |
@@ -184,14 +205,21 @@ JINGKAN_UPLOAD_KEY_ALIAS
 JINGKAN_UPLOAD_KEY_PASSWORD
 ```
 
-在已提交且干净的工作区执行：
+在已提交且干净的工作区，推荐使用统一构建入口（不修改工作区版本文件，输出位于 `dist/android/`）：
+
+```bash
+node scripts/ci-android.cjs phone
+node scripts/ci-android.cjs tv
+```
+
+也可以使用传统候选发布脚本（输出位于 `release/`，附带第三方许可证清单）：
 
 ```bash
 npm run release:check
 npm run release:build
 ```
 
-正式构建会自动递增补丁版本号和 Android `versionCode`。成功后，请审阅并提交 `app.json`、`package.json` 和 `package-lock.json` 中的版本变更；构建失败时会回滚本次升版。
+> **版本文件说明**：项目现通过 `version-policy.json` 与 `scripts/auto-version.cjs` 按 `main` 分支提交计数自动计算三端发布版本号，单测要求仓库中 `app.json`、`package.json`、`package-lock.json` 的静态版本与 `version-policy.json` 基准保持一致。运行 `npm run release:build` 取用产物后，请执行 `git checkout -- app.json package.json package-lock.json` 还原本地升版改动（除非同步更新 `version-policy.json` 基准）。
 
 当前发布脚本生成 **arm64-v8a APK**，产物位于 `release/`，附带 SHA-256 校验和、签名信息、构建信息及第三方依赖说明。签名密钥和密码应独立备份，同一应用后续覆盖升级需要使用相同签名。
 
@@ -232,17 +260,18 @@ npm run ios:device
 
 ```text
 app/                  Expo Router 入口与应用布局
-apps/web/             独立的 Vite 前端与 Express 服务
-assets/               应用图标与品牌资源
-plugins/              原生配置插件：隐私、品牌、签名、依赖清单
-scripts/              资源生成、版本管理与 Android 发布脚本
+apps/web/             独立的 Vite 前端与 Express 代理服务
+assets/               手机与电视应用图标及品牌资源
+plugins/              原生配置插件：隐私、品牌、签名、应用内更新、电视横屏与音量
+scripts/              资源生成、Android 视频补丁、自动版本与三端构建发布脚本
+version-policy.json   三端自动版本号基准配置
 src/
-├── App.tsx           应用状态与功能组合
+├── App.tsx           手机端应用状态与功能组合
 ├── theme.ts          颜色、字号、间距等共享样式
 ├── components/       通用界面组件
-├── data/             SQLite、数据仓库、导入与备份
-├── domain/           节目单解析、频道标识、地址校验等领域逻辑
-├── features/         频道、播放器、来源、设置、地区与首次引导
+├── data/             SQLite、数据仓库、批量线路读取、导入与备份
+├── domain/           节目单解析、频道标识、可用性缓存与地址校验
+├── features/         频道、播放器、电视端（tv）、应用内更新（update）、来源与设置
 └── lib/              任务取消、流读取等工具
 ```
 
