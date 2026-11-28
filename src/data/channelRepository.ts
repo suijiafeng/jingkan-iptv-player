@@ -65,6 +65,7 @@ import {
   queryChannelCatalogMetadata,
   queryChannels,
   queryChannelSources,
+  queryChannelSourcesBatch,
   queryFacetRows,
   queryFavoritesFromDisabledSources,
   queryGroups,
@@ -260,6 +261,19 @@ export class Repository {
   ): Promise<Channel[]> {
     const rows = await queryChannelSources(this.db, groupKey, this.now());
     return uniqueStreams(rows, keepId);
+  }
+
+  async listChannelSourcesBatch(
+    groupKeys: readonly string[],
+  ): Promise<Map<string, Channel[]>> {
+    const grouped = await queryChannelSourcesBatch(
+      this.db,
+      groupKeys,
+      this.now(),
+    );
+    const deduped = new Map<string, Channel[]>();
+    for (const [key, rows] of grouped) deduped.set(key, uniqueStreams(rows));
+    return deduped;
   }
 
   listFavorites(): Promise<Channel[]> {

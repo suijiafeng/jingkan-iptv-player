@@ -176,6 +176,20 @@ test("分类后台测速优先保证多线路比速，且有效期内切换分�
   );
 });
 
+test("批量读取多频道线路与逐台读取结果完全一致", async (context) => {
+  const { repo } = await fixture(context);
+  const channels = await repo.listChannels();
+  const keys = channels.map((row) => row.groupKey);
+  const batched = await repo.listChannelSourcesBatch(keys);
+  for (const key of keys) {
+    const single = await repo.listChannelSources(key);
+    assert.deepEqual(
+      (batched.get(key) ?? []).map((row) => row.id),
+      single.map((row) => row.id),
+    );
+  }
+});
+
 test("TXT 重复行与行内备用地址在频道页合并，分类、来源和搜索仍按线路筛选", async (context) => {
   const { repo, main, backup, preview } = await fixture(context);
   assert.equal(preview.stats.duplicates, 1);

@@ -40,9 +40,9 @@ const STOP_CONFIRM_MS = 400;
 // 卡顿时；2.5 秒可避免 1～2 秒缓冲在抖动网络上造成的反复卡顿与恢复
 // 减少网络抖动造成的反复卡顿，同时保持换台响应速度。
 const playbackBuffer = (audioOnly: boolean) => ({
-  preferredForwardBufferDuration: audioOnly ? 60 : 50,
+  preferredForwardBufferDuration: audioOnly ? 45 : 25,
   minBufferForPlayback: 2.5,
-  maxBufferBytes: (audioOnly ? 32 : 64) * 1024 * 1024,
+  maxBufferBytes: (audioOnly ? 16 : 32) * 1024 * 1024,
   prioritizeTimeOverSizeThreshold: false,
 });
 
@@ -83,6 +83,7 @@ export function NativeAttempt({
     try {
       native.keepScreenOnWhilePlaying = !audioOnly;
       native.bufferOptions = playbackBuffer(audioOnly);
+      native.timeUpdateEventInterval = audioOnly ? 5 : 2;
     } catch {
       controller.nativeStatus(attemptId, "error");
     }
@@ -150,8 +151,8 @@ export function NativeAttempt({
       ownedPlayer.keepScreenOnWhilePlaying = !audioPolicy.current;
       ownedPlayer.bufferOptions = playbackBuffer(audioPolicy.current);
       ownedPlayer.loop = false;
-      // 每秒采样一次，驱动覆盖层时间轴（只用于支持回看的流）。
-      ownedPlayer.timeUpdateEventInterval = 1;
+      // 降低原生桥接频率；纯音频模式无需高频更新覆盖层时间轴。
+      ownedPlayer.timeUpdateEventInterval = audioPolicy.current ? 5 : 2;
       settleExit = () => {
         if (exitTimer !== undefined) clearTimeout(exitTimer);
         exitTimer = undefined;

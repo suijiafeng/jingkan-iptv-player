@@ -27,7 +27,11 @@ export interface AutoCheckOptions {
   /** 其他操作需要网络时暂停，例如正在播放。 */
   paused: boolean;
   remoteAllowed: boolean;
-  repo: (CheckStore & Pick<Repository, "listChannelSources">) | null;
+  repo:
+    | (CheckStore &
+        Pick<Repository, "listChannelSources"> &
+        Partial<Pick<Repository, "listChannelSourcesBatch">>)
+    | null;
   /** 一轮检测完成且未被取消后调用一次，用于重新排序。 */
   onFinished: () => void;
   onError: (message: string) => void;
@@ -73,13 +77,25 @@ export function useAutoAvailabilityCheck(options: AutoCheckOptions) {
       if (state !== "active") abortController.abort();
     });
     const run = async () => {
-      const lists: Channel[][] = [];
-      for (const channel of targets.slice(0, AUTO_CHECK_MAX)) {
+      const slice = targets.slice(0, AUTO_CHECK_MAX);
+      let lists: Channel[][];
+      if (repo.listChannelSourcesBatch) {
+        const keys = slice.map((channel) => channel.groupKey ?? channel.id);
+        const byGroup = await repo.listChannelSourcesBatch(keys);
         if (abortController.signal.aborted) return;
-        const lines = await repo.listChannelSources(
-          channel.groupKey ?? channel.id,
-        );
-        lists.push(lines.length ? lines : [channel]);
+        lists = slice.map((channel) => {
+          const lines = byGroup.get(channel.groupKey ?? channel.id);
+          return lines?.length ? lines : [channel];
+        });
+      } else {
+        lists = [];
+        for (const channel of slice) {
+          if (abortController.signal.aborted) return;
+          const lines = await repo.listChannelSources(
+            channel.groupKey ?? channel.id,
+          );
+          lists.push(lines.length ? lines : [channel]);
+        }
       }
       const candidates = prioritizeAutoCheckCandidates(lists);
       const { refreshed, skipped } = await checkAvailability(repo, candidates, {

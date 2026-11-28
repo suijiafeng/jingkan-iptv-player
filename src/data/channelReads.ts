@@ -210,6 +210,60 @@ export async function queryChannelSources(
   return rows.map(mapChannel);
 }
 
+/** 一次查询批量读取多个逻辑频道的全部可见线路，避免分类测速串行往返 SQLite。 */
+export async function queryChannelSourcesBatch(
+  db: SqlExecutor,
+  groupKeys: readonly string[],
+  now = Date.now(),
+): Promise<Map<string, Channel[]>> {
+  const uniqueKeys = [...new Set(groupKeys.filter(Boolean))];
+  const result = new Map<string, Channel[]>();
+  if (!uniqueKeys.length) return result;
+  for (let start = 0; start < uniqueKeys.length; start += 200) {
+    const batch = uniqueKeys.slice(start, start + 200);
+    const values = batch.map(() => "(?)").join(",");
+    const aliases = await db.getAllAsync<{ rawKey: string; viewKey: string }>(
+      `WITH input(rawKey) AS (VALUES ${values})
+       SELECT input.rawKey, COALESCE(mg.viewKey, input.rawKey) AS viewKey
+       FROM input LEFT JOIN mirror_groups mg ON mg.rawKey = input.rawKey`,
+      batch,
+    );
+    const rows = await db.getAllAsync<RawChannel>(
+      `WITH input(rawKey) AS (VALUES ${values}),
+       view_keys(viewKey) AS (
+         SELECT DISTINCT COALESCE(mg.viewKey, input.rawKey)
+         FROM input LEFT JOIN mirror_groups mg ON mg.rawKey = input.rawKey
+       ), members(key) AS (
+         SELECT viewKey FROM view_keys
+         UNION
+         SELECT rawKey FROM mirror_groups WHERE viewKey IN (SELECT viewKey FROM view_keys)
+       )
+       ${channelSelect(now)} WHERE c.groupKey IN (SELECT key FROM members)
+         AND ${VIEW_GROUP_KEY} IN (SELECT viewKey FROM view_keys)
+         AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}
+       ORDER BY ${confirmedUnavailableSql("c", now)},
+         c.lastPlayableAt DESC,
+         COALESCE(c.id = rg.preferredChannelId, 0) DESC,
+         c.qualityRank IS NOT NULL, c.qualityRank,
+         s.createdAt, c.sourceId, c.sortIndex, c.id`,
+      batch,
+    );
+    const byViewKey = new Map<string, Channel[]>();
+    for (const row of rows) {
+      const mapped = mapChannel(row);
+      const key = mapped.groupKey ?? mapped.id;
+      const list = byViewKey.get(key);
+      if (list) list.push(mapped);
+      else byViewKey.set(key, [mapped]);
+    }
+    for (const { rawKey, viewKey } of aliases) {
+      const list = byViewKey.get(viewKey);
+      if (list) result.set(rawKey, list);
+    }
+  }
+  return result;
+}
+
 /** 有效频道的分组名称，排序后将“未分组”放在最后。 */
 export async function queryGroups(
   db: SqlExecutor,
