@@ -4,6 +4,7 @@ require("./register.cjs");
 const {
   TvAvailability,
   TV_AVAILABILITY_TTL_MS,
+  TV_AVAILABLE_TTL_MS,
   TV_UNKNOWN_PROBE_BACKOFF_MS,
   TV_AVAILABILITY_SETTLE_MS,
   TV_AVAILABILITY_RECHECK_MS,
@@ -315,4 +316,31 @@ test("分类尚未稳定就取消时，不开始首次探测", async (context) =
   context.mock.timers.tick(TV_AVAILABILITY_RECHECK_MS);
   await new Promise(setImmediate);
   assert.equal(calls, 0);
+});
+
+test("已确认可用的电视线路在可用缓存窗口内跨轮询周期不重复探测", async () => {
+  let now = 1000;
+  const availability = new TvAvailability(() => now);
+  const item = channel("channel", "url");
+  let calls = 0;
+  const scan = () =>
+    availability.scan({
+      channels: [item],
+      signal: new AbortController().signal,
+      measureResponse: true,
+      listSources: async () => [item],
+      probe: async () => {
+        calls++;
+        return available;
+      },
+    });
+  await scan();
+  assert.equal(calls, 1);
+  assert.equal(availability.routeEvidence("url")?.checkedAt, 1000);
+  now += TV_AVAILABILITY_TTL_MS;
+  await scan();
+  assert.equal(calls, 1);
+  now = 1000 + TV_AVAILABLE_TTL_MS;
+  await scan();
+  assert.equal(calls, 2);
 });

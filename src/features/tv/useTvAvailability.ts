@@ -1,6 +1,8 @@
 import {
   useCallback,
   useLayoutEffect,
+  useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -8,6 +10,7 @@ import { AppState } from "react-native";
 import * as Network from "expo-network";
 import type { Repository } from "../../data/channelRepository";
 import type { Channel } from "../../domain/types";
+import { sourceGroupKey } from "../player/sourceFailover";
 import { probeStream } from "../source/streamProbe";
 import { TvAvailability } from "./tvAvailability";
 
@@ -46,8 +49,15 @@ export function useTvAvailability({
     return () => availability.clear();
   }, [availability, repo, sourceRevision]);
 
+  const channelsRef = useRef(channels);
+  channelsRef.current = channels;
+  const channelSignature = useMemo(
+    () => channels.map(sourceGroupKey).join("\0"),
+    [channels],
+  );
+
   useLayoutEffect(() => {
-    if (!active || !repo || !channels.length) return;
+    if (!active || !repo || !channelSignature) return;
     let live = true;
     let foreground =
       AppState.currentState !== "background" &&
@@ -62,7 +72,7 @@ export function useTvAvailability({
     const schedule = () => {
       if (!live || !foreground || offline !== false || stopScanning) return;
       stopScanning = availability.watch({
-        channels,
+        channels: channelsRef.current,
         measureResponse,
         listSources: (key) => repo.listChannelSources(key),
         probe: (url, signal) =>
@@ -108,7 +118,7 @@ export function useTvAvailability({
     active,
     availability,
     categoryKey,
-    channels,
+    channelSignature,
     measureResponse,
     repo,
     sourceRevision,

@@ -9,6 +9,11 @@ import {
   checkAvailability,
   type CheckStore,
 } from "../source/availabilityCoordinator";
+import {
+  isFilterRecentlyCompleted,
+  prioritizeAutoCheckCandidates,
+  recordCompletedFilter,
+} from "./autoCheckPlan";
 
 /** 每次切换内容分类时最多检测这些频道。 */
 export const AUTO_CHECK_MAX = 200;
@@ -35,8 +40,7 @@ export function useAutoAvailabilityCheck(options: AutoCheckOptions) {
     total: number;
   } | null>(null);
   const controller = useRef<AbortController | null>(null);
-  const lastFilter = useRef<string | null>(null);
-  const completedFilter = useRef<string | null>(null);
+  const completedFilters = useRef(new Map<string, number>());
   const latest = useRef(options);
   useEffect(() => {
     latest.current = options;
@@ -48,17 +52,16 @@ export function useAutoAvailabilityCheck(options: AutoCheckOptions) {
   }, []);
   const { filterKey, listComplete, paused, remoteAllowed, repo } = options;
   useEffect(() => {
-    if (lastFilter.current !== filterKey) {
-      lastFilter.current = filterKey;
-      completedFilter.current = null;
-    }
+    if (!repo) completedFilters.current.clear();
+  }, [repo]);
+  useEffect(() => {
     if (
       filterKey === null ||
       !listComplete ||
       paused ||
       !remoteAllowed ||
       !repo ||
-      completedFilter.current === filterKey
+      isFilterRecentlyCompleted(completedFilters.current, filterKey)
     )
       return;
     const targets = latest.current.channels.filter((channel) => channel.active);
@@ -78,14 +81,7 @@ export function useAutoAvailabilityCheck(options: AutoCheckOptions) {
         );
         lists.push(lines.length ? lines : [channel]);
       }
-      // 每个频道先分到一次检测机会，再检查后续备用线路。
-      const candidates: Channel[] = [];
-      const maximumDepth = Math.max(...lists.map((lines) => lines.length));
-      for (let depth = 0; depth < maximumDepth; depth++) {
-        for (const lines of lists) {
-          if (lines[depth]) candidates.push(lines[depth]);
-        }
-      }
+      const candidates = prioritizeAutoCheckCandidates(lists);
       const { refreshed, skipped } = await checkAvailability(repo, candidates, {
         signal: abortController.signal,
         maxRequests: AUTO_CHECK_MAX,
@@ -104,7 +100,7 @@ export function useAutoAvailabilityCheck(options: AutoCheckOptions) {
       });
       // 只在检测结束后统一重新排序，避免检测过程中列表在用户手指下移动。
       if (!abortController.signal.aborted && !skipped) {
-        completedFilter.current = filterKey;
+        recordCompletedFilter(completedFilters.current, filterKey);
         if (refreshed) latest.current.onFinished();
       }
     };

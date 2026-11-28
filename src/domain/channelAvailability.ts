@@ -18,7 +18,7 @@ export interface ChannelAvailabilityEvidence extends AvailabilityEvidence {
 export const AVAILABILITY_OK_TTL_MS = 24 * 60 * 60_000;
 export const AVAILABILITY_FAILURE_TTL_MS = 5 * 60_000;
 export const AVAILABILITY_UNKNOWN_TTL_MS = 30_000;
-export const STREAM_RESPONSE_TTL_MS = 5 * 60_000;
+export const STREAM_RESPONSE_TTL_MS = 30 * 60_000;
 
 export interface StreamResponse {
   responseMs?: number | null;

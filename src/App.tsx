@@ -182,7 +182,7 @@ export default function App() {
         !list.listIncomplete &&
         !list.listError,
       channels,
-      paused: (!!playing && !playerMini) || !!rename || manage,
+      paused: !!playing || !!rename || manage,
       remoteAllowed: settings.remoteAllowed && !settings.revokePending,
       repo,
       onFinished: changed,

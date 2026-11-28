@@ -138,6 +138,17 @@ export function useChannelActions({
 
   const rememberStream = (channel: Channel, playable: boolean) => {
     if (!repo) return;
+    const now = Date.now();
+    playback.patchChannels((item) =>
+      item.id === channel.id && item.streamUrl === channel.streamUrl
+        ? {
+            ...item,
+            ...(playable
+              ? { lastPlayableAt: now, lastPlaybackFailureAt: null }
+              : { lastPlaybackFailureAt: now }),
+          }
+        : item,
+    );
     void repo
       .rememberPlayableStream(channel.id, channel.streamUrl, playable)
       .catch(() => logDiagnostic("remember_stream_failed", channel.id));

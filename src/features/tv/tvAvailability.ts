@@ -2,6 +2,7 @@ import type { Channel } from "../../domain/types";
 import { sourceGroupKey } from "../player/sourceFailover";
 
 export const TV_AVAILABILITY_TTL_MS = 5 * 60_000;
+export const TV_AVAILABLE_TTL_MS = 30 * 60_000;
 export const TV_UNKNOWN_PROBE_BACKOFF_MS = 30_000;
 export const TV_AVAILABILITY_SETTLE_MS = 300;
 export const TV_AVAILABILITY_RECHECK_MS = 60_000;
@@ -11,6 +12,7 @@ type ProbeResult = { ok: boolean; failureKind?: "definite" | "unknown" };
 type ProbeOutcome = "available" | "unavailable" | "unknown";
 type UrlEntry = {
   outcome: ProbeOutcome;
+  observedAt: number;
   expiresAt: number;
   responseMs?: number;
   responseMeasuredAt?: number;
@@ -68,7 +70,7 @@ export class TvAvailability {
     return {
       checkStatus: result.outcome === "available" ? "ok" : "unreachable",
       checkFailureKind: result.outcome === "unavailable" ? "definite" : null,
-      checkedAt: result.expiresAt - TV_AVAILABILITY_TTL_MS,
+      checkedAt: result.observedAt,
       responseMs: result.responseMs,
       responseMeasuredAt: result.responseMeasuredAt,
     };
@@ -130,10 +132,12 @@ export class TvAvailability {
   }
 
   recordPlaybackSuccess(channel: Channel) {
-    const expiresAt = this.now() + TV_AVAILABILITY_TTL_MS;
+    const observedAt = this.now();
+    const expiresAt = observedAt + TV_AVAILABLE_TTL_MS;
     this.urls.set(channel.streamUrl, {
       ...this.getFreshUrl(channel.streamUrl),
       outcome: "available",
+      observedAt,
       expiresAt,
     });
     const key = sourceGroupKey(channel);
@@ -295,7 +299,7 @@ export class TvAvailability {
       (!measureResponse ||
         fresh.outcome !== "available" ||
         (fresh.responseMeasuredAt !== undefined &&
-          this.now() - fresh.responseMeasuredAt < TV_AVAILABILITY_TTL_MS))
+          this.now() - fresh.responseMeasuredAt < TV_AVAILABLE_TTL_MS))
     )
       return fresh;
     const inFlight = this.pending.get(url);
@@ -320,9 +324,12 @@ export class TvAvailability {
         this.now() +
         (outcome === "unknown"
           ? TV_UNKNOWN_PROBE_BACKOFF_MS
-          : TV_AVAILABILITY_TTL_MS);
+          : outcome === "available"
+            ? TV_AVAILABLE_TTL_MS
+            : TV_AVAILABILITY_TTL_MS);
       const entry: UrlEntry = {
         outcome,
+        observedAt,
         expiresAt,
         ...(measureResponse && outcome === "available"
           ? {

@@ -151,6 +151,31 @@ test("检测后按最快线路起播和切线，过期后回到已验证线路",
   assert.equal((await read()).sources[0].id, slow.id);
 });
 
+test("分类后台测速优先保证多线路比速，且有效期内切换分类不重复触发", () => {
+  const {
+    isFilterRecentlyCompleted,
+    prioritizeAutoCheckCandidates,
+    recordCompletedFilter,
+  } = require("../src/features/channel/autoCheckPlan.ts");
+  const candidates = prioritizeAutoCheckCandidates([
+    [{ id: "s1" }],
+    [{ id: "m1" }, { id: "m2" }, { id: "m3" }],
+    [{ id: "s2" }],
+  ]);
+  assert.deepEqual(
+    candidates.map((item) => item.id),
+    ["m1", "m2", "s1", "s2", "m3"],
+  );
+  const cache = new Map();
+  recordCompletedFilter(cache, "cctv", 1000);
+  recordCompletedFilter(cache, "satellite", 2000);
+  assert.equal(isFilterRecentlyCompleted(cache, "cctv", 3000), true);
+  assert.equal(
+    isFilterRecentlyCompleted(cache, "cctv", 1000 + STREAM_RESPONSE_TTL_MS),
+    false,
+  );
+});
+
 test("TXT 重复行与行内备用地址在频道页合并，分类、来源和搜索仍按线路筛选", async (context) => {
   const { repo, main, backup, preview } = await fixture(context);
   assert.equal(preview.stats.duplicates, 1);
