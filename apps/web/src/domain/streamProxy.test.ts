@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildStreamProxyPath,
+  isExplicitHlsUrl,
   isHlsManifestResponse,
   rewriteHlsManifestForProxy,
+  shouldPreferHlsPlayback,
   shouldProxyStreamUrl,
 } from './streamProxy';
 
@@ -98,4 +100,19 @@ test('isHlsManifestResponse identifies playlists by MIME type, #EXTM3U header, o
     isHlsManifestResponse('video/mp2t', 'http://example.com/seg_001.ts'),
     false
   );
+  assert.equal(
+    isHlsManifestResponse('application/octet-stream', 'http://example.com/live/101', '\uFEFF  #extm3u\n#EXTINF:5,'),
+    true
+  );
+});
+
+test('shouldPreferHlsPlayback covers extensionless live endpoints while skipping progressive files', () => {
+  assert.equal(shouldPreferHlsPlayback('https://example.com/live/cctv1'), true);
+  assert.equal(shouldPreferHlsPlayback('https://example.com/play?id=101'), true);
+  assert.equal(shouldPreferHlsPlayback('https://example.com/stream.m3u8?token=1'), true);
+  assert.equal(isExplicitHlsUrl('https://example.com/live/cctv1'), false);
+  assert.equal(isExplicitHlsUrl('https://example.com/stream.m3u8?token=1'), true);
+  assert.equal(shouldPreferHlsPlayback('https://example.com/video.mp4'), false);
+  assert.equal(shouldPreferHlsPlayback('https://example.com/audio.mp3'), false);
+  assert.equal(shouldPreferHlsPlayback('https://example.com/raw.ts'), false);
 });

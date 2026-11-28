@@ -1,7 +1,6 @@
 import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { Readable } from 'stream';
-import type { ReadableStream as NodeWebReadableStream } from 'stream/web';
 import { fileURLToPath } from 'url';
 import { validateExternalHttpUrl } from './src/domain/urlValidation';
 import { decodePlaylistBytes, MAX_PLAYLIST_BYTES } from './src/domain/playlistParser';
@@ -22,7 +21,42 @@ const MAX_REDIRECT_HOPS = 5;
 const URL_PROBE_TIMEOUT_MS = 5_000;
 const MAX_PROBE_BATCH_SIZE = 25;
 const REQUEST_USER_AGENT =
-  'JingkanTV/1.0 (+https://github.com/suijiafeng/jingkan-iptv-player)';
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+async function readRemainingBytesWithLimit(
+  initialChunks: Uint8Array[],
+  initialBytes: number,
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  maxBytes: number
+): Promise<Uint8Array | null> {
+  const chunks = [...initialChunks];
+  let totalBytes = initialBytes;
+  if (totalBytes > maxBytes) {
+    await reader.cancel();
+    return null;
+  }
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+
+    totalBytes += value.byteLength;
+    if (totalBytes > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+
+  const combinedBytes = new Uint8Array(totalBytes);
+  let byteOffset = 0;
+  for (const chunk of chunks) {
+    combinedBytes.set(chunk, byteOffset);
+    byteOffset += chunk.byteLength;
+  }
+  return combinedBytes;
+}
 
 async function readBodyBytesWithLimit(
   stream: ReadableStream<Uint8Array>,
@@ -282,17 +316,56 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
     }
 
     const contentType = upstreamResponse.headers.get('content-type');
-    const treatAsManifest =
+    const normalizedType = (contentType ?? '').toLowerCase();
+    const knownManifest =
       isHlsManifestResponse(contentType, finalUrl) ||
       isHlsManifestResponse(contentType, validation.normalizedUrl);
 
-    if (treatAsManifest) {
-      if (!upstreamResponse.body) {
-        res.status(502).end();
-        return;
+    if (!upstreamResponse.body) {
+      res.status(knownManifest ? 502 : upstreamResponse.status).end();
+      return;
+    }
+
+    const canSniffForManifest =
+      !knownManifest &&
+      upstreamResponse.status === 200 &&
+      !normalizedType.startsWith('video/') &&
+      !normalizedType.startsWith('audio/') &&
+      !normalizedType.startsWith('image/');
+
+    const reader = upstreamResponse.body.getReader();
+    const prefetchedChunks: Uint8Array[] = [];
+    let prefetchedBytes = 0;
+    let treatAsManifest = knownManifest;
+
+    if (canSniffForManifest) {
+      while (prefetchedBytes < 64) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        prefetchedChunks.push(value);
+        prefetchedBytes += value.byteLength;
       }
-      const manifestBytes = await readBodyBytesWithLimit(
-        upstreamResponse.body,
+      if (prefetchedBytes > 0) {
+        const sampleLen = Math.min(prefetchedBytes, 256);
+        const headSample = new Uint8Array(sampleLen);
+        let offset = 0;
+        for (const chunk of prefetchedChunks) {
+          const copyLen = Math.min(chunk.byteLength, sampleLen - offset);
+          headSample.set(chunk.subarray(0, copyLen), offset);
+          offset += copyLen;
+          if (offset >= sampleLen) break;
+        }
+        const leadingText = new TextDecoder('utf-8', { fatal: false }).decode(headSample);
+        treatAsManifest = isHlsManifestResponse(contentType, finalUrl, leadingText);
+      }
+    }
+
+    if (treatAsManifest) {
+      const manifestBytes = await readRemainingBytesWithLimit(
+        prefetchedChunks,
+        prefetchedBytes,
+        reader,
         MAX_PLAYLIST_BYTES
       );
       if (!manifestBytes) {
@@ -319,22 +392,30 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
 
     res.status(upstreamResponse.status);
 
-    if (!upstreamResponse.body) {
-      res.end();
-      return;
-    }
-
-    const nodeStream = Readable.fromWeb(
-      upstreamResponse.body as unknown as NodeWebReadableStream
+    const stream = Readable.from(
+      (async function* () {
+        for (const chunk of prefetchedChunks) {
+          yield chunk;
+        }
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) yield value;
+          }
+        } finally {
+          reader.releaseLock();
+        }
+      })()
     );
-    nodeStream.on('error', () => {
+    stream.on('error', () => {
       if (!res.headersSent) {
         res.status(502).end();
       } else {
         res.end();
       }
     });
-    nodeStream.pipe(res);
+    stream.pipe(res);
   } catch (error) {
     clearTimeout(timeoutHandle);
     if (res.headersSent) {

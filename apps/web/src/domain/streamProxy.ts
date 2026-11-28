@@ -52,7 +52,10 @@ export function isHlsManifestResponse(
     return true;
   }
 
-  if (leadingText && leadingText.trimStart().startsWith('#EXTM3U')) {
+  if (
+    leadingText &&
+    leadingText.replace(/^\uFEFF/, '').trimStart().toUpperCase().startsWith('#EXTM3U')
+  ) {
     return true;
   }
 
@@ -66,6 +69,39 @@ export function isHlsManifestResponse(
   }
 
   return false;
+}
+
+const DIRECT_MEDIA_PATH_RE =
+  /\.(?:mp4|m4v|m4a|mov|webm|mkv|ogv|ogg|mp3|aac|flac|wav)$/i;
+
+/**
+ * Returns true when a stream URL is either explicitly M3U8 or has no progressive
+ * file extension (dynamic / extensionless IPTV live endpoints are predominantly HLS).
+ */
+export function shouldPreferHlsPlayback(streamUrl: string): boolean {
+  const trimmed = streamUrl.trim();
+  if (!trimmed) return false;
+  if (/\.m3u8(\?|$|#)/i.test(trimmed) || trimmed.toLowerCase().includes('m3u8')) {
+    return true;
+  }
+  try {
+    const pathname = new URL(trimmed).pathname;
+    if (DIRECT_MEDIA_PATH_RE.test(pathname)) {
+      return false;
+    }
+    // Raw .ts / .flv continuous streams cannot be parsed as M3U8 manifests
+    if (/\.(?:ts|mts|flv)$/i.test(pathname)) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isExplicitHlsUrl(streamUrl: string): boolean {
+  const trimmed = streamUrl.trim();
+  return /\.m3u8(\?|$|#)/i.test(trimmed) || trimmed.toLowerCase().includes('m3u8');
 }
 
 function resolveAndProxyUri(rawUri: string, upstreamBaseUrl: string): string {

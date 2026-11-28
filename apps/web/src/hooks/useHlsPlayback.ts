@@ -3,6 +3,8 @@ import Hls from 'hls.js';
 import type { ChannelRecord, PlaybackPreferences } from '../types';
 import {
   buildStreamProxyPath,
+  isExplicitHlsUrl,
+  shouldPreferHlsPlayback,
   shouldProxyStreamUrl,
 } from '../domain/streamProxy';
 import { clampVolume, isAutoplayBlockedError } from '../lib/audioPolicy';
@@ -140,9 +142,17 @@ export function useHlsPlayback({
     };
 
     const timeoutMs = Math.max(3, preferences.failoverTimeoutSec) * 1000;
-    const isHlsStream =
-      /\.m3u8(\?|$|#)/i.test(activeStreamUrl) ||
-      activeStreamUrl.toLowerCase().includes('m3u8');
+    const explicitHls = isExplicitHlsUrl(activeStreamUrl);
+    let tryHlsEngine = shouldPreferHlsPlayback(activeStreamUrl);
+    let hasFallbackToNativeElement = false;
+    let usingNativeElement = false;
+
+    const resetNativeVideoElement = () => {
+      if (!usingNativeElement) return;
+      usingNativeElement = false;
+      videoElement.removeAttribute('src');
+      videoElement.load();
+    };
 
     const attemptPlayback = async () => {
       if (isDisposed) return;
@@ -173,6 +183,7 @@ export function useHlsPlayback({
       if (isDisposed) return;
       clearConnectionTimeout();
       destroyHls();
+      resetNativeVideoElement();
 
       const targetSourceUrl = useProxy
         ? buildStreamProxyPath(activeStreamUrl)
@@ -189,10 +200,13 @@ export function useHlsPlayback({
         }
       }, timeoutMs);
 
-      if (isHlsStream && Hls.isSupported()) {
+      if (tryHlsEngine && Hls.isSupported()) {
+        let mediaRecoveryCount = 0;
+        let lastMediaRecoveryAt = 0;
         const hls = new Hls({
           enableWorker: true,
-          lowLatencyMode: true,
+          lowLatencyMode: false,
+          backBufferLength: 30,
           manifestLoadingTimeOut: timeoutMs,
           levelLoadingTimeOut: timeoutMs,
         });
@@ -206,8 +220,39 @@ export function useHlsPlayback({
 
         hls.on(Hls.Events.ERROR, (_event, errorData) => {
           if (isDisposed || !errorData.fatal) return;
+
+          // Recover transient live PTS discontinuities and codec switches before failing
+          if (errorData.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            const now = Date.now();
+            if (mediaRecoveryCount === 0) {
+              mediaRecoveryCount = 1;
+              lastMediaRecoveryAt = now;
+              hls.recoverMediaError();
+              return;
+            }
+            if (mediaRecoveryCount === 1 && now - lastMediaRecoveryAt > 1500) {
+              mediaRecoveryCount = 2;
+              lastMediaRecoveryAt = now;
+              hls.swapAudioCodec();
+              hls.recoverMediaError();
+              return;
+            }
+          }
+
           clearConnectionTimeout();
           destroyHls();
+
+          // If an extensionless URL turned out to be progressive media rather than #EXTM3U, try <video> directly
+          if (
+            !explicitHls &&
+            !hasFallbackToNativeElement &&
+            errorData.details === Hls.ErrorDetails.MANIFEST_PARSING_ERROR
+          ) {
+            hasFallbackToNativeElement = true;
+            tryHlsEngine = false;
+            attachSource(useProxy);
+            return;
+          }
 
           // If a direct HTTPS stream hits CORS or network errors, retry once via same-origin proxy
           if (
@@ -225,6 +270,7 @@ export function useHlsPlayback({
         hls.loadSource(targetSourceUrl);
         hls.attachMedia(videoElement);
       } else {
+        usingNativeElement = true;
         videoElement.src = targetSourceUrl;
         videoElement.load();
         void attemptPlayback();
@@ -262,7 +308,7 @@ export function useHlsPlayback({
       onNativeAudioChangeRef.current?.(videoElement.muted, videoElement.volume);
     };
     const onNativeError = () => {
-      if (!isHlsStream || !Hls.isSupported()) {
+      if (!tryHlsEngine || !Hls.isSupported()) {
         if (!hasAttemptedProxy) {
           hasAttemptedProxy = true;
           attachSource(true);
@@ -301,6 +347,7 @@ export function useHlsPlayback({
       videoElement.removeEventListener('volumechange', onVolumeChange);
       videoElement.removeEventListener('error', onNativeError);
       destroyHls();
+      resetNativeVideoElement();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
