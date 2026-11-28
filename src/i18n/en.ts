@@ -3,8 +3,8 @@ export const en = {
   检查更新: "Check for updates",
   当前版本: "Current version",
   版本更新: "App updates",
-  版本更新说明: "Release notes",
-  暂无版本更新说明: "No release notes are available.",
+  "当前平台暂不支持应用内更新。":
+    "In-app updates are not available on this platform.",
   "更新服务尚未配置。": "The update service has not been configured.",
   "暂未发布可用更新，请稍后重试。":
     "No update has been published yet. Please try again later.",
@@ -70,21 +70,7 @@ export const en = {
   更新未完成: "Update not completed",
   重新下载: "Download again",
   重试安装: "Retry installation",
-  "iOS 更新渠道尚未开通。未来将通过 App Store 或 TestFlight 更新，当前不能安装模拟器包或 IPA。":
-    "iOS updates are not available yet. Updates will use the App Store or TestFlight; simulator builds and IPA files cannot be installed here.",
-  "离开此页将取消正在进行的下载。":
-    "Leaving this page cancels the download in progress.",
-  "请在系统设置中允许来自静看的安装，返回后点击“安装更新”。":
-    "Allow installation from Jingkan in system settings, then return and select Install update.",
-  "请在系统页面确认安装；如果已取消，可以重新打开安装页面。":
-    "Confirm installation in the system installer. If you cancelled, you can open it again.",
-  安装包大小: "Package size",
   更新说明: "Release notes",
-  "此版本未提供更新说明。": "No release notes were provided for this version.",
-  "更新会保留节目源、收藏和设置；安装需要你在系统页面确认。":
-    "Updating preserves your sources, favorites and settings. You must confirm installation in the system installer.",
-  "检查更新会访问公开发布服务器，不会上传你的节目源或观看记录。":
-    "Checking for updates contacts the public release server. Your sources and viewing history are not uploaded.",
   "筛选，已启用条件": "Filters, active",
   "取消收藏{value0}": "Remove {value0} from favorites",
   "收藏{value0}": "Add {value0} to favorites",

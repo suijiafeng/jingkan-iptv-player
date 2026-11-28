@@ -54,6 +54,15 @@ const MESSAGES: Record<string, string> = {
   E_UPDATE_CANCELLED: "安装包未完整下载，请重新下载。",
 };
 
+const DEFAULT_BOILERPLATE_NOTES =
+  "此版本已通过发布校验。下载完成后，请按系统提示确认安装。";
+
+function meaningfulNotes(notes: string | undefined): string | null {
+  const trimmed = notes?.trim();
+  if (!trimmed || trimmed === DEFAULT_BOILERPLATE_NOTES) return null;
+  return trimmed;
+}
+
 export interface UpdatePanelHandle {
   back(): boolean;
 }
@@ -215,6 +224,11 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     ) : (
       <Text style={versionStyle}>{versionLabel}</Text>
     );
+    const releaseSizeLabel = release
+      ? `${(release.sizeBytes / 1048576).toFixed(1)} MB`
+      : null;
+    const releaseNotes = meaningfulNotes(release?.releaseNotes);
+    const publishedNotes = meaningfulNotes(state.publishedNotes?.releaseNotes);
     if (tv && compactTv) {
       return (
         <View style={styles.compactContent}>
@@ -257,13 +271,6 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
               </Text>
             </>
           ) : null}
-          {state.phase === "permission" ? (
-            <Text style={muted}>
-              请在系统设置中允许来自静看的安装，返回后点击“安装更新”。
-            </Text>
-          ) : state.phase === "installer" ? (
-            <Text style={muted}>请在系统页面确认安装；取消后可重新打开。</Text>
-          ) : null}
           {state.phase === "installing" ? (
             <View
               style={styles.compactAction}
@@ -275,9 +282,9 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
             <TvButton
               title={state.phase === "idle" ? "检查更新" : label}
               detail={
-                release &&
+                releaseSizeLabel &&
                 (state.phase === "available" || state.retry === "download")
-                  ? `${(release.sizeBytes / 1048576).toFixed(1)} MB`
+                  ? releaseSizeLabel
                   : undefined
               }
               style={styles.compactAction}
@@ -285,10 +292,9 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
               onPress={action}
             />
           )}
-          {release?.releaseNotes ? (
+          {releaseNotes ? (
             <View style={styles.compactNotes}>
-              <Text style={muted}>更新说明</Text>
-              <Text style={muted}>{release.releaseNotes}</Text>
+              <Text style={muted}>{releaseNotes}</Text>
             </View>
           ) : null}
         </View>
@@ -298,11 +304,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
       <View style={styles.content}>
         {version}
         {!android ? (
-          <Text style={body}>
-            {text(
-              "iOS 更新渠道尚未开通。未来将通过 App Store 或 TestFlight 更新，当前不能安装模拟器包或 IPA。",
-            )}
-          </Text>
+          <Text style={muted}>{text("当前平台暂不支持应用内更新。")}</Text>
         ) : (
           <>
             {(tv || state.phase !== "idle") && (
@@ -315,6 +317,9 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 <Text style={body}>
                   {text(title)}
                   {release ? ` · ${release.version}` : ""}
+                  {releaseSizeLabel && state.phase !== "downloading"
+                    ? ` · ${releaseSizeLabel}`
+                    : ""}
                 </Text>
               </View>
             )}
@@ -339,24 +344,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                   {progress}% · {(state.downloadedBytes / 1048576).toFixed(1)} /{" "}
                   {(state.totalBytes / 1048576).toFixed(1)} MB
                 </Text>
-                <Text style={muted}>
-                  {text("离开此页将取消正在进行的下载。")}
-                </Text>
               </>
-            ) : null}
-            {state.phase === "permission" ? (
-              <Text style={body}>
-                {text(
-                  "请在系统设置中允许来自静看的安装，返回后点击“安装更新”。",
-                )}
-              </Text>
-            ) : null}
-            {state.phase === "installer" ? (
-              <Text style={body}>
-                {text(
-                  "请在系统页面确认安装；如果已取消，可以重新打开安装页面。",
-                )}
-              </Text>
             ) : null}
             {state.phase !== "installing" ? (
               tv ? (
@@ -379,50 +367,25 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 accessibilityLabel={text(title)}
               />
             ) : null}
-            {release ? (
-              <>
-                <Text style={muted}>
-                  {text("安装包大小")}{" "}
-                  {(release.sizeBytes / 1048576).toFixed(1)} MB
-                </Text>
-                {tv && (
-                  <>
-                    <Text style={body}>{text("更新说明")}</Text>
-                    <Text style={muted}>
-                      {release.releaseNotes || text("此版本未提供更新说明。")}
-                    </Text>
-                  </>
-                )}
-                <Text style={muted}>
-                  {text(
-                    "更新会保留节目源、收藏和设置；安装需要你在系统页面确认。",
-                  )}
-                </Text>
-              </>
-            ) : state.phase === "checking" || state.phase === "idle" ? (
-              <Text style={muted}>
-                {text(
-                  "检查更新会访问公开发布服务器，不会上传你的节目源或观看记录。",
-                )}
-              </Text>
+            {tv && releaseNotes ? (
+              <View style={styles.notes}>
+                <Text style={body}>{text("更新说明")}</Text>
+                <Text style={muted}>{releaseNotes}</Text>
+              </View>
             ) : null}
           </>
         )}
-        {!tv && (
+        {!tv && publishedNotes ? (
           <View style={styles.notes}>
             <Text accessibilityRole="header" style={appStyles.heading}>
-              {text("版本更新说明")}
+              {text("更新说明")}
+              {state.publishedNotes?.version
+                ? ` · ${state.publishedNotes.version}`
+                : ""}
             </Text>
-            {state.publishedNotes?.releaseNotes ? (
-              <>
-                <Text style={body}>{state.publishedNotes.version}</Text>
-                <Text style={muted}>{state.publishedNotes.releaseNotes}</Text>
-              </>
-            ) : (
-              <Text style={muted}>{text("暂无版本更新说明")}</Text>
-            )}
+            <Text style={muted}>{publishedNotes}</Text>
           </View>
-        )}
+        ) : null}
       </View>
     );
   },
