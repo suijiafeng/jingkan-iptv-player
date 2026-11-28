@@ -66,7 +66,7 @@ export function useChannelSession(props: SessionProps) {
     () =>
       new PlaybackController({
         diagnostic: logDiagnostic,
-        hasFallback: props.sources.length > 1,
+        hasFallback: props.failover.hasFallback,
         remoteAllowed: props.remoteAllowed,
         backgroundAllowed: props.backgroundAllowed,
         mobileWarning: props.mobileWarning,
@@ -83,8 +83,8 @@ export function useChannelSession(props: SessionProps) {
     controller.setOnVerified(() => onRouteResult(channel, true));
   }, [controller, onRouteResult, channel]);
   useEffect(() => {
-    controller.setHasFallback(props.sources.length > 1);
-  }, [controller, props.sources.length]);
+    controller.setHasFallback(props.failover.hasFallback);
+  }, [controller, props.failover.hasFallback]);
   useEffect(() => {
     controller.setOnAvailability((ok) => onAvailability?.(channel, ok));
   }, [controller, onAvailability, channel]);
@@ -137,8 +137,9 @@ export function useChannelSession(props: SessionProps) {
     if (state.phase !== "timeout" && state.phase !== "error") return;
     reported.current = state;
     if (
-      state.phase === "timeout" ||
-      (state.failure && state.failure !== "unknown")
+      !state.played &&
+      (state.phase === "timeout" ||
+        (state.failure && state.failure !== "unknown"))
     )
       onRouteResult(channel, false);
     if (state.phase === "timeout") onFailure("timeout");
@@ -259,7 +260,8 @@ export function useChannelSession(props: SessionProps) {
         mediaInfo.isLive &&
         pausedAt.current !== null &&
         Date.now() - pausedAt.current >= 60_000;
-      if (!expiredLive && media.play()) return;
+      if (!expiredLive && id !== null && controller.resume(id) && media.play())
+        return;
       onUserPlay();
       void controller.requestPlay();
       return;

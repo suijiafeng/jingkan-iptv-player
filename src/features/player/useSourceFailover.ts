@@ -6,6 +6,7 @@ import {
   type AttemptFailure,
   type FailoverRound,
   freshRound,
+  hasUntriedFallback,
   sourceGroupKey,
   sourcePosition,
   switchingTitle,
@@ -13,6 +14,8 @@ import {
 
 /** 频道会话除上报结果外，还需要的自动切源状态。 */
 export interface FailoverView {
+  /** 本轮是否还有尚未尝试的备用线路。 */
+  hasFallback: boolean;
   /** 自动切换后连接期间显示的标题，其他情况为 null。 */
   connectingTitle: string | null;
   /** 本次尝试没有产生画面就结束，可能切换到其它地址。 */
@@ -33,20 +36,19 @@ export function useSourceFailover(
   onSelectSource: (source: Channel) => void,
 ): FailoverView & { onManualSelect: (source: Channel) => void } {
   const [round, setRound] = useState<FailoverRound | null>(null);
-  if (round && round.groupKey !== sourceGroupKey(channel)) setRound(null);
   const onStable = useCallback(() => setRound(null), []);
   const current =
     round && round.groupKey === sourceGroupKey(channel) ? round : null;
   const onFailure = useCallback(
     (failure: AttemptFailure) => {
-      const result = advanceRound(round, channel, sources, failure);
+      const result = advanceRound(current, channel, sources, failure);
       setRound(result.round);
       if (result.next) {
         logDiagnostic("auto_switch_stream", channel.id, result.next.id);
         onSelectSource(result.next);
       }
     },
-    [round, channel, sources, onSelectSource],
+    [current, channel, sources, onSelectSource],
   );
   const onUserPlay = useCallback(() => {
     setRound(freshRound(channel));
@@ -67,5 +69,16 @@ export function useSourceFailover(
     current?.autoSelected === channel.id && position
       ? switchingTitle(position)
       : null;
-  return { connectingTitle, onFailure, onUserPlay, onManualSelect, onStable };
+  const hasFallback = useMemo(
+    () => hasUntriedFallback(sources, channel, current),
+    [sources, channel, current],
+  );
+  return {
+    hasFallback,
+    connectingTitle,
+    onFailure,
+    onUserPlay,
+    onManualSelect,
+    onStable,
+  };
 }

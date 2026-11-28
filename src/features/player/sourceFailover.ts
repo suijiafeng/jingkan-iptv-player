@@ -127,6 +127,18 @@ export const freshRound = (channel: Channel): FailoverRound => ({
   autoSelected: null,
 });
 
+export function hasUntriedFallback(
+  sources: readonly Channel[],
+  current: Pick<Channel, "id" | "groupKey" | "streamUrl">,
+  round: FailoverRound | null,
+): boolean {
+  const triedUrls =
+    round && round.groupKey === sourceGroupKey(current)
+      ? round.triedUrls
+      : [];
+  return nextUntriedSource(sources, current, triedUrls) !== null;
+}
+
 /** 把 current 的一次失败应用到本轮尝试，返回后续保留的轮次状态及要切换的来源；来源为 null 时保持当前线路，由用户手动重试。 */
 export function advanceRound(
   round: FailoverRound | null,

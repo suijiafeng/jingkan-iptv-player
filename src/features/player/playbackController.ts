@@ -28,6 +28,8 @@ export interface PlaybackSnapshot {
   pauseReason?: PauseReason;
   /** 仅在 phase 为“error”时提供错误分类，绝不提供原生错误原文。 */
   failure?: AttemptFailure;
+  /** 该次尝试在失败或超时前是否已经成功起播过。 */
+  played?: boolean;
 }
 export interface ConnectionState {
   type?: string;
@@ -47,8 +49,8 @@ interface ControllerOptions {
   onAvailability?: (ok: boolean) => void;
 }
 export const INITIAL_PLAY_TIMEOUT_MS = 30_000;
-export const FALLBACK_CONNECT_TIMEOUT_MS = 12_000;
-export const STALLED_PLAY_TIMEOUT_MS = 15_000;
+export const FALLBACK_CONNECT_TIMEOUT_MS = 15_000;
+export const STALLED_PLAY_TIMEOUT_MS = 20_000;
 export const STABLE_PLAYBACK_MS = 60_000;
 /**
  * 已经播放过的直播再报告来源错误时，通常是落后于节目单窗口
@@ -158,7 +160,7 @@ export class PlaybackController {
     if (this.timeout !== undefined) clearTimeout(this.timeout);
     this.timeout = undefined;
   }
-  private stop(phase: PlaybackPhase, pauseReason?: PauseReason) {
+  private stop(phase: PlaybackPhase, pauseReason?: PauseReason, played = false) {
     this.pictureInPicture = false;
     ++this.generation;
     this.clearTimer();
@@ -166,6 +168,7 @@ export class PlaybackController {
       phase,
       attemptId: null,
       ...(pauseReason ? { pauseReason } : {}),
+      ...(played ? { played: true } : {}),
     });
   }
   /** 已实际播放过的流视为可达，不记录其后续失败。 */
@@ -175,7 +178,12 @@ export class PlaybackController {
     this.pictureInPicture = false;
     ++this.generation;
     this.clearTimer();
-    this.publish({ phase: "error", attemptId: null, failure });
+    this.publish({
+      phase: "error",
+      attemptId: null,
+      failure,
+      ...(played ? { played: true } : {}),
+    });
   }
   setOnAvailability(onAvailability: ControllerOptions["onAvailability"]) {
     this.options = { ...this.options, onAvailability };
@@ -361,7 +369,7 @@ export class PlaybackController {
         (this.snapshot.phase === "buffering" ||
           this.snapshot.phase === "playing")
       )
-        this.stop("timeout");
+        this.stop("timeout", undefined, this.startedAttempt === id);
     }, STALLED_PLAY_TIMEOUT_MS);
   }
   nativeProgress(id: number, seconds: number) {
@@ -447,6 +455,18 @@ export class PlaybackController {
     if (!this.isCurrentAttempt(id) || this.startedAttempt !== id) return false;
     this.clearTimer();
     this.publish({ phase: "paused", attemptId: id, pauseReason: "manual" });
+    return true;
+  }
+  /** 从原位暂停恢复同一个底层播放器前，先把状态切回缓冲并重启卡顿监控，避免恢复期间的缓冲或错误被“paused”分支吞掉。 */
+  resume(id: number): boolean {
+    if (
+      !this.isCurrentAttempt(id) ||
+      this.snapshot.phase !== "paused" ||
+      this.startedAttempt !== id
+    )
+      return false;
+    this.publish({ phase: "buffering", attemptId: id });
+    this.watchForStall(id);
     return true;
   }
   nativeEnded(id: number) {

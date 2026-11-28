@@ -4,7 +4,7 @@ import { linkedDeadline } from "../../lib/abort";
 import { readStreamHead } from "../../lib/streamHead";
 
 export const SNIFF_BYTES = 1024;
-export const SNIFF_TIMEOUT_MS = 8000;
+export const SNIFF_TIMEOUT_MS = 3000;
 
 /**
  * Android 上 expo-video 的 "auto" 不会传入 MIME 类型，ExoPlayer 因此只根据

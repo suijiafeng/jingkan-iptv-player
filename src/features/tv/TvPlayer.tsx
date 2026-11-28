@@ -32,6 +32,7 @@ import {
   type PlaybackSnapshot,
 } from "../player/playbackController";
 import {
+  hasUntriedFallback,
   sourceGroupKey,
   rankedRoutes,
   type AttemptFailure,
@@ -202,11 +203,12 @@ function TvChannelPlayer({
     failoverRound.current = null;
   }, []);
   const handleFailure = useCallback(
-    (failure: Exclude<AttemptFailure, "unknown">) => {
+    (failure: Exclude<AttemptFailure, "unknown">, played = false) => {
       if (!source) return;
-      void repository
-        .rememberPlayableStream(source.id, source.streamUrl, false)
-        .catch(() => logDiagnostic("remember_stream_failed", source.id));
+      if (!played)
+        void repository
+          .rememberPlayableStream(source.id, source.streamUrl, false)
+          .catch(() => logDiagnostic("remember_stream_failed", source.id));
       const result = applyTvPlaybackFailure({
         round: failoverRound.current,
         current: source,
@@ -225,7 +227,7 @@ function TvChannelPlayer({
         setSelectedSourceId(result.next.id);
         return;
       }
-      if (result.unavailable) reportAvailability(true);
+      if (result.unavailable && !played) reportAvailability(true);
       reportRetry(true);
     },
     [
@@ -254,7 +256,10 @@ function TvChannelPlayer({
       onAvailability={reportAvailability}
       onRetryChange={reportRetry}
       onStable={onStable}
-      hasFallback={sources.length > 1 && autoFallback}
+      hasFallback={
+        autoFallback &&
+        hasUntriedFallback(sources, source, failoverRound.current)
+      }
       tryingBackup={source.id === selectedSourceId}
       onStarted={onStarted}
     />
@@ -266,7 +271,10 @@ interface TvPlaybackAttemptProps {
   repository: Repository;
   overlayVisible: boolean;
   contentFit: VideoContentFit;
-  onFailure?: (failure: Exclude<AttemptFailure, "unknown">) => void;
+  onFailure?: (
+    failure: Exclude<AttemptFailure, "unknown">,
+    played?: boolean,
+  ) => void;
   onAvailability: (unavailable: boolean) => void;
   onRetryChange: (available: boolean) => void;
   onStable: () => void;
@@ -447,7 +455,7 @@ function TvPlaybackAttempt({
     const failure = state.phase === "timeout" ? "timeout" : state.failure;
     if (!onFailure || !failure || failure === "unknown") return;
     reportedTerminal.current = state;
-    onFailure(failure);
+    onFailure(failure, !!state.played);
   }, [controller, onAvailability, onRetryChange, onFailure, state]);
 
   const { attemptId, phase } = state;

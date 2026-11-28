@@ -148,3 +148,66 @@ test("断网不会改变已暂停或禁止联网的播放状态", async (context
   blocked.networkChanged(disconnected);
   assert.equal(blocked.getSnapshot(), snapshot);
 });
+
+test("已起播线路后续缓冲超时会保留已播放标记，避免将可用线路记为死链", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const controller = createController(context);
+  await controller.requestPlay();
+  const id = controller.getSnapshot().attemptId;
+  controller.nativeStarted(id);
+  controller.nativeStatus(id, "loading");
+  context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS - 1);
+  assert.equal(controller.getSnapshot().phase, "buffering");
+  context.mock.timers.tick(1);
+  assert.deepEqual(controller.getSnapshot(), {
+    phase: "timeout",
+    attemptId: null,
+    played: true,
+  });
+});
+
+test("原位暂停恢复后立即进入缓冲监控，恢复期间报错或超时不会被暂停态吞掉", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const controller = createController(context);
+  await controller.requestPlay();
+  const first = controller.getSnapshot().attemptId;
+  assert.equal(controller.resume(first), false);
+  controller.nativeStarted(first);
+  assert.equal(controller.userPaused(first), true);
+  assert.equal(controller.resume(first), true);
+  assert.equal(controller.getSnapshot().phase, "buffering");
+  controller.nativeStatus(first, "error", "network");
+  assert.deepEqual(controller.getSnapshot(), {
+    phase: "error",
+    attemptId: null,
+    failure: "network",
+    played: true,
+  });
+
+  await controller.requestPlay();
+  const second = controller.getSnapshot().attemptId;
+  controller.nativeStarted(second);
+  assert.equal(controller.userPaused(second), true);
+  assert.equal(controller.resume(second), true);
+  context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS);
+  assert.deepEqual(controller.getSnapshot(), {
+    phase: "timeout",
+    attemptId: null,
+    played: true,
+  });
+});
+
+test("本轮备用线路耗尽后不再报告存在未试备用线路", () => {
+  const {
+    advanceRound,
+    hasUntriedFallback,
+  } = require("../src/features/player/sourceFailover.ts");
+  const sources = [
+    { id: "a", groupKey: "g", streamUrl: "https://example.com/a.m3u8" },
+    { id: "b", groupKey: "g", streamUrl: "https://example.com/b.m3u8" },
+  ];
+  assert.equal(hasUntriedFallback(sources, sources[0], null), true);
+  const step = advanceRound(null, sources[0], sources, "timeout");
+  assert.equal(step.next?.id, "b");
+  assert.equal(hasUntriedFallback(sources, step.next, step.round), false);
+});
