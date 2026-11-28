@@ -120,6 +120,7 @@ function TvChannelPlayer({
   const [selectedSourceId, setSelectedSourceId] = useState<string>();
   const keepSourceId = useRef(channel.id);
   const failoverRound = useRef<FailoverRound | null>(null);
+  const [currentRound, setCurrentRound] = useState<FailoverRound | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -201,6 +202,7 @@ function TvChannelPlayer({
   );
   const onStable = useCallback(() => {
     failoverRound.current = null;
+    setCurrentRound(null);
   }, []);
   const handleFailure = useCallback(
     (failure: Exclude<AttemptFailure, "unknown">, played = false) => {
@@ -220,6 +222,7 @@ function TvChannelPlayer({
         sourceListKnown: sourceQuerySettled && sourceQuery.succeeded,
       });
       failoverRound.current = result.round;
+      setCurrentRound(result.round);
       if (result.next) {
         logDiagnostic("auto_switch_stream", source.id, result.next.id);
         reportRetry(false);
@@ -257,8 +260,7 @@ function TvChannelPlayer({
       onRetryChange={reportRetry}
       onStable={onStable}
       hasFallback={
-        autoFallback &&
-        hasUntriedFallback(sources, source, failoverRound.current)
+        autoFallback && hasUntriedFallback(sources, source, currentRound)
       }
       tryingBackup={source.id === selectedSourceId}
       onStarted={onStarted}

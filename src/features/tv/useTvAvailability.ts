@@ -50,7 +50,9 @@ export function useTvAvailability({
   }, [availability, repo, sourceRevision]);
 
   const channelsRef = useRef(channels);
-  channelsRef.current = channels;
+  useLayoutEffect(() => {
+    channelsRef.current = channels;
+  }, [channels]);
   const channelSignature = useMemo(
     () => channels.map(sourceGroupKey).join("\0"),
     [channels],

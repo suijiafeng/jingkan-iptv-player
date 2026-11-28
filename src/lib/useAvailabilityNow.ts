@@ -13,9 +13,14 @@ export function useAvailabilityNow(
 ): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = (fromTimer: boolean) => {
+    const hasEvidence = channels.some(
+      (channel) => channel.groupUnavailable != null || channel.checkedAt != null,
+    );
+    if (!hasEvidence) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const update = () => {
       const current = Date.now();
+      setNow(current);
       let expiresAt = Infinity;
       for (const channel of channels) {
         const expiry = logical
@@ -25,17 +30,11 @@ export function useAvailabilityNow(
             : null;
         if (expiry !== null) expiresAt = Math.min(expiresAt, expiry);
       }
-      if (fromTimer || Number.isFinite(expiresAt)) setNow(current);
       if (Number.isFinite(expiresAt))
-        timer = setTimeout(
-          () => schedule(true),
-          Math.max(1, expiresAt - current + 1),
-        );
+        timer = setTimeout(update, Math.max(1, expiresAt - current + 1));
     };
-    schedule(false);
-    return () => {
-      if (timer !== undefined) clearTimeout(timer);
-    };
+    timer = setTimeout(update, 0);
+    return () => clearTimeout(timer);
   }, [channels, logical]);
   return now;
 }
