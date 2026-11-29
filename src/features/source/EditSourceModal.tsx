@@ -37,10 +37,12 @@ import {
   type SourceEditDeps,
 } from "./useSourceEdit";
 import {
+  categorySelectionState,
   filterBySourceCategories,
   groupSourceChannelChoices,
   retainValidCategories,
   toggleCategorySelection,
+  type SourceCategorySelectionState,
   type SourceChannelCategory,
   type SourceChannelChoice,
 } from "./sourceChannelSelection";
@@ -184,14 +186,6 @@ function EditSourceScreen(
       ),
     [sourceEdit.filteredChannels, activeSelectedCategories],
   );
-  const hasCategoryFilter = activeSelectedCategories.size > 0;
-  const canSelectVisibleChannels = visibleChannels.some((channel) =>
-    sourceEdit.hiddenGroupKeys.has(channel.groupKey),
-  );
-  const canDeselectVisibleChannels = visibleChannels.some(
-    (channel) => !sourceEdit.hiddenGroupKeys.has(channel.groupKey),
-  );
-
   const handleOpenOptions = useCallback(() => setIsOptionsView(true), []);
   const handleCloseOptions = useCallback(() => setIsOptionsView(false), []);
   const handleClearCategoryFilters = useCallback(
@@ -203,18 +197,15 @@ function EditSourceScreen(
       toggleCategorySelection(previous, categoryName),
     );
   }, []);
-  const handleSelectVisibleChannels = () => {
-    sourceEdit.setChannelKeysVisible(
-      visibleChannels.map((channel) => channel.groupKey),
-      true,
-    );
-  };
-  const handleDeselectVisibleChannels = () => {
-    sourceEdit.setChannelKeysVisible(
-      visibleChannels.map((channel) => channel.groupKey),
-      false,
-    );
-  };
+  const handleToggleCategoryVisibility = useCallback(
+    (category: SourceChannelCategory, visible: boolean) => {
+      sourceEdit.setChannelKeysVisible(
+        category.channels.map((channel) => channel.groupKey),
+        visible,
+      );
+    },
+    [sourceEdit],
+  );
   const handleChooseReplacementFile = () => {
     setIsOptionsView(false);
     sourceEdit.chooseFile();
@@ -254,11 +245,6 @@ function EditSourceScreen(
   const showSourceMeta = isChannelListReady || sourceEdit.dirty;
   const showMissingNameHint = !sourceEdit.name.trim();
   const isOptionsButtonDisabled = sourceEdit.busy || isChecking;
-  const selectAllLabel = t(hasCategoryFilter ? "选中当前结果" : "全选");
-  const deselectAllLabel = t(hasCategoryFilter ? "取消当前结果" : "全不选");
-  const deselectAllAccessibilityLabel = t(
-    hasCategoryFilter ? "取消选中当前结果" : "全不选",
-  );
   const emptyListMessage = t(
     sourceEdit.channels.length ? "没有匹配的频道" : "此来源没有可选频道",
   );
@@ -326,32 +312,15 @@ function EditSourceScreen(
           <Text style={styles.caption}>{t("正在读取频道…")}</Text>
         </View>
       ) : (
-        <>
-          <SourceCategoryFilterBar
-            categories={allCategories}
-            selectedCategories={activeSelectedCategories}
-            disabled={sourceEdit.busy}
-            onClearAll={handleClearCategoryFilters}
-            onToggleCategory={handleToggleCategoryFilter}
-          />
-          <View style={editStyles.line}>
-            <Button
-              label={selectAllLabel}
-              compact
-              secondary
-              disabled={sourceEdit.busy || !canSelectVisibleChannels}
-              onPress={handleSelectVisibleChannels}
-            />
-            <Button
-              label={deselectAllLabel}
-              accessibilityLabel={deselectAllAccessibilityLabel}
-              compact
-              secondary
-              disabled={sourceEdit.busy || !canDeselectVisibleChannels}
-              onPress={handleDeselectVisibleChannels}
-            />
-          </View>
-        </>
+        <SourceCategoryFilterBar
+          categories={allCategories}
+          selectedCategories={activeSelectedCategories}
+          hiddenGroupKeys={sourceEdit.hiddenGroupKeys}
+          disabled={sourceEdit.busy}
+          onClearAll={handleClearCategoryFilters}
+          onToggleCategoryFilter={handleToggleCategoryFilter}
+          onToggleCategoryVisibility={handleToggleCategoryVisibility}
+        />
       )}
     </View>
   );
@@ -433,18 +402,31 @@ function EditSourceScreen(
   );
 }
 
+function getCategoryCheckboxMark(checked: boolean | "mixed"): string {
+  if (checked === true) return "✓";
+  if (checked === "mixed") return "−";
+  return "";
+}
+
 const SourceCategoryFilterBar = memo(function SourceCategoryFilterBar({
   categories,
   selectedCategories,
+  hiddenGroupKeys,
   disabled,
   onClearAll,
-  onToggleCategory,
+  onToggleCategoryFilter,
+  onToggleCategoryVisibility,
 }: {
   categories: readonly SourceChannelCategory[];
   selectedCategories: ReadonlySet<string>;
+  hiddenGroupKeys: ReadonlySet<string>;
   disabled: boolean;
   onClearAll: () => void;
-  onToggleCategory: (categoryName: string) => void;
+  onToggleCategoryFilter: (categoryName: string) => void;
+  onToggleCategoryVisibility: (
+    category: SourceChannelCategory,
+    visible: boolean,
+  ) => void;
 }) {
   if (categories.length <= 1) return null;
   const isAllSelected = selectedCategories.size === 0;
@@ -467,9 +449,14 @@ const SourceCategoryFilterBar = memo(function SourceCategoryFilterBar({
         <CategoryFilterChip
           key={category.name}
           category={category}
-          selected={selectedCategories.has(category.name)}
+          selectionState={categorySelectionState(
+            category.channels,
+            (channel) => !hiddenGroupKeys.has(channel.groupKey),
+          )}
+          isFilterActive={selectedCategories.has(category.name)}
           disabled={disabled}
-          onToggle={onToggleCategory}
+          onToggleFilter={onToggleCategoryFilter}
+          onToggleVisibility={onToggleCategoryVisibility}
         />
       ))}
     </ScrollView>
@@ -478,29 +465,91 @@ const SourceCategoryFilterBar = memo(function SourceCategoryFilterBar({
 
 const CategoryFilterChip = memo(function CategoryFilterChip({
   category,
-  selected,
+  selectionState,
+  isFilterActive,
   disabled,
-  onToggle,
+  onToggleFilter,
+  onToggleVisibility,
 }: {
   category: SourceChannelCategory;
-  selected: boolean;
+  selectionState: SourceCategorySelectionState;
+  isFilterActive: boolean;
   disabled: boolean;
-  onToggle: (categoryName: string) => void;
+  onToggleFilter: (categoryName: string) => void;
+  onToggleVisibility: (
+    category: SourceChannelCategory,
+    visible: boolean,
+  ) => void;
 }) {
-  const handlePress = useCallback(() => {
-    onToggle(category.name);
-  }, [onToggle, category.name]);
-  const chipLabel = `${selected ? "✓ " : ""}${groupLabel(category.name)} ${category.channels.length}`;
+  const categoryTitle = groupLabel(category.name);
+  const countLabel = `${selectionState.selected}/${selectionState.total}`;
+  const isAnyChannelSelected = selectionState.checked !== false;
+  const checkboxMark = getCategoryCheckboxMark(selectionState.checked);
+  const isDimmed = !isAnyChannelSelected && !isFilterActive;
+
+  const chipContainerStyle = [
+    editStyles.categoryChip,
+    isFilterActive && editStyles.categoryChipActive,
+    isDimmed && editStyles.categoryChipDimmed,
+    disabled && editStyles.categoryChipDisabled,
+  ];
+  const checkboxStyle = isAnyChannelSelected
+    ? [editStyles.chipCheckbox, editStyles.chipCheckboxSelected]
+    : editStyles.chipCheckbox;
+  const labelStyle = isFilterActive
+    ? [editStyles.chipLabel, editStyles.chipLabelActive]
+    : editStyles.chipLabel;
+  const countStyle = isFilterActive
+    ? [editStyles.chipCount, editStyles.chipLabelActive]
+    : editStyles.chipCount;
+
+  const handlePressCheckbox = useCallback(() => {
+    onToggleVisibility(category, selectionState.checked !== true);
+  }, [onToggleVisibility, category, selectionState.checked]);
+
+  const handlePressFilter = useCallback(() => {
+    onToggleFilter(category.name);
+  }, [onToggleFilter, category.name]);
+
+  const getSegmentStyle = useCallback(
+    ({ pressed }: { pressed: boolean }) => (pressed ? editStyles.pressed : undefined),
+    [],
+  );
 
   return (
-    <Button
-      label={chipLabel}
-      compact
-      secondary={!selected}
-      selected={selected}
-      disabled={disabled}
-      onPress={handlePress}
-    />
+    <View style={chipContainerStyle}>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityLabel={`${categoryTitle} ${countLabel}`}
+        accessibilityState={{ checked: selectionState.checked, disabled }}
+        disabled={disabled}
+        onPress={handlePressCheckbox}
+        style={[editStyles.chipCheckArea, disabled && undefined]}
+      >
+        <View style={checkboxStyle}>
+          {Boolean(checkboxMark) && (
+            <Text style={editStyles.chipCheckmark}>{checkboxMark}</Text>
+          )}
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${categoryTitle} ${countLabel}`}
+        accessibilityState={{ selected: isFilterActive, disabled }}
+        disabled={disabled}
+        onPress={handlePressFilter}
+        style={getSegmentStyle}
+      >
+        <View style={editStyles.chipTextArea}>
+          <Text numberOfLines={1} style={labelStyle}>
+            {categoryTitle}
+          </Text>
+          <Text numberOfLines={1} style={countStyle}>
+            {countLabel}
+          </Text>
+        </View>
+      </Pressable>
+    </View>
   );
 });
 
@@ -656,6 +705,59 @@ const editStyles = StyleSheet.create({
   headerFlush: { paddingHorizontal: 0 },
   options: { paddingHorizontal: 20, paddingTop: 16, gap: 12 },
   categoryChips: { flexDirection: "row", alignItems: "center", gap: 8 },
+  categoryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 34,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "transparent",
+    backgroundColor: colors.raised,
+  },
+  categoryChipActive: {
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accent,
+  },
+  categoryChipDimmed: { opacity: 0.65 },
+  categoryChipDisabled: { opacity: 0.45 },
+  chipCheckArea: {
+    minHeight: 34,
+    paddingLeft: 9,
+    paddingRight: 5,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  chipCheckbox: {
+    width: 17,
+    height: 17,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: colors.muted,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chipCheckboxSelected: {
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
+  },
+  chipCheckmark: {
+    fontSize: 12,
+    lineHeight: 14,
+    fontWeight: "700",
+    color: colors.ink,
+  },
+  chipTextArea: {
+    minHeight: 34,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingLeft: 2,
+    paddingRight: 10,
+  },
+  chipLabel: { ...type.chip, color: colors.text },
+  chipCount: { ...type.caption, color: colors.muted },
+  chipLabelActive: { color: colors.accent },
+  pressed: { opacity: 0.7 },
   line: {
     flexDirection: "row",
     alignItems: "center",

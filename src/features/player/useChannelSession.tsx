@@ -407,10 +407,14 @@ export function useChannelSession(props: SessionProps) {
   // 显示正在播放频道的第几个地址（2/3）；点击按钮打开
   // 显示每个地址的列表，全屏使用浮层、竖屏使用底部面板，
   // 因此即使只有一个来源也能打开；TalkBack 还会播报清晰度与名称。
+  const activeQualityLabel = props.channel.qualityLabel
+    ? t(props.channel.qualityLabel)
+    : null;
   const sourceButton = (
     <SourceChip
       position={sourcePosition(props.sources, props.channel)?.index ?? 1}
       count={props.sources.length}
+      quality={activeQualityLabel}
       accessibilityLabel={
         props.sources.length > 1
           ? t("线路：{value0} · {value1}，共 {value2} 个，点击切换", {

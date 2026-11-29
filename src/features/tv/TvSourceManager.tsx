@@ -33,11 +33,13 @@ import { groupLabel } from "../../domain/channelLabels";
 import type { Channel, Source } from "../../domain/types";
 import { useSourceEdit, type SourceEdit } from "../source/useSourceEdit";
 import {
+  categorySelectionState,
   filterBySourceCategories,
   filterSourceChannelChoices,
   groupSourceChannelChoices,
   retainValidCategories,
   toggleCategorySelection,
+  type SourceCategorySelectionState,
   type SourceChannelCategory,
 } from "../source/sourceChannelSelection";
 import type { SourceDraftStatus } from "../source/sourceDraftCheck";
@@ -73,6 +75,7 @@ interface ConfirmPrompt {
 }
 
 const TOP_OFFSET = { x: 0, y: 0 };
+const EMPTY_PROJECTED_ROWS: Channel[] = [];
 
 function getTvProgressMessage(sourceEdit: SourceEdit): string {
   if (sourceEdit.phase === "reading") return "正在读取节目单…";
@@ -91,14 +94,6 @@ function getDetectButtonTitle(
   if (sourceEdit.phase) return "停止检测";
   if (sourceEdit.needsLinkPreview) return "读取新链接";
   return sourceKind === "url" ? "更新并检测" : "检测";
-}
-
-function getBulkToggleTitle(
-  hasActiveFilter: boolean,
-  allFilteredSelected: boolean,
-): string {
-  if (hasActiveFilter) return allFilteredSelected ? "取消结果" : "选中结果";
-  return allFilteredSelected ? "全不选" : "全选";
 }
 
 function getTvStatusLabel(status: SourceDraftStatus): string {
@@ -128,7 +123,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       [repository],
     );
     const mountedRef = useRef(true);
-    const enteredAtRef = useRef(Date.now());
+    const enteredAtRef = useRef(0);
     const remoteAllowedRef = useRef(true);
 
     const [isOptionsView, setIsOptionsView] = useState(false);
@@ -138,9 +133,17 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     const confirmPromptRef = useRef<ConfirmPrompt | null>(null);
     const [isSavingSourceAction, setIsSavingSourceAction] = useState(false);
     const [operationError, setOperationError] = useState("");
-    const [projectedRows, setProjectedRows] = useState<Channel[]>([]);
-    const [isGroupingLoading, setIsGroupingLoading] = useState(true);
-    const [groupingError, setGroupingError] = useState("");
+    const groupingRequestKey = `${source.id}:${source.revision}`;
+    const [groupingState, setGroupingState] = useState<{
+      key: string;
+      rows: Channel[];
+      error: string;
+    }>({ key: "", rows: EMPTY_PROJECTED_ROWS, error: "" });
+    const isGroupingLoading = groupingState.key !== groupingRequestKey;
+    const projectedRows = isGroupingLoading
+      ? EMPTY_PROJECTED_ROWS
+      : groupingState.rows;
+    const groupingError = isGroupingLoading ? "" : groupingState.error;
     const [selectedCategories, setSelectedCategories] = useState<
       ReadonlySet<string>
     >(() => new Set());
@@ -188,6 +191,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
 
     useEffect(() => {
       mountedRef.current = true;
+      enteredAtRef.current = Date.now();
       return () => {
         mountedRef.current = false;
         if (focusFrameRef.current !== null)
@@ -204,8 +208,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
 
     useEffect(() => {
       let isCurrent = true;
-      setIsGroupingLoading(true);
-      setGroupingError("");
       void repository
         .listChannels({
           sourceId: source.id,
@@ -214,20 +216,23 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
           includeHidden: true,
         })
         .then((rows) => {
-          if (isCurrent) setProjectedRows(rows);
+          if (isCurrent) {
+            setGroupingState({ key: groupingRequestKey, rows, error: "" });
+          }
         })
         .catch(() => {
-          if (!isCurrent) return;
-          setProjectedRows([]);
-          setGroupingError("线路分组未能读取，请重新进入此播放源。");
-        })
-        .finally(() => {
-          if (isCurrent) setIsGroupingLoading(false);
+          if (isCurrent) {
+            setGroupingState({
+              key: groupingRequestKey,
+              rows: EMPTY_PROJECTED_ROWS,
+              error: "线路分组未能读取，请重新进入此播放源。",
+            });
+          }
         });
       return () => {
         isCurrent = false;
       };
-    }, [repository, source.id, source.revision]);
+    }, [repository, source.id, groupingRequestKey]);
 
     const sourceEdit = useSourceEdit({
       repo: sourceRepo,
@@ -301,11 +306,12 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
         (wasReading && sourceEdit.phase !== "reading")
       ) {
         initialFocusPlacedRef.current = true;
-        setFocusedKey("detect");
-        setShouldRequestFocus(true);
-        const frame = requestAnimationFrame(() =>
-          detectButtonRef.current?.requestTVFocus?.(),
-        );
+        const frame = requestAnimationFrame(() => {
+          if (!mountedRef.current) return;
+          setFocusedKey("detect");
+          setShouldRequestFocus(true);
+          detectButtonRef.current?.requestTVFocus?.();
+        });
         return () => cancelAnimationFrame(frame);
       }
     }, [
@@ -473,11 +479,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     const selectedChannelCount = choices.filter(
       (choice) => choiceStates.get(choice.groupKey)!.selected > 0,
     ).length;
-    const allFilteredSelected =
-      filteredChoices.length > 0 &&
-      filteredChoices.every(
-        (choice) => choiceStates.get(choice.groupKey)!.checked === true,
-      );
     const hasActiveFilter =
       Boolean(sourceEdit.query) || activeSelectedCategories.size > 0;
 
@@ -489,6 +490,15 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
         toggleCategorySelection(previous, categoryName),
       );
     }, []);
+    const handleToggleCategoryVisibility = useCallback(
+      (category: SourceChannelCategory<TvSourceChoice>, visible: boolean) => {
+        sourceEdit.setChannelKeysVisible(
+          category.channels.flatMap((choice) => choice.rawKeys),
+          visible,
+        );
+      },
+      [sourceEdit],
+    );
     const handleOpenOptions = useCallback(() => {
       setIsOptionsView(true);
       focusTarget("name");
@@ -514,12 +524,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       },
       [],
     );
-    const handleToggleFilteredChannels = () => {
-      sourceEdit.setChannelKeysVisible(
-        filteredChoices.flatMap((choice) => choice.rawKeys),
-        !allFilteredSelected,
-      );
-    };
     const handleChannelFocus = useCallback((groupKey: string) => {
       focusedChannelKeyRef.current = groupKey;
       setFocusedKey(groupKey);
@@ -588,12 +592,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     const showEmptySelectionWarning =
       choices.length > 0 && selectedChannelCount === 0;
     const isListLoading = sourceEdit.channelsLoading || isGroupingLoading;
-    const bulkToggleTitle = getBulkToggleTitle(
-      hasActiveFilter,
-      allFilteredSelected,
-    );
-    const isBulkToggleDisabled =
-      isInteractionDisabled || !filteredChoices.length;
     const isSaveButtonDisabled = isInteractionDisabled || !sourceEdit.canSave;
     const listExtraData = useMemo(
       () => ({
@@ -717,12 +715,14 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
               <TvCategoryFilterBar
                 categories={allCategories}
                 selectedCategories={activeSelectedCategories}
+                choiceStates={choiceStates}
                 disabled={isInteractionDisabled}
                 shouldRequestFocus={shouldRequestFocus}
                 focusedKey={focusedKey}
                 onTrackFocus={trackFocusTarget}
                 onClearAll={handleClearCategoryFilters}
-                onToggleCategory={handleToggleCategoryFilter}
+                onToggleCategoryFilter={handleToggleCategoryFilter}
+                onToggleCategoryVisibility={handleToggleCategoryVisibility}
               />
               <Text style={[styles.secondary, captionTextStyle]}>
                 {selectionSummaryText}
@@ -777,12 +777,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
               <View style={styles.toolbar}>
                 <TvButton
                   style={styles.grow}
-                  title={bulkToggleTitle}
-                  disabled={isBulkToggleDisabled}
-                  onPress={handleToggleFilteredChannels}
-                />
-                <TvButton
-                  style={styles.grow}
                   title="保存"
                   disabled={isSaveButtonDisabled}
                   preferred={shouldRequestFocus && focusedKey === "save"}
@@ -806,24 +800,36 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
   },
 );
 
+type TvChoiceStateMap = ReadonlyMap<
+  string,
+  ReturnType<typeof tvSourceChoiceState>
+>;
+
 const TvCategoryFilterBar = memo(function TvCategoryFilterBar({
   categories,
   selectedCategories,
+  choiceStates,
   disabled,
   shouldRequestFocus,
   focusedKey,
   onTrackFocus,
   onClearAll,
-  onToggleCategory,
+  onToggleCategoryFilter,
+  onToggleCategoryVisibility,
 }: {
   categories: readonly SourceChannelCategory<TvSourceChoice>[];
   selectedCategories: ReadonlySet<string>;
+  choiceStates: TvChoiceStateMap;
   disabled: boolean;
   shouldRequestFocus: boolean;
   focusedKey: string;
   onTrackFocus: (target: string) => () => void;
   onClearAll: () => void;
-  onToggleCategory: (categoryName: string) => void;
+  onToggleCategoryFilter: (categoryName: string) => void;
+  onToggleCategoryVisibility: (
+    category: SourceChannelCategory<TvSourceChoice>,
+    visible: boolean,
+  ) => void;
 }) {
   if (categories.length <= 1) return null;
   const isAllSelected = selectedCategories.size === 0;
@@ -847,12 +853,17 @@ const TvCategoryFilterBar = memo(function TvCategoryFilterBar({
         <TvCategoryFilterChip
           key={category.name}
           category={category}
+          selectionState={categorySelectionState(
+            category.channels,
+            (choice) => choiceStates.get(choice.groupKey)!.checked,
+          )}
           active={selectedCategories.has(category.name)}
           disabled={disabled}
           shouldRequestFocus={shouldRequestFocus}
           focusedKey={focusedKey}
           onTrackFocus={onTrackFocus}
-          onToggle={onToggleCategory}
+          onToggleFilter={onToggleCategoryFilter}
+          onToggleVisibility={onToggleCategoryVisibility}
         />
       ))}
     </ScrollView>
@@ -861,26 +872,37 @@ const TvCategoryFilterBar = memo(function TvCategoryFilterBar({
 
 const TvCategoryFilterChip = memo(function TvCategoryFilterChip({
   category,
+  selectionState,
   active,
   disabled,
   shouldRequestFocus,
   focusedKey,
   onTrackFocus,
-  onToggle,
+  onToggleFilter,
+  onToggleVisibility,
 }: {
   category: SourceChannelCategory<TvSourceChoice>;
+  selectionState: SourceCategorySelectionState;
   active: boolean;
   disabled: boolean;
   shouldRequestFocus: boolean;
   focusedKey: string;
   onTrackFocus: (target: string) => () => void;
-  onToggle: (categoryName: string) => void;
+  onToggleFilter: (categoryName: string) => void;
+  onToggleVisibility: (
+    category: SourceChannelCategory<TvSourceChoice>,
+    visible: boolean,
+  ) => void;
 }) {
   const focusKey = `cat-filter:${category.name}`;
-  const chipTitle = `${active ? "✓ " : ""}${groupLabel(category.name)} ${category.channels.length}`;
+  const checkboxSymbol = getCheckboxSymbol(selectionState.checked);
+  const chipTitle = `${checkboxSymbol} ${groupLabel(category.name)} ${selectionState.selected}/${selectionState.total}`;
   const handlePress = useCallback(() => {
-    onToggle(category.name);
-  }, [onToggle, category.name]);
+    onToggleFilter(category.name);
+  }, [onToggleFilter, category.name]);
+  const handleLongPress = useCallback(() => {
+    onToggleVisibility(category, selectionState.checked !== true);
+  }, [onToggleVisibility, category, selectionState.checked]);
 
   return (
     <TvButton
@@ -890,6 +912,7 @@ const TvCategoryFilterChip = memo(function TvCategoryFilterChip({
       onFocus={onTrackFocus(focusKey)}
       preferred={shouldRequestFocus && focusedKey === focusKey}
       onPress={handlePress}
+      onLongPress={handleLongPress}
     />
   );
 });

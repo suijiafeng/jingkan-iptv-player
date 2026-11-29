@@ -140,6 +140,7 @@ export function OverlayButton({
 export function SourceChip({
   position,
   count,
+  quality = null,
   solid = false,
   disabled = false,
   accessibilityLabel,
@@ -148,6 +149,8 @@ export function SourceChip({
   /** 正在播放的来源在 `count` 个来源中的位置，从 1 开始。 */
   position: number;
   count: number;
+  /** 节目单声明的清晰度标签（如 4K、1080p），未知时省略。 */
+  quality?: string | null;
   /** 放在竖屏频道信息块的不透明表面上，而非视频画面上。 */
   solid?: boolean;
   disabled?: boolean;
@@ -155,6 +158,7 @@ export function SourceChip({
   onPress: () => void;
 }) {
   if (count < 1) return null;
+  const positionText = quality ? ` · ${position}/${count}` : `${position}/${count}`;
   return (
     <Pressable
       accessibilityRole="button"
@@ -173,7 +177,8 @@ export function SourceChip({
       <Text style={styles.chipText} numberOfLines={1}>
         {/* 明确标签按钮将打开的内容：当前频道的来源列表。 */}
         <Text style={styles.chipLead}>{t("线路：")}</Text>
-        {position}/{count}
+        {quality ? <Text style={styles.chipQuality}>{quality}</Text> : null}
+        {positionText}
       </Text>
     </Pressable>
   );
@@ -431,6 +436,7 @@ const styles = StyleSheet.create({
   chipDisabled: { opacity: 0.7 },
   chipText: { ...type.muted, color: colors.text },
   chipLead: { color: colors.muted },
+  chipQuality: { color: colors.accent, fontWeight: "600" },
   shade: { position: "absolute", left: 0, right: 0 },
   shadeTop: {
     top: 0,
