@@ -217,6 +217,31 @@ export function filterBySourceCategories<Choice extends SourceChannelChoice>(
   );
 }
 
+/** 仅保留当前节目单中仍存在的已选分类，避免刷新清单后残留无效筛选。 */
+export function retainValidCategories<Choice extends SourceChannelChoice>(
+  selectedCategories: ReadonlySet<string>,
+  categories: readonly SourceChannelCategory<Choice>[],
+): ReadonlySet<string> {
+  if (!selectedCategories.size) return selectedCategories;
+  const availableNames = new Set(categories.map((category) => category.name));
+  const retained = new Set<string>();
+  for (const name of selectedCategories) {
+    if (availableNames.has(name)) retained.add(name);
+  }
+  return retained;
+}
+
+/** 切换某个分类的选中状态：已选则取消，未选则加入。 */
+export function toggleCategorySelection(
+  selectedCategories: ReadonlySet<string>,
+  categoryName: string,
+): Set<string> {
+  const next = new Set(selectedCategories);
+  if (next.has(categoryName)) next.delete(categoryName);
+  else next.add(categoryName);
+  return next;
+}
+
 /** 计算某个分类的三态勾选状态：全选、未选或部分选中（mixed）。 */
 export function categorySelectionState<Choice extends SourceChannelChoice>(
   channels: readonly Choice[],

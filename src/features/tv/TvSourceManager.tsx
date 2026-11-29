@@ -1,5 +1,7 @@
 import {
   forwardRef,
+  memo,
+  useCallback,
   useContext,
   useEffect,
   useImperativeHandle,
@@ -20,21 +22,32 @@ import {
   TVFocusGuideView,
   useTVEventHandler,
   View,
+  type LayoutChangeEvent,
+  type ListRenderItemInfo,
+  type TextStyle,
 } from "react-native";
 import * as Network from "expo-network";
 import type { Repository } from "../../data/repository";
 import { ImportIOError } from "../../data/importIO";
 import { groupLabel } from "../../domain/channelLabels";
 import type { Channel, Source } from "../../domain/types";
-import { useSourceEdit } from "../source/useSourceEdit";
+import { useSourceEdit, type SourceEdit } from "../source/useSourceEdit";
 import {
   filterBySourceCategories,
   filterSourceChannelChoices,
   groupSourceChannelChoices,
+  retainValidCategories,
+  toggleCategorySelection,
+  type SourceChannelCategory,
 } from "../source/sourceChannelSelection";
+import type { SourceDraftStatus } from "../source/sourceDraftCheck";
 import { isOffline } from "../player/playbackController";
 import { getTvSourceRepository } from "./tvRepository";
-import { tvSourceChoices, tvSourceChoiceState } from "./tvSourceChoices";
+import {
+  tvSourceChoices,
+  tvSourceChoiceState,
+  type TvSourceChoice,
+} from "./tvSourceChoices";
 import { TvMarqueeText } from "./TvMarqueeText";
 import { TvButton, TvNotice, TvTextScaleContext, tvColors } from "./TvUi";
 
@@ -42,6 +55,7 @@ export interface TvSourceManagerHandle {
   back(): boolean;
   leave(action: () => void): void;
 }
+
 interface Props {
   repository: Repository;
   source: Source;
@@ -50,13 +64,57 @@ interface Props {
   onChanged(): void;
   onModalChange(open: boolean): void;
 }
-type Prompt = {
+
+interface ConfirmPrompt {
   title: string;
   message: string;
-  accept: string;
-  resolve(value: boolean): void;
-};
+  acceptLabel: string;
+  resolve(accepted: boolean): void;
+}
+
 const TOP_OFFSET = { x: 0, y: 0 };
+
+function getTvProgressMessage(sourceEdit: SourceEdit): string {
+  if (sourceEdit.phase === "reading") return "正在读取节目单…";
+  if (sourceEdit.phase === "checking") {
+    return sourceEdit.progress
+      ? `正在检测 ${sourceEdit.progress.done}/${sourceEdit.progress.total}`
+      : "正在准备检测…";
+  }
+  return sourceEdit.committing ? "正在保存…" : "";
+}
+
+function getDetectButtonTitle(
+  sourceEdit: SourceEdit,
+  sourceKind: Source["kind"],
+): string {
+  if (sourceEdit.phase) return "停止检测";
+  if (sourceEdit.needsLinkPreview) return "读取新链接";
+  return sourceKind === "url" ? "更新并检测" : "检测";
+}
+
+function getBulkToggleTitle(
+  hasActiveFilter: boolean,
+  allFilteredSelected: boolean,
+): string {
+  if (hasActiveFilter) return allFilteredSelected ? "取消结果" : "选中结果";
+  return allFilteredSelected ? "全不选" : "全选";
+}
+
+function getTvStatusLabel(status: SourceDraftStatus): string {
+  if (status === "available") return "可用";
+  if (status === "unavailable") return "不可用";
+  return "";
+}
+
+function getCheckboxSymbol(checked: boolean | "mixed"): string {
+  if (checked === "mixed") return "▣";
+  return checked ? "☑" : "☐";
+}
+
+function extractTvChoiceKey(choice: TvSourceChoice): string {
+  return choice.groupKey;
+}
 
 /** One shared draft, including while the source options page is open. */
 export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
@@ -64,72 +122,89 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     { repository, source, currentSourceId, onClose, onChanged, onModalChange },
     ref,
   ) {
-    const scale = useContext(TvTextScaleContext);
-    const repo = useMemo(() => getTvSourceRepository(repository), [repository]);
-    const mounted = useRef(true);
-    const enteredAt = useRef(Date.now());
-    const remoteRef = useRef(true);
-    const [options, setOptions] = useState(false);
-    const [prompt, setPrompt] = useState<Prompt | null>(null);
-    const promptRef = useRef<Prompt | null>(null);
-    const [mutating, setMutating] = useState(false);
+    const textScale = useContext(TvTextScaleContext);
+    const sourceRepo = useMemo(
+      () => getTvSourceRepository(repository),
+      [repository],
+    );
+    const mountedRef = useRef(true);
+    const enteredAtRef = useRef(Date.now());
+    const remoteAllowedRef = useRef(true);
+
+    const [isOptionsView, setIsOptionsView] = useState(false);
+    const [confirmPrompt, setConfirmPrompt] = useState<ConfirmPrompt | null>(
+      null,
+    );
+    const confirmPromptRef = useRef<ConfirmPrompt | null>(null);
+    const [isSavingSourceAction, setIsSavingSourceAction] = useState(false);
     const [operationError, setOperationError] = useState("");
     const [projectedRows, setProjectedRows] = useState<Channel[]>([]);
-    const [groupingLoading, setGroupingLoading] = useState(true);
+    const [isGroupingLoading, setIsGroupingLoading] = useState(true);
     const [groupingError, setGroupingError] = useState("");
     const [selectedCategories, setSelectedCategories] = useState<
       ReadonlySet<string>
     >(() => new Set());
-    const [height, setHeight] = useState(0);
-    const [focus, setFocus] = useState("detect");
-    const [requestFocus, setRequestFocus] = useState(true);
-    const focusFrame = useRef<number | null>(null);
-    const focusedChannel = useRef<string | null>(null);
-    const focusBeforePrompt = useRef("detect");
-    const previousPhase = useRef<"reading" | "checking" | null>(null);
-    const initialFocusPlaced = useRef(false);
-    const detectButton = useRef<
+    const [listViewportHeight, setListViewportHeight] = useState(0);
+
+    const [focusedKey, setFocusedKey] = useState("detect");
+    const [shouldRequestFocus, setShouldRequestFocus] = useState(true);
+    const focusFrameRef = useRef<number | null>(null);
+    const focusedChannelKeyRef = useRef<string | null>(null);
+    const focusBeforePromptRef = useRef("detect");
+    const previousPhaseRef = useRef<"reading" | "checking" | null>(null);
+    const initialFocusPlacedRef = useRef(false);
+
+    const detectButtonRef = useRef<
       ComponentRef<typeof View> & { requestTVFocus?: () => void }
     >(null);
-    const search = useRef<FieldHandle>(null);
-    const name = useRef<FieldHandle>(null);
-    const address = useRef<FieldHandle>(null);
-    const ask = (title: string, message: string, accept: string) =>
+    const searchFieldRef = useRef<FieldHandle>(null);
+    const nameFieldRef = useRef<FieldHandle>(null);
+    const addressFieldRef = useRef<FieldHandle>(null);
+
+    const askConfirmation = (
+      title: string,
+      message: string,
+      acceptLabel: string,
+    ) =>
       new Promise<boolean>((resolve) => {
-        if (promptRef.current || !mounted.current) {
+        if (confirmPromptRef.current || !mountedRef.current) {
           resolve(false);
           return;
         }
-        focusBeforePrompt.current = focus;
-        const next = { title, message, accept, resolve };
-        promptRef.current = next;
-        setPrompt(next);
+        focusBeforePromptRef.current = focusedKey;
+        const nextPrompt = { title, message, acceptLabel, resolve };
+        confirmPromptRef.current = nextPrompt;
+        setConfirmPrompt(nextPrompt);
       });
-    const answer = (accepted: boolean) => {
-      const pending = promptRef.current;
-      promptRef.current = null;
-      setPrompt(null);
-      setFocus(focusBeforePrompt.current);
-      setRequestFocus(true);
+
+    const resolveConfirmation = useCallback((accepted: boolean) => {
+      const pending = confirmPromptRef.current;
+      confirmPromptRef.current = null;
+      setConfirmPrompt(null);
+      setFocusedKey(focusBeforePromptRef.current);
+      setShouldRequestFocus(true);
       pending?.resolve(accepted);
-    };
+    }, []);
+
     useEffect(() => {
-      mounted.current = true;
+      mountedRef.current = true;
       return () => {
-        mounted.current = false;
-        if (focusFrame.current !== null)
-          cancelAnimationFrame(focusFrame.current);
-        promptRef.current?.resolve(false);
-        promptRef.current = null;
+        mountedRef.current = false;
+        if (focusFrameRef.current !== null)
+          cancelAnimationFrame(focusFrameRef.current);
+        confirmPromptRef.current?.resolve(false);
+        confirmPromptRef.current = null;
       };
     }, []);
+
     useEffect(() => {
-      onModalChange(!!prompt);
+      onModalChange(Boolean(confirmPrompt));
       return () => onModalChange(false);
-    }, [prompt, onModalChange]);
+    }, [confirmPrompt, onModalChange]);
+
     useEffect(() => {
-      let current = true;
-      setGroupingLoading(true);
+      let isCurrent = true;
+      setIsGroupingLoading(true);
       setGroupingError("");
       void repository
         .listChannels({
@@ -139,29 +214,29 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
           includeHidden: true,
         })
         .then((rows) => {
-          if (current) setProjectedRows(rows);
+          if (isCurrent) setProjectedRows(rows);
         })
         .catch(() => {
-          if (!current) return;
+          if (!isCurrent) return;
           setProjectedRows([]);
           setGroupingError("线路分组未能读取，请重新进入此播放源。");
         })
         .finally(() => {
-          if (current) setGroupingLoading(false);
+          if (isCurrent) setIsGroupingLoading(false);
         });
       return () => {
-        current = false;
+        isCurrent = false;
       };
     }, [repository, source.id, source.revision]);
 
-    const edit = useSourceEdit({
-      repo,
+    const sourceEdit = useSourceEdit({
+      repo: sourceRepo,
       source,
       close: onClose,
       changed: onChanged,
       deps: {
-        mounted,
-        remoteRef,
+        mounted: mountedRef,
+        remoteRef: remoteAllowedRef,
         guardRemote: async (signal?: AbortSignal) => !signal?.aborted,
         checkNetwork: async (signal?: AbortSignal) => {
           const network = await Network.getNetworkStateAsync();
@@ -173,428 +248,503 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
         // TvApp's revision reload reconciles the selected route and invalidates probes.
         reconcilePlayingSources: async () => {},
         reportPlaybackError: () => {
-          if (mounted.current) setOperationError("来源已保存，请重新打开频道");
+          if (mountedRef.current)
+            setOperationError("来源已保存，请重新打开频道");
         },
         confirmDiscard: () =>
-          ask(
+          askConfirmation(
             "放弃这次修改？",
             "尚未保存的修改和频道选择将被丢弃。",
             "放弃修改",
           ),
       },
     });
-    const blocked = edit.busy || mutating || !!prompt || groupingLoading;
-    const closeKeyboard = () =>
-      search.current?.back() || name.current?.back() || address.current?.back();
-    const focusOn = (target: string) => {
-      setFocus(target);
-      setRequestFocus(true);
-    };
-    const track = (target: string) => () => {
-      setFocus(target);
-      setRequestFocus(false);
-    };
+
+    const isInteractionDisabled =
+      sourceEdit.busy ||
+      isSavingSourceAction ||
+      Boolean(confirmPrompt) ||
+      isGroupingLoading;
+
+    const closeActiveKeyboard = () =>
+      searchFieldRef.current?.back() ||
+      nameFieldRef.current?.back() ||
+      addressFieldRef.current?.back();
+
+    const focusTarget = useCallback((target: string) => {
+      setFocusedKey(target);
+      setShouldRequestFocus(true);
+    }, []);
+
+    const trackFocusTarget = useCallback(
+      (target: string) => () => {
+        setFocusedKey(target);
+        setShouldRequestFocus(false);
+      },
+      [],
+    );
+
     useEffect(() => {
-      const wasReading = previousPhase.current === "reading";
-      previousPhase.current = edit.phase;
+      const wasReading = previousPhaseRef.current === "reading";
+      previousPhaseRef.current = sourceEdit.phase;
       if (
-        groupingLoading ||
-        edit.channelsLoading ||
-        edit.channelsError ||
-        options ||
-        prompt ||
-        edit.committing
+        isGroupingLoading ||
+        sourceEdit.channelsLoading ||
+        sourceEdit.channelsError ||
+        isOptionsView ||
+        confirmPrompt ||
+        sourceEdit.committing
       )
         return;
       if (
-        !initialFocusPlaced.current ||
-        (wasReading && edit.phase !== "reading")
+        !initialFocusPlacedRef.current ||
+        (wasReading && sourceEdit.phase !== "reading")
       ) {
-        initialFocusPlaced.current = true;
-        setFocus("detect");
-        setRequestFocus(true);
+        initialFocusPlacedRef.current = true;
+        setFocusedKey("detect");
+        setShouldRequestFocus(true);
         const frame = requestAnimationFrame(() =>
-          detectButton.current?.requestTVFocus?.(),
+          detectButtonRef.current?.requestTVFocus?.(),
         );
         return () => cancelAnimationFrame(frame);
       }
     }, [
-      groupingLoading,
-      edit.channelsLoading,
-      edit.channelsError,
-      options,
-      prompt,
-      edit.phase,
-      edit.committing,
+      isGroupingLoading,
+      sourceEdit.channelsLoading,
+      sourceEdit.channelsError,
+      isOptionsView,
+      confirmPrompt,
+      sourceEdit.phase,
+      sourceEdit.committing,
     ]);
+
     useTVEventHandler((event) => {
       if (
         event.eventType !== "right" ||
         (event.eventKeyAction !== undefined &&
           Number(event.eventKeyAction) !== 1) ||
-        options ||
-        blocked ||
-        !edit.canSave ||
-        !focusedChannel.current
+        isOptionsView ||
+        isInteractionDisabled ||
+        !sourceEdit.canSave ||
+        !focusedChannelKeyRef.current
       )
         return;
       // Wait for Android's geometric focus move, then take the direct save path.
-      if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
-      focusFrame.current = requestAnimationFrame(() => {
-        focusFrame.current = null;
-        if (mounted.current) focusOn("save");
+      if (focusFrameRef.current !== null)
+        cancelAnimationFrame(focusFrameRef.current);
+      focusFrameRef.current = requestAnimationFrame(() => {
+        focusFrameRef.current = null;
+        if (mountedRef.current) focusTarget("save");
       });
     });
-    const leave = async (action: () => void) => {
-      if (mutating || promptRef.current) return;
-      closeKeyboard();
-      if (await edit.confirmLeave()) action();
+
+    const handleLeave = async (action: () => void) => {
+      if (isSavingSourceAction || confirmPromptRef.current) return;
+      closeActiveKeyboard();
+      if (await sourceEdit.confirmLeave()) action();
     };
-    const back = () => {
-      if (promptRef.current) {
-        answer(false);
+
+    const handleBack = () => {
+      if (confirmPromptRef.current) {
+        resolveConfirmation(false);
         return true;
       }
-      if (closeKeyboard()) return true;
-      if (mutating || edit.committing) return true;
-      if (options) {
-        edit.stopDetection();
-        setOptions(false);
-        focusOn(edit.needsLinkPreview ? "detect" : "options");
+      if (closeActiveKeyboard()) return true;
+      if (isSavingSourceAction || sourceEdit.committing) return true;
+      if (isOptionsView) {
+        sourceEdit.stopDetection();
+        setIsOptionsView(false);
+        focusTarget(sourceEdit.needsLinkPreview ? "detect" : "options");
         return true;
       }
-      edit.cancel();
+      sourceEdit.cancel();
       return true;
     };
+
     useImperativeHandle(ref, () => ({
-      back,
+      back: handleBack,
       leave: (action) => {
-        void leave(action);
+        void handleLeave(action);
       },
     }));
 
-    const changeEnabled = async () => {
-      if (blocked) return;
-      const playing = source.enabled && currentSourceId === source.id;
-      if (playing) edit.stopDetection();
-      const approved = playing
-        ? await ask(
+    const handleToggleSourceEnabled = async () => {
+      if (isInteractionDisabled) return;
+      const isPlayingCurrentSource =
+        source.enabled && currentSourceId === source.id;
+      if (isPlayingCurrentSource) sourceEdit.stopDetection();
+      const approved = isPlayingCurrentSource
+        ? await askConfirmation(
             "停用正在播放的来源？",
-            edit.dirty
+            sourceEdit.dirty
               ? "当前播放可能停止，未保存的修改也会丢弃。"
               : "当前频道若没有其他可用线路，将停止播放。",
             "停用播放源",
           )
-        : await edit.confirmLeave();
-      if (!approved || !mounted.current) return;
-      setMutating(true);
+        : await sourceEdit.confirmLeave();
+      if (!approved || !mountedRef.current) return;
+      setIsSavingSourceAction(true);
       setOperationError("");
       try {
-        await repo.setSourceEnabled(source.id, !source.enabled);
-        if (!mounted.current) return;
+        await sourceRepo.setSourceEnabled(source.id, !source.enabled);
+        if (!mountedRef.current) return;
         onChanged();
         onClose();
       } catch {
-        if (mounted.current) setOperationError("启停状态未保存，请重试。");
+        if (mountedRef.current) setOperationError("启停状态未保存，请重试。");
       } finally {
-        if (mounted.current) setMutating(false);
+        if (mountedRef.current) setIsSavingSourceAction(false);
       }
     };
-    const remove = async () => {
-      if (blocked) return;
-      edit.stopDetection();
-      if (
-        !(await ask(
-          "移除播放源？",
-          `移除“${source.name}”及其频道，尚未保存的修改也会丢弃。`,
-          "移除播放源",
-        )) ||
-        !mounted.current
-      )
-        return;
-      setMutating(true);
+
+    const handleRemoveSource = async () => {
+      if (isInteractionDisabled) return;
+      sourceEdit.stopDetection();
+      const approved = await askConfirmation(
+        "移除播放源？",
+        `移除“${source.name}”及其频道，尚未保存的修改也会丢弃。`,
+        "移除播放源",
+      );
+      if (!approved || !mountedRef.current) return;
+      setIsSavingSourceAction(true);
       setOperationError("");
       try {
-        await repo.deleteSource(source.id);
-        if (!mounted.current) return;
+        await sourceRepo.deleteSource(source.id);
+        if (!mountedRef.current) return;
         onChanged();
         onClose();
       } catch {
-        if (mounted.current) setOperationError("播放源未能移除，请重试。");
+        if (mountedRef.current) setOperationError("播放源未能移除，请重试。");
       } finally {
-        if (mounted.current) setMutating(false);
+        if (mountedRef.current) setIsSavingSourceAction(false);
       }
     };
-    const rowHeight = Math.round(46 * scale);
-    const small = { fontSize: 11 * scale, lineHeight: 16 * scale };
-    const progress =
-      edit.phase === "reading"
-        ? "正在读取节目单…"
-        : edit.phase === "checking"
-          ? edit.progress
-            ? `正在检测 ${edit.progress.done}/${edit.progress.total}`
-            : "正在准备检测…"
-          : edit.committing
-            ? "正在保存…"
-            : "";
+
+    const rowHeight = Math.round(46 * textScale);
+    const captionTextStyle = useMemo<TextStyle>(
+      () => ({ fontSize: 11 * textScale, lineHeight: 16 * textScale }),
+      [textScale],
+    );
+    const optionsButtonStyle = useMemo(
+      () => ({ minWidth: 100 * textScale }),
+      [textScale],
+    );
+    const clearSearchButtonStyle = useMemo(
+      () => ({ minWidth: 60 * textScale }),
+      [textScale],
+    );
+
     const choices = useMemo(
-      () => tvSourceChoices(source.id, edit.channels, projectedRows),
-      [source.id, edit.channels, projectedRows],
+      () => tvSourceChoices(source.id, sourceEdit.channels, projectedRows),
+      [source.id, sourceEdit.channels, projectedRows],
     );
     const allCategories = useMemo(
       () => groupSourceChannelChoices(choices),
       [choices],
     );
-    const activeSelectedCategories = useMemo(() => {
-      if (!selectedCategories.size) return selectedCategories;
-      const available = new Set(allCategories.map((cat) => cat.name));
-      const next = new Set<string>();
-      for (const name of selectedCategories) {
-        if (available.has(name)) next.add(name);
-      }
-      return next;
-    }, [allCategories, selectedCategories]);
-    const listKey = `${edit.query}:${[...activeSelectedCategories].sort().join(",")}`;
+    const activeSelectedCategories = useMemo(
+      () => retainValidCategories(selectedCategories, allCategories),
+      [allCategories, selectedCategories],
+    );
+    const listResetKey = `${sourceEdit.query}:${[...activeSelectedCategories].sort().join(",")}`;
     const choiceStates = useMemo(
       () =>
         new Map(
-          choices.map((row) => [
-            row.groupKey,
-            tvSourceChoiceState(row, edit.hiddenGroupKeys, edit.channelStatus),
+          choices.map((choice) => [
+            choice.groupKey,
+            tvSourceChoiceState(
+              choice,
+              sourceEdit.hiddenGroupKeys,
+              sourceEdit.channelStatus,
+            ),
           ]),
         ),
-      [choices, edit.hiddenGroupKeys, edit.channelStatus],
+      [choices, sourceEdit.hiddenGroupKeys, sourceEdit.channelStatus],
     );
     const filteredChoices = useMemo(
       () =>
         filterBySourceCategories(
-          filterSourceChannelChoices(choices, edit.query),
+          filterSourceChannelChoices(choices, sourceEdit.query),
           activeSelectedCategories,
         ),
-      [choices, edit.query, activeSelectedCategories],
+      [choices, sourceEdit.query, activeSelectedCategories],
     );
-    const toggleCategoryFilter = (categoryName: string) => {
-      setSelectedCategories((previous) => {
-        const next = new Set(previous);
-        if (next.has(categoryName)) next.delete(categoryName);
-        else next.add(categoryName);
-        return next;
-      });
-    };
-    const selectedCount = choices.filter(
-      (row) => choiceStates.get(row.groupKey)!.selected > 0,
+
+    const selectedChannelCount = choices.filter(
+      (choice) => choiceStates.get(choice.groupKey)!.selected > 0,
     ).length;
-    const allFilteredVisible =
+    const allFilteredSelected =
       filteredChoices.length > 0 &&
       filteredChoices.every(
-        (row) => choiceStates.get(row.groupKey)!.checked === true,
+        (choice) => choiceStates.get(choice.groupKey)!.checked === true,
       );
-    const formError = !edit.name.trim() ? "请输入来源名称" : "";
+    const hasActiveFilter =
+      Boolean(sourceEdit.query) || activeSelectedCategories.size > 0;
+
+    const handleClearCategoryFilters = useCallback(() => {
+      setSelectedCategories(new Set());
+    }, []);
+    const handleToggleCategoryFilter = useCallback((categoryName: string) => {
+      setSelectedCategories((previous) =>
+        toggleCategorySelection(previous, categoryName),
+      );
+    }, []);
+    const handleOpenOptions = useCallback(() => {
+      setIsOptionsView(true);
+      focusTarget("name");
+    }, [focusTarget]);
+    const handleCloseOptions = useCallback(() => {
+      setIsOptionsView(false);
+      focusTarget(sourceEdit.needsLinkPreview ? "detect" : "options");
+    }, [focusTarget, sourceEdit.needsLinkPreview]);
+    const handleClearSearch = useCallback(() => {
+      sourceEdit.setQuery("");
+      focusTarget("search");
+    }, [sourceEdit, focusTarget]);
+    const handleDetectPress = () => {
+      // The OK release that opened this page must not also start a network task.
+      if (Date.now() - enteredAtRef.current < 250) return;
+      focusTarget("detect");
+      if (sourceEdit.phase) sourceEdit.stopDetection();
+      else sourceEdit.detect();
+    };
+    const handleViewportLayout = useCallback(
+      ({ nativeEvent }: LayoutChangeEvent) => {
+        setListViewportHeight(Math.max(0, nativeEvent.layout.height));
+      },
+      [],
+    );
+    const handleToggleFilteredChannels = () => {
+      sourceEdit.setChannelKeysVisible(
+        filteredChoices.flatMap((choice) => choice.rawKeys),
+        !allFilteredSelected,
+      );
+    };
+    const handleChannelFocus = useCallback((groupKey: string) => {
+      focusedChannelKeyRef.current = groupKey;
+      setFocusedKey(groupKey);
+      setShouldRequestFocus(false);
+    }, []);
+    const handleChannelBlur = useCallback((groupKey: string) => {
+      if (focusedChannelKeyRef.current === groupKey)
+        focusedChannelKeyRef.current = null;
+    }, []);
+    const handleChannelToggle = useCallback(
+      (rawKeys: string[], visible: boolean) => {
+        sourceEdit.setChannelKeysVisible(rawKeys, visible);
+      },
+      [sourceEdit],
+    );
+
+    const getChannelItemLayout = useCallback(
+      (_data: ArrayLike<TvSourceChoice> | null | undefined, index: number) => ({
+        length: rowHeight,
+        offset: rowHeight * index,
+        index,
+      }),
+      [rowHeight],
+    );
+
+    const renderChannelItem = ({ item }: ListRenderItemInfo<TvSourceChoice>) => {
+      const choiceState = choiceStates.get(item.groupKey)!;
+      return (
+        <TvChannelRow
+          choice={item}
+          checked={choiceState.checked}
+          status={choiceState.status}
+          disabled={isInteractionDisabled}
+          rowHeight={rowHeight}
+          textScale={textScale}
+          captionTextStyle={captionTextStyle}
+          preferredFocus={shouldRequestFocus && focusedKey === item.groupKey}
+          onFocusChannel={handleChannelFocus}
+          onBlurChannel={handleChannelBlur}
+          onToggleChannel={handleChannelToggle}
+        />
+      );
+    };
+
+    const formValidationError = !sourceEdit.name.trim() ? "请输入来源名称" : "";
+    const bannerErrorMessage =
+      operationError || sourceEdit.error || formValidationError || groupingError;
+    const progressMessage = getTvProgressMessage(sourceEdit);
+    const showProgressBanner = Boolean(progressMessage) || isSavingSourceAction;
+    const progressBannerLabel = isSavingSourceAction
+      ? "正在保存…"
+      : progressMessage;
+    const isProgressFocusable = sourceEdit.committing || isSavingSourceAction;
+    const detectButtonTitle = getDetectButtonTitle(sourceEdit, source.kind);
+    const isDetectButtonDisabled =
+      isSavingSourceAction ||
+      Boolean(confirmPrompt) ||
+      isGroupingLoading ||
+      sourceEdit.channelsLoading ||
+      Boolean(sourceEdit.channelsError) ||
+      sourceEdit.committing ||
+      (!sourceEdit.phase && sourceEdit.busy);
+    const selectionSummaryText = hasActiveFilter
+      ? `本来源已选 ${selectedChannelCount}/${choices.length} · 当前 ${filteredChoices.length}`
+      : `本来源已选 ${selectedChannelCount}/${choices.length}`;
+    const showEmptySelectionWarning =
+      choices.length > 0 && selectedChannelCount === 0;
+    const isListLoading = sourceEdit.channelsLoading || isGroupingLoading;
+    const bulkToggleTitle = getBulkToggleTitle(
+      hasActiveFilter,
+      allFilteredSelected,
+    );
+    const isBulkToggleDisabled =
+      isInteractionDisabled || !filteredChoices.length;
+    const isSaveButtonDisabled = isInteractionDisabled || !sourceEdit.canSave;
+    const listExtraData = useMemo(
+      () => ({
+        hidden: sourceEdit.hiddenGroupKeys,
+        statuses: sourceEdit.channelStatus,
+        disabled: isInteractionDisabled,
+        shouldRequestFocus,
+        focusedKey,
+      }),
+      [
+        sourceEdit.hiddenGroupKeys,
+        sourceEdit.channelStatus,
+        isInteractionDisabled,
+        shouldRequestFocus,
+        focusedKey,
+      ],
+    );
+
+    const handleOptionsToggleEnabled = () => {
+      void handleToggleSourceEnabled();
+    };
+    const handleOptionsRemove = () => {
+      void handleRemoveSource();
+    };
+    const handleCancelPrompt = useCallback(
+      () => resolveConfirmation(false),
+      [resolveConfirmation],
+    );
+    const handleAcceptPrompt = useCallback(
+      () => resolveConfirmation(true),
+      [resolveConfirmation],
+    );
 
     return (
       <View style={styles.root}>
         <View
           style={styles.root}
-          pointerEvents={prompt ? "none" : "auto"}
-          importantForAccessibility={prompt ? "no-hide-descendants" : "auto"}
+          pointerEvents={confirmPrompt ? "none" : "auto"}
+          importantForAccessibility={
+            confirmPrompt ? "no-hide-descendants" : "auto"
+          }
         >
-          {operationError || edit.error || formError || groupingError ? (
-            <TvNotice error>
-              {operationError || edit.error || formError || groupingError}
-            </TvNotice>
+          {bannerErrorMessage ? (
+            <TvNotice error>{bannerErrorMessage}</TvNotice>
           ) : null}
-          {progress || mutating ? (
+          {showProgressBanner ? (
             <View
               style={styles.progress}
-              focusable={edit.committing || mutating}
-              hasTVPreferredFocus={(edit.committing || mutating) && !prompt}
+              focusable={isProgressFocusable}
+              hasTVPreferredFocus={isProgressFocusable && !confirmPrompt}
             >
               <ActivityIndicator size="small" color={tvColors.accent} />
-              <Text style={[styles.secondary, small]}>
-                {mutating ? "正在保存…" : progress}
+              <Text style={[styles.secondary, captionTextStyle]}>
+                {progressBannerLabel}
               </Text>
             </View>
           ) : null}
-          {options ? (
-            <ScrollView
-              style={styles.root}
-              contentContainerStyle={styles.optionContent}
-            >
-              <TvSourceField
-                ref={name}
-                label="名称"
-                value={edit.name}
-                onChange={edit.setName}
-                disabled={blocked}
-                preferred={requestFocus && focus === "name"}
-                onFocus={track("name")}
-              />
-              {source.kind === "url" ? (
-                <TvSourceField
-                  ref={address}
-                  label="节目单地址"
-                  value={edit.url}
-                  onChange={edit.setUrl}
-                  url
-                  disabled={blocked}
-                  preferred={requestFocus && focus === "url"}
-                  onFocus={track("url")}
-                />
-              ) : (
-                <Text style={[styles.secondary, small]}>{edit.fileName}</Text>
-              )}
-              <TvButton
-                title={source.enabled ? "停用播放源" : "启用播放源"}
-                disabled={blocked}
-                onPress={() => void changeEnabled()}
-              />
-              <TvButton
-                title="移除播放源"
-                disabled={blocked}
-                onPress={() => void remove()}
-              />
-              <TvButton
-                title="返回频道管理"
-                disabled={blocked}
-                onPress={() => {
-                  setOptions(false);
-                  focusOn(edit.needsLinkPreview ? "detect" : "options");
-                }}
-              />
-              <TvButton
-                title="保存"
-                disabled={blocked || !edit.canSave}
-                onPress={edit.save}
-              />
-            </ScrollView>
+          {isOptionsView ? (
+            <TvSourceOptionsPanel
+              sourceKind={source.kind}
+              sourceEnabled={source.enabled}
+              name={sourceEdit.name}
+              url={sourceEdit.url}
+              fileName={sourceEdit.fileName}
+              nameFieldRef={nameFieldRef}
+              addressFieldRef={addressFieldRef}
+              disabled={isInteractionDisabled}
+              canSave={sourceEdit.canSave}
+              captionTextStyle={captionTextStyle}
+              shouldRequestFocus={shouldRequestFocus}
+              focusedKey={focusedKey}
+              onTrackFocus={trackFocusTarget}
+              onChangeName={sourceEdit.setName}
+              onChangeUrl={sourceEdit.setUrl}
+              onToggleEnabled={handleOptionsToggleEnabled}
+              onRemove={handleOptionsRemove}
+              onBackToChannels={handleCloseOptions}
+              onSave={sourceEdit.save}
+            />
           ) : (
             <>
               <View style={styles.toolbar}>
                 <TvButton
-                  buttonRef={detectButton}
+                  buttonRef={detectButtonRef}
                   style={styles.grow}
-                  title={
-                    edit.phase
-                      ? "停止检测"
-                      : edit.needsLinkPreview
-                        ? "读取新链接"
-                        : source.kind === "url"
-                          ? "更新并检测"
-                          : "检测"
-                  }
-                  disabled={
-                    mutating ||
-                    !!prompt ||
-                    groupingLoading ||
-                    edit.channelsLoading ||
-                    !!edit.channelsError ||
-                    edit.committing ||
-                    (!edit.phase && edit.busy)
-                  }
-                  preferred={requestFocus && focus === "detect"}
-                  onFocus={track("detect")}
-                  onPress={() => {
-                    // The OK release that opened this page must not also start a network task.
-                    if (Date.now() - enteredAt.current < 250) return;
-                    focusOn("detect");
-                    if (edit.phase) edit.stopDetection();
-                    else edit.detect();
-                  }}
+                  title={detectButtonTitle}
+                  disabled={isDetectButtonDisabled}
+                  preferred={shouldRequestFocus && focusedKey === "detect"}
+                  onFocus={trackFocusTarget("detect")}
+                  onPress={handleDetectPress}
                 />
                 <TvButton
                   title="来源选项"
-                  style={{ minWidth: 100 * scale }}
-                  disabled={blocked}
-                  preferred={requestFocus && focus === "options"}
-                  onFocus={track("options")}
-                  onPress={() => {
-                    setOptions(true);
-                    focusOn("name");
-                  }}
+                  style={optionsButtonStyle}
+                  disabled={isInteractionDisabled}
+                  preferred={shouldRequestFocus && focusedKey === "options"}
+                  onFocus={trackFocusTarget("options")}
+                  onPress={handleOpenOptions}
                 />
               </View>
               <View style={styles.toolbar}>
                 <TvSourceField
-                  ref={search}
+                  ref={searchFieldRef}
                   label="搜索频道"
-                  value={edit.query}
-                  onChange={edit.setQuery}
-                  disabled={blocked}
-                  onFocus={track("search")}
-                  preferred={requestFocus && focus === "search"}
+                  value={sourceEdit.query}
+                  onChange={sourceEdit.setQuery}
+                  disabled={isInteractionDisabled}
+                  onFocus={trackFocusTarget("search")}
+                  preferred={shouldRequestFocus && focusedKey === "search"}
                   compact
                 />
-                {edit.query ? (
+                {sourceEdit.query ? (
                   <TvButton
                     title="清空"
-                    style={{ minWidth: 60 * scale }}
-                    disabled={blocked}
-                    onPress={() => {
-                      edit.setQuery("");
-                      focusOn("search");
-                    }}
+                    style={clearSearchButtonStyle}
+                    disabled={isInteractionDisabled}
+                    onPress={handleClearSearch}
                   />
                 ) : null}
               </View>
-              {allCategories.length > 1 ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.categoryFilterBar}
-                  contentContainerStyle={styles.categoryFilterContent}
-                >
-                  <TvButton
-                    title="全部"
-                    active={activeSelectedCategories.size === 0}
-                    disabled={blocked}
-                    onFocus={track("cat-filter:all")}
-                    preferred={requestFocus && focus === "cat-filter:all"}
-                    onPress={() => setSelectedCategories(new Set())}
-                  />
-                  {allCategories.map((category) => {
-                    const key = `cat-filter:${category.name}`;
-                    const active = activeSelectedCategories.has(category.name);
-                    return (
-                      <TvButton
-                        key={key}
-                        title={`${active ? "✓ " : ""}${groupLabel(category.name)} ${category.channels.length}`}
-                        active={active}
-                        disabled={blocked}
-                        onFocus={track(key)}
-                        preferred={requestFocus && focus === key}
-                        onPress={() => toggleCategoryFilter(category.name)}
-                      />
-                    );
-                  })}
-                </ScrollView>
-              ) : null}
-              <Text
-                style={[styles.secondary, small]}
-              >{`本来源已选 ${selectedCount}/${choices.length}${
-                edit.query || activeSelectedCategories.size > 0
-                  ? ` · 当前 ${filteredChoices.length}`
-                  : ""
-              }`}</Text>
-              {choices.length > 0 && selectedCount === 0 ? (
-                <Text style={[styles.secondary, small]}>
+              <TvCategoryFilterBar
+                categories={allCategories}
+                selectedCategories={activeSelectedCategories}
+                disabled={isInteractionDisabled}
+                shouldRequestFocus={shouldRequestFocus}
+                focusedKey={focusedKey}
+                onTrackFocus={trackFocusTarget}
+                onClearAll={handleClearCategoryFilters}
+                onToggleCategory={handleToggleCategoryFilter}
+              />
+              <Text style={[styles.secondary, captionTextStyle]}>
+                {selectionSummaryText}
+              </Text>
+              {showEmptySelectionWarning ? (
+                <Text style={[styles.secondary, captionTextStyle]}>
                   未勾选频道，保存后此来源不会显示频道。
                 </Text>
               ) : null}
-              <View
-                style={styles.viewport}
-                onLayout={({ nativeEvent }) =>
-                  setHeight(Math.max(0, nativeEvent.layout.height))
-                }
-              >
-                {edit.channelsLoading || groupingLoading ? (
+              <View style={styles.viewport} onLayout={handleViewportLayout}>
+                {isListLoading ? (
                   <View style={styles.message}>
                     <ActivityIndicator color={tvColors.accent} />
                   </View>
-                ) : edit.channelsError ? (
+                ) : sourceEdit.channelsError ? (
                   <View style={styles.message}>
-                    <TvNotice error>{edit.channelsError}</TvNotice>
-                    {edit.channelsRetryable ? (
-                      <TvButton title="重试" onPress={edit.reloadChannels} />
+                    <TvNotice error>{sourceEdit.channelsError}</TvNotice>
+                    {sourceEdit.channelsRetryable ? (
+                      <TvButton
+                        title="重试"
+                        onPress={sourceEdit.reloadChannels}
+                      />
                     ) : null}
                   </View>
                 ) : !filteredChoices.length ? (
@@ -603,195 +753,387 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                     focusable
                     accessibilityLabel="没有匹配的频道"
                   >
-                    <Text style={[styles.secondary, small]}>
+                    <Text style={[styles.secondary, captionTextStyle]}>
                       没有匹配的频道
                     </Text>
                   </View>
-                ) : height > 0 ? (
+                ) : listViewportHeight > 0 ? (
                   <FlatList
-                    key={listKey}
-                    style={{ height }}
+                    key={listResetKey}
+                    style={{ height: listViewportHeight }}
                     data={filteredChoices}
                     contentOffset={TOP_OFFSET}
-                    keyExtractor={(row) => row.groupKey}
-                    extraData={{
-                      hidden: edit.hiddenGroupKeys,
-                      statuses: edit.channelStatus,
-                      blocked,
-                      requestFocus,
-                      focus,
-                    }}
-                    getItemLayout={(_data, index) => ({
-                      length: rowHeight,
-                      offset: rowHeight * index,
-                      index,
-                    })}
+                    keyExtractor={extractTvChoiceKey}
+                    extraData={listExtraData}
+                    getItemLayout={getChannelItemLayout}
                     initialNumToRender={12}
                     maxToRenderPerBatch={12}
                     windowSize={7}
                     removeClippedSubviews={false}
-                    renderItem={({ item }) => {
-                      const { checked, status } = choiceStates.get(
-                        item.groupKey,
-                      )!;
-                      const statusLabel =
-                        status === "available"
-                          ? "可用"
-                          : status === "unavailable"
-                            ? "不可用"
-                            : "";
-                      return (
-                        <Pressable
-                          focusable={!blocked}
-                          disabled={blocked}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked, disabled: blocked }}
-                          accessibilityLabel={`${item.name}${statusLabel ? `，${statusLabel}` : ""}${checked === "mixed" ? "，部分选中" : ""}`}
-                          hasTVPreferredFocus={
-                            requestFocus && focus === item.groupKey
-                          }
-                          onFocus={() => {
-                            focusedChannel.current = item.groupKey;
-                            track(item.groupKey)();
-                          }}
-                          onBlur={() => {
-                            if (focusedChannel.current === item.groupKey)
-                              focusedChannel.current = null;
-                          }}
-                          onPress={() =>
-                            edit.setChannelKeysVisible(
-                              item.rawKeys,
-                              checked !== true,
-                            )
-                          }
-                          style={({ focused }) => [
-                            styles.channel,
-                            { height: rowHeight },
-                            focused && styles.focused,
-                          ]}
-                        >
-                          {({ focused }) => (
-                            <View
-                              style={styles.channelContent}
-                              accessibilityElementsHidden
-                              importantForAccessibility="no-hide-descendants"
-                            >
-                              <Text
-                                style={[
-                                  styles.check,
-                                  focused && styles.focusedText,
-                                ]}
-                              >
-                                {checked === "mixed"
-                                  ? "▣"
-                                  : checked
-                                    ? "☑"
-                                    : "☐"}
-                              </Text>
-                              <View style={styles.grow}>
-                                <TvMarqueeText
-                                  text={item.name}
-                                  focused={focused}
-                                  style={[
-                                    styles.name,
-                                    { fontSize: 15 * scale },
-                                    focused && styles.focusedText,
-                                  ]}
-                                />
-                                {checked === "mixed" ? (
-                                  <Text
-                                    style={[
-                                      styles.secondary,
-                                      small,
-                                      focused && styles.focusedSecondary,
-                                    ]}
-                                  >
-                                    部分选中
-                                  </Text>
-                                ) : null}
-                              </View>
-                              {statusLabel ? (
-                                <Text
-                                  style={[
-                                    small,
-                                    styles.status,
-                                    status === "available"
-                                      ? styles.statusAvailable
-                                      : styles.statusUnavailable,
-                                    focused && styles.focusedText,
-                                  ]}
-                                >
-                                  {statusLabel}
-                                </Text>
-                              ) : null}
-                            </View>
-                          )}
-                        </Pressable>
-                      );
-                    }}
+                    renderItem={renderChannelItem}
                   />
                 ) : null}
               </View>
               <View style={styles.toolbar}>
                 <TvButton
                   style={styles.grow}
-                  title={
-                    edit.query || activeSelectedCategories.size > 0
-                      ? allFilteredVisible
-                        ? "取消结果"
-                        : "选中结果"
-                      : allFilteredVisible
-                        ? "全不选"
-                        : "全选"
-                  }
-                  disabled={blocked || !filteredChoices.length}
-                  onPress={() =>
-                    edit.setChannelKeysVisible(
-                      filteredChoices.flatMap((row) => row.rawKeys),
-                      !allFilteredVisible,
-                    )
-                  }
+                  title={bulkToggleTitle}
+                  disabled={isBulkToggleDisabled}
+                  onPress={handleToggleFilteredChannels}
                 />
                 <TvButton
                   style={styles.grow}
                   title="保存"
-                  disabled={blocked || !edit.canSave}
-                  preferred={requestFocus && focus === "save"}
-                  onFocus={track("save")}
-                  onPress={edit.save}
+                  disabled={isSaveButtonDisabled}
+                  preferred={shouldRequestFocus && focusedKey === "save"}
+                  onFocus={trackFocusTarget("save")}
+                  onPress={sourceEdit.save}
                 />
               </View>
             </>
           )}
         </View>
-        {prompt ? (
-          <TVFocusGuideView
-            autoFocus
-            trapFocusUp
-            trapFocusDown
-            trapFocusLeft
-            trapFocusRight
-            style={styles.overlay}
-            accessibilityViewIsModal
-          >
-            <View style={styles.dialog}>
-              <Text style={[styles.name, { fontSize: 18 * scale }]}>
-                {prompt.title}
-              </Text>
-              <TvNotice>{prompt.message}</TvNotice>
-              <TvButton
-                title={prompt.accept === "放弃修改" ? "继续编辑" : "保留"}
-                preferred
-                onPress={() => answer(false)}
-              />
-              <TvButton title={prompt.accept} onPress={() => answer(true)} />
-            </View>
-          </TVFocusGuideView>
+        {confirmPrompt ? (
+          <TvConfirmDialog
+            prompt={confirmPrompt}
+            textScale={textScale}
+            onCancel={handleCancelPrompt}
+            onAccept={handleAcceptPrompt}
+          />
         ) : null}
       </View>
     );
   },
 );
+
+const TvCategoryFilterBar = memo(function TvCategoryFilterBar({
+  categories,
+  selectedCategories,
+  disabled,
+  shouldRequestFocus,
+  focusedKey,
+  onTrackFocus,
+  onClearAll,
+  onToggleCategory,
+}: {
+  categories: readonly SourceChannelCategory<TvSourceChoice>[];
+  selectedCategories: ReadonlySet<string>;
+  disabled: boolean;
+  shouldRequestFocus: boolean;
+  focusedKey: string;
+  onTrackFocus: (target: string) => () => void;
+  onClearAll: () => void;
+  onToggleCategory: (categoryName: string) => void;
+}) {
+  if (categories.length <= 1) return null;
+  const isAllSelected = selectedCategories.size === 0;
+
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.categoryFilterBar}
+      contentContainerStyle={styles.categoryFilterContent}
+    >
+      <TvButton
+        title="全部"
+        active={isAllSelected}
+        disabled={disabled}
+        onFocus={onTrackFocus("cat-filter:all")}
+        preferred={shouldRequestFocus && focusedKey === "cat-filter:all"}
+        onPress={onClearAll}
+      />
+      {categories.map((category) => (
+        <TvCategoryFilterChip
+          key={category.name}
+          category={category}
+          active={selectedCategories.has(category.name)}
+          disabled={disabled}
+          shouldRequestFocus={shouldRequestFocus}
+          focusedKey={focusedKey}
+          onTrackFocus={onTrackFocus}
+          onToggle={onToggleCategory}
+        />
+      ))}
+    </ScrollView>
+  );
+});
+
+const TvCategoryFilterChip = memo(function TvCategoryFilterChip({
+  category,
+  active,
+  disabled,
+  shouldRequestFocus,
+  focusedKey,
+  onTrackFocus,
+  onToggle,
+}: {
+  category: SourceChannelCategory<TvSourceChoice>;
+  active: boolean;
+  disabled: boolean;
+  shouldRequestFocus: boolean;
+  focusedKey: string;
+  onTrackFocus: (target: string) => () => void;
+  onToggle: (categoryName: string) => void;
+}) {
+  const focusKey = `cat-filter:${category.name}`;
+  const chipTitle = `${active ? "✓ " : ""}${groupLabel(category.name)} ${category.channels.length}`;
+  const handlePress = useCallback(() => {
+    onToggle(category.name);
+  }, [onToggle, category.name]);
+
+  return (
+    <TvButton
+      title={chipTitle}
+      active={active}
+      disabled={disabled}
+      onFocus={onTrackFocus(focusKey)}
+      preferred={shouldRequestFocus && focusedKey === focusKey}
+      onPress={handlePress}
+    />
+  );
+});
+
+const TvChannelRow = memo(function TvChannelRow({
+  choice,
+  checked,
+  status,
+  disabled,
+  rowHeight,
+  textScale,
+  captionTextStyle,
+  preferredFocus,
+  onFocusChannel,
+  onBlurChannel,
+  onToggleChannel,
+}: {
+  choice: TvSourceChoice;
+  checked: boolean | "mixed";
+  status: SourceDraftStatus;
+  disabled: boolean;
+  rowHeight: number;
+  textScale: number;
+  captionTextStyle: TextStyle;
+  preferredFocus: boolean;
+  onFocusChannel: (groupKey: string) => void;
+  onBlurChannel: (groupKey: string) => void;
+  onToggleChannel: (rawKeys: string[], visible: boolean) => void;
+}) {
+  const statusLabel = getTvStatusLabel(status);
+  const checkboxSymbol = getCheckboxSymbol(checked);
+  const isPartiallySelected = checked === "mixed";
+  const accessibilityLabel = `${choice.name}${statusLabel ? `，${statusLabel}` : ""}${isPartiallySelected ? "，部分选中" : ""}`;
+  const nameFontStyle = useMemo(
+    () => ({ fontSize: 15 * textScale }),
+    [textScale],
+  );
+  const statusColorStyle =
+    status === "available" ? styles.statusAvailable : styles.statusUnavailable;
+
+  const handleFocus = useCallback(() => {
+    onFocusChannel(choice.groupKey);
+  }, [onFocusChannel, choice.groupKey]);
+
+  const handleBlur = useCallback(() => {
+    onBlurChannel(choice.groupKey);
+  }, [onBlurChannel, choice.groupKey]);
+
+  const handlePress = useCallback(() => {
+    onToggleChannel(choice.rawKeys, checked !== true);
+  }, [onToggleChannel, choice.rawKeys, checked]);
+
+  const getRowStyle = useCallback(
+    ({ focused }: { focused: boolean }) => [
+      styles.channel,
+      { height: rowHeight },
+      focused && styles.focused,
+    ],
+    [rowHeight],
+  );
+
+  return (
+    <Pressable
+      focusable={!disabled}
+      disabled={disabled}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked, disabled }}
+      accessibilityLabel={accessibilityLabel}
+      hasTVPreferredFocus={preferredFocus}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+      onPress={handlePress}
+      style={getRowStyle}
+    >
+      {({ focused }) => (
+        <View
+          style={styles.channelContent}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Text style={[styles.check, focused && styles.focusedText]}>
+            {checkboxSymbol}
+          </Text>
+          <View style={styles.grow}>
+            <TvMarqueeText
+              text={choice.name}
+              focused={focused}
+              style={[
+                styles.name,
+                nameFontStyle,
+                focused && styles.focusedText,
+              ]}
+            />
+            {isPartiallySelected ? (
+              <Text
+                style={[
+                  styles.secondary,
+                  captionTextStyle,
+                  focused && styles.focusedSecondary,
+                ]}
+              >
+                部分选中
+              </Text>
+            ) : null}
+          </View>
+          {statusLabel ? (
+            <Text
+              style={[
+                captionTextStyle,
+                styles.status,
+                statusColorStyle,
+                focused && styles.focusedText,
+              ]}
+            >
+              {statusLabel}
+            </Text>
+          ) : null}
+        </View>
+      )}
+    </Pressable>
+  );
+});
+
+function TvSourceOptionsPanel({
+  sourceKind,
+  sourceEnabled,
+  name,
+  url,
+  fileName,
+  nameFieldRef,
+  addressFieldRef,
+  disabled,
+  canSave,
+  captionTextStyle,
+  shouldRequestFocus,
+  focusedKey,
+  onTrackFocus,
+  onChangeName,
+  onChangeUrl,
+  onToggleEnabled,
+  onRemove,
+  onBackToChannels,
+  onSave,
+}: {
+  sourceKind: Source["kind"];
+  sourceEnabled: boolean;
+  name: string;
+  url: string;
+  fileName: string;
+  nameFieldRef: React.RefObject<FieldHandle | null>;
+  addressFieldRef: React.RefObject<FieldHandle | null>;
+  disabled: boolean;
+  canSave: boolean;
+  captionTextStyle: TextStyle;
+  shouldRequestFocus: boolean;
+  focusedKey: string;
+  onTrackFocus: (target: string) => () => void;
+  onChangeName: (value: string) => void;
+  onChangeUrl: (value: string) => void;
+  onToggleEnabled: () => void;
+  onRemove: () => void;
+  onBackToChannels: () => void;
+  onSave: () => void;
+}) {
+  const toggleEnabledTitle = sourceEnabled ? "停用播放源" : "启用播放源";
+  const isSaveDisabled = disabled || !canSave;
+
+  return (
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={styles.optionContent}
+    >
+      <TvSourceField
+        ref={nameFieldRef}
+        label="名称"
+        value={name}
+        onChange={onChangeName}
+        disabled={disabled}
+        preferred={shouldRequestFocus && focusedKey === "name"}
+        onFocus={onTrackFocus("name")}
+      />
+      {sourceKind === "url" ? (
+        <TvSourceField
+          ref={addressFieldRef}
+          label="节目单地址"
+          value={url}
+          onChange={onChangeUrl}
+          url
+          disabled={disabled}
+          preferred={shouldRequestFocus && focusedKey === "url"}
+          onFocus={onTrackFocus("url")}
+        />
+      ) : (
+        <Text style={[styles.secondary, captionTextStyle]}>{fileName}</Text>
+      )}
+      <TvButton
+        title={toggleEnabledTitle}
+        disabled={disabled}
+        onPress={onToggleEnabled}
+      />
+      <TvButton title="移除播放源" disabled={disabled} onPress={onRemove} />
+      <TvButton
+        title="返回频道管理"
+        disabled={disabled}
+        onPress={onBackToChannels}
+      />
+      <TvButton title="保存" disabled={isSaveDisabled} onPress={onSave} />
+    </ScrollView>
+  );
+}
+
+function TvConfirmDialog({
+  prompt,
+  textScale,
+  onCancel,
+  onAccept,
+}: {
+  prompt: ConfirmPrompt;
+  textScale: number;
+  onCancel: () => void;
+  onAccept: () => void;
+}) {
+  const cancelTitle = prompt.acceptLabel === "放弃修改" ? "继续编辑" : "保留";
+  const titleStyle = { fontSize: 18 * textScale };
+
+  return (
+    <TVFocusGuideView
+      autoFocus
+      trapFocusUp
+      trapFocusDown
+      trapFocusLeft
+      trapFocusRight
+      style={styles.overlay}
+      accessibilityViewIsModal
+    >
+      <View style={styles.dialog}>
+        <Text style={[styles.name, titleStyle]}>{prompt.title}</Text>
+        <TvNotice>{prompt.message}</TvNotice>
+        <TvButton title={cancelTitle} preferred onPress={onCancel} />
+        <TvButton title={prompt.acceptLabel} onPress={onAccept} />
+      </View>
+    </TVFocusGuideView>
+  );
+}
 
 interface FieldHandle {
   back(): boolean;
