@@ -438,12 +438,24 @@ export function useSourceEdit({
     let timer: ReturnType<typeof setTimeout> | undefined;
     let statuses: Map<string, SourceDraftStatus> | undefined;
     let latestProgress: Progress | null = null;
+    const autoHideKeys = new Set<string>();
     const flush = () => {
       clearTimeout(timer);
       timer = undefined;
       if (!alive.current || taskRef.current !== task) return;
       setHasResults(observations.current.size > 0);
       if (statuses) setChannelStatus(new Map(statuses));
+      if (autoHideKeys.size > 0) {
+        const keys = [...autoHideKeys];
+        autoHideKeys.clear();
+        setSelection(
+          (previous) =>
+            previous && {
+              ...previous,
+              hidden: setSourceChannelVisibility(previous.hidden, keys, false),
+            },
+        );
+      }
       setProgress(latestProgress);
     };
     task.flush = flush;
@@ -513,6 +525,7 @@ export function useSourceEdit({
         onResult: (key, status) => {
           if (!permitted()) return;
           statuses!.set(key, status);
+          if (status === "unavailable") autoHideKeys.add(key);
           schedule();
         },
         onProgress: (done, total) => {

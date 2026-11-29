@@ -24,9 +24,14 @@ import {
 import * as Network from "expo-network";
 import type { Repository } from "../../data/repository";
 import { ImportIOError } from "../../data/importIO";
+import { groupLabel } from "../../domain/channelLabels";
 import type { Channel, Source } from "../../domain/types";
 import { useSourceEdit } from "../source/useSourceEdit";
-import { filterSourceChannelChoices } from "../source/sourceChannelSelection";
+import {
+  filterBySourceCategories,
+  filterSourceChannelChoices,
+  groupSourceChannelChoices,
+} from "../source/sourceChannelSelection";
 import { isOffline } from "../player/playbackController";
 import { getTvSourceRepository } from "./tvRepository";
 import { tvSourceChoices, tvSourceChoiceState } from "./tvSourceChoices";
@@ -51,13 +56,6 @@ type Prompt = {
   accept: string;
   resolve(value: boolean): void;
 };
-type Filter = "all" | "available" | "unavailable" | "unknown";
-const filters: { key: Filter; title: string }[] = [
-  { key: "all", title: "全部" },
-  { key: "available", title: "可用" },
-  { key: "unavailable", title: "不可用" },
-  { key: "unknown", title: "未确定" },
-];
 const TOP_OFFSET = { x: 0, y: 0 };
 
 /** One shared draft, including while the source options page is open. */
@@ -79,6 +77,9 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     const [projectedRows, setProjectedRows] = useState<Channel[]>([]);
     const [groupingLoading, setGroupingLoading] = useState(true);
     const [groupingError, setGroupingError] = useState("");
+    const [selectedCategories, setSelectedCategories] = useState<
+      ReadonlySet<string>
+    >(() => new Set());
     const [height, setHeight] = useState(0);
     const [focus, setFocus] = useState("detect");
     const [requestFocus, setRequestFocus] = useState(true);
@@ -336,11 +337,24 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
           : edit.committing
             ? "正在保存…"
             : "";
-    const listKey = `${edit.query}:${edit.statusFilter}`;
     const choices = useMemo(
       () => tvSourceChoices(source.id, edit.channels, projectedRows),
       [source.id, edit.channels, projectedRows],
     );
+    const allCategories = useMemo(
+      () => groupSourceChannelChoices(choices),
+      [choices],
+    );
+    const activeSelectedCategories = useMemo(() => {
+      if (!selectedCategories.size) return selectedCategories;
+      const available = new Set(allCategories.map((cat) => cat.name));
+      const next = new Set<string>();
+      for (const name of selectedCategories) {
+        if (available.has(name)) next.add(name);
+      }
+      return next;
+    }, [allCategories, selectedCategories]);
+    const listKey = `${edit.query}:${[...activeSelectedCategories].sort().join(",")}`;
     const choiceStates = useMemo(
       () =>
         new Map(
@@ -353,13 +367,20 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     );
     const filteredChoices = useMemo(
       () =>
-        filterSourceChannelChoices(choices, edit.query).filter(
-          (row) =>
-            edit.statusFilter === "all" ||
-            choiceStates.get(row.groupKey)?.status === edit.statusFilter,
+        filterBySourceCategories(
+          filterSourceChannelChoices(choices, edit.query),
+          activeSelectedCategories,
         ),
-      [choices, choiceStates, edit.query, edit.statusFilter],
+      [choices, edit.query, activeSelectedCategories],
     );
+    const toggleCategoryFilter = (categoryName: string) => {
+      setSelectedCategories((previous) => {
+        const next = new Set(previous);
+        if (next.has(categoryName)) next.delete(categoryName);
+        else next.add(categoryName);
+        return next;
+      });
+    };
     const selectedCount = choices.filter(
       (row) => choiceStates.get(row.groupKey)!.selected > 0,
     ).length;
@@ -368,10 +389,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       filteredChoices.every(
         (row) => choiceStates.get(row.groupKey)!.checked === true,
       );
-    const selectedUnavailable = filteredChoices.filter((row) => {
-      const state = choiceStates.get(row.groupKey)!;
-      return state.selected > 0 && state.status === "unavailable";
-    });
     const formError = !edit.name.trim() ? "请输入来源名称" : "";
 
     return (
@@ -519,24 +536,42 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                   />
                 ) : null}
               </View>
-              <View style={styles.toolbar}>
-                {filters.map((filter) => (
+              {allCategories.length > 1 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.categoryFilterBar}
+                  contentContainerStyle={styles.categoryFilterContent}
+                >
                   <TvButton
-                    key={filter.key}
-                    title={filter.title}
-                    active={edit.statusFilter === filter.key}
-                    style={styles.grow}
-                    disabled={blocked || edit.phase === "checking"}
-                    onFocus={track(filter.key)}
-                    preferred={requestFocus && focus === filter.key}
-                    onPress={() => edit.setStatusFilter(filter.key)}
+                    title="全部"
+                    active={activeSelectedCategories.size === 0}
+                    disabled={blocked}
+                    onFocus={track("cat-filter:all")}
+                    preferred={requestFocus && focus === "cat-filter:all"}
+                    onPress={() => setSelectedCategories(new Set())}
                   />
-                ))}
-              </View>
+                  {allCategories.map((category) => {
+                    const key = `cat-filter:${category.name}`;
+                    const active = activeSelectedCategories.has(category.name);
+                    return (
+                      <TvButton
+                        key={key}
+                        title={`${active ? "✓ " : ""}${groupLabel(category.name)} ${category.channels.length}`}
+                        active={active}
+                        disabled={blocked}
+                        onFocus={track(key)}
+                        preferred={requestFocus && focus === key}
+                        onPress={() => toggleCategoryFilter(category.name)}
+                      />
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
               <Text
                 style={[styles.secondary, small]}
               >{`本来源已选 ${selectedCount}/${choices.length}${
-                edit.query || edit.statusFilter !== "all"
+                edit.query || activeSelectedCategories.size > 0
                   ? ` · 当前 ${filteredChoices.length}`
                   : ""
               }`}</Text>
@@ -596,21 +631,22 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                     windowSize={7}
                     removeClippedSubviews={false}
                     renderItem={({ item }) => {
-                      const { checked, status, lines } = choiceStates.get(
+                      const { checked, status } = choiceStates.get(
                         item.groupKey,
                       )!;
-                      const statusLabel = {
-                        available: "可用",
-                        unavailable: "不可用",
-                        unknown: "未确定",
-                      }[status];
+                      const statusLabel =
+                        status === "available"
+                          ? "可用"
+                          : status === "unavailable"
+                            ? "不可用"
+                            : "";
                       return (
                         <Pressable
                           focusable={!blocked}
                           disabled={blocked}
                           accessibilityRole="checkbox"
                           accessibilityState={{ checked, disabled: blocked }}
-                          accessibilityLabel={`${item.name}，本来源 ${lines} 条线路，${statusLabel}${checked === "mixed" ? "，部分选中" : ""}`}
+                          accessibilityLabel={`${item.name}${statusLabel ? `，${statusLabel}` : ""}${checked === "mixed" ? "，部分选中" : ""}`}
                           hasTVPreferredFocus={
                             requestFocus && focus === item.groupKey
                           }
@@ -662,27 +698,32 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                                     focused && styles.focusedText,
                                   ]}
                                 />
-                                {lines > 1 || checked === "mixed" ? (
+                                {checked === "mixed" ? (
                                   <Text
                                     style={[
                                       styles.secondary,
                                       small,
-                                      focused && styles.focusedText,
+                                      focused && styles.focusedSecondary,
                                     ]}
                                   >
-                                    {`${lines} 条线路${checked === "mixed" ? " · 部分选中" : ""}`}
+                                    部分选中
                                   </Text>
                                 ) : null}
                               </View>
-                              <Text
-                                style={[
-                                  styles.secondary,
-                                  small,
-                                  focused && styles.focusedText,
-                                ]}
-                              >
-                                {statusLabel}
-                              </Text>
+                              {statusLabel ? (
+                                <Text
+                                  style={[
+                                    small,
+                                    styles.status,
+                                    status === "available"
+                                      ? styles.statusAvailable
+                                      : styles.statusUnavailable,
+                                    focused && styles.focusedText,
+                                  ]}
+                                >
+                                  {statusLabel}
+                                </Text>
+                              ) : null}
                             </View>
                           )}
                         </Pressable>
@@ -695,7 +736,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                 <TvButton
                   style={styles.grow}
                   title={
-                    edit.query || edit.statusFilter !== "all"
+                    edit.query || activeSelectedCategories.size > 0
                       ? allFilteredVisible
                         ? "取消结果"
                         : "选中结果"
@@ -711,20 +752,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                     )
                   }
                 />
-                {selectedUnavailable.length > 0 && edit.phase !== "checking" ? (
-                  <TvButton
-                    style={styles.grow}
-                    title="隐藏不可用"
-                    disabled={blocked}
-                    onPress={() => {
-                      edit.setChannelKeysVisible(
-                        selectedUnavailable.flatMap((row) => row.rawKeys),
-                        false,
-                      );
-                      focusOn("save");
-                    }}
-                  />
-                ) : null}
                 <TvButton
                   style={styles.grow}
                   title="保存"
@@ -882,17 +909,23 @@ const TvSourceField = forwardRef<
 const styles = StyleSheet.create({
   root: { flex: 1, minWidth: 0, gap: 5 },
   toolbar: { flexDirection: "row", gap: 3, alignItems: "center" },
+  categoryFilterBar: { flexGrow: 0 },
+  categoryFilterContent: { flexDirection: "row", gap: 3, alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
   viewport: { flex: 1, minHeight: 60 },
   message: { flex: 1, justifyContent: "center", alignItems: "center", gap: 8 },
   progress: { flexDirection: "row", alignItems: "center", gap: 7 },
   secondary: { color: tvColors.secondary },
-  channel: { justifyContent: "center", paddingHorizontal: 7, borderRadius: 6 },
+  channel: { justifyContent: "center", paddingHorizontal: 10, borderRadius: 7 },
   channelContent: { flexDirection: "row", alignItems: "center", gap: 8 },
   check: { fontSize: 20, color: tvColors.text },
   name: { color: tvColors.text, fontWeight: "500", flexShrink: 1 },
+  status: { fontWeight: "600" },
+  statusAvailable: { color: tvColors.accent },
+  statusUnavailable: { color: tvColors.warning },
   focused: { backgroundColor: tvColors.focus },
-  focusedText: { color: tvColors.ink },
+  focusedText: { color: tvColors.ink, fontWeight: "600" },
+  focusedSecondary: { color: "#285153" },
   optionContent: { gap: 10, paddingBottom: 10 },
   field: { gap: 4 },
   inputButton: {

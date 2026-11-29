@@ -1,3 +1,4 @@
+import { splitGroups, UNGROUPED } from "../../domain/channelLabels";
 import {
   m3uNameGroupKeys,
   parsedChannelGroupKey,
@@ -145,4 +146,130 @@ export function sameSourceChannelSelection(
     first.size === second.size &&
     [...first].every((groupKey) => second.has(groupKey))
   );
+}
+
+export interface SourceChannelCategory<
+  Choice extends SourceChannelChoice = SourceChannelChoice,
+> {
+  name: string;
+  channels: Choice[];
+}
+
+export interface SourceCategorySelectionState {
+  checked: boolean | "mixed";
+  selected: number;
+  total: number;
+}
+
+export type SourceCategoryListItem<
+  Choice extends SourceChannelChoice = SourceChannelChoice,
+> =
+  | {
+      kind: "category";
+      key: string;
+      category: SourceChannelCategory<Choice>;
+      expanded: boolean;
+    }
+  | {
+      kind: "channel";
+      key: string;
+      categoryName: string;
+      channel: Choice;
+    };
+
+/** 按节目单分类分组，保留首次出现顺序；若同时存在已分组与未分组，则将未分组排在末尾。 */
+export function groupSourceChannelChoices<Choice extends SourceChannelChoice>(
+  channels: readonly Choice[],
+  onlyCategories?: ReadonlySet<string>,
+): SourceChannelCategory<Choice>[] {
+  const restrict = onlyCategories && onlyCategories.size > 0;
+  const map = new Map<string, Choice[]>();
+  for (const channel of channels) {
+    const groups = new Set(splitGroups(channel.groupName));
+    for (const group of groups) {
+      if (restrict && !onlyCategories.has(group)) continue;
+      const list = map.get(group);
+      if (list) list.push(channel);
+      else map.set(group, [channel]);
+    }
+  }
+  const categories: SourceChannelCategory<Choice>[] = [];
+  let ungrouped: SourceChannelCategory<Choice> | undefined;
+  for (const [name, list] of map) {
+    const category = { name, channels: list };
+    if (name === UNGROUPED) ungrouped = category;
+    else categories.push(category);
+  }
+  if (ungrouped) categories.push(ungrouped);
+  return categories;
+}
+
+/** 按选中的频道分类过滤频道；空集合表示不过滤（全部）。 */
+export function filterBySourceCategories<Choice extends SourceChannelChoice>(
+  channels: readonly Choice[],
+  selectedCategories: ReadonlySet<string>,
+): Choice[] {
+  if (!selectedCategories.size) return [...channels];
+  return channels.filter((channel) =>
+    splitGroups(channel.groupName).some((group) =>
+      selectedCategories.has(group),
+    ),
+  );
+}
+
+/** 计算某个分类的三态勾选状态：全选、未选或部分选中（mixed）。 */
+export function categorySelectionState<Choice extends SourceChannelChoice>(
+  channels: readonly Choice[],
+  channelChecked: (choice: Choice) => boolean | "mixed",
+): SourceCategorySelectionState {
+  const total = channels.length;
+  if (!total) return { checked: false, selected: 0, total: 0 };
+  let full = 0;
+  let selected = 0;
+  for (const channel of channels) {
+    const state = channelChecked(channel);
+    if (state === true) {
+      full++;
+      selected++;
+    } else if (state === "mixed") {
+      selected++;
+    }
+  }
+  return {
+    checked: full === total ? true : selected === 0 ? false : "mixed",
+    selected,
+    total,
+  };
+}
+
+/** 将分类与展开后的频道拍平为列表项；搜索或单分类时自动展开。 */
+export function flattenSourceChannelCategories<
+  Choice extends SourceChannelChoice,
+>(
+  categories: readonly SourceChannelCategory<Choice>[],
+  expandedCategories: ReadonlySet<string>,
+  autoExpand = false,
+): SourceCategoryListItem<Choice>[] {
+  const items: SourceCategoryListItem<Choice>[] = [];
+  const expandAll = autoExpand || categories.length === 1;
+  for (const category of categories) {
+    const expanded = expandAll || expandedCategories.has(category.name);
+    items.push({
+      kind: "category",
+      key: `cat:${category.name}`,
+      category,
+      expanded,
+    });
+    if (expanded) {
+      for (const channel of category.channels) {
+        items.push({
+          kind: "channel",
+          key: `ch:${category.name}:${channel.groupKey}`,
+          categoryName: category.name,
+          channel,
+        });
+      }
+    }
+  }
+  return items;
 }

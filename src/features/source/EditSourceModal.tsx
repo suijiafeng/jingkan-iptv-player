@@ -1,7 +1,9 @@
 import { t } from "../../i18n/core";
 import React, {
   memo,
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type MutableRefObject,
@@ -24,12 +26,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
 import { BackBar, Button, ErrorNotice } from "../../components/ui";
 import { channelRowHeight } from "../../components/ChannelRow";
-import { displayGroups } from "../../domain/channelLabels";
+import { displayGroups, groupLabel } from "../../domain/channelLabels";
 import type { Source } from "../../domain/types";
 import { colors, styles, type } from "../../theme";
 import type { Repository } from "../../data/repository";
 import { useSourceEdit, type SourceEditDeps } from "./useSourceEdit";
-import type { SourceChannelChoice } from "./sourceChannelSelection";
+import {
+  filterBySourceCategories,
+  groupSourceChannelChoices,
+  type SourceChannelChoice,
+} from "./sourceChannelSelection";
 import type { SourceDraftStatus } from "./sourceDraftCheck";
 
 interface Props {
@@ -45,10 +51,8 @@ interface Props {
 
 const STATUS = {
   available: "可用",
-  unavailable: "暂不可用",
-  unknown: "未确认",
+  unavailable: "不可用",
 } as const;
-const FILTERS = ["all", "available", "unavailable", "unknown"] as const;
 
 export function EditSourceModal(props: Props) {
   const requestCloseRef = useRef(props.close);
@@ -84,6 +88,9 @@ function EditSourceScreen(
     fontScale >= 1.25 || Dimensions.get("screen").height < 600;
   const [options, setOptions] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [selectedCategories, setSelectedCategories] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   const removePending = useRef(false);
   const { requestCloseRef } = props;
   const back = () => {
@@ -109,13 +116,42 @@ function EditSourceScreen(
 
   const checking = edit.phase === "checking";
   const ready = !edit.channelsLoading && !edit.channelsError;
-  const hasFilter = edit.statusFilter !== "all";
-  const canSelect = edit.filteredChannels.some((row) =>
+  const allCategories = useMemo(
+    () => groupSourceChannelChoices(edit.channels),
+    [edit.channels],
+  );
+  const activeSelectedCategories = useMemo(() => {
+    if (!selectedCategories.size) return selectedCategories;
+    const available = new Set(allCategories.map((cat) => cat.name));
+    const next = new Set<string>();
+    for (const name of selectedCategories) {
+      if (available.has(name)) next.add(name);
+    }
+    return next;
+  }, [allCategories, selectedCategories]);
+  const visibleChannels = useMemo(
+    () =>
+      filterBySourceCategories(
+        edit.filteredChannels,
+        activeSelectedCategories,
+      ),
+    [edit.filteredChannels, activeSelectedCategories],
+  );
+  const hasFilter = activeSelectedCategories.size > 0;
+  const canSelect = visibleChannels.some((row) =>
     edit.hiddenGroupKeys.has(row.groupKey),
   );
-  const canDeselect = edit.filteredChannels.some(
+  const canDeselect = visibleChannels.some(
     (row) => !edit.hiddenGroupKeys.has(row.groupKey),
   );
+  const toggleCategoryFilter = useCallback((categoryName: string) => {
+    setSelectedCategories((previous) => {
+      const next = new Set(previous);
+      if (next.has(categoryName)) next.delete(categoryName);
+      else next.add(categoryName);
+      return next;
+    });
+  }, []);
 
   const controls = (
     <View
@@ -170,30 +206,48 @@ function EditSourceScreen(
         </View>
       ) : (
         <>
-          <View style={editStyles.line}>
-            {FILTERS.map((filter) => (
+          {allCategories.length > 1 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={editStyles.categoryChips}
+            >
               <Button
-                key={filter}
-                label={
-                  filter === "all"
-                    ? t("全部")
-                    : `${t(STATUS[filter])} ${edit.statusCounts[filter]}`
-                }
+                label={t("全部")}
                 compact
-                secondary={edit.statusFilter !== filter}
-                selected={edit.statusFilter === filter}
-                disabled={edit.busy || checking}
-                onPress={() => edit.setStatusFilter(filter)}
+                secondary={activeSelectedCategories.size > 0}
+                selected={activeSelectedCategories.size === 0}
+                disabled={edit.busy}
+                onPress={() => setSelectedCategories(new Set())}
               />
-            ))}
-          </View>
+              {allCategories.map((category) => {
+                const active = activeSelectedCategories.has(category.name);
+                return (
+                  <Button
+                    key={category.name}
+                    label={`${active ? "✓ " : ""}${groupLabel(category.name)} ${category.channels.length}`}
+                    compact
+                    secondary={!active}
+                    selected={active}
+                    disabled={edit.busy}
+                    onPress={() => toggleCategoryFilter(category.name)}
+                  />
+                );
+              })}
+            </ScrollView>
+          )}
           <View style={editStyles.line}>
             <Button
               label={t(hasFilter ? "选中当前结果" : "全选")}
               compact
               secondary
               disabled={edit.busy || !canSelect}
-              onPress={() => edit.setFilteredVisible(true)}
+              onPress={() =>
+                edit.setChannelKeysVisible(
+                  visibleChannels.map((row) => row.groupKey),
+                  true,
+                )
+              }
             />
             <Button
               label={t(hasFilter ? "取消当前结果" : "全不选")}
@@ -201,7 +255,12 @@ function EditSourceScreen(
               compact
               secondary
               disabled={edit.busy || !canDeselect}
-              onPress={() => edit.setFilteredVisible(false)}
+              onPress={() =>
+                edit.setChannelKeysVisible(
+                  visibleChannels.map((row) => row.groupKey),
+                  false,
+                )
+              }
             />
           </View>
         </>
@@ -280,7 +339,7 @@ function EditSourceScreen(
             <FlatList
               testID="source-edit-channel-list"
               style={editStyles.root}
-              data={ready ? edit.filteredChannels : []}
+              data={ready ? visibleChannels : []}
               keyExtractor={(channel) => channel.groupKey}
               ListHeaderComponent={scrollControls ? controls : undefined}
               getItemLayout={
@@ -292,7 +351,6 @@ function EditSourceScreen(
                       offset: rowHeight * index,
                     })
               }
-
               renderItem={({ item }) => (
                 <SourceChannelRow
                   channel={item}
@@ -382,10 +440,18 @@ const SourceChannelRow = memo(function SourceChannelRow({
   height: number;
   toggle: (groupKey: string) => void;
 }) {
+  const statusText =
+    status === "available"
+      ? t(STATUS.available)
+      : status === "unavailable"
+        ? t(STATUS.unavailable)
+        : "";
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityLabel={`${channel.name} · ${t(STATUS[status])}`}
+      accessibilityLabel={
+        statusText ? `${channel.name} · ${statusText}` : channel.name
+      }
       accessibilityState={{ checked: selected, disabled }}
       disabled={disabled}
       onPress={() => toggle(channel.groupKey)}
@@ -407,14 +473,18 @@ const SourceChannelRow = memo(function SourceChannelRow({
           {displayGroups(channel.groupName) || t("未分组")}
         </Text>
       </View>
-      <Text
-        style={[
-          styles.caption,
-          status === "unavailable" && editStyles.unavailable,
-        ]}
-      >
-        {t(STATUS[status])}
-      </Text>
+      {!!statusText && (
+        <Text
+          style={[
+            styles.caption,
+            status === "available"
+              ? editStyles.available
+              : editStyles.unavailable,
+          ]}
+        >
+          {statusText}
+        </Text>
+      )}
     </Pressable>
   );
 });
@@ -424,6 +494,7 @@ const editStyles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 16 },
   header: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 8 },
   options: { paddingHorizontal: 20, paddingTop: 16, gap: 12 },
+  categoryChips: { flexDirection: "row", alignItems: "center", gap: 8 },
   line: {
     flexDirection: "row",
     alignItems: "center",
@@ -461,6 +532,7 @@ const editStyles = StyleSheet.create({
     color: colors.ink,
   },
   channelName: { ...type.rowTitle, color: colors.text },
+  available: { color: colors.accent },
   unavailable: { color: colors.bad },
   footer: {
     gap: 6,

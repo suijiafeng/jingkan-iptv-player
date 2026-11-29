@@ -525,6 +525,7 @@ export const en = {
   未保存: "Unsaved",
   停止: "Stop",
   可用: "Available",
+  不可用: "Unavailable",
   暂不可用: "Unavailable",
   未确认: "Unconfirmed",
   更新并检测: "Refresh and check",
