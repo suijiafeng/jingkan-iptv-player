@@ -19,7 +19,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TVFocusGuideView,
   useTVEventHandler,
   View,
   type LayoutChangeEvent,
@@ -51,7 +50,14 @@ import {
   type TvSourceChoice,
 } from "./tvSourceChoices";
 import { TvMarqueeText } from "./TvMarqueeText";
-import { TvButton, TvNotice, TvTextScaleContext, tvColors } from "./TvUi";
+import {
+  TvButton,
+  TvDialog,
+  TvLayoutContext,
+  TvNotice,
+  TvTextScaleContext,
+  tvColors,
+} from "./TvUi";
 
 export interface TvSourceManagerHandle {
   back(): boolean;
@@ -103,8 +109,8 @@ function getTvStatusLabel(status: SourceDraftStatus): string {
 }
 
 function getCheckboxSymbol(checked: boolean | "mixed"): string {
-  if (checked === "mixed") return "▣";
-  return checked ? "☑" : "☐";
+  if (checked === "mixed") return "−";
+  return checked ? "✓" : "○";
 }
 
 function extractTvChoiceKey(choice: TvSourceChoice): string {
@@ -118,6 +124,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     ref,
   ) {
     const textScale = useContext(TvTextScaleContext);
+    const { compact } = useContext(TvLayoutContext);
     const sourceRepo = useMemo(
       () => getTvSourceRepository(repository),
       [repository],
@@ -149,17 +156,14 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     >(() => new Set());
     const [listViewportHeight, setListViewportHeight] = useState(0);
 
-    const [focusedKey, setFocusedKey] = useState("detect");
+    const [focusedKey, setFocusedKey] = useState("search");
     const [shouldRequestFocus, setShouldRequestFocus] = useState(true);
     const focusFrameRef = useRef<number | null>(null);
     const focusedChannelKeyRef = useRef<string | null>(null);
-    const focusBeforePromptRef = useRef("detect");
+    const focusBeforePromptRef = useRef("search");
     const previousPhaseRef = useRef<"reading" | "checking" | null>(null);
     const initialFocusPlacedRef = useRef(false);
 
-    const detectButtonRef = useRef<
-      ComponentRef<typeof View> & { requestTVFocus?: () => void }
-    >(null);
     const searchFieldRef = useRef<FieldHandle>(null);
     const nameFieldRef = useRef<FieldHandle>(null);
     const addressFieldRef = useRef<FieldHandle>(null);
@@ -168,13 +172,14 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       title: string,
       message: string,
       acceptLabel: string,
+      restoreFocusKey = focusedKey,
     ) =>
       new Promise<boolean>((resolve) => {
         if (confirmPromptRef.current || !mountedRef.current) {
           resolve(false);
           return;
         }
-        focusBeforePromptRef.current = focusedKey;
+        focusBeforePromptRef.current = restoreFocusKey;
         const nextPrompt = { title, message, acceptLabel, resolve };
         confirmPromptRef.current = nextPrompt;
         setConfirmPrompt(nextPrompt);
@@ -308,9 +313,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
         initialFocusPlacedRef.current = true;
         const frame = requestAnimationFrame(() => {
           if (!mountedRef.current) return;
-          setFocusedKey("detect");
+          setFocusedKey("search");
           setShouldRequestFocus(true);
-          detectButtonRef.current?.requestTVFocus?.();
         });
         return () => cancelAnimationFrame(frame);
       }
@@ -360,7 +364,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       if (isOptionsView) {
         sourceEdit.stopDetection();
         setIsOptionsView(false);
-        focusTarget(sourceEdit.needsLinkPreview ? "detect" : "options");
+        focusTarget("options");
         return true;
       }
       sourceEdit.cancel();
@@ -386,6 +390,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
               ? "当前播放可能停止，未保存的修改也会丢弃。"
               : "当前频道若没有其他可用线路，将停止播放。",
             "停用播放源",
+            "source-enabled",
           )
         : await sourceEdit.confirmLeave();
       if (!approved || !mountedRef.current) return;
@@ -410,6 +415,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
         "移除播放源？",
         `移除“${source.name}”及其频道，尚未保存的修改也会丢弃。`,
         "移除播放源",
+        "source-remove",
       );
       if (!approved || !mountedRef.current) return;
       setIsSavingSourceAction(true);
@@ -426,13 +432,9 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       }
     };
 
-    const rowHeight = Math.round(46 * textScale);
+    const rowHeight = Math.round((compact ? 42 : 50) * textScale);
     const captionTextStyle = useMemo<TextStyle>(
       () => ({ fontSize: 11 * textScale, lineHeight: 16 * textScale }),
-      [textScale],
-    );
-    const optionsButtonStyle = useMemo(
-      () => ({ minWidth: 100 * textScale }),
       [textScale],
     );
     const clearSearchButtonStyle = useMemo(
@@ -505,8 +507,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     }, [focusTarget]);
     const handleCloseOptions = useCallback(() => {
       setIsOptionsView(false);
-      focusTarget(sourceEdit.needsLinkPreview ? "detect" : "options");
-    }, [focusTarget, sourceEdit.needsLinkPreview]);
+      focusTarget("options");
+    }, [focusTarget]);
     const handleClearSearch = useCallback(() => {
       sourceEdit.setQuery("");
       focusTarget("search");
@@ -549,7 +551,9 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       [rowHeight],
     );
 
-    const renderChannelItem = ({ item }: ListRenderItemInfo<TvSourceChoice>) => {
+    const renderChannelItem = ({
+      item,
+    }: ListRenderItemInfo<TvSourceChoice>) => {
       const choiceState = choiceStates.get(item.groupKey)!;
       return (
         <TvChannelRow
@@ -570,7 +574,10 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
 
     const formValidationError = !sourceEdit.name.trim() ? "请输入来源名称" : "";
     const bannerErrorMessage =
-      operationError || sourceEdit.error || formValidationError || groupingError;
+      operationError ||
+      sourceEdit.error ||
+      formValidationError ||
+      groupingError;
     const progressMessage = getTvProgressMessage(sourceEdit);
     const showProgressBanner = Boolean(progressMessage) || isSavingSourceAction;
     const progressBannerLabel = isSavingSourceAction
@@ -592,6 +599,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     const showEmptySelectionWarning =
       choices.length > 0 && selectedChannelCount === 0;
     const isListLoading = sourceEdit.channelsLoading || isGroupingLoading;
+    const fullRows = Math.floor(listViewportHeight / rowHeight);
+    const listHeight = fullRows > 0 ? fullRows * rowHeight : listViewportHeight;
     const isSaveButtonDisabled = isInteractionDisabled || !sourceEdit.canSave;
     const listExtraData = useMemo(
       () => ({
@@ -625,15 +634,61 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       [resolveConfirmation],
     );
 
+    const searchControls = (
+      <>
+        <TvSourceField
+          ref={searchFieldRef}
+          label="搜索频道"
+          value={sourceEdit.query}
+          onChange={sourceEdit.setQuery}
+          disabled={isInteractionDisabled}
+          onFocus={trackFocusTarget("search")}
+          preferred={shouldRequestFocus && focusedKey === "search"}
+          compact
+        />
+        {sourceEdit.query ? (
+          <TvButton
+            title="清空"
+            style={[clearSearchButtonStyle, compact && styles.denseButton]}
+            disabled={isInteractionDisabled}
+            onPress={handleClearSearch}
+          />
+        ) : null}
+      </>
+    );
+
     return (
-      <View style={styles.root}>
+      <View style={[styles.root, compact && styles.denseRoot]}>
         <View
-          style={styles.root}
+          style={[styles.root, compact && styles.denseRoot]}
           pointerEvents={confirmPrompt ? "none" : "auto"}
           importantForAccessibility={
             confirmPrompt ? "no-hide-descendants" : "auto"
           }
         >
+          <View style={styles.pageHead}>
+            <View style={styles.grow}>
+              <Text
+                accessibilityRole="header"
+                style={[
+                  styles.pageTitle,
+                  {
+                    fontSize: (compact ? 22 : 26) * textScale,
+                    lineHeight: (compact ? 27 : 32) * textScale,
+                  },
+                ]}
+              >
+                {isOptionsView ? "来源选项" : "频道管理"}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[styles.secondary, captionTextStyle]}
+                accessibilityLabel={source.name}
+              >
+                {source.name}
+              </Text>
+            </View>
+          </View>
           {bannerErrorMessage ? (
             <TvNotice error>{bannerErrorMessage}</TvNotice>
           ) : null}
@@ -666,6 +721,17 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
               onTrackFocus={trackFocusTarget}
               onChangeName={sourceEdit.setName}
               onChangeUrl={sourceEdit.setUrl}
+              detectAction={
+                <TvButton
+                  title={detectButtonTitle}
+                  compactAction
+                  style={styles.updateOptionAction}
+                  disabled={isDetectButtonDisabled}
+                  preferred={shouldRequestFocus && focusedKey === "detect"}
+                  onFocus={trackFocusTarget("detect")}
+                  onPress={handleDetectPress}
+                />
+              }
               onToggleEnabled={handleOptionsToggleEnabled}
               onRemove={handleOptionsRemove}
               onBackToChannels={handleCloseOptions}
@@ -674,43 +740,15 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
           ) : (
             <>
               <View style={styles.toolbar}>
-                <TvButton
-                  buttonRef={detectButtonRef}
-                  style={styles.grow}
-                  title={detectButtonTitle}
-                  disabled={isDetectButtonDisabled}
-                  preferred={shouldRequestFocus && focusedKey === "detect"}
-                  onFocus={trackFocusTarget("detect")}
-                  onPress={handleDetectPress}
-                />
+                {searchControls}
                 <TvButton
                   title="来源选项"
-                  style={optionsButtonStyle}
+                  style={compact ? styles.denseButton : styles.quietButton}
                   disabled={isInteractionDisabled}
                   preferred={shouldRequestFocus && focusedKey === "options"}
                   onFocus={trackFocusTarget("options")}
                   onPress={handleOpenOptions}
                 />
-              </View>
-              <View style={styles.toolbar}>
-                <TvSourceField
-                  ref={searchFieldRef}
-                  label="搜索频道"
-                  value={sourceEdit.query}
-                  onChange={sourceEdit.setQuery}
-                  disabled={isInteractionDisabled}
-                  onFocus={trackFocusTarget("search")}
-                  preferred={shouldRequestFocus && focusedKey === "search"}
-                  compact
-                />
-                {sourceEdit.query ? (
-                  <TvButton
-                    title="清空"
-                    style={clearSearchButtonStyle}
-                    disabled={isInteractionDisabled}
-                    onPress={handleClearSearch}
-                  />
-                ) : null}
               </View>
               <TvCategoryFilterBar
                 categories={allCategories}
@@ -724,9 +762,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                 onToggleCategoryFilter={handleToggleCategoryFilter}
                 onToggleCategoryVisibility={handleToggleCategoryVisibility}
               />
-              <Text style={[styles.secondary, captionTextStyle]}>
-                {selectionSummaryText}
-              </Text>
               {showEmptySelectionWarning ? (
                 <Text style={[styles.secondary, captionTextStyle]}>
                   未勾选频道，保存后此来源不会显示频道。
@@ -760,7 +795,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                 ) : listViewportHeight > 0 ? (
                   <FlatList
                     key={listResetKey}
-                    style={{ height: listViewportHeight }}
+                    style={{ height: listHeight }}
+                    showsVerticalScrollIndicator={false}
                     data={filteredChoices}
                     contentOffset={TOP_OFFSET}
                     keyExtractor={extractTvChoiceKey}
@@ -774,10 +810,25 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                   />
                 ) : null}
               </View>
-              <View style={styles.toolbar}>
+              <View style={styles.footerBar}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.grow, styles.secondary, captionTextStyle]}
+                >
+                  {selectionSummaryText}
+                </Text>
                 <TvButton
-                  style={styles.grow}
+                  title="返回"
+                  compactAction
+                  style={compact && styles.denseButton}
+                  onPress={() => {
+                    handleBack();
+                  }}
+                />
+                <TvButton
+                  style={[styles.saveAction, compact && styles.denseButton]}
                   title="保存"
+                  compactAction
                   disabled={isSaveButtonDisabled}
                   preferred={shouldRequestFocus && focusedKey === "save"}
                   onFocus={trackFocusTarget("save")}
@@ -790,7 +841,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
         {confirmPrompt ? (
           <TvConfirmDialog
             prompt={confirmPrompt}
-            textScale={textScale}
             onCancel={handleCancelPrompt}
             onAccept={handleAcceptPrompt}
           />
@@ -896,7 +946,7 @@ const TvCategoryFilterChip = memo(function TvCategoryFilterChip({
 }) {
   const focusKey = `cat-filter:${category.name}`;
   const checkboxSymbol = getCheckboxSymbol(selectionState.checked);
-  const chipTitle = `${checkboxSymbol} ${groupLabel(category.name)} ${selectionState.selected}/${selectionState.total}`;
+  const chipTitle = `${checkboxSymbol} ${groupLabel(category.name)}`;
   const handlePress = useCallback(() => {
     onToggleFilter(category.name);
   }, [onToggleFilter, category.name]);
@@ -947,7 +997,7 @@ const TvChannelRow = memo(function TvChannelRow({
   const isPartiallySelected = checked === "mixed";
   const accessibilityLabel = `${choice.name}${statusLabel ? `，${statusLabel}` : ""}${isPartiallySelected ? "，部分选中" : ""}`;
   const nameFontStyle = useMemo(
-    () => ({ fontSize: 15 * textScale }),
+    () => ({ fontSize: 17 * textScale }),
     [textScale],
   );
   const statusColorStyle =
@@ -1052,6 +1102,7 @@ function TvSourceOptionsPanel({
   onTrackFocus,
   onChangeName,
   onChangeUrl,
+  detectAction,
   onToggleEnabled,
   onRemove,
   onBackToChannels,
@@ -1072,6 +1123,7 @@ function TvSourceOptionsPanel({
   onTrackFocus: (target: string) => () => void;
   onChangeName: (value: string) => void;
   onChangeUrl: (value: string) => void;
+  detectAction: React.ReactNode;
   onToggleEnabled: () => void;
   onRemove: () => void;
   onBackToChannels: () => void;
@@ -1081,80 +1133,113 @@ function TvSourceOptionsPanel({
   const isSaveDisabled = disabled || !canSave;
 
   return (
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={styles.optionContent}
-    >
-      <TvSourceField
-        ref={nameFieldRef}
-        label="名称"
-        value={name}
-        onChange={onChangeName}
-        disabled={disabled}
-        preferred={shouldRequestFocus && focusedKey === "name"}
-        onFocus={onTrackFocus("name")}
-      />
-      {sourceKind === "url" ? (
+    <View style={styles.root} testID="tv-source-options">
+      <ScrollView
+        style={styles.optionScroll}
+        contentContainerStyle={styles.optionContent}
+      >
         <TvSourceField
-          ref={addressFieldRef}
-          label="节目单地址"
-          value={url}
-          onChange={onChangeUrl}
-          url
+          ref={nameFieldRef}
+          label="名称"
+          value={name}
+          onChange={onChangeName}
           disabled={disabled}
-          preferred={shouldRequestFocus && focusedKey === "url"}
-          onFocus={onTrackFocus("url")}
+          preferred={shouldRequestFocus && focusedKey === "name"}
+          onFocus={onTrackFocus("name")}
         />
-      ) : (
-        <Text style={[styles.secondary, captionTextStyle]}>{fileName}</Text>
-      )}
-      <TvButton
-        title={toggleEnabledTitle}
-        disabled={disabled}
-        onPress={onToggleEnabled}
-      />
-      <TvButton title="移除播放源" disabled={disabled} onPress={onRemove} />
-      <TvButton
-        title="返回频道管理"
-        disabled={disabled}
-        onPress={onBackToChannels}
-      />
-      <TvButton title="保存" disabled={isSaveDisabled} onPress={onSave} />
-    </ScrollView>
+        {sourceKind === "url" ? (
+          <TvSourceField
+            ref={addressFieldRef}
+            label="节目单地址"
+            value={url}
+            onChange={onChangeUrl}
+            url
+            disabled={disabled}
+            preferred={shouldRequestFocus && focusedKey === "url"}
+            onFocus={onTrackFocus("url")}
+          />
+        ) : (
+          <Text style={[styles.secondary, captionTextStyle]}>{fileName}</Text>
+        )}
+        <View style={styles.optionsActionGroup}>
+          {detectAction}
+          <TvButton
+            compactAction
+            style={styles.secondaryAction}
+            title={toggleEnabledTitle}
+            danger={sourceEnabled ? "subtle" : false}
+            disabled={disabled}
+            preferred={shouldRequestFocus && focusedKey === "source-enabled"}
+            onFocus={onTrackFocus("source-enabled")}
+            onPress={onToggleEnabled}
+          />
+          <TvButton
+            compactAction
+            danger="strong"
+            title="移除播放源"
+            disabled={disabled}
+            preferred={shouldRequestFocus && focusedKey === "source-remove"}
+            onFocus={onTrackFocus("source-remove")}
+            onPress={onRemove}
+          />
+        </View>
+      </ScrollView>
+      <View style={[styles.footerBar, styles.optionsFooter]}>
+        <TvButton
+          compactAction
+          title="返回频道管理"
+          disabled={disabled}
+          onPress={onBackToChannels}
+        />
+        <TvButton
+          compactAction
+          style={styles.primaryAction}
+          title="保存"
+          disabled={isSaveDisabled}
+          onPress={onSave}
+        />
+      </View>
+    </View>
   );
 }
 
 function TvConfirmDialog({
   prompt,
-  textScale,
   onCancel,
   onAccept,
 }: {
   prompt: ConfirmPrompt;
-  textScale: number;
   onCancel: () => void;
   onAccept: () => void;
 }) {
   const cancelTitle = prompt.acceptLabel === "放弃修改" ? "继续编辑" : "保留";
-  const titleStyle = { fontSize: 18 * textScale };
-
   return (
-    <TVFocusGuideView
-      autoFocus
-      trapFocusUp
-      trapFocusDown
-      trapFocusLeft
-      trapFocusRight
-      style={styles.overlay}
-      accessibilityViewIsModal
+    <TvDialog
+      inset
+      title={prompt.title}
+      actions={
+        <>
+          <TvButton
+            title={cancelTitle}
+            style={styles.dialogAction}
+            compactAction
+            titleLines={2}
+            preferred
+            onPress={onCancel}
+          />
+          <TvButton
+            title={prompt.acceptLabel}
+            danger
+            style={styles.dialogAction}
+            compactAction
+            titleLines={2}
+            onPress={onAccept}
+          />
+        </>
+      }
     >
-      <View style={styles.dialog}>
-        <Text style={[styles.name, titleStyle]}>{prompt.title}</Text>
-        <TvNotice>{prompt.message}</TvNotice>
-        <TvButton title={cancelTitle} preferred onPress={onCancel} />
-        <TvButton title={prompt.acceptLabel} onPress={onAccept} />
-      </View>
-    </TVFocusGuideView>
+      <TvNotice>{prompt.message}</TvNotice>
+    </TvDialog>
   );
 }
 
@@ -1178,6 +1263,7 @@ const TvSourceField = forwardRef<
   ref,
 ) {
   const scale = useContext(TvTextScaleContext);
+  const { compact: compactFrame } = useContext(TvLayoutContext);
   const [editing, setEditing] = useState(false);
   const [session, setSession] = useState(0);
   const [preferButton, setPreferButton] = useState(false);
@@ -1254,7 +1340,7 @@ const TvSourceField = forwardRef<
         <TvButton
           title={value || label}
           marquee
-          style={styles.inputButton}
+          style={[styles.inputButton, compactFrame && styles.denseButton]}
           disabled={disabled}
           preferred={preferred || preferButton}
           onFocus={() => {
@@ -1272,30 +1358,77 @@ const TvSourceField = forwardRef<
 });
 
 const styles = StyleSheet.create({
-  root: { flex: 1, minWidth: 0, gap: 5 },
-  toolbar: { flexDirection: "row", gap: 3, alignItems: "center" },
+  root: { flex: 1, minWidth: 0, minHeight: 0, gap: 5 },
+  denseRoot: { gap: 4 },
+  pageHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 0,
+    marginBottom: 4,
+  },
+  pageTitle: { color: tvColors.text, fontWeight: "700" },
+  footerBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 0,
+    gap: 8,
+    borderTopWidth: 1,
+    borderColor: tvColors.subtleBorder,
+    paddingTop: 5,
+  },
+  quietButton: { paddingHorizontal: 12 },
+  saveAction: { paddingHorizontal: 16, backgroundColor: tvColors.panel },
+  toolbar: {
+    flexDirection: "row",
+    gap: 6,
+    alignItems: "center",
+    flexShrink: 0,
+  },
+  denseButton: { paddingHorizontal: 8, paddingVertical: 4, minHeight: 36 },
+  secondaryAction: {
+    borderColor: tvColors.subtleBorder,
+    backgroundColor: tvColors.panel,
+  },
+  updateOptionAction: { borderColor: "#36536b", backgroundColor: "#1a3044" },
+  primaryAction: {
+    borderColor: tvColors.border,
+    backgroundColor: tvColors.selected,
+  },
+  dialogAction: { backgroundColor: tvColors.sidebar },
+  optionScroll: { flex: 1, minHeight: 0 },
+  optionsActionGroup: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  optionsFooter: { justifyContent: "flex-end", flexWrap: "wrap" },
   categoryFilterBar: { flexGrow: 0 },
   categoryFilterContent: { flexDirection: "row", gap: 3, alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
-  viewport: { flex: 1, minHeight: 60 },
+  viewport: { flex: 1, minHeight: 0 },
   message: { flex: 1, justifyContent: "center", alignItems: "center", gap: 8 },
   progress: { flexDirection: "row", alignItems: "center", gap: 7 },
   secondary: { color: tvColors.secondary },
-  channel: { justifyContent: "center", paddingHorizontal: 10, borderRadius: 7 },
+  channel: {
+    justifyContent: "center",
+    paddingHorizontal: 11,
+    borderRadius: 10,
+  },
   channelContent: { flexDirection: "row", alignItems: "center", gap: 8 },
-  check: { fontSize: 20, color: tvColors.text },
+  check: {
+    fontSize: 18,
+    width: 24,
+    textAlign: "center",
+    color: tvColors.secondary,
+  },
   name: { color: tvColors.text, fontWeight: "500", flexShrink: 1 },
   status: { fontWeight: "600" },
   statusAvailable: { color: tvColors.accent },
   statusUnavailable: { color: tvColors.warning },
-  focused: { backgroundColor: tvColors.focus },
+  focused: { backgroundColor: tvColors.focus, borderColor: tvColors.focus },
   focusedText: { color: tvColors.ink, fontWeight: "600" },
-  focusedSecondary: { color: "#285153" },
-  optionContent: { gap: 10, paddingBottom: 10 },
+  focusedSecondary: { color: tvColors.focusSecondary },
+  optionContent: { gap: 10, paddingBottom: 10, width: "100%", maxWidth: 580 },
   field: { gap: 4 },
   inputButton: {
     borderWidth: 1,
-    borderColor: "rgba(234,243,244,0.3)",
+    borderColor: tvColors.border,
     minHeight: 34,
   },
   input: {
@@ -1307,11 +1440,4 @@ const styles = StyleSheet.create({
     borderColor: tvColors.accent,
     color: tvColors.text,
   },
-  overlay: {
-    ...StyleSheet.absoluteFill,
-    justifyContent: "center",
-    padding: 8,
-    backgroundColor: "rgba(6,14,19,0.96)",
-  },
-  dialog: { gap: 10 },
 });

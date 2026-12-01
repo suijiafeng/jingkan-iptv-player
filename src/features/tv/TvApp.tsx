@@ -6,7 +6,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TVFocusGuideView,
   View,
   useTVEventHandler,
   useWindowDimensions,
@@ -32,8 +31,17 @@ import {
   type TvCatalog,
 } from "./tvCatalog";
 import { TvPlayer } from "./TvPlayer";
+import { TvPlaybackFailure, TvStartScreen } from "./TvStartScreen";
+import { channelTitle } from "../../domain/channelLabels";
 import { TvSettings, type TvSettingsHandle } from "./TvSettings";
-import { TvButton, TvTextScaleContext, tvColors } from "./TvUi";
+import {
+  TvButton,
+  TvDialog,
+  TvLayoutContext,
+  TvTextScaleContext,
+  tvColors,
+} from "./TvUi";
+import { getTvLayout, getTvPanelFrame } from "./tvLayout";
 import { adjustTvVolume } from "./tvAudio";
 import { useTvAvailability } from "./useTvAvailability";
 import { nextTvChannel, unavailableLast } from "./tvChannelOrder";
@@ -49,7 +57,7 @@ import {
 
 type Layer = "closed" | "channels" | "search" | "settings" | "exit";
 export default function TvApp() {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [repo, setRepo] = useState<Repository | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -590,6 +598,12 @@ export default function TvApp() {
     [repo],
   );
   const scale = preferences.fontSize === "large" ? 1.15 : 1;
+  const tvLayout = getTvLayout(width, height);
+  const panelFrame = getTvPanelFrame(
+    tvLayout,
+    !!playback,
+    layer === "settings",
+  );
   const noChannels = ready && channels.length === 0;
   const noSources = sources.length === 0;
   const enabledSources = sources.filter((source) => source.enabled);
@@ -597,7 +611,7 @@ export default function TvApp() {
     enabledSources.some((source) => source.channelCount > 0) &&
     enabledSources.every((source) => source.visibleChannelCount === 0);
 
-  return (
+  const screen = (
     <TvTextScaleContext.Provider value={scale}>
       <View style={styles.root}>
         <StatusBar hidden />
@@ -605,7 +619,7 @@ export default function TvApp() {
           <TvPlayer
             channel={playback}
             repository={repo}
-            overlayVisible={layer !== "closed"}
+            overlayVisible={layer !== "closed" || retryAvailable}
             retryKey={retryKey}
             sourcesRevision={revision}
             contentFit={preferences.contentFit}
@@ -617,65 +631,81 @@ export default function TvApp() {
           />
         )}
         {(!ready || error) && layer !== "settings" && layer !== "exit" ? (
-          <View style={styles.empty}>
-            {!error && <ActivityIndicator color={tvColors.accent} />}
-            <Text style={[styles.emptyTitle, { fontSize: 20 * scale }]}>
-              {error || "正在打开频道库…"}
-            </Text>
-            {!!error && (
+          <View
+            style={[
+              styles.empty,
+              { paddingHorizontal: tvLayout.x, paddingVertical: tvLayout.y },
+            ]}
+          >
+            <View
+              style={[
+                styles.welcomeCard,
+                tvLayout.compact && styles.compactWelcome,
+              ]}
+            >
+              <Text style={styles.welcomeBrand}>静看 TV</Text>
+              {!error && <ActivityIndicator color={tvColors.accent} />}
+              <Text style={[styles.emptyTitle, { fontSize: 20 * scale }]}>
+                {error || "正在打开频道库…"}
+              </Text>
+              {!!error && (
+                <TvButton
+                  compactAction
+                  title="重试"
+                  preferred
+                  style={styles.emptyButton}
+                  onPress={() => {
+                    setError("");
+                    if (repo) setRevision((value) => value + 1);
+                    else setBootAttempt((value) => value + 1);
+                  }}
+                />
+              )}
+            </View>
+          </View>
+        ) : noChannels && noSources && layer === "closed" ? (
+          <TvStartScreen onAdd={() => openSettings("add")} />
+        ) : noChannels && layer === "closed" ? (
+          <View
+            style={[
+              styles.empty,
+              { paddingHorizontal: tvLayout.x, paddingVertical: tvLayout.y },
+            ]}
+          >
+            <View
+              style={[
+                styles.welcomeCard,
+                tvLayout.compact && styles.compactWelcome,
+              ]}
+            >
+              <Text style={styles.welcomeBrand}>静看 TV</Text>
+              <Text style={[styles.emptyTitle, { fontSize: 29 * scale }]}>
+                {noSelectedChannels ? "尚未选择观看频道" : "没有可播放的频道"}
+              </Text>
+              <Text style={[styles.emptyHint, { fontSize: 16 * scale }]}>
+                {noSelectedChannels
+                  ? "在播放源中勾选频道。"
+                  : "请启用播放源，或刷新节目单。"}
+              </Text>
               <TvButton
-                title="重试"
+                compactAction
+                title="管理播放源"
                 preferred
                 style={styles.emptyButton}
-                onPress={() => {
-                  setError("");
-                  if (repo) setRevision((value) => value + 1);
-                  else setBootAttempt((value) => value + 1);
-                }}
+                onPress={() => openSettings("sources")}
               />
-            )}
-          </View>
-        ) : noChannels && layer === "closed" ? (
-          <View style={styles.empty}>
-            <Text style={[styles.emptyTitle, { fontSize: 23 * scale }]}>
-              {noSources
-                ? "尚未添加播放源"
-                : noSelectedChannels
-                  ? "尚未选择观看频道"
-                  : "没有可播放的频道"}
-            </Text>
-            {!noSources && (
-              <Text style={[styles.emptyHint, { fontSize: 13 * scale }]}>
-                {noSelectedChannels
-                  ? "在播放源中勾选频道"
-                  : "请启用播放源，或刷新节目单"}
-              </Text>
-            )}
-            <TvButton
-              title={noSources ? "添加播放源" : "管理播放源"}
-              preferred
-              style={styles.emptyButton}
-              onPress={() => openSettings(noSources ? "add" : "sources")}
-            />
+            </View>
           </View>
         ) : ready && layer === "closed" && playback && retryAvailable ? (
-          <View style={styles.retryActions}>
-            <TvButton
-              title="重试"
-              preferred
-              style={styles.retryButton}
-              onPress={() => {
-                setRetryAvailable(false);
-                setNotice("");
-                setRetryKey((value) => value + 1);
-              }}
-            />
-            <TvButton
-              title="选台"
-              style={styles.retryButton}
-              onPress={openChannels}
-            />
-          </View>
+          <TvPlaybackFailure
+            channel={channelTitle(playback.name).title}
+            onRetry={() => {
+              setRetryAvailable(false);
+              setNotice("");
+              setRetryKey((value) => value + 1);
+            }}
+            onChoose={openChannels}
+          />
         ) : ready && layer === "closed" ? (
           <Pressable
             accessibilityRole="button"
@@ -698,16 +728,14 @@ export default function TvApp() {
             layer === "search" ||
             layer === "settings") && (
             <View
+              testID="tv-screen-panel"
               style={[
                 styles.overlay,
                 {
-                  width:
-                    layer !== "settings"
-                      ? width / 2
-                      : Math.max(540, width * 0.6),
-                  maxWidth: width,
-                  backgroundColor:
-                    layer === "channels"
+                  ...panelFrame,
+                  backgroundColor: !playback
+                    ? tvColors.sidebar
+                    : layer === "channels"
                       ? "transparent"
                       : tvPanelBackground[preferences.background],
                 },
@@ -769,27 +797,20 @@ export default function TvApp() {
             </View>
           )}
         {layer === "exit" && (
-          <TVFocusGuideView
-            autoFocus
-            trapFocusUp
-            trapFocusDown
-            trapFocusLeft
-            trapFocusRight
-            style={styles.exitLayer}
-          >
-            <View style={styles.exitDialog} accessibilityViewIsModal>
-              <Text style={[styles.emptyTitle, { fontSize: 22 * scale }]}>
-                退出静看 TV？
-              </Text>
-              <View style={styles.exitActions}>
+          <TvDialog
+            title="退出静看 TV？"
+            actions={
+              <>
                 <TvButton
                   title="继续观看"
                   preferred
+                  compactAction
                   style={styles.exitButton}
                   onPress={() => setLayer("closed")}
                 />
                 <TvButton
                   title="退出应用"
+                  compactAction
                   style={styles.exitButton}
                   onPress={() => {
                     setLayer("closed");
@@ -797,12 +818,15 @@ export default function TvApp() {
                     BackHandler.exitApp();
                   }}
                 />
-              </View>
-            </View>
-          </TVFocusGuideView>
+              </>
+            }
+          />
         )}
         {!!notice && layer !== "exit" && (
-          <View pointerEvents="none" style={styles.toast}>
+          <View
+            pointerEvents="none"
+            style={[styles.toast, { top: tvLayout.y, left: tvLayout.x }]}
+          >
             <Text accessibilityLiveRegion="polite" style={styles.toastText}>
               {notice}
             </Text>
@@ -811,50 +835,69 @@ export default function TvApp() {
       </View>
     </TvTextScaleContext.Provider>
   );
+  return (
+    <TvLayoutContext.Provider value={tvLayout}>
+      {screen}
+    </TvLayoutContext.Provider>
+  );
 }
 const styles = StyleSheet.create({
-  retryActions: {
-    position: "absolute",
-    top: "62%",
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 10,
-  },
-  retryButton: { minWidth: 88 },
-  root: { flex: 1, backgroundColor: "#05090c" },
+  root: { flex: 1, backgroundColor: tvColors.background },
   fullscreenTarget: {
     ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
   },
-  overlay: { position: "absolute", top: 0, right: 0, bottom: 0 },
-  exitLayer: {
-    ...StyleSheet.absoluteFill,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.6)",
+  overlay: {
+    position: "absolute",
+    borderRadius: 14,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: tvColors.border,
   },
-  exitDialog: {
-    width: 380,
-    maxWidth: "90%",
-    backgroundColor: "#152830",
-    padding: 24,
-    borderRadius: 12,
-    gap: 16,
+  exitButton: {
+    minHeight: 42,
+    backgroundColor: tvColors.sidebar,
   },
-  exitActions: { flexDirection: "row", gap: 12, marginTop: 8 },
-  exitButton: { flex: 1, minHeight: 42 },
   empty: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     gap: 16,
   },
-  emptyTitle: { color: tvColors.text, fontWeight: "500", textAlign: "center" },
+  welcomeCard: {
+    width: 540,
+    maxWidth: "86%",
+    alignItems: "center",
+    gap: 13,
+    paddingHorizontal: 26,
+    paddingVertical: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: tvColors.border,
+    backgroundColor: tvColors.sidebar,
+  },
+  compactWelcome: { paddingVertical: 20, paddingHorizontal: 18 },
+  welcomeBrand: {
+    color: tvColors.accent,
+    fontSize: 17,
+    fontWeight: "700",
+    letterSpacing: 2,
+    backgroundColor: tvColors.selected,
+    overflow: "hidden",
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 13,
+    marginBottom: 4,
+  },
+  emptyTitle: { color: tvColors.text, fontWeight: "700", textAlign: "center" },
   emptyHint: { color: tvColors.secondary, textAlign: "center" },
-  emptyButton: { minWidth: 154, marginTop: 10 },
+  emptyButton: {
+    minWidth: 148,
+    alignSelf: "center",
+    marginTop: 8,
+    backgroundColor: tvColors.selected,
+  },
   toast: {
     position: "absolute",
     top: 16,

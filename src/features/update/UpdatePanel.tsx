@@ -288,6 +288,8 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                   : undefined
               }
               style={styles.compactAction}
+              compactAction
+              titleLines={2}
               preferred
               onPress={action}
             />
@@ -402,7 +404,14 @@ const styles = StyleSheet.create({
   versionFocusedText: { color: tvColors.ink },
   content: { gap: 12 },
   notes: { gap: 8 },
-  compactContent: { gap: 7 },
+  compactContent: {
+    gap: 10,
+    padding: 14,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: tvColors.subtleBorder,
+    backgroundColor: tvColors.panel,
+  },
   compactHeader: { gap: 5 },
   compactStatus: {
     flexDirection: "row",
@@ -411,9 +420,9 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   compactAction: {
-    alignSelf: "stretch",
-    minHeight: 34,
-    backgroundColor: "rgba(137,235,224,0.08)",
+    minHeight: 42,
+    borderColor: tvColors.border,
+    backgroundColor: tvColors.selected,
   },
   compactNotes: { gap: 3, paddingTop: 3 },
   current: { color: tvColors.accent },
