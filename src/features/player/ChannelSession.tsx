@@ -20,6 +20,7 @@ import { useEdgeAdjust } from "./edgeAdjust";
 import { useChannelSession } from "./useChannelSession";
 import type { FailoverView } from "./useSourceFailover";
 import { sessionStyles } from "./channelSessionStyles";
+import { shouldCloseWhenReturning } from "./playbackController";
 
 /** 长按后，频道名称在停靠画面上保留的时长。 */
 const MINI_TITLE_MS = 2500;
@@ -46,8 +47,8 @@ export interface SessionProps extends PlayerScreenProps {
   sourcesOpen: boolean;
   onSourcesOpenChange: (open: boolean) => void;
   mini: boolean;
-  /** 告知页面：返回时是否应停止，而不是停靠。 */
-  onPausedChange: (paused: boolean) => void;
+  /** 告知页面：返回时是否应关闭，而不是保留可恢复的会话。 */
+  onCloseWhenReturningChange: (paused: boolean) => void;
 }
 
 /** 单频道播放会话：持有控制器和原生播放尝试，并在竖屏、全屏和停靠布局中绘制画面及覆盖控件。 */
@@ -88,10 +89,13 @@ export function ChannelSession(props: SessionProps) {
     const timer = setTimeout(() => setMiniTitleShown(false), MINI_TITLE_MS);
     return () => clearTimeout(timer);
   }, [miniTitleShown]);
-  const paused = state.phase === "paused";
-  const docks = !!props.onMinimize && !paused;
-  const { onPausedChange } = props;
-  useEffect(() => onPausedChange(paused), [onPausedChange, paused]);
+  const closeWhenReturning = shouldCloseWhenReturning(state);
+  const docks = !!props.onMinimize && !closeWhenReturning;
+  const { onCloseWhenReturningChange } = props;
+  useEffect(
+    () => onCloseWhenReturningChange(closeWhenReturning),
+    [onCloseWhenReturningChange, closeWhenReturning],
+  );
   return (
     <View
       style={
@@ -282,7 +286,7 @@ export function ChannelSession(props: SessionProps) {
             </View>
             <View style={sessionStyles.portraitTopLeft}>
               {/* 与返回键一致：回到列表，播放停靠为浮窗，
-                  点击其中的 ✕ 才停止。暂停时没有继续观看的内容，
+                  点击其中的 ✕ 才停止。手动暂停后，
                   因此返回会直接停止。 */}
               <OverlayButton
                 label={t("返回频道列表")}
