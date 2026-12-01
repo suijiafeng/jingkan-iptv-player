@@ -46,6 +46,10 @@ export function parseDeclaredQuality(
 const IPTV_ORG_ID =
   /^([A-Za-z0-9][A-Za-z0-9-]*\.[a-z]{2})(?:@([A-Za-z0-9-]+))?$/;
 
+export function isIptvOrgId(tvgId: string | null | undefined): boolean {
+  return !!tvgId && IPTV_ORG_ID.test(tvgId);
+}
+
 export function qualityFromIptvOrgId(
   tvgId: string | null | undefined,
 ): DeclaredQuality | null {
@@ -90,7 +94,9 @@ type NameGroupFields = Pick<
 >;
 
 type ChannelIdentityFields = NameGroupFields &
-  Pick<ParsedChannel, "fromTxt" | "identityKey" | "tvgId">;
+  Pick<ParsedChannel, "fromTxt" | "identityKey" | "tvgId"> & {
+    streamUrl?: string;
+  };
 
 function sortedGroupParts(values: readonly string[] = []): string[] {
   return [...new Set(values.map(normalizedGroupPart).filter(Boolean))].sort();
@@ -119,6 +125,23 @@ const UNNAMED_CHANNELS = new Set([
   "unknown",
 ]);
 
+function canUseM3uNameGroup(row: ChannelIdentityFields): boolean {
+  if (
+    row.fromTxt ||
+    isIptvOrgId(row.tvgId) ||
+    UNNAMED_CHANNELS.has(normalizedGroupPart(row.name))
+  )
+    return false;
+  if (row.tvgId?.includes("@")) {
+    const suffix = row.tvgId.slice(row.tvgId.lastIndexOf("@") + 1);
+    if (suffix && !parseDeclaredQuality(suffix)) return false;
+  }
+  return (
+    row.identityKey.startsWith("url:") ||
+    (!!row.tvgId && row.identityKey === `id:${row.tvgId}`)
+  );
+}
+
 /** 同一来源有不同地址，或此前已合并且此次仍有有效线路，才使用名称键。 */
 export function m3uNameGroupKeys(
   sourceId: string,
@@ -128,21 +151,18 @@ export function m3uNameGroupKeys(
   const selected = new Set<string>();
   const firstIdentity = new Map<string, string>();
   for (const row of rows) {
-    if (
-      row.fromTxt ||
-      row.tvgId ||
-      !row.identityKey.startsWith("url:") ||
-      UNNAMED_CHANNELS.has(normalizedGroupPart(row.name))
-    )
-      continue;
+    if (!canUseM3uNameGroup(row)) continue;
     const key = m3uNameGroupKey(sourceId, row);
+    const routeIdentity = row.streamUrl
+      ? `url:${streamAddressKey(row.streamUrl)}`
+      : row.identityKey;
     const previous = firstIdentity.get(key);
     if (
       knownKeys?.has(key) ||
-      (previous !== undefined && previous !== row.identityKey)
+      (previous !== undefined && previous !== routeIdentity)
     )
       selected.add(key);
-    else if (previous === undefined) firstIdentity.set(key, row.identityKey);
+    else if (previous === undefined) firstIdentity.set(key, routeIdentity);
   }
   return selected;
 }
@@ -152,12 +172,15 @@ export function parsedChannelGroupKey(
   channel: ChannelIdentityFields,
   m3uKeys?: ReadonlySet<string>,
 ): string {
-  if (!channel.tvgId && channel.identityKey.startsWith("url:")) {
-    if (channel.fromTxt) return txtChannelGroupKey(sourceId, channel);
-    if (m3uKeys?.size) {
-      const key = m3uNameGroupKey(sourceId, channel);
-      if (m3uKeys.has(key)) return key;
-    }
+  if (
+    channel.fromTxt &&
+    !channel.tvgId &&
+    channel.identityKey.startsWith("url:")
+  )
+    return txtChannelGroupKey(sourceId, channel);
+  if (m3uKeys?.size && canUseM3uNameGroup(channel)) {
+    const key = m3uNameGroupKey(sourceId, channel);
+    if (m3uKeys.has(key)) return key;
   }
   return channelGroupKey(sourceId, channel.identityKey, channel.tvgId);
 }

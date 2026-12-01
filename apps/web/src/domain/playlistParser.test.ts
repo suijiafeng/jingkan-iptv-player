@@ -10,28 +10,65 @@ import {
 } from './playlistParser';
 import type { ChannelRecord, PlaylistSource } from '../types';
 
-test('merges M3U routes by reliable tvg-id, never by channel name alone', () => {
+test('merges M3U routes by verified iptv-org tvg-id or same-source station, never across dirty custom tvg-ids', () => {
   const m3u = `#EXTM3U
-#EXTINF:-1 tvg-id="Demo.cn" tvg-quality="720p" group-title="综合",示例频道
+#EXTINF:-1 tvg-id="Demo.cn@SD" tvg-quality="720p" group-title="综合",示例频道 SD
 https://example.com/live/demo-sd.m3u8
-#EXTINF:-1 tvg-id="Demo.cn" tvg-quality="1080p" group-title="综合",示例频道
+#EXTINF:-1 tvg-id="Demo.cn@HD" tvg-quality="1080p" group-title="综合",示例频道 HD
 https://example.com/live/demo-hd.m3u8
-#EXTINF:-1 group-title="综合",同名不同频道
-https://example.com/live/same-name-a.m3u8
-#EXTINF:-1 group-title="综合",同名不同频道
-https://example.com/live/same-name-b.m3u8
+#EXTINF:-1 tvg-id="CCTV-1" group-title="央视" tvg-country="CN",CCTV1
+https://example.com/live/cctv1-a.m3u8
+#EXTINF:-1 tvg-id="CCTV-1" group-title="央视" tvg-country="CN",CCTV1
+https://example.com/live/cctv1-b.m3u8
+#EXTINF:-1 group-title="综合",无ID多线路
+https://example.com/live/no-id-a.m3u8
+#EXTINF:-1 group-title="综合",无ID多线路
+https://example.com/live/no-id-b.m3u8
+#EXTINF:-1 group-title="地方",无ID多线路
+https://example.com/live/other-group.m3u8
+#EXTINF:-1 tvg-id="1" group-title="影视",浙江钱江
+https://example.com/live/zjqj.m3u8
+#EXTINF:-1 tvg-id="1" group-title="影视",电影_丧尸片
+https://example.com/live/zombie.m3u8
 `;
 
   const preview = parsePlaylistText(m3u);
   assert.equal(preview.format, 'm3u');
-  // Demo.cn merges into 1 channel with 2 routes; the two same-name channels without tvg-id stay separate
-  assert.equal(preview.channels.length, 3);
-  assert.equal(preview.channels[0].tvgId, 'Demo.cn');
+  assert.equal(preview.channels.length, 6);
+  assert.equal(preview.channels[0].tvgId, 'Demo.cn@SD');
   assert.equal(preview.channels[0].routes.length, 2);
   assert.equal(preview.channels[0].routes[0].quality, '720p');
   assert.equal(preview.channels[0].routes[1].quality, '1080p');
+  assert.equal(preview.channels[1].name, 'CCTV1');
+  assert.equal(preview.channels[1].routes.length, 2);
+  assert.equal(preview.channels[2].name, '无ID多线路');
+  assert.equal(preview.channels[2].group, '综合');
+  assert.equal(preview.channels[2].routes.length, 2);
+  assert.equal(preview.channels[3].group, '地方');
+  assert.equal(preview.channels[3].routes.length, 1);
+  assert.equal(preview.channels[4].name, '浙江钱江');
+  assert.equal(preview.channels[4].routes.length, 1);
+  assert.equal(preview.channels[5].name, '电影_丧尸片');
+  assert.equal(preview.channels[5].routes.length, 1);
+});
+
+test('merges TXT multi-route entries (repeated lines and # inline routes) within the same genre', () => {
+  const txt = `更新时间,#genre#
+2026-12-01 12:00,https://example.com/live/timestamp.m3u8
+央视频道,#genre#
+CCTV1,https://example.com/live/cctv1-1.m3u8$主线路
+CCTV1,https://example.com/live/cctv1-2.m3u8#https://example.com/live/cctv1-3.m3u8
+地方频道,#genre#
+CCTV1,https://example.com/live/regional.m3u8
+`;
+  const preview = parsePlaylistText(txt);
+  assert.equal(preview.format, 'txt');
+  assert.equal(preview.channels.length, 2);
+  assert.equal(preview.channels[0].name, 'CCTV1');
+  assert.equal(preview.channels[0].group, '央视');
+  assert.equal(preview.channels[0].routes.length, 3);
+  assert.equal(preview.channels[1].group, '地方频道');
   assert.equal(preview.channels[1].routes.length, 1);
-  assert.equal(preview.channels[2].routes.length, 1);
 });
 
 test('parses TXT format and preserves $ inside URLs with ? or # query/fragment tokens', () => {

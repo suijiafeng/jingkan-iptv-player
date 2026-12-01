@@ -163,3 +163,171 @@ test("TXT 和 M3U 均容忍绝对地址前多出的逗号，并保留地址中�
     "https://lists.example.org/,part.m3u8",
   );
 });
+
+test("非规范 tvg-id 的多线路按同源同分类同名归并，不串并共用脏 ID 的不同频道", async (context) => {
+  const { DatabaseSync } = require("node:sqlite");
+  const { Repository } = require("../src/data/channelRepository.ts");
+  const db = new DatabaseSync(":memory:");
+  context.after(() => db.close());
+  const sql = {
+    execAsync: async (query) => db.exec(query),
+    runAsync: async (query, args = []) => db.prepare(query).run(...args),
+    getFirstAsync: async (query, args = []) =>
+      db.prepare(query).get(...args) ?? null,
+    getAllAsync: async (query, args = []) => db.prepare(query).all(...args),
+    async withExclusiveTransactionAsync(operation) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        await operation(sql);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+  let seq = 0;
+  const repo = new Repository(sql, {
+    makeId: () => String(++seq),
+    now: () => ++seq,
+  });
+  await repo.initialize();
+
+  const m3u = `#EXTM3U
+#EXTINF:-1 tvg-id="CCTV-1" group-title="央视频道" tvg-country="CN",CCTV1
+https://example.com/cctv1-a.m3u8
+#EXTINF:-1 tvg-id="CCTV-1" group-title="央视频道" tvg-country="CN",CCTV1
+https://example.com/cctv1-b.m3u8
+#EXTINF:-1 tvg-id="1" group-title="电影剧场",浙江钱江
+https://example.com/zjqj-a.m3u8
+#EXTINF:-1 tvg-id="1" group-title="电影剧场",浙江钱江
+https://example.com/zjqj-b.m3u8
+#EXTINF:-1 tvg-id="1" group-title="电影剧场",电影_丧尸片
+https://example.com/zombie-a.m3u8
+#EXTINF:-1 tvg-id="1" group-title="电影剧场",电影_刘德华
+https://example.com/ldh-a.m3u8
+#EXTINF:-1 tvg-id="Local@East" group-title="地方",地方台
+https://example.com/east.m3u8
+#EXTINF:-1 tvg-id="Local@West" group-title="地方",地方台
+https://example.com/west.m3u8`;
+
+  const preview = await parseM3U(m3u);
+  const draft = sourceDraftChannels("src-1", preview.channels);
+  assert.equal(draft.length, 6);
+
+  const source = await repo.importSource({
+    name: "聚合 M3U",
+    kind: "file",
+    location: "playlist.m3u",
+    preview,
+    content: m3u,
+  });
+  assert.equal(source.channelCount, 6);
+  assert.equal(source.addressCount, 8);
+
+  const channels = await repo.listChannels({ sourceId: source.id });
+  assert.equal(channels.length, 6);
+  const cctv1 = channels.find((row) => row.name === "CCTV1");
+  const zjqj = channels.find((row) => row.name === "浙江钱江");
+  const zombie = channels.find((row) => row.name === "电影_丧尸片");
+  assert.equal((await repo.listChannelSources(cctv1.groupKey)).length, 2);
+  assert.equal((await repo.listChannelSources(zjqj.groupKey)).length, 2);
+  assert.equal((await repo.listChannelSources(zombie.groupKey)).length, 1);
+  assert.notEqual(zjqj.groupKey, zombie.groupKey);
+
+  // 收藏与备份恢复后，刷新为单条非规范 tvg-id 线路仍保持原归并身份，再扩回多线路也不丢状态
+  await repo.toggleFavorite(cctv1.id);
+  await repo.recordRecent(cctv1.id);
+  const exported = await repo.exportBackup();
+  await repo.clearAll();
+  await repo.restoreBackup(exported);
+  assert.equal((await repo.listFavorites()).length, 1);
+  await repo.recordRecent((await repo.listFavorites())[0].id);
+
+  const singleM3u = `#EXTM3U
+#EXTINF:-1 tvg-id="CCTV-1" group-title="央视频道" tvg-country="CN",CCTV1
+https://example.com/cctv1-new.m3u8`;
+  const currentSource = await repo.getSource(source.id);
+  const afterSingle = await repo.refreshSource(
+    source.id,
+    currentSource.revision,
+    await parseM3U(singleM3u),
+    { content: singleM3u },
+  );
+  assert.equal((await repo.listFavorites())[0].groupKey, cctv1.groupKey);
+  assert.equal((await repo.listRecent())[0].groupKey, cctv1.groupKey);
+  const reExported = await repo.exportBackup();
+  await repo.restoreBackup(reExported);
+  assert.equal((await repo.listFavorites())[0].groupKey, cctv1.groupKey);
+
+  // 模拟从单线路非规范 tvg-id 首次扩容为多线路，继承收藏、最近观看和隐藏状态
+  const singleInitM3u = `#EXTM3U
+#EXTINF:-1 tvg-id="CCTV-3" group-title="央视频道" tvg-country="CN",CCTV3
+https://example.com/cctv3-1.m3u8
+#EXTINF:-1 tvg-id="CCTV-5" group-title="央视频道",CCTV5
+https://example.com/cctv5-1.m3u8`;
+  const s2 = await repo.importSource({
+    name: "扩容测试",
+    kind: "file",
+    location: "expand.m3u",
+    preview: await parseM3U(singleInitM3u),
+    content: singleInitM3u,
+  });
+  const [c3, c5] = await repo.listChannels({ sourceId: s2.id });
+  await repo.toggleFavorite(c3.id);
+  await repo.recordRecent(c3.id);
+  const s2Edited = await repo.saveSourceEdit(s2.id, {
+    name: s2.name,
+    expectedRevision: s2.revision,
+    hiddenGroupKeys: [c5.groupKey],
+  });
+  const expandedM3u = `#EXTM3U
+#EXTINF:-1 tvg-id="CCTV-3" group-title="央视频道" tvg-country="CN",CCTV3
+https://example.com/cctv3-1.m3u8
+#EXTINF:-1 tvg-id="CCTV-3" group-title="央视频道" tvg-country="CN",CCTV3
+https://example.com/cctv3-2.m3u8
+#EXTINF:-1 tvg-id="CCTV-5" group-title="央视频道",CCTV5
+https://example.com/cctv5-1.m3u8
+#EXTINF:-1 tvg-id="CCTV-5" group-title="央视频道",CCTV5
+https://example.com/cctv5-2.m3u8`;
+  await repo.refreshSource(
+    s2.id,
+    s2Edited.revision,
+    await parseM3U(expandedM3u),
+    { content: expandedM3u },
+  );
+  const visibleS2 = await repo.listChannels({ sourceId: s2.id });
+  assert.deepEqual(
+    visibleS2.map((row) => row.name),
+    ["CCTV3"],
+  );
+  assert.equal(visibleS2[0].favorite, true);
+  assert.equal(
+    (await repo.listChannelSources(visibleS2[0].groupKey)).length,
+    2,
+  );
+
+  // 验证 v16 旧库中散落的带非规范 tvg-id 的 url:* 行在升级到 v17 后自动合并
+  db.prepare(
+    "UPDATE channels SET groupKey = identityKey WHERE sourceId = ?",
+  ).run(afterSingle.id);
+  await repo.refreshSource(
+    afterSingle.id,
+    afterSingle.revision,
+    await parseM3U(m3u),
+    { content: m3u },
+  );
+  db.prepare(
+    "UPDATE channels SET groupKey = identityKey WHERE sourceId = ? AND name = 'CCTV1'",
+  ).run(afterSingle.id);
+  db.exec("PRAGMA user_version = 16");
+  await repo.initialize();
+  const migratedCctv1 = (
+    await repo.listChannels({ sourceId: afterSingle.id })
+  ).filter((row) => row.name === "CCTV1");
+  assert.equal(migratedCctv1.length, 1);
+  assert.equal(
+    (await repo.listChannelSources(migratedCctv1[0].groupKey)).length,
+    2,
+  );
+});

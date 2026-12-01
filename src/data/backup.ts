@@ -2,6 +2,7 @@ import { t } from "../i18n/core";
 import { normalizeRemoteUrl } from "../domain/url";
 import {
   channelGroupKey,
+  isIptvOrgId,
   m3uNameGroupKeys,
   txtChannelGroupKey,
 } from "../domain/channelSources";
@@ -194,8 +195,10 @@ export function parseBackup(text: string): LocalBackup {
       const countries = string(row.countries, true);
       const languages = string(row.languages, true);
       if (groupKey !== channelGroupKey(sourceId, identityKey, tvgId)) {
-        if (tvgId || !identityKey.startsWith("url:")) throw new BackupError();
-        if (groupKey !== txtChannelGroupKey(sourceId, { name, groupName })) {
+        if (isIptvOrgId(tvgId)) throw new BackupError();
+        if (groupKey === txtChannelGroupKey(sourceId, { name, groupName })) {
+          if (tvgId || !identityKey.startsWith("url:")) throw new BackupError();
+        } else {
           // 合并过的频道在导出时可能只剩一条线路，仍须校验完整的身份键。
           const route = {
             name,

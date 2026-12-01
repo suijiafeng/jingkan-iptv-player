@@ -2,6 +2,7 @@ import { splitGroups, UNGROUPED } from "../../domain/channelLabels";
 import {
   m3uNameGroupKeys,
   parsedChannelGroupKey,
+  streamAddressKey,
 } from "../../domain/channelSources";
 import type { ParsedChannel } from "../../domain/types";
 
@@ -60,17 +61,35 @@ export function refreshDraftVisibility(
 ): ReadonlySet<string> {
   if (!hidden.size) return hidden;
   const oldByRoute = new Map<string, string>();
+  const oldByUrl = new Map<string, string | null>();
   for (const channel of previous)
-    for (const route of channel.variants)
+    for (const route of channel.variants) {
       oldByRoute.set(route.identityKey, channel.groupKey);
+      if (route.streamUrl) {
+        const urlKey = streamAddressKey(route.streamUrl);
+        const prior = oldByUrl.get(urlKey);
+        oldByUrl.set(
+          urlKey,
+          prior === undefined || prior === channel.groupKey
+            ? channel.groupKey
+            : null,
+        );
+      }
+    }
   const next = new Set(hidden);
   const moved = new Set<string>();
+  const movedUrls = new Set<string>();
   const updatedKeys = new Set(updated.map((channel) => channel.groupKey));
   for (const channel of updated) {
     const parents = new Set<string>();
     let changed = false;
     for (const route of channel.variants) {
-      const key = oldByRoute.get(route.identityKey);
+      const urlKey = route.streamUrl
+        ? streamAddressKey(route.streamUrl)
+        : undefined;
+      const key =
+        oldByRoute.get(route.identityKey) ??
+        (urlKey ? (oldByUrl.get(urlKey) ?? undefined) : undefined);
       if (key === undefined) continue;
       if (
         !/^(?:txt|m3u):/u.test(key) &&
@@ -80,6 +99,7 @@ export function refreshDraftVisibility(
       parents.add(key);
       if (key !== channel.groupKey) {
         moved.add(route.identityKey);
+        if (urlKey) movedUrls.add(urlKey);
         changed = true;
       }
     }
@@ -92,7 +112,11 @@ export function refreshDraftVisibility(
   for (const channel of previous) {
     if (
       !updatedKeys.has(channel.groupKey) &&
-      channel.variants.every((row) => moved.has(row.identityKey))
+      channel.variants.every(
+        (row) =>
+          moved.has(row.identityKey) ||
+          (!!row.streamUrl && movedUrls.has(streamAddressKey(row.streamUrl))),
+      )
     )
       next.delete(channel.groupKey);
   }

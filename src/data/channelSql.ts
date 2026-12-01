@@ -14,6 +14,7 @@ import {
   normalizeLanguages,
 } from "../domain/channelFacets";
 import {
+  m3uNameGroupKey,
   m3uNameGroupKeys,
   parsedChannelGroupKey,
 } from "../domain/channelSources";
@@ -306,10 +307,34 @@ export async function upsertChannels(
     id: string;
     identityKey: string;
     groupKey: string;
-  }>("SELECT id, identityKey, groupKey FROM channels WHERE sourceId = ?", [
-    sourceId,
-  ]);
+    name: string;
+    groupName: string;
+    countries: string;
+    languages: string;
+  }>(
+    "SELECT id, identityKey, groupKey, name, groupName, countries, languages FROM channels WHERE sourceId = ?",
+    [sourceId],
+  );
   const identities = new Map(existing.map((row) => [row.identityKey, row]));
+  const incomingIdentities = new Set(
+    preview.channels.map((row) => row.identityKey),
+  );
+  const retiredByStation = new Map<
+    string,
+    { id: string; groupKey: string }[]
+  >();
+  for (const row of existing) {
+    if (incomingIdentities.has(row.identityKey)) continue;
+    const stationKey = m3uNameGroupKey(sourceId, {
+      name: row.name,
+      groupName: row.groupName,
+      countries: normalizeCountries(row.countries),
+      languages: normalizeLanguages(row.languages),
+    });
+    const list = retiredByStation.get(stationKey);
+    if (list) list.push(row);
+    else retiredByStation.set(stationKey, [row]);
+  }
   const m3uKeys = m3uNameGroupKeys(
     sourceId,
     preview.channels,
@@ -327,6 +352,7 @@ export async function upsertChannels(
     const params: SqlValue[] = [];
     batch.forEach((channel, offset) => {
       const previous = identities.get(channel.identityKey);
+      const rowId = previous?.id ?? makeId();
       const groupKey = parsedChannelGroupKey(sourceId, channel, m3uKeys);
       if (
         previous &&
@@ -340,9 +366,22 @@ export async function upsertChannels(
           newKey: groupKey,
         });
         if (previous.groupKey !== groupKey) changedGroups.add(groupKey);
+      } else if (!previous && groupKey.startsWith("m3u:")) {
+        const retired = retiredByStation.get(groupKey);
+        if (retired) {
+          retiredByStation.delete(groupKey);
+          for (const old of retired) {
+            existingGroups.push({
+              id: rowId,
+              oldKey: old.groupKey,
+              newKey: groupKey,
+            });
+            if (old.groupKey !== groupKey) changedGroups.add(groupKey);
+          }
+        }
       }
       params.push(
-        previous?.id ?? makeId(),
+        rowId,
         sourceId,
         channel.identityKey,
         groupKey,

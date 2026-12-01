@@ -18,7 +18,8 @@ interface LegacyRoute {
   id: string;
   identityKey: string;
   groupKey: string;
-  tvgId: null;
+  tvgId: string | null;
+  streamUrl: string;
   name: string;
   groupName: string;
   countries: string;
@@ -54,7 +55,7 @@ export async function migrateLegacyM3uGroups(tx: SqlExecutor): Promise<void> {
           c.languages <> '' OR c.qualityLabel IS NOT NULL)
      ) AS hasM3uMetadata FROM sources s
      WHERE EXISTS(SELECT 1 FROM channels c WHERE c.sourceId = s.id AND
-       ((c.tvgId IS NULL AND c.groupKey = c.identityKey) OR c.groupName = '更新时间'))`,
+       ((c.groupKey = c.identityKey AND c.groupKey GLOB 'url:*') OR c.groupName = '更新时间'))`,
   );
   for (const source of sources) {
     if (!(await isM3uSource(tx, source))) continue;
@@ -68,8 +69,8 @@ export async function migrateLegacyM3uGroups(tx: SqlExecutor): Promise<void> {
           notice.id,
         ]);
     const routes = await tx.getAllAsync<LegacyRoute>(
-      `SELECT id, identityKey, groupKey, tvgId, name, groupName, countries, languages, active
-       FROM channels WHERE sourceId = ? AND tvgId IS NULL AND identityKey = ('url:' || streamUrl)
+      `SELECT id, identityKey, groupKey, tvgId, streamUrl, name, groupName, countries, languages, active
+       FROM channels WHERE sourceId = ? AND groupKey NOT LIKE 'txt:%' AND groupKey NOT LIKE 'iptv:%'
          AND (groupKey = identityKey OR groupKey LIKE 'm3u:%')`,
       [source.id],
     );

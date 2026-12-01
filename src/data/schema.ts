@@ -11,7 +11,7 @@ import { migrateLegacyTxtGroups } from "./txtGroupMigration";
 import { migrateLegacyM3uGroups } from "./m3uGroupMigration";
 import { MIRROR_SCHEMA, rebuildMirrorGroups } from "./mirrorGroups";
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 /**
  * 在调用方的独占事务中，将任意较旧 user_version 的数据库升级至
@@ -79,6 +79,10 @@ export async function migrateSchema(tx: SqlExecutor): Promise<void> {
       await tx.execAsync(
         "ALTER TABLE channels ADD COLUMN lastPlaybackFailureAt INTEGER;",
       );
+  }
+  if (current < 17) {
+    if (current >= 13) await migrateLegacyM3uGroups(tx);
+    if (current >= 14) await rebuildMirrorGroups(tx);
   }
   await tx.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
 }

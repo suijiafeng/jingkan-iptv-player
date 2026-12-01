@@ -158,6 +158,101 @@ function parseExtinfHeader(headerContent: string): {
   return { attributes, channelTitle };
 }
 
+const IPTV_ORG_ID_PATTERN =
+  /^([A-Za-z0-9][A-Za-z0-9-]*\.[a-z]{2})(?:@([A-Za-z0-9-]+))?$/;
+const ALTERNATIVE_ROUTE_SEPARATOR = /#,?(?=[a-z][a-z0-9+.-]*:\/\/)/i;
+const UPDATE_TIMESTAMP_PATTERN =
+  /^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{8})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?(?:\s*[（(]北京时间[）)])?$/u;
+const PLACEHOLDER_CHANNEL_NAME =
+  /^(?:未命名频道(?:\s+\d+)?|未命名|unnamed channel|untitled|unknown)?$/iu;
+
+function isDeclaredQualityToken(rawToken?: string): boolean {
+  const normalized = (rawToken ?? '').trim().toUpperCase();
+  if (!normalized) return false;
+  if (
+    normalized === 'LOW' ||
+    normalized === 'SD' ||
+    normalized === 'HD' ||
+    normalized === 'FHD' ||
+    normalized === 'UHD' ||
+    normalized === '4K' ||
+    normalized === '8K'
+  ) {
+    return true;
+  }
+  const heightMatch = /^(\d{3,4})P$/.exec(normalized);
+  if (!heightMatch) return false;
+  const height = Number(heightMatch[1]);
+  return height >= 144 && height <= 4320;
+}
+
+/**
+ * Returns a canonical lowercase iptv-org identifier (stripping declared `@quality` suffixes
+ * while keeping regional/feed `@` suffixes), or undefined for custom/unverified tvg-ids.
+ */
+export function canonicalIptvOrgTvgId(tvgId?: string): string | undefined {
+  const trimmed = tvgId?.trim();
+  if (!trimmed) return undefined;
+  const match = IPTV_ORG_ID_PATTERN.exec(trimmed);
+  if (!match) return undefined;
+  const baseId = match[2] && isDeclaredQualityToken(match[2]) ? match[1] : trimmed;
+  return baseId.toLowerCase();
+}
+
+function splitPlaylistRoutes(rawValue: string): string[] {
+  return rawValue.split(ALTERNATIVE_ROUTE_SEPARATOR).map((route) => {
+    const trimmed = route.trim().replace(/^,\s*(?=[a-z][a-z0-9+.-]*:\/\/)/i, '');
+    return trimmed.endsWith('#') && trimmed.indexOf('#') === trimmed.length - 1
+      ? trimmed.slice(0, -1)
+      : trimmed;
+  });
+}
+
+function isPlaylistUpdateTimestamp(group: string, name: string): boolean {
+  return group === '更新时间' && UPDATE_TIMESTAMP_PATTERN.test(name.trim());
+}
+
+function normalizeIdentityPart(value: string): string {
+  return value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
+}
+
+function sortedIdentityTokens(raw?: string): string[] {
+  if (!raw) return [];
+  return Array.from(
+    new Set(
+      raw
+        .split(/[;；]/u)
+        .map(normalizeIdentityPart)
+        .filter(Boolean)
+    )
+  ).sort();
+}
+
+function localStationGroupKey(
+  item: RawPlaylistItem,
+  format: 'm3u' | 'txt'
+): string | undefined {
+  const normalizedName = normalizeIdentityPart(item.name);
+  if (PLACEHOLDER_CHANNEL_NAME.test(normalizedName)) return undefined;
+
+  if (format === 'txt') {
+    return `txt:${JSON.stringify([normalizeIdentityPart(item.group), normalizedName])}`;
+  }
+
+  if (canonicalIptvOrgTvgId(item.tvgId)) return undefined;
+  if (item.tvgId?.includes('@')) {
+    const suffix = item.tvgId.slice(item.tvgId.lastIndexOf('@') + 1);
+    if (suffix && !isDeclaredQualityToken(suffix)) return undefined;
+  }
+
+  return `m3u:${JSON.stringify([
+    sortedIdentityTokens(item.group).join(';'),
+    normalizedName,
+    sortedIdentityTokens(item.country),
+    sortedIdentityTokens(item.language),
+  ])}`;
+}
+
 /**
  * Splits a TXT stream entry into URL and optional `$线路名` label.
  * Addresses containing `?` or `#` are preserved completely so authentication tokens are never truncated.
@@ -197,7 +292,7 @@ function assertEntryCountWithinLimit(entryCount: number): void {
 
 function parseM3uLines(lines: string[]): FormatParseOutcome {
   const items: RawPlaylistItem[] = [];
-  let pendingMeta: PendingExtinfMetadata | null = null;
+  let pendingMeta: PendingExtinfMetadata | 'timestamp' | null = null;
   let activeExtGroup: string | undefined;
   let rawEntryCount = 0;
   let skippedInvalidUrls = 0;
@@ -208,7 +303,7 @@ function parseM3uLines(lines: string[]): FormatParseOutcome {
 
     if (trimmedLine.startsWith('#EXTGRP:')) {
       activeExtGroup = trimmedLine.slice('#EXTGRP:'.length).trim();
-      if (pendingMeta && activeExtGroup) {
+      if (pendingMeta && pendingMeta !== 'timestamp' && activeExtGroup) {
         pendingMeta.group = normalizeCategoryGroup(activeExtGroup);
       }
       continue;
@@ -218,10 +313,18 @@ function parseM3uLines(lines: string[]): FormatParseOutcome {
       const { attributes, channelTitle } = parseExtinfHeader(
         trimmedLine.slice('#EXTINF:'.length)
       );
+      const resolvedName = channelTitle || attributes['tvg-name'] || '';
+      const resolvedGroup = normalizeCategoryGroup(
+        attributes['group-title'] || activeExtGroup
+      );
+      if (isPlaylistUpdateTimestamp(resolvedGroup, resolvedName)) {
+        pendingMeta = 'timestamp';
+        continue;
+      }
       pendingMeta = {
         tvgId: attributes['tvg-id'] || attributes['channel-id'] || undefined,
-        name: channelTitle || attributes['tvg-name'] || '',
-        group: normalizeCategoryGroup(attributes['group-title'] || activeExtGroup),
+        name: resolvedName,
+        group: resolvedGroup,
         country: attributes['tvg-country']?.toUpperCase() || undefined,
         language: attributes['tvg-language']?.toLowerCase() || undefined,
         quality:
@@ -236,27 +339,33 @@ function parseM3uLines(lines: string[]): FormatParseOutcome {
 
     if (trimmedLine.startsWith('#')) continue;
 
-    rawEntryCount += 1;
-    assertEntryCountWithinLimit(rawEntryCount);
-
-    const validation = validateExternalHttpUrl(trimmedLine);
-    if (!validation.valid || !validation.normalizedUrl) {
-      skippedInvalidUrls += 1;
+    if (pendingMeta === 'timestamp') {
       pendingMeta = null;
       continue;
     }
 
-    items.push({
-      tvgId: pendingMeta?.tvgId,
-      name: pendingMeta?.name?.trim() || `未命名频道 ${items.length + 1}`,
-      group: pendingMeta?.group ?? normalizeCategoryGroup(activeExtGroup),
-      country: pendingMeta?.country,
-      language: pendingMeta?.language,
-      quality: pendingMeta?.quality,
-      logo: pendingMeta?.logo ?? null,
-      routeLabel: pendingMeta?.routeLabel,
-      url: validation.normalizedUrl,
-    });
+    for (const candidateUrl of splitPlaylistRoutes(trimmedLine)) {
+      rawEntryCount += 1;
+      assertEntryCountWithinLimit(rawEntryCount);
+
+      const validation = validateExternalHttpUrl(candidateUrl);
+      if (!validation.valid || !validation.normalizedUrl) {
+        skippedInvalidUrls += 1;
+        continue;
+      }
+
+      items.push({
+        tvgId: pendingMeta?.tvgId,
+        name: pendingMeta?.name?.trim() || `未命名频道 ${items.length + 1}`,
+        group: pendingMeta?.group ?? normalizeCategoryGroup(activeExtGroup),
+        country: pendingMeta?.country,
+        language: pendingMeta?.language,
+        quality: pendingMeta?.quality,
+        logo: pendingMeta?.logo ?? null,
+        routeLabel: pendingMeta?.routeLabel,
+        url: validation.normalizedUrl,
+      });
+    }
     pendingMeta = null;
   }
 
@@ -281,6 +390,13 @@ function parseTxtLines(lines: string[]): FormatParseOutcome {
       continue;
     }
 
+    if (
+      /^更新时间\s*[:：]/u.test(trimmedLine) &&
+      UPDATE_TIMESTAMP_PATTERN.test(trimmedLine.replace(/^更新时间\s*[:：]\s*/u, ''))
+    ) {
+      continue;
+    }
+
     const commaIndex = trimmedLine.indexOf(',');
     if (commaIndex <= 0) {
       skippedMalformedLines += 1;
@@ -300,23 +416,29 @@ function parseTxtLines(lines: string[]): FormatParseOutcome {
       continue;
     }
 
-    rawEntryCount += 1;
-    assertEntryCountWithinLimit(rawEntryCount);
-
-    const { url, label } = splitTxtUrlAndLabel(rightSide);
-    const validation = validateExternalHttpUrl(url);
-    if (!validation.valid || !validation.normalizedUrl) {
-      skippedInvalidUrls += 1;
+    if (isPlaylistUpdateTimestamp(activeGroup, channelTitle)) {
       continue;
     }
 
-    items.push({
-      name: channelTitle,
-      group: activeGroup,
-      quality: inferQualityFromText(`${channelTitle} ${label ?? ''}`),
-      routeLabel: label,
-      url: validation.normalizedUrl,
-    });
+    for (const routePart of splitPlaylistRoutes(rightSide)) {
+      rawEntryCount += 1;
+      assertEntryCountWithinLimit(rawEntryCount);
+
+      const { url, label } = splitTxtUrlAndLabel(routePart);
+      const validation = validateExternalHttpUrl(url);
+      if (!validation.valid || !validation.normalizedUrl) {
+        skippedInvalidUrls += 1;
+        continue;
+      }
+
+      items.push({
+        name: channelTitle,
+        group: activeGroup,
+        quality: inferQualityFromText(`${channelTitle} ${label ?? ''}`),
+        routeLabel: label,
+        url: validation.normalizedUrl,
+      });
+    }
   }
 
   return {
@@ -328,22 +450,26 @@ function parseTxtLines(lines: string[]): FormatParseOutcome {
 }
 
 /**
- * Merges parsed items into channels strictly by reliable `tvg-id` or identical stream URL.
- * Never merges two distinct stream URLs solely because their channel names match.
+ * Merges parsed items into channels by verified iptv-org `tvg-id`, same-source station identity
+ * (matching group, name, and declared facets), or identical stream URL.
  */
 function mergeRawItemsIntoChannels(
   items: RawPlaylistItem[],
+  format: 'm3u' | 'txt',
   autoCompleteLanguage: boolean
 ): ParsedChannelEntry[] {
   const mergedChannels: ParsedChannelEntry[] = [];
-  const channelByTvgId = new Map<string, ParsedChannelEntry>();
+  const channelByIptvId = new Map<string, ParsedChannelEntry>();
+  const channelByStationKey = new Map<string, ParsedChannelEntry>();
   const channelByExactUrl = new Map<string, ParsedChannelEntry>();
   let uniqueEntrySequence = 0;
 
   for (const item of items) {
-    const normalizedTvgId = item.tvgId?.trim().toLowerCase();
+    const canonicalIptvId = canonicalIptvOrgTvgId(item.tvgId);
+    const stationKey = canonicalIptvId ? undefined : localStationGroupKey(item, format);
     const existingChannel =
-      (normalizedTvgId ? channelByTvgId.get(normalizedTvgId) : undefined) ??
+      (canonicalIptvId ? channelByIptvId.get(canonicalIptvId) : undefined) ??
+      (stationKey ? channelByStationKey.get(stationKey) : undefined) ??
       channelByExactUrl.get(item.url);
 
     const inferredMetadata = autoCompleteLanguage
@@ -374,13 +500,16 @@ function mergeRawItemsIntoChannels(
       if (existingChannel.group === '未分组' && item.group !== '未分组') {
         existingChannel.group = item.group;
       }
+      if (stationKey && !channelByStationKey.has(stationKey)) {
+        channelByStationKey.set(stationKey, existingChannel);
+      }
       channelByExactUrl.set(item.url, existingChannel);
       continue;
     }
 
     uniqueEntrySequence += 1;
-    const identityKey = normalizedTvgId
-      ? `tvg:${normalizedTvgId}`
+    const identityKey = canonicalIptvId
+      ? `tvg:${canonicalIptvId}`
       : `entry:${uniqueEntrySequence}:${item.url}`;
 
     const createdChannel: ParsedChannelEntry = {
@@ -402,8 +531,11 @@ function mergeRawItemsIntoChannels(
     };
 
     mergedChannels.push(createdChannel);
-    if (normalizedTvgId) {
-      channelByTvgId.set(normalizedTvgId, createdChannel);
+    if (canonicalIptvId) {
+      channelByIptvId.set(canonicalIptvId, createdChannel);
+    }
+    if (stationKey) {
+      channelByStationKey.set(stationKey, createdChannel);
     }
     channelByExactUrl.set(item.url, createdChannel);
   }
@@ -454,7 +586,12 @@ export function parsePlaylistText(
     );
   }
 
-  const mergedChannels = mergeRawItemsIntoChannels(outcome.items, autoCompleteLanguage);
+  const format: 'm3u' | 'txt' = isM3uFormat ? 'm3u' : 'txt';
+  const mergedChannels = mergeRawItemsIntoChannels(
+    outcome.items,
+    format,
+    autoCompleteLanguage
+  );
   const distinctGroups = new Set<string>();
   let totalRoutes = 0;
 
@@ -493,14 +630,15 @@ export function buildChannelsForSource(
   preview: ParsedPlaylistPreview
 ): ChannelRecord[] {
   return preview.channels.map((entry, channelIndex) => {
-    const channelId = entry.tvgId
-      ? `ch_${sourceId}_${entry.tvgId.toLowerCase().replace(/[^a-z0-9._-]/g, '_')}_${channelIndex}`
+    const canonicalIptvId = canonicalIptvOrgTvgId(entry.tvgId);
+    const channelId = canonicalIptvId
+      ? `ch_${sourceId}_${canonicalIptvId.replace(/[^a-z0-9._-]/g, '_')}_${channelIndex}`
       : `ch_${sourceId}_${channelIndex}`;
 
     return {
       id: channelId,
-      identityKey: entry.tvgId
-        ? `tvg:${entry.tvgId.toLowerCase()}`
+      identityKey: canonicalIptvId
+        ? `tvg:${canonicalIptvId}`
         : `src:${sourceId}:${channelIndex}:${entry.routes[0]?.url ?? ''}`,
       tvgId: entry.tvgId,
       name: entry.name,
@@ -540,9 +678,9 @@ export function mergeEnabledChannels(
     );
     if (enabledRoutes.length === 0) continue;
 
-    const normalizedTvgId = channel.tvgId?.trim().toLowerCase();
-    let existingChannel = normalizedTvgId
-      ? channelByTvgId.get(normalizedTvgId)
+    const canonicalIptvId = canonicalIptvOrgTvgId(channel.tvgId);
+    let existingChannel = canonicalIptvId
+      ? channelByTvgId.get(canonicalIptvId)
       : undefined;
 
     if (!existingChannel) {
@@ -581,8 +719,8 @@ export function mergeEnabledChannels(
     };
     mergedChannels.push(clonedChannel);
 
-    if (normalizedTvgId) {
-      channelByTvgId.set(normalizedTvgId, clonedChannel);
+    if (canonicalIptvId) {
+      channelByTvgId.set(canonicalIptvId, clonedChannel);
     }
     for (const route of clonedChannel.routes) {
       channelByUrl.set(route.url, clonedChannel);
