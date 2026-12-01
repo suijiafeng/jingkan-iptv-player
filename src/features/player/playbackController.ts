@@ -40,6 +40,8 @@ interface ControllerOptions {
   diagnostic?: PlaybackDiagnostic;
   hasFallback?: boolean;
   backgroundAllowed?: boolean;
+  /** 仅手机版：系统暂停正在播放的内容后，回到前台时尝试恢复。 */
+  recoverOnForeground?: boolean;
   remoteAllowed: boolean;
   mobileWarning: boolean;
   checkNetwork: () => Promise<ConnectionState>;
@@ -95,6 +97,9 @@ export class PlaybackController {
   private disposed = false;
   private pictureInPicture = false;
   private liveReconnects: number[] = [];
+  private outsideForeground = false;
+  private restoreOnForeground = false;
+  private foregroundStopAttempt: { id: number; until: number } | null = null;
 
   canContinueOutsideApp = () =>
     !!this.options.backgroundAllowed || this.pictureInPicture;
@@ -102,7 +107,7 @@ export class PlaybackController {
   setBackgroundAllowed(allowed: boolean) {
     this.options = { ...this.options, backgroundAllowed: allowed };
     if (!this.options.isAppActive() && !this.canContinueOutsideApp())
-      this.pause("background");
+      this.appStateChanged("background");
   }
 
   setPictureInPicture(id: number, enabled: boolean) {
@@ -160,7 +165,11 @@ export class PlaybackController {
     if (this.timeout !== undefined) clearTimeout(this.timeout);
     this.timeout = undefined;
   }
-  private stop(phase: PlaybackPhase, pauseReason?: PauseReason, played = false) {
+  private stop(
+    phase: PlaybackPhase,
+    pauseReason?: PauseReason,
+    played = false,
+  ) {
     this.pictureInPicture = false;
     ++this.generation;
     this.clearTimer();
@@ -208,6 +217,8 @@ export class PlaybackController {
     const newlyWarned = !this.options.mobileWarning && mobileWarning;
     this.options = { ...this.options, remoteAllowed, mobileWarning };
     if (!remoteAllowed) {
+      this.restoreOnForeground = false;
+      this.foregroundStopAttempt = null;
       if (revoked || this.snapshot.phase !== "blocked") this.stop("blocked");
     } else if (this.snapshot.phase === "blocked") {
       // 设置变更绝不会偷偷开始播放。
@@ -292,12 +303,58 @@ export class PlaybackController {
     );
   }
   pause(reason: PauseReason = "manual") {
+    if (reason !== "background") {
+      this.restoreOnForeground = false;
+      this.foregroundStopAttempt = null;
+    }
     this.stop(this.options.remoteAllowed ? "paused" : "blocked", reason);
   }
   appStateChanged(state: string) {
-    if (state !== "active" && !this.canContinueOutsideApp())
-      this.pause("background");
-    // 回到前台时刻意不自动恢复播放。
+    if (this.disposed) return;
+    if (!this.options.recoverOnForeground) {
+      if (state !== "active" && !this.canContinueOutsideApp())
+        this.pause("background");
+      return;
+    }
+    if (state !== "active") {
+      if (!this.outsideForeground) {
+        this.outsideForeground = true;
+        this.restoreOnForeground = activePhases.includes(this.snapshot.phase);
+        this.foregroundStopAttempt = null;
+      }
+      if (
+        !this.canContinueOutsideApp() &&
+        activePhases.includes(this.snapshot.phase)
+      )
+        this.pause("background");
+      return;
+    }
+    if (!this.outsideForeground) return;
+    this.outsideForeground = false;
+    const shouldRestore = this.restoreOnForeground;
+    this.restoreOnForeground = false;
+    if (!shouldRestore || !this.options.remoteAllowed) return;
+    if (this.retryAfterInterruption()) return;
+    const { attemptId } = this.snapshot;
+    if (attemptId !== null && activePhases.includes(this.snapshot.phase)) {
+      // 原生暂停可能在前台事件后才由适配层确认（400ms 去抖）。
+      this.foregroundStopAttempt = { id: attemptId, until: Date.now() + 1000 };
+    }
+  }
+
+  /** 只恢复系统中断或故障；用户暂停、流量确认和已结束节目不自动重启。 */
+  retryAfterInterruption(): boolean {
+    const { phase, pauseReason } = this.snapshot;
+    if (
+      !["offline", "timeout", "error"].includes(phase) &&
+      !(
+        phase === "paused" &&
+        (pauseReason === "background" || pauseReason === "interrupted")
+      )
+    )
+      return false;
+    void this.requestPlay();
+    return true;
   }
   networkChanged(network: ConnectionState) {
     if (this.disposed) return;
@@ -383,6 +440,8 @@ export class PlaybackController {
     const moved = this.lastMediaTime !== null && seconds !== this.lastMediaTime;
     this.lastMediaTime = seconds;
     if (moved) {
+      if (this.foregroundStopAttempt?.id === id)
+        this.foregroundStopAttempt = null;
       this.watchForStall(id);
       this.verifyPlayback(id);
     }
@@ -440,6 +499,14 @@ export class PlaybackController {
     if (this.startedAttempt === id) {
       // 如果用户已经要求暂停，就保留原来的暂停原因。
       if (this.snapshot.phase === "paused") return;
+      if (
+        this.foregroundStopAttempt?.id === id &&
+        Date.now() <= this.foregroundStopAttempt.until
+      ) {
+        this.foregroundStopAttempt = null;
+        void this.requestPlay();
+        return;
+      }
       this.clearTimer();
       // 保留本次尝试，让覆盖控件可以恢复同一个原生播放器
       // 无需重新连接媒体流。
@@ -454,6 +521,8 @@ export class PlaybackController {
   userPaused(id: number): boolean {
     if (!this.isCurrentAttempt(id) || this.startedAttempt !== id) return false;
     this.clearTimer();
+    this.restoreOnForeground = false;
+    this.foregroundStopAttempt = null;
     this.publish({ phase: "paused", attemptId: id, pauseReason: "manual" });
     return true;
   }
@@ -511,6 +580,15 @@ export function adjacentPlayableIndex<T>(
   )
     if (!skip(items[target])) return target;
   return null;
+}
+
+/** 系统暂停不应让返回键销毁本来可以恢复的会话。 */
+export function shouldCloseWhenReturning(state: PlaybackSnapshot): boolean {
+  return (
+    state.phase === "paused" &&
+    state.pauseReason !== "background" &&
+    state.pauseReason !== "interrupted"
+  );
 }
 
 export function backDestination(

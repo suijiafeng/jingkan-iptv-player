@@ -237,3 +237,116 @@ test("安卓视频补丁在视图延迟挂载与直播缓冲期间同步保持�
   assert.match(keepAwake, /override fun onPlayWhenReadyChanged/);
   assert.match(keepAwake, /Player\.STATE_BUFFERING/);
 });
+
+function createMobileLifecycle(
+  context,
+  backgroundAllowed,
+  recoverOnForeground = true,
+) {
+  let active = true;
+  const controller = new PlaybackController({
+    remoteAllowed: true,
+    mobileWarning: false,
+    backgroundAllowed,
+    recoverOnForeground,
+    checkNetwork: async () => connected,
+    isAppActive: () => active,
+    onStarted: () => {},
+  });
+  context.after(() => controller.dispose());
+  return {
+    controller,
+    appState(state) {
+      active = state === "active";
+      controller.appStateChanged(state);
+    },
+    async start() {
+      await controller.requestPlay();
+      const id = controller.getSnapshot().attemptId;
+      controller.nativeFirstFrame(id);
+      return id;
+    },
+  };
+}
+
+test("退到后台关闭播放时，回前台只重新连接一次，并忽略旧实例的事件", async (context) => {
+  const { controller, appState, start } = createMobileLifecycle(context, false);
+  const old = await start();
+  appState("inactive");
+  appState("background");
+  assert.deepEqual(controller.getSnapshot(), {
+    phase: "paused",
+    pauseReason: "background",
+    attemptId: null,
+  });
+  appState("active");
+  appState("active");
+  await Promise.resolve();
+  const next = controller.getSnapshot();
+  assert.equal(next.phase, "connecting");
+  assert.equal(next.attemptId, old + 2);
+  controller.nativeStopped(old);
+  controller.nativeFirstFrame(next.attemptId);
+  assert.equal(controller.getSnapshot().phase, "playing");
+});
+
+test("开启后台播放时保留健康的实例，系统中断时才重连", async (context) => {
+  const { controller, appState, start } = createMobileLifecycle(context, true);
+  const old = await start();
+  appState("background");
+  appState("active");
+  assert.equal(controller.getSnapshot().attemptId, old);
+  appState("background");
+  controller.nativeStopped(old);
+  assert.equal(controller.getSnapshot().pauseReason, "interrupted");
+  appState("active");
+  await Promise.resolve();
+  assert.equal(controller.getSnapshot().phase, "connecting");
+  assert.notEqual(controller.getSnapshot().attemptId, old);
+});
+
+test("原生停止事件晚于前台事件仍恢复，之后不会反复重连", async (context) => {
+  const { controller, appState, start } = createMobileLifecycle(context, true);
+  const old = await start();
+  appState("background");
+  appState("active");
+  controller.nativeStopped(old);
+  await Promise.resolve();
+  const next = controller.getSnapshot().attemptId;
+  assert.notEqual(next, old);
+  controller.nativeFirstFrame(next);
+  controller.nativeStopped(next);
+  assert.equal(controller.getSnapshot().pauseReason, "interrupted");
+});
+
+test("手动暂停不被后台或重新打开小窗覆盖，允许重试系统暂停", async (context) => {
+  const {
+    shouldCloseWhenReturning,
+  } = require("../src/features/player/playbackController.ts");
+  const { controller, appState, start } = createMobileLifecycle(context, false);
+  const old = await start();
+  assert.equal(controller.userPaused(old), true);
+  appState("background");
+  appState("active");
+  assert.equal(controller.getSnapshot().pauseReason, "manual");
+  assert.equal(shouldCloseWhenReturning(controller.getSnapshot()), true);
+  assert.equal(controller.retryAfterInterruption(), false);
+  const resumed = await start();
+  controller.nativeStopped(resumed);
+  assert.equal(shouldCloseWhenReturning(controller.getSnapshot()), false);
+  assert.equal(controller.retryAfterInterruption(), true);
+  await Promise.resolve();
+  assert.equal(controller.getSnapshot().phase, "connecting");
+});
+
+test("没有开启前台自动恢复的电视控制器维持原行为", async (context) => {
+  const { controller, appState, start } = createMobileLifecycle(
+    context,
+    false,
+    false,
+  );
+  await start();
+  appState("background");
+  appState("active");
+  assert.equal(controller.getSnapshot().pauseReason, "background");
+});

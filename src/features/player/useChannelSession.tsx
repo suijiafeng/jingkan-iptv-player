@@ -69,6 +69,7 @@ export function useChannelSession(props: SessionProps) {
         hasFallback: props.failover.hasFallback,
         remoteAllowed: props.remoteAllowed,
         backgroundAllowed: props.backgroundAllowed,
+        recoverOnForeground: true,
         mobileWarning: props.mobileWarning,
         checkNetwork: Network.getNetworkStateAsync,
         isAppActive: () => AppState.currentState === "active",
@@ -127,6 +128,13 @@ export function useChannelSession(props: SessionProps) {
   useEffect(() => {
     controller.setBackgroundAllowed(!!props.backgroundAllowed);
   }, [controller, props.backgroundAllowed]);
+  const wasMini = useRef(props.mini);
+  useEffect(() => {
+    const expanding = wasMini.current && !props.mini;
+    wasMini.current = props.mini;
+    if (expanding && AppState.currentState === "active")
+      controller.retryAfterInterruption();
+  }, [controller, props.mini]);
   // 未能出画面的已结束尝试只报告一次；故障切换逻辑
   // 由它决定当前频道是否还有值得尝试的其它地址。
   const { onFailure, onUserPlay, onStable } = props.failover;

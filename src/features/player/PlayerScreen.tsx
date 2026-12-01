@@ -140,8 +140,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
     props.onSelectSource,
   );
   const { onClose, onMinimize } = props;
-  // 由会话上报：暂停的播放器按返回时应关闭，而不是缩小停靠。
-  const [paused, setPaused] = useState(false);
+  // 由会话上报：手动暂停后按返回才关闭，不误关系统暂停的播放。
+  const [closeWhenReturning, setCloseWhenReturning] = useState(false);
   const handleBack = useCallback(() => {
     if (sourcesOpen) {
       setSourcesOpen(false);
@@ -150,10 +150,18 @@ export function PlayerScreen(props: PlayerScreenProps) {
     const destination = backDestination(fullscreen && sheetOpen, fullscreen);
     if (destination === "sheet") setSheetOpen(false);
     else if (destination === "fullscreen") setFullscreen(false);
-    else if (!mini && !paused && onMinimize) onMinimize();
+    else if (!mini && !closeWhenReturning && onMinimize) onMinimize();
     else onClose();
     return true;
-  }, [sourcesOpen, sheetOpen, fullscreen, mini, paused, onMinimize, onClose]);
+  }, [
+    sourcesOpen,
+    sheetOpen,
+    fullscreen,
+    mini,
+    closeWhenReturning,
+    onMinimize,
+    onClose,
+  ]);
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
@@ -223,7 +231,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
         sourcesOpen={sourcesOpen}
         onSourcesOpenChange={setSourcesOpen}
         mini={mini}
-        onPausedChange={setPaused}
+        onCloseWhenReturningChange={setCloseWhenReturning}
       />
       {!fullscreen && !mini && (
         <View style={screenStyles.inlineList} testID="player-channel-sheet">
