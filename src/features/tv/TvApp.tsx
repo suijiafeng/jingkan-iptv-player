@@ -31,7 +31,7 @@ import {
   type TvCatalog,
 } from "./tvCatalog";
 import { TvPlayer } from "./TvPlayer";
-import { TvPlaybackFailure, TvStartScreen } from "./TvStartScreen";
+import { TvPlaybackFailure, TvRoutePicker, TvStartScreen } from "./TvStartScreen";
 import { channelTitle } from "../../domain/channelLabels";
 import { TvSettings, type TvSettingsHandle } from "./TvSettings";
 import {
@@ -55,7 +55,7 @@ import {
   type TvPreferences,
 } from "./tvPreferences";
 
-type Layer = "closed" | "channels" | "search" | "settings" | "exit";
+type Layer = "closed" | "channels" | "search" | "settings" | "routes" | "exit";
 export default function TvApp() {
   const { width, height } = useWindowDimensions();
   const [repo, setRepo] = useState<Repository | null>(null);
@@ -73,6 +73,8 @@ export default function TvApp() {
   const [playback, setPlayback] = useState<Channel>();
   const [retryKey, setRetryKey] = useState(0);
   const [retryAvailable, setRetryAvailable] = useState(false);
+  const [routeAlternatives, setRouteAlternatives] = useState<Channel[]>([]);
+  const [manualRoute, setManualRoute] = useState<Channel>();
   const [layer, setLayerState] = useState<Layer>("closed");
   const [chooserSession, setChooserSession] = useState(0);
   const [focusSearch, setFocusSearch] = useState(false);
@@ -148,11 +150,14 @@ export default function TvApp() {
     ) {
       actualSource.current = undefined;
       setRetryAvailable(false);
+      setRouteAlternatives([]);
+      setManualRoute(undefined);
       setActualSourceId(next?.sourceId);
+      if (layerRef.current === "routes") setLayer("closed");
     }
     playbackRef.current = next;
     setPlayback(next);
-  }, []);
+  }, [setLayer]);
   const resetIdle = useCallback(() => {
     if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
     if (layerRef.current !== "channels" || AppState.currentState !== "active")
@@ -449,16 +454,20 @@ export default function TvApp() {
     return () => clearTimeout(timer);
   }, [notice]);
   const onRetryAvailable = useCallback(
-    (channel: Channel, available: boolean) => {
+    (channel: Channel, available: boolean, alternatives: Channel[]) => {
       const current = playbackRef.current;
       if (
         alive.current &&
         current &&
         sourceGroupKey(current) === sourceGroupKey(channel)
-      )
+      ) {
         setRetryAvailable(available);
+        setRouteAlternatives(alternatives);
+        if (!alternatives.length && layerRef.current === "routes")
+          setLayer("closed");
+      }
     },
-    [],
+    [setLayer],
   );
   const onAvailability = useCallback(
     (channel: Channel, unavailable: boolean) => {
@@ -502,7 +511,11 @@ export default function TvApp() {
           return settingsRef.current?.back() ?? true;
         if (layerRef.current === "search")
           return searchRef.current?.back() ?? true;
-        if (layerRef.current === "channels" || layerRef.current === "exit") {
+        if (
+          layerRef.current === "channels" ||
+          layerRef.current === "routes" ||
+          layerRef.current === "exit"
+        ) {
           setLayer("closed");
           return true;
         }
@@ -516,6 +529,7 @@ export default function TvApp() {
   const play = (channel: Channel) => {
     logDiagnostic("channel_selected", playbackRef.current?.id, channel.id);
     selectionGeneration.current++;
+    setManualRoute(undefined);
     actualSource.current = undefined;
     setActualSourceId(channel.sourceId);
     setChannel(channel);
@@ -621,6 +635,7 @@ export default function TvApp() {
             repository={repo}
             overlayVisible={layer !== "closed" || retryAvailable}
             retryKey={retryKey}
+            manualRoute={manualRoute}
             sourcesRevision={revision}
             contentFit={preferences.contentFit}
             autoFallback={preferences.autoFallback}
@@ -705,6 +720,9 @@ export default function TvApp() {
               setRetryKey((value) => value + 1);
             }}
             onChoose={openChannels}
+            onSwitchRoute={
+              routeAlternatives.length ? () => setLayer("routes") : undefined
+            }
           />
         ) : ready && layer === "closed" ? (
           <Pressable
@@ -796,6 +814,22 @@ export default function TvApp() {
               )}
             </View>
           )}
+        {layer === "routes" && retryAvailable && playback && (
+          <TvRoutePicker
+            channel={channelTitle(playback.name).title}
+            routes={routeAlternatives}
+            onCancel={() => setLayer("closed")}
+            onSelect={(route) => {
+              if (layerRef.current !== "routes") return;
+              logDiagnostic("manual_stream_selected", route.id);
+              setManualRoute(route);
+              setRetryAvailable(false);
+              setRouteAlternatives([]);
+              setLayer("closed");
+              setRetryKey((value) => value + 1);
+            }}
+          />
+        )}
         {layer === "exit" && (
           <TvDialog
             title="退出静看 TV？"

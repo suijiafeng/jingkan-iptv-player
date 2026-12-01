@@ -1,7 +1,10 @@
 import { useContext } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { qualityName } from "../../domain/channelSources";
+import type { Channel } from "../../domain/types";
 import {
   TvButton,
+  TvDialog,
   TvLayoutContext,
   TvTextScaleContext,
   tvColors,
@@ -80,10 +83,12 @@ export function TvPlaybackFailure({
   channel,
   onRetry,
   onChoose,
+  onSwitchRoute,
 }: {
   channel: string;
   onRetry: () => void;
   onChoose: () => void;
+  onSwitchRoute?: () => void;
 }) {
   const { x, y, compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
@@ -115,11 +120,20 @@ export function TvPlaybackFailure({
         <View style={[styles.failureActions, { marginTop: compact ? 5 : 11 }]}>
           <TvButton
             title="重试播放"
-            preferred
+            preferred={!onSwitchRoute}
             compactAction
             style={styles.startButton}
             onPress={onRetry}
           />
+          {onSwitchRoute && (
+            <TvButton
+              title="换线路"
+              preferred
+              compactAction
+              style={styles.secondaryButton}
+              onPress={onSwitchRoute}
+            />
+          )}
           <TvButton
             title="选择其他频道"
             compactAction
@@ -132,7 +146,49 @@ export function TvPlaybackFailure({
   );
 }
 
+export function TvRoutePicker({
+  channel,
+  routes,
+  onSelect,
+  onCancel,
+}: {
+  channel: string;
+  routes: Channel[];
+  onSelect: (route: Channel) => void;
+  onCancel: () => void;
+}) {
+  const scale = useContext(TvTextScaleContext);
+  return (
+    <TvDialog
+      title="选择备用线路"
+      actions={<TvButton compactAction title="返回" onPress={onCancel} />}
+    >
+      <View testID="tv-route-picker" style={styles.routeList}>
+        <Text
+          numberOfLines={1}
+          style={[styles.channelName, { fontSize: 15 * scale }]}
+        >
+          {channel}
+        </Text>
+        {routes.map((route, index) => (
+          <TvButton
+            key={route.id}
+            preferred={index === 0}
+            title={`备用线路 ${index + 1}`}
+            subtitle={route.sourceName || undefined}
+            detail={qualityName(route)}
+            style={styles.routeButton}
+            onPress={() => onSelect(route)}
+          />
+        ))}
+      </View>
+    </TvDialog>
+  );
+}
+
 const styles = StyleSheet.create({
+  routeList: { gap: 5 },
+  routeButton: { backgroundColor: tvColors.sidebar },
   screen: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",

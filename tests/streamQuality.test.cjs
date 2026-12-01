@@ -52,10 +52,10 @@ test("地址更新不继承旧线路清晰度，无效尺寸不覆盖实测值",
 
 test("临时清晰度只保留最近有变化的 64 条线路", () => {
   let observed = new Map();
-  for (let i = 0; i < 65; i++) {
+  for (let index = 0; index < 65; index++) {
     observed = rememberStreamQuality(
       observed,
-      { ...route, id: String(i + 1) },
+      { ...route, id: String(index + 1) },
       {
         width: 1920,
         height: 1080,
