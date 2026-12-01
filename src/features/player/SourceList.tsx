@@ -3,7 +3,7 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, type } from "../../theme";
 import type { Channel } from "../../domain/types";
-import { qualityName } from "../../domain/channelSources";
+import { streamQualityLabel } from "./streamQuality";
 import { displayStreamAddress } from "../../domain/url";
 import { daysAgo } from "../../domain/timeAgo";
 import { isConfirmedUnavailable } from "../../domain/channelAvailability";
@@ -12,10 +12,12 @@ import { useAvailabilityNow } from "../../lib/useAvailabilityNow";
 export function SourceList({
   current,
   sources,
+  observedQualities,
   onSelect,
 }: {
   current: Channel;
   sources: Channel[];
+  observedQualities: ReadonlyMap<string, string>;
   onSelect: (source: Channel) => void;
 }) {
   const now = useAvailabilityNow(sources, false);
@@ -30,6 +32,7 @@ export function SourceList({
     >
       {sources.map((source, index) => {
         const selected = source.id === current.id;
+        const quality = streamQualityLabel(source, observedQualities);
         return (
           <Pressable
             key={source.id}
@@ -37,7 +40,7 @@ export function SourceList({
             accessibilityState={{ selected }}
             accessibilityLabel={t("线路 {value0}，{value1}{value2}{value3}", {
               value0: index + 1,
-              value1: qualityName(source),
+              value1: quality,
               value2: manySources ? `, ${source.sourceName}` : "",
               value3: selected ? t("，当前来源") : "",
             })}
@@ -48,14 +51,19 @@ export function SourceList({
             ]}
             onPress={() => onSelect(source)}
           >
-            <Text
-              style={[styles.sourceText, selected && styles.accent]}
-              numberOfLines={1}
-            >
-              {selected ? "●" : "○"} {t("线路 {value0}", { value0: index + 1 })}{" "}
-              · {qualityName(source)}
-              {manySources ? ` · ${source.sourceName}` : ""}
-            </Text>
+            <View style={styles.sourceHeading}>
+              <Text
+                style={[styles.sourceText, selected && styles.accent]}
+                numberOfLines={1}
+              >
+                {selected ? "●" : "○"}{" "}
+                {t("线路 {value0}", { value0: index + 1 })}
+                {manySources ? ` · ${source.sourceName}` : ""}
+              </Text>
+              <Text style={[styles.qualityLabel, selected && styles.accent]}>
+                {quality}
+              </Text>
+            </View>
             {/* 地址隐藏可能含令牌的查询参数；长地址最多显示两行，保持列表紧凑。 */}
             <Text style={styles.sourceAddress} numberOfLines={2}>
               {displayStreamAddress(source.streamUrl)}
@@ -88,7 +96,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.raised,
   },
   sourceRowSelected: { backgroundColor: colors.accentSoft },
-  sourceText: { ...type.body, color: colors.text },
+  sourceHeading: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sourceText: { ...type.body, color: colors.text, flex: 1, minWidth: 0 },
+  qualityLabel: { ...type.caption, color: colors.muted, fontWeight: "600" },
   sourceAddress: { ...type.caption, color: colors.muted },
   sourceWarning: { ...type.caption, color: colors.warn },
 });
