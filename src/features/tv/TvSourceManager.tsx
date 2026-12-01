@@ -1423,7 +1423,7 @@ const styles = StyleSheet.create({
   statusUnavailable: { color: tvColors.warning },
   focused: { backgroundColor: tvColors.focus, borderColor: tvColors.focus },
   focusedText: { color: tvColors.ink, fontWeight: "600" },
-  focusedSecondary: { color: "#285153" },
+  focusedSecondary: { color: tvColors.focusSecondary },
   optionContent: { gap: 10, paddingBottom: 10, width: "100%", maxWidth: 580 },
   field: { gap: 4 },
   inputButton: {

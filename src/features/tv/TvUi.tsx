@@ -31,7 +31,8 @@ export const tvColors = {
   text: "#f1f6fc",
   secondary: "#afc4d4",
   accent: "#82dfd3",
-  focus: "#a8f3e7",
+  focus: "#6bbdb3",
+  focusSecondary: "#23444a",
   ink: "#091f27",
   warning: "#ffbcb1",
 };
@@ -302,7 +303,10 @@ const styles = StyleSheet.create({
     textShadowColor: "#00000080",
     textShadowRadius: 0,
   },
-  focusedSubtitle: { color: "#285153", textShadowColor: "transparent" },
+  focusedSubtitle: {
+    color: tvColors.focusSecondary,
+    textShadowColor: "transparent",
+  },
   dialogOverlay: {
     ...StyleSheet.absoluteFill,
     justifyContent: "center",

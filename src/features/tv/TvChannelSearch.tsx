@@ -87,7 +87,10 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
     const blurFrame = useRef<number | null>(null);
     const keyboardShown = useRef(false);
     const alive = useRef(true);
-    const rowHeight = Math.round((compact ? 52 : 60) * scale);
+    const rowHeight = Math.round((compact ? 48 : 60) * scale);
+    const wholeRowsHeight = Math.floor(viewportHeight / rowHeight) * rowHeight;
+    const resultsHeight =
+      compact && wholeRowsHeight > 0 ? wholeRowsHeight : viewportHeight;
     const currentKey = current ? sourceGroupKey(current) : undefined;
     const hasQuery = query.trim().length > 0;
     const blockResults = editing && keyboardVisible;
@@ -191,7 +194,11 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
         style={[styles.root, compact && styles.compactRoot]}
       >
         <View style={styles.heading}>
-          <Text style={[styles.brand, { fontSize: 12 * scale }]}>静看 TV</Text>
+          {!compact && (
+            <Text style={[styles.brand, { fontSize: 12 * scale }]}>
+              静看 TV
+            </Text>
+          )}
           <Text
             style={[styles.title, { fontSize: (compact ? 21 : 25) * scale }]}
           >
@@ -204,7 +211,7 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
               key={item.key}
               title={item.title}
               active={scope === item.key}
-              style={styles.scopeButton}
+              style={[styles.scopeButton, compact && styles.compactScopeButton]}
               onFocus={() => setPreferInput(false)}
               onPress={() => {
                 finishInput(false);
@@ -232,6 +239,7 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
               returnKeyType="done"
               style={[
                 styles.input,
+                compact && styles.compactInput,
                 styles.inputFocused,
                 { fontSize: 16 * scale },
               ]}
@@ -244,14 +252,15 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
             <TvButton
               title={query || "输入频道名称"}
               preferred={preferInput}
-              style={styles.inputButton}
+              style={[styles.inputButton, compact && styles.compactInputButton]}
               onPress={beginInput}
             />
           )}
           {query.length > 0 ? (
             <TvButton
               title="清空"
-              style={styles.clearButton}
+              compactAction
+              style={[styles.clearButton, compact && styles.compactInputButton]}
               onFocus={() => setPreferInput(false)}
               onPress={() => {
                 setQuery("");
@@ -312,7 +321,10 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
             >
               <FlatList
                 key={JSON.stringify([scope, query])}
-                style={{ height: viewportHeight }}
+                style={{
+                  height: resultsHeight,
+                  ...(compact ? { maxHeight: resultsHeight } : {}),
+                }}
                 data={rows}
                 extraData={rowState}
                 keyExtractor={sourceGroupKey}
@@ -472,12 +484,13 @@ function SearchRow({
 
 const styles = StyleSheet.create({
   root: { flex: 1, minWidth: 0, padding: 18, gap: 12 },
-  compactRoot: { padding: 12, gap: 7 },
+  compactRoot: { padding: 10, gap: 5 },
   heading: { gap: 4 },
   brand: { color: tvColors.accent, fontWeight: "700", letterSpacing: 2 },
   title: { color: tvColors.text, fontWeight: "700" },
   scopeRow: { flexDirection: "row", gap: 8 },
   scopeButton: { alignSelf: "flex-start", minWidth: 112 },
+  compactScopeButton: { minHeight: 34, paddingVertical: 3 },
   inputRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   input: {
     flex: 1,
@@ -499,7 +512,14 @@ const styles = StyleSheet.create({
     borderColor: tvColors.border,
     borderRadius: 6,
   },
-  clearButton: { width: 65, minHeight: 46 },
+  clearButton: {
+    minWidth: 0,
+    minHeight: 46,
+    flexShrink: 0,
+    alignSelf: "center",
+  },
+  compactInput: { minHeight: 40, paddingVertical: 4 },
+  compactInputButton: { minHeight: 40, paddingVertical: 4 },
   summary: {
     flexDirection: "row",
     alignItems: "center",
