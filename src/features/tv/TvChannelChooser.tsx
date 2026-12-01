@@ -1,4 +1,10 @@
-import { useCallback, useContext, useMemo, useState, type ComponentRef } from "react";
+import {
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ComponentRef,
+} from "react";
 import {
   findNodeHandle,
   FlatList,
@@ -13,9 +19,14 @@ import {
 import type { Channel } from "../../domain/types";
 import { sourceGroupKey } from "../player/sourceFailover";
 import { TvMarqueeText } from "./TvMarqueeText";
-import { TvButton, TvTextScaleContext, tvColors } from "./TvUi";
+import {
+  TvButton,
+  TvLayoutContext,
+  TvTextScaleContext,
+  tvColors,
+} from "./TvUi";
 import { visibleTvChannels } from "./tvChannelOrder";
-import type { TvPreferences } from "./tvPreferences";
+import { tvPanelBackground, type TvPreferences } from "./tvPreferences";
 
 import {
   channelsInCategory,
@@ -24,11 +35,6 @@ import {
 } from "./tvCatalog";
 type ChooserBackground = TvPreferences["background"];
 
-const backgroundVariants: Record<ChooserBackground, string> = {
-  light: "rgba(11,17,21,0.56)",
-  medium: "rgba(11,17,21,0.70)",
-  dark: "rgba(11,17,21,0.84)",
-};
 const TOP_OFFSET = { x: 0, y: 0 };
 
 interface Props {
@@ -72,6 +78,7 @@ export function TvChannelChooser({
   onActivity,
 }: Props) {
   const scale = useContext(TvTextScaleContext);
+  const { compact } = useContext(TvLayoutContext);
   const categoryRows = useMemo(
     () => channelsInCategory(channels, category, catalog),
     [channels, category, catalog],
@@ -105,10 +112,15 @@ export function TvChannelChooser({
   const [searchPreferred, setSearchPreferred] = useState(focusSearch);
   const [channelListHeight, setChannelListHeight] = useState(0);
   const [settingsFocusTag, setSettingsFocusTag] = useState<number>();
-  const setSettingsButton = useCallback((button: ComponentRef<typeof View> | null) => {
-    setSettingsFocusTag(button ? (findNodeHandle(button) ?? undefined) : undefined);
-  }, []);
-  const rowHeight = Math.round(44 * scale);
+  const setSettingsButton = useCallback(
+    (button: ComponentRef<typeof View> | null) => {
+      setSettingsFocusTag(
+        button ? (findNodeHandle(button) ?? undefined) : undefined,
+      );
+    },
+    [],
+  );
+  const rowHeight = Math.round((compact ? 45 : 52) * scale);
   const entryKey =
     entryFocus && entry.category === category ? entry.id : undefined;
   return (
@@ -118,29 +130,32 @@ export function TvChannelChooser({
       trapFocusDown
       trapFocusLeft
       trapFocusRight
-      style={[
-        styles.panel,
-        { backgroundColor: backgroundVariants[background] },
-      ]}
+      style={[styles.panel, { backgroundColor: tvPanelBackground[background] }]}
     >
-      <View style={styles.header}>
-        <Text
-          numberOfLines={1}
-          style={[styles.headerTitle, { fontSize: 18 * scale }]}
-        >
-          电视频道
-        </Text>
+      <View style={[styles.header, compact && styles.compactHeader]}>
+        <View style={styles.headerIdentity}>
+          <Text style={[styles.brand, { fontSize: 12 * scale }]}>静看 TV</Text>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.headerTitle,
+              { fontSize: (compact ? 21 : 25) * scale },
+            ]}
+          >
+            电视频道
+          </Text>
+        </View>
         <Text
           numberOfLines={1}
           style={[styles.headerHint, { fontSize: 12 * scale }]}
         >
-          {rows.length} 个频道{rows.length ? " · 长按 OK 收藏" : ""}
+          {rows.length} 个频道
         </Text>
       </View>
       <View
         style={styles.body}
         onLayout={({ nativeEvent }) =>
-          setChannelListHeight(Math.max(0, nativeEvent.layout.height - 10))
+          setChannelListHeight(Math.max(0, nativeEvent.layout.height - 20))
         }
       >
         {channelListHeight > 0 && (
@@ -148,9 +163,12 @@ export function TvChannelChooser({
             <TVFocusGuideView
               autoFocus
               onFocusEnter={() => setOrderSnapshot(null)}
-              style={[styles.categories, { width: Math.round(96 * scale) }]}
+              style={[
+                styles.categories,
+                { width: Math.round((compact ? 105 : 120) * scale) },
+              ]}
             >
-              <TvTextScaleContext.Provider value={(scale * 17) / 15}>
+              <TvTextScaleContext.Provider value={scale}>
                 <ScrollView
                   style={styles.list}
                   showsVerticalScrollIndicator={false}
@@ -181,7 +199,10 @@ export function TvChannelChooser({
                         onActivity();
                         onCategory(choice);
                       }}
-                      style={[styles.categoryButton, { minHeight: rowHeight }]}
+                      style={[
+                        styles.categoryButton,
+                        { minHeight: Math.round(35 * scale) },
+                      ]}
                     />
                   ))}
                 </ScrollView>
@@ -196,14 +217,20 @@ export function TvChannelChooser({
                       onActivity();
                     }}
                     onPress={onSearch}
-                    style={[styles.categoryButton, { minHeight: rowHeight }]}
+                    style={[
+                      styles.categoryButton,
+                      { minHeight: Math.round(35 * scale) },
+                    ]}
                   />
                   <TvButton
                     title="设置"
                     buttonRef={setSettingsButton}
                     onFocus={onActivity}
                     onPress={onSettings}
-                    style={[styles.categoryButton, { minHeight: rowHeight }]}
+                    style={[
+                      styles.categoryButton,
+                      { minHeight: Math.round(35 * scale) },
+                    ]}
                   />
                 </View>
               </TvTextScaleContext.Provider>
@@ -261,7 +288,7 @@ export function TvChannelChooser({
                 />
               ) : (
                 <View style={styles.empty}>
-                  <Text style={[styles.emptyTitle, { fontSize: 17 * scale }]}>
+                  <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
                     {hideUnavailable && categoryRows.length > 0
                       ? "本分类频道暂不可用"
                       : "暂无频道"}
@@ -271,6 +298,11 @@ export function TvChannelChooser({
             </TVFocusGuideView>
           </>
         )}
+      </View>
+      <View style={[styles.footer, compact && styles.compactFooter]}>
+        <Text style={styles.footerText}>方向键 浏览</Text>
+        <Text style={styles.footerText}>OK 播放</Text>
+        <Text style={styles.footerText}>长按 OK 收藏</Text>
       </View>
     </TVFocusGuideView>
   );
@@ -363,7 +395,7 @@ function ChannelRow({
               focused={focused}
               style={[
                 styles.channelName,
-                { fontSize: 17 * scale },
+                { fontSize: 19 * scale },
                 unavailable && styles.unavailableName,
                 focused && styles.focusedText,
               ]}
@@ -399,52 +431,80 @@ function ChannelRow({
 }
 const styles = StyleSheet.create({
   panel: { flex: 1 },
+  headerIdentity: { gap: 4 },
+  brand: { color: tvColors.accent, fontWeight: "700", letterSpacing: 2 },
+  footer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    flexShrink: 0,
+    columnGap: 18,
+    rowGap: 3,
+    paddingHorizontal: 17,
+    paddingVertical: 9,
+    borderTopWidth: 1,
+    borderColor: tvColors.subtleBorder,
+  },
+  footerText: { color: tvColors.secondary, fontSize: 12 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 10,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.22)",
+    paddingHorizontal: 17,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderColor: tvColors.subtleBorder,
   },
-  headerTitle: { color: tvColors.text, fontWeight: "600", flexShrink: 0 },
-  headerHint: { color: tvColors.secondary, flexShrink: 1, textAlign: "right" },
-  body: { flex: 1, flexDirection: "row" },
-  list: { flex: 1 },
+  headerTitle: { color: tvColors.text, fontWeight: "700", flexShrink: 0 },
+  headerHint: {
+    color: tvColors.accent,
+    flexShrink: 1,
+    textAlign: "right",
+    backgroundColor: tvColors.selected,
+    borderRadius: 9,
+    overflow: "hidden",
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  compactHeader: { paddingVertical: 6 },
+  compactFooter: { paddingVertical: 5 },
+  body: { flex: 1, minHeight: 0, flexDirection: "row" },
+  list: { flex: 1, minHeight: 0 },
   categories: {
-    paddingHorizontal: 4,
-    paddingVertical: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
     borderRightWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.22)",
+    borderColor: tvColors.subtleBorder,
   },
   categoryList: { gap: 1 },
   categoryButton: { paddingHorizontal: 7, paddingVertical: 4 },
   settingsEntry: {
+    flexShrink: 0,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.22)",
+    borderColor: tvColors.subtleBorder,
     paddingTop: 4,
     marginTop: 4,
   },
   channelColumn: {
     flex: 1,
     minWidth: 0,
-    paddingHorizontal: 5,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
   },
   channel: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 5,
-    borderRadius: 6,
+    gap: 12,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "transparent",
   },
   focused: { backgroundColor: tvColors.focus },
   focusedText: { color: tvColors.ink, textShadowRadius: 0 },
   number: {
     color: tvColors.secondary,
-    minWidth: 18,
+    minWidth: 24,
     fontVariant: ["tabular-nums"],
   },
   name: { flex: 1, minWidth: 0 },

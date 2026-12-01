@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -38,6 +39,7 @@ import {
   type AttemptFailure,
   type FailoverRound,
 } from "../player/sourceFailover";
+import { TvLayoutContext, tvColors } from "./TvUi";
 import { applyTvPlaybackFailure } from "./tvPlaybackAvailability";
 
 export interface TvPlayerProps {
@@ -460,6 +462,7 @@ function TvPlaybackAttempt({
     onFailure(failure, !!state.played);
   }, [controller, onAvailability, onRetryChange, onFailure, state]);
 
+  const { x, y } = useContext(TvLayoutContext);
   const { attemptId, phase } = state;
   const status = overlayVisible
     ? undefined
@@ -489,7 +492,16 @@ function TvPlaybackAttempt({
         />
       )}
       {status && (
-        <View style={buffering ? styles.bufferingLayer : styles.statusLayer}>
+        <View
+          style={
+            buffering
+              ? [styles.bufferingLayer, { left: x, right: x, bottom: y }]
+              : [
+                  styles.statusLayer,
+                  { paddingHorizontal: x, paddingVertical: y },
+                ]
+          }
+        >
           <View style={[styles.statusPill, buffering && styles.bufferingPill]}>
             <View style={styles.statusLine}>
               {loading && (
@@ -510,7 +522,10 @@ function TvPlaybackAttempt({
         </View>
       )}
       {recentSaveFailed && !overlayVisible && (
-        <Text accessibilityLiveRegion="polite" style={styles.recentNotice}>
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.recentNotice, { bottom: y, marginHorizontal: x }]}
+        >
           未能保存本次观看记录
         </Text>
       )}
@@ -525,20 +540,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  bufferingLayer: { position: "absolute", left: 18, bottom: 18 },
+  bufferingLayer: { position: "absolute", alignItems: "flex-start" },
   statusPill: {
+    maxWidth: "100%",
     alignItems: "center",
     gap: 8,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: 10,
-    backgroundColor: "rgba(9, 18, 23, 0.76)",
+    paddingHorizontal: 20,
+    paddingVertical: 13,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: "#354d61",
+    backgroundColor: "rgba(16, 28, 42, 0.92)",
   },
   bufferingPill: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7 },
   statusLine: { flexDirection: "row", alignItems: "center", gap: 10 },
-  statusText: { color: "#f1f7f8", fontSize: 14 },
-  bufferingText: { fontSize: 12 },
-  hint: { color: "#b0c4cb", fontSize: 12 },
+  statusText: {
+    color: tvColors.text,
+    fontSize: 19,
+    fontWeight: "600",
+    flexShrink: 1,
+    textAlign: "center",
+  },
+  bufferingText: { fontSize: 14 },
+  hint: { color: tvColors.secondary, fontSize: 15, textAlign: "center" },
   recentNotice: {
     position: "absolute",
     bottom: 28,

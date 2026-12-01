@@ -7,25 +7,32 @@ import {
 } from "react";
 import {
   Pressable,
+  ScrollView,
+  TVFocusGuideView,
   StyleSheet,
   Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { getTvLayout } from "./tvLayout";
 import { TvMarqueeText } from "./TvMarqueeText";
 
 export const TvTextScaleContext = createContext(1);
+export const TvLayoutContext = createContext(getTvLayout(1280, 720));
 
 export const tvColors = {
-  background: "#0b1115",
-  sidebar: "#111b22",
-  panel: "#16242b",
-  text: "#eaf3f4",
-  secondary: "#a8bdc3",
-  accent: "#89ebe0",
-  focus: "rgba(137, 235, 224, 0.82)",
-  ink: "#0b2224",
+  background: "#080f18",
+  sidebar: "#111e2c",
+  panel: "#162637",
+  border: "#354d61",
+  subtleBorder: "#263b50",
+  selected: "#203c47",
+  text: "#f1f6fc",
+  secondary: "#afc4d4",
+  accent: "#82dfd3",
+  focus: "#a8f3e7",
+  ink: "#091f27",
   warning: "#ffbcb1",
 };
 
@@ -44,6 +51,7 @@ export function TvButton({
   disabled = false,
   buttonRef,
   nextFocusLeft,
+  titleLines = 1,
 }: {
   title: string;
   subtitle?: string;
@@ -59,10 +67,11 @@ export function TvButton({
   disabled?: boolean;
   buttonRef?: Ref<ComponentRef<typeof View>>;
   nextFocusLeft?: number;
+  titleLines?: 1 | 2;
 }) {
   const textScale = useContext(TvTextScaleContext);
-  const scaledTitle = { fontSize: 15 * textScale };
-  const scaledSubtitle = { fontSize: 11 * textScale };
+  const scaledTitle = { fontSize: 17 * textScale };
+  const scaledSubtitle = { fontSize: 13 * textScale };
   return (
     <Pressable
       ref={buttonRef}
@@ -111,7 +120,7 @@ export function TvButton({
                   style={titleStyle}
                 />
               ) : (
-                <Text numberOfLines={1} style={titleStyle}>
+                <Text numberOfLines={titleLines} style={titleStyle}>
                   {title}
                 </Text>
               )}
@@ -122,7 +131,10 @@ export function TvButton({
               ) : null}
             </View>
             {detail ? (
-              <Text numberOfLines={1} style={subtitleStyle}>
+              <Text
+                numberOfLines={2}
+                style={[subtitleStyle, styles.buttonDetail]}
+              >
                 {detail}
               </Text>
             ) : null}
@@ -130,6 +142,59 @@ export function TvButton({
         );
       }}
     </Pressable>
+  );
+}
+
+export function TvDialog({
+  title,
+  children,
+  actions,
+  inset = false,
+}: {
+  title: string;
+  children?: ReactNode;
+  actions: ReactNode;
+  inset?: boolean;
+}) {
+  const scale = useContext(TvTextScaleContext);
+  const { x, y, compact } = useContext(TvLayoutContext);
+  return (
+    <TVFocusGuideView
+      autoFocus
+      trapFocusUp
+      trapFocusDown
+      trapFocusLeft
+      trapFocusRight
+      style={[
+        styles.dialogOverlay,
+        {
+          paddingHorizontal: inset ? 12 : x,
+          paddingVertical: inset ? 10 : y,
+        },
+      ]}
+    >
+      <View
+        style={[styles.dialog, compact && styles.compactDialog]}
+        accessibilityViewIsModal
+        testID="tv-dialog"
+      >
+        <ScrollView
+          style={styles.dialogScroll}
+          contentContainerStyle={styles.dialogContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+        >
+          <Text
+            accessibilityRole="header"
+            style={[styles.dialogTitle, { fontSize: 23 * scale }]}
+          >
+            {title}
+          </Text>
+          {children}
+        </ScrollView>
+        <View style={styles.dialogActions}>{actions}</View>
+      </View>
+    </TVFocusGuideView>
   );
 }
 
@@ -157,40 +222,64 @@ export function TvNotice({
 
 const styles = StyleSheet.create({
   button: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    minHeight: 34,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    minHeight: 42,
+    borderWidth: 1,
+    borderColor: "transparent",
     justifyContent: "center",
-    borderRadius: 7,
+    borderRadius: 11,
     backgroundColor: "transparent",
   },
   buttonContent: { flexDirection: "row", alignItems: "center", gap: 6 },
   buttonLabels: { flex: 1, minWidth: 0 },
-  active: { backgroundColor: "rgba(73, 145, 142, 0.15)" },
+  buttonDetail: { maxWidth: "44%", flexShrink: 1, textAlign: "right" },
+  active: { backgroundColor: tvColors.selected, borderColor: "#315866" },
   activeMarker: {
     position: "absolute",
-    left: -7,
+    left: -9,
     top: 1,
     bottom: 1,
     width: 2,
     borderRadius: 1,
-    backgroundColor: "#527b7d",
+    backgroundColor: tvColors.accent,
   },
   disabled: { opacity: 0.38 },
-  focused: { backgroundColor: tvColors.focus },
+  focused: { backgroundColor: tvColors.focus, borderColor: tvColors.focus },
   buttonTitle: {
     color: tvColors.text,
     fontWeight: "600",
     textShadowColor: "#00000080",
-    textShadowRadius: 2,
+    textShadowRadius: 0,
   },
   focusedTitle: { color: tvColors.ink, textShadowColor: "transparent" },
   subtitle: {
     color: tvColors.secondary,
     textShadowColor: "#00000080",
-    textShadowRadius: 2,
+    textShadowRadius: 0,
   },
   focusedSubtitle: { color: "#285153", textShadowColor: "transparent" },
+  dialogOverlay: {
+    ...StyleSheet.absoluteFill,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(4,9,15,0.76)",
+  },
+  dialog: {
+    width: "100%",
+    maxWidth: 480,
+    maxHeight: "100%",
+    padding: 22,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: tvColors.border,
+    backgroundColor: tvColors.panel,
+  },
+  compactDialog: { padding: 15 },
+  dialogScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  dialogContent: { gap: 9, paddingBottom: 14 },
+  dialogTitle: { color: tvColors.text, fontWeight: "700" },
+  dialogActions: { flexDirection: "row", flexShrink: 0, gap: 9 },
   notice: { color: tvColors.secondary },
   error: { color: tvColors.warning },
 });

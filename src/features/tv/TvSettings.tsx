@@ -33,7 +33,14 @@ import {
   safeHostname,
   UrlValidationError,
 } from "../../domain/url";
-import { TvButton, TvNotice, TvTextScaleContext, tvColors } from "./TvUi";
+import {
+  TvButton,
+  TvDialog,
+  TvLayoutContext,
+  TvNotice,
+  TvTextScaleContext,
+  tvColors,
+} from "./TvUi";
 import { TvSourceManager, type TvSourceManagerHandle } from "./TvSourceManager";
 import type { TvPreferences } from "./tvPreferences";
 import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
@@ -119,6 +126,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     ref,
   ) {
     const scale = useContext(TvTextScaleContext);
+    const { compact } = useContext(TvLayoutContext);
     const [section, setSection] = useState<Section>("sources");
     const diagnosticsVisible = useDiagnosticAccess();
     useEffect(() => {
@@ -427,12 +435,14 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             : section === "diagnostics"
               ? "日志"
               : "关于静看 TV";
-    const bodyText = { fontSize: 14 * scale, lineHeight: 21 * scale };
-    const smallText = { fontSize: 12 * scale, lineHeight: 18 * scale };
+    const bodyText = { fontSize: 16 * scale, lineHeight: 24 * scale };
+    const smallText = { fontSize: 13 * scale, lineHeight: 20 * scale };
     const baseDisabled = !!busy || !!confirmation || managerModal;
 
     const sourceButton = (source: Source) => (
       <TvButton
+        style={styles.settingRow}
+        titleLines={2}
         key={source.id}
         title={sourceLabels.get(source.id) ?? source.name}
         subtitle={`${source.channelCount} 个频道 · ${source.enabled ? "已启用" : "已停用"}`}
@@ -453,13 +463,25 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         ]}
       >
         <View
-          style={styles.layout}
+          style={[styles.layout, compact && styles.compactLayout]}
           pointerEvents={confirmation ? "none" : "auto"}
           importantForAccessibility={
             confirmation ? "no-hide-descendants" : "auto"
           }
         >
-          <TVFocusGuideView style={styles.sidebar} trapFocusUp trapFocusDown>
+          <TVFocusGuideView
+            style={[styles.sidebar, compact && styles.compactSidebar]}
+            trapFocusUp
+            trapFocusDown
+          >
+            <View style={styles.sidebarHeading}>
+              <Text style={[styles.brand, { fontSize: 12 * scale }]}>
+                静看 TV
+              </Text>
+              <Text style={[styles.settingsLabel, { fontSize: 21 * scale }]}>
+                设置
+              </Text>
+            </View>
             {sections
               .filter((item) => item.id !== "diagnostics" || diagnosticsVisible)
               .map((item) => (
@@ -474,13 +496,20 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           </TVFocusGuideView>
           <TVFocusGuideView
             key={`${section}:${page}:${sourceSnapshot?.id ?? ""}:${focusVersion}`}
-            style={styles.main}
+            style={[styles.main, compact && styles.compactMain]}
             autoFocus
             trapFocusRight
           >
             <Text
               numberOfLines={2}
-              style={[styles.title, { fontSize: 20 * scale }]}
+              style={[
+                styles.title,
+                {
+                  fontSize: (compact ? 21 : 25) * scale,
+                  lineHeight: (compact ? 25 : 31) * scale,
+                },
+                compact && styles.compactTitle,
+              ]}
             >
               {title}
             </Text>
@@ -501,9 +530,12 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             ) : (
               <ScrollView
                 style={styles.scroll}
-                contentContainerStyle={styles.content}
+                contentContainerStyle={[
+                  styles.content,
+                  compact && styles.compactContent,
+                ]}
                 keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
+                showsVerticalScrollIndicator
               >
                 {busy ? (
                   <View
@@ -532,6 +564,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   <>
                     <TvButton
                       title="添加播放源"
+                      style={styles.primaryRow}
                       preferred={
                         !sources.some(
                           (source) => source.id === sourceSnapshot?.id,
@@ -659,6 +692,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   <>
                     <TvButton
                       title="画面比例"
+                      style={styles.settingRow}
                       preferred={preferenceFocus === "first"}
                       disabled={baseDisabled}
                       detail={
@@ -682,6 +716,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     />
                     <TvButton
                       title="线路故障自动切换"
+                      style={styles.settingRow}
                       preferred={preferenceFocus === "second"}
                       disabled={baseDisabled}
                       detail={preferences.autoFallback ? "开启" : "关闭"}
@@ -694,6 +729,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     />
                     <TvButton
                       title="隐藏暂不可用频道"
+                      style={styles.settingRow}
                       preferred={preferenceFocus === "third"}
                       disabled={baseDisabled}
                       detail={preferences.hideUnavailable ? "开启" : "关闭"}
@@ -711,6 +747,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   <>
                     <TvButton
                       title="文字大小"
+                      style={styles.settingRow}
                       preferred={preferenceFocus === "first"}
                       disabled={baseDisabled}
                       detail={preferences.fontSize === "large" ? "大" : "标准"}
@@ -726,6 +763,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     />
                     <TvButton
                       title="浮框背景"
+                      style={styles.settingRow}
                       preferred={preferenceFocus === "second"}
                       disabled={baseDisabled}
                       detail={
@@ -833,37 +871,15 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         </View>
 
         {confirmation ? (
-          <TVFocusGuideView
-            style={styles.confirmationLayer}
-            autoFocus
-            trapFocusUp
-            trapFocusDown
-            trapFocusLeft
-            trapFocusRight
-          >
-            <View style={styles.confirmation} accessibilityViewIsModal>
-              <Text style={[styles.title, { fontSize: 20 * scale }]}>
-                {confirmation.kind === "clearDiagnostics"
-                  ? "清除日志？"
-                  : "放弃未保存的修改？"}
-              </Text>
-              {confirmation.kind === "discard" && (
-                <Text style={[styles.secondary, bodyText]}>
-                  输入内容尚未保存。
-                </Text>
-              )}
-              {busy ? (
-                <View
-                  focusable
-                  hasTVPreferredFocus
-                  accessibilityRole="progressbar"
-                  accessibilityLabel={busy}
-                >
-                  <TvNotice>{busy}</TvNotice>
-                </View>
-              ) : null}
-              {error ? <TvNotice error>{error}</TvNotice> : null}
-              <View style={styles.confirmationActions}>
+          <TvDialog
+            inset
+            title={
+              confirmation.kind === "clearDiagnostics"
+                ? "清除日志？"
+                : "放弃未保存的修改？"
+            }
+            actions={
+              <>
                 <TvButton
                   title={
                     confirmation.kind === "clearDiagnostics"
@@ -901,9 +917,26 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     } else action?.();
                   }}
                 />
+              </>
+            }
+          >
+            {confirmation.kind === "discard" && (
+              <Text style={[styles.secondary, bodyText]}>
+                输入内容尚未保存。
+              </Text>
+            )}
+            {busy ? (
+              <View
+                focusable
+                hasTVPreferredFocus
+                accessibilityRole="progressbar"
+                accessibilityLabel={busy}
+              >
+                <TvNotice>{busy}</TvNotice>
               </View>
-            </View>
-          </TVFocusGuideView>
+            ) : null}
+            {error ? <TvNotice error>{error}</TvNotice> : null}
+          </TvDialog>
         ) : null}
       </View>
     );
@@ -915,19 +948,37 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   aboutBackground: { backgroundColor: "rgba(11,17,21,0.38)" },
   sourceManagementBackground: { backgroundColor: "rgba(11,17,21,0.78)" },
-  layout: { flex: 1, flexDirection: "row", padding: 12 },
+  layout: { flex: 1, minHeight: 0, flexDirection: "row", padding: 16 },
+  compactLayout: { padding: 11 },
+  compactSidebar: { width: 104, paddingRight: 7 },
+  compactMain: { paddingLeft: 12 },
+  compactTitle: { marginBottom: 9 },
+  compactContent: { gap: 7, paddingBottom: 10 },
   sidebar: {
-    width: 103,
+    width: 126,
     gap: 5,
-    paddingRight: 9,
+    paddingRight: 12,
     paddingTop: 4,
     borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: "rgba(255,255,255,0.2)",
+    borderRightColor: tvColors.subtleBorder,
   },
-  main: { flex: 1, minWidth: 0, paddingLeft: 14 },
-  title: { color: tvColors.text, fontWeight: "600", marginBottom: 12 },
-  scroll: { flex: 1 },
-  content: { gap: 10, paddingBottom: 14 },
+  sidebarHeading: { paddingHorizontal: 11, gap: 4, paddingBottom: 13 },
+  brand: { color: tvColors.accent, fontWeight: "700", letterSpacing: 2 },
+  settingsLabel: { color: tvColors.text, fontWeight: "700" },
+  main: { flex: 1, minWidth: 0, minHeight: 0, paddingLeft: 18 },
+  title: { color: tvColors.text, fontWeight: "700", marginBottom: 16 },
+  scroll: { flex: 1, minHeight: 0 },
+  content: { gap: 12, paddingBottom: 16 },
+  settingRow: {
+    minHeight: 52,
+    borderColor: tvColors.subtleBorder,
+    backgroundColor: tvColors.panel,
+  },
+  primaryRow: {
+    minHeight: 48,
+    borderColor: tvColors.border,
+    backgroundColor: tvColors.selected,
+  },
   text: {
     color: tvColors.text,
     textShadowColor: "rgba(0,0,0,0.5)",
@@ -935,7 +986,12 @@ const styles = StyleSheet.create({
     textShadowRadius: 2,
   },
   secondary: { color: tvColors.secondary },
-  footer: { color: tvColors.secondary, paddingTop: 6, textAlign: "right" },
+  footer: {
+    color: tvColors.secondary,
+    paddingTop: 6,
+    textAlign: "right",
+    flexShrink: 0,
+  },
   about: { gap: 16 },
   aboutGuide: {
     gap: 5,
@@ -948,21 +1004,21 @@ const styles = StyleSheet.create({
   guideKey: { width: 64 },
   guideDescription: { flex: 1 },
   input: {
-    minHeight: 38,
+    minHeight: 46,
     paddingVertical: 7,
     paddingHorizontal: 9,
     color: tvColors.text,
-    backgroundColor: "rgba(6,14,19,0.25)",
+    backgroundColor: tvColors.background,
     borderWidth: 1,
-    borderColor: "rgba(234,243,244,0.45)",
-    borderRadius: 5,
+    borderColor: tvColors.border,
+    borderRadius: 10,
   },
   fieldButton: {
-    minHeight: 38,
-    borderRadius: 5,
+    minHeight: 46,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: "rgba(234,243,244,0.45)",
-    backgroundColor: "rgba(6,14,19,0.25)",
+    borderColor: tvColors.border,
+    backgroundColor: tvColors.background,
   },
   inputFocused: {
     borderColor: tvColors.accent,
@@ -975,18 +1031,5 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   progressText: { flex: 1 },
-  confirmationLayer: {
-    ...StyleSheet.absoluteFill,
-    justifyContent: "center",
-    padding: 20,
-    backgroundColor: "rgba(6,12,16,0.8)",
-  },
-  confirmation: {
-    padding: 18,
-    borderRadius: 9,
-    gap: 12,
-    backgroundColor: "#17272d",
-  },
-  confirmationActions: { flexDirection: "row", gap: 10, marginTop: 7 },
-  action: { flex: 1 },
+  action: { flex: 1, minWidth: 0, backgroundColor: tvColors.sidebar },
 });

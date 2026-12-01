@@ -29,7 +29,12 @@ import {
 import { searchTvChannels } from "./tvSearch";
 import { visibleTvChannels } from "./tvChannelOrder";
 import { TvMarqueeText } from "./TvMarqueeText";
-import { TvButton, TvTextScaleContext, tvColors } from "./TvUi";
+import {
+  TvButton,
+  TvLayoutContext,
+  TvTextScaleContext,
+  tvColors,
+} from "./TvUi";
 
 interface Props {
   channels: Channel[];
@@ -68,6 +73,7 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
     ref,
   ) {
     const scale = useContext(TvTextScaleContext);
+    const { compact } = useContext(TvLayoutContext);
     const [scope, setScope] = useState<TvLanguageScope>(initialScope);
     const [query, setQuery] = useState("");
     const [sortKeys, setSortKeys] = useState(unavailableKeys);
@@ -81,7 +87,7 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
     const blurFrame = useRef<number | null>(null);
     const keyboardShown = useRef(false);
     const alive = useRef(true);
-    const rowHeight = Math.round(60 * scale);
+    const rowHeight = Math.round((compact ? 52 : 60) * scale);
     const currentKey = current ? sourceGroupKey(current) : undefined;
     const hasQuery = query.trim().length > 0;
     const blockResults = editing && keyboardVisible;
@@ -182,9 +188,16 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
         trapFocusDown
         trapFocusLeft
         trapFocusRight
-        style={styles.root}
+        style={[styles.root, compact && styles.compactRoot]}
       >
-        <Text style={[styles.title, { fontSize: 20 * scale }]}>搜索频道</Text>
+        <View style={styles.heading}>
+          <Text style={[styles.brand, { fontSize: 12 * scale }]}>静看 TV</Text>
+          <Text
+            style={[styles.title, { fontSize: (compact ? 21 : 25) * scale }]}
+          >
+            搜索频道
+          </Text>
+        </View>
         <View style={styles.scopeRow}>
           {scopes.map((item) => (
             <TvButton
@@ -266,9 +279,18 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
             setViewportHeight(Math.max(0, nativeEvent.layout.height))
           }
         >
-          {!hasQuery ? null : !rows.length ? (
+          {!hasQuery ? (
             <View style={styles.empty}>
-              <Text style={[styles.emptyTitle, { fontSize: 17 * scale }]}>
+              <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
+                搜索你想看的频道
+              </Text>
+              <Text style={[styles.emptyHint, { fontSize: 14 * scale }]}>
+                输入频道名称，按 OK 选台
+              </Text>
+            </View>
+          ) : !rows.length ? (
+            <View style={styles.empty}>
+              <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
                 {matched.length ? "匹配的频道暂不可用" : "没有找到相关频道"}
               </Text>
               {matched.length > 0 && (
@@ -411,7 +433,7 @@ function SearchRow({
               focused={focused}
               style={[
                 styles.channelName,
-                { fontSize: 17 * scale },
+                { fontSize: 19 * scale },
                 unavailable && styles.secondary,
                 focused && styles.focusedText,
               ]}
@@ -449,32 +471,35 @@ function SearchRow({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, minWidth: 0, padding: 14, gap: 10 },
-  title: { color: tvColors.text, fontWeight: "600" },
+  root: { flex: 1, minWidth: 0, padding: 18, gap: 12 },
+  compactRoot: { padding: 12, gap: 7 },
+  heading: { gap: 4 },
+  brand: { color: tvColors.accent, fontWeight: "700", letterSpacing: 2 },
+  title: { color: tvColors.text, fontWeight: "700" },
   scopeRow: { flexDirection: "row", gap: 8 },
   scopeButton: { flex: 1 },
   inputRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   input: {
     flex: 1,
     minWidth: 0,
-    minHeight: 40,
+    minHeight: 46,
     paddingHorizontal: 10,
     paddingVertical: 7,
     color: tvColors.text,
-    borderRadius: 6,
+    borderRadius: 10,
     borderWidth: 1,
-    backgroundColor: "rgba(6,14,19,0.25)",
+    backgroundColor: tvColors.background,
   },
   inputFocused: { borderColor: tvColors.accent },
   inputButton: {
     flex: 1,
     minWidth: 0,
-    minHeight: 40,
+    minHeight: 46,
     borderWidth: 1,
-    borderColor: "rgba(234,243,244,0.45)",
-    borderRadius: 6,
+    borderColor: tvColors.border,
+    borderRadius: 10,
   },
-  clearButton: { width: 65, minHeight: 40 },
+  clearButton: { width: 65, minHeight: 46 },
   summary: {
     flexDirection: "row",
     alignItems: "center",
@@ -482,8 +507,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   summaryHint: { color: tvColors.secondary, textAlign: "right", flexShrink: 1 },
-  footer: { color: tvColors.secondary, textAlign: "right" },
-  viewport: { flex: 1, minWidth: 0 },
+  footer: { color: tvColors.secondary, textAlign: "right", flexShrink: 0 },
+  viewport: { flex: 1, minWidth: 0, minHeight: 0 },
   results: { flex: 1, minWidth: 0 },
   empty: {
     flex: 1,
@@ -494,7 +519,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { color: tvColors.text, textAlign: "center" },
   emptyHint: { color: tvColors.secondary, textAlign: "center" },
-  row: { justifyContent: "center", paddingHorizontal: 8, borderRadius: 6 },
+  row: { justifyContent: "center", paddingHorizontal: 8, borderRadius: 10 },
   rowContent: { flexDirection: "row", alignItems: "center", gap: 10 },
   labels: { flex: 1, minWidth: 0 },
   channelName: {

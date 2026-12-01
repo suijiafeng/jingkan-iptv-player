@@ -19,9 +19,9 @@ export const defaultTvPreferences: TvPreferences = {
   hideUnavailable: true,
 };
 export const tvPanelBackground: Record<TvPreferences["background"], string> = {
-  light: "rgba(11, 17, 21, 0.48)",
-  medium: "rgba(11, 17, 21, 0.66)",
-  dark: "rgba(11, 17, 21, 0.84)",
+  light: "rgba(14, 26, 39, 0.91)",
+  medium: "rgba(12, 22, 34, 0.96)",
+  dark: "rgba(8, 15, 24, 0.99)",
 };
 
 export async function readTvPreferences(
