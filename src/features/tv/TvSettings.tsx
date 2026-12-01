@@ -1,5 +1,4 @@
 import {
-  Fragment,
   forwardRef,
   useContext,
   useEffect,
@@ -421,13 +420,19 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       });
     };
 
+    const managingSource =
+      section === "sources" && page === "channels" && !!selected;
+    const listingSources = section === "sources" && page === "list";
+    const restoreSourceFocus = sources.some(
+      (source) => source.id === sourceSnapshot?.id,
+    );
     const title =
       section === "sources"
         ? page === "list"
           ? "播放源"
           : page === "add"
             ? "添加播放源"
-            : `${selected?.name ?? "播放源"}`
+            : "频道管理"
         : section === "playback"
           ? "播放设置"
           : section === "display"
@@ -439,14 +444,15 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const smallText = { fontSize: 13 * scale, lineHeight: 20 * scale };
     const baseDisabled = !!busy || !!confirmation || managerModal;
 
-    const sourceButton = (source: Source) => (
+    const sourceButton = (source: Source, initial = false) => (
       <TvButton
-        style={styles.settingRow}
+        style={styles.sourceRow}
         titleLines={2}
         key={source.id}
         title={sourceLabels.get(source.id) ?? source.name}
-        subtitle={`${source.channelCount} 个频道 · ${source.enabled ? "已启用" : "已停用"}`}
-        preferred={source.id === sourceSnapshot?.id}
+        subtitle={`${source.channelCount} 个频道`}
+        detail={source.enabled ? "已启用" : "已停用"}
+        preferred={initial || source.id === sourceSnapshot?.id}
         disabled={baseDisabled}
         onPress={() => openSource(source)}
       />
@@ -469,50 +475,60 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             confirmation ? "no-hide-descendants" : "auto"
           }
         >
-          <TVFocusGuideView
-            style={[styles.sidebar, compact && styles.compactSidebar]}
-            trapFocusUp
-            trapFocusDown
-          >
-            <View style={styles.sidebarHeading}>
-              <Text style={[styles.brand, { fontSize: 12 * scale }]}>
-                静看 TV
-              </Text>
-              <Text style={[styles.settingsLabel, { fontSize: 21 * scale }]}>
-                设置
-              </Text>
-            </View>
-            {sections
-              .filter((item) => item.id !== "diagnostics" || diagnosticsVisible)
-              .map((item) => (
-                <TvButton
-                  key={item.id}
-                  title={item.label}
-                  active={section === item.id}
-                  disabled={baseDisabled}
-                  onPress={() => selectSection(item.id)}
-                />
-              ))}
-          </TVFocusGuideView>
+          {!managingSource && (
+            <TVFocusGuideView
+              style={[styles.sidebar, compact && styles.compactSidebar]}
+              trapFocusUp
+              trapFocusDown
+            >
+              <View style={styles.sidebarHeading}>
+                <Text style={[styles.brand, { fontSize: 12 * scale }]}>
+                  静看 TV
+                </Text>
+                <Text style={[styles.settingsLabel, { fontSize: 21 * scale }]}>
+                  设置
+                </Text>
+              </View>
+              {sections
+                .filter(
+                  (item) => item.id !== "diagnostics" || diagnosticsVisible,
+                )
+                .map((item) => (
+                  <TvButton
+                    key={item.id}
+                    title={item.label}
+                    active={section === item.id}
+                    disabled={baseDisabled}
+                    onPress={() => selectSection(item.id)}
+                  />
+                ))}
+            </TVFocusGuideView>
+          )}
           <TVFocusGuideView
             key={`${section}:${page}:${sourceSnapshot?.id ?? ""}:${focusVersion}`}
-            style={[styles.main, compact && styles.compactMain]}
+            style={[
+              styles.main,
+              compact && styles.compactMain,
+              managingSource && styles.managerMain,
+            ]}
             autoFocus
             trapFocusRight
           >
-            <Text
-              numberOfLines={2}
-              style={[
-                styles.title,
-                {
-                  fontSize: (compact ? 21 : 25) * scale,
-                  lineHeight: (compact ? 25 : 31) * scale,
-                },
-                compact && styles.compactTitle,
-              ]}
-            >
-              {title}
-            </Text>
+            {!managingSource && !listingSources && (
+              <Text
+                numberOfLines={2}
+                style={[
+                  styles.title,
+                  {
+                    fontSize: (compact ? 21 : 25) * scale,
+                    lineHeight: (compact ? 25 : 31) * scale,
+                  },
+                  compact && styles.compactTitle,
+                ]}
+              >
+                {title}
+              </Text>
+            )}
             {section === "sources" && page === "channels" && selected ? (
               <TvSourceManager
                 ref={sourceManager}
@@ -533,6 +549,12 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 contentContainerStyle={[
                   styles.content,
                   compact && styles.compactContent,
+                  listingSources && styles.sourceContent,
+                  compact &&
+                    section === "sources" &&
+                    page === "add" &&
+                    styles.compactAddForm,
+                  section === "sources" && page === "add" && styles.shortForm,
                 ]}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator
@@ -560,50 +582,80 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 ) : null}
                 {notice && !busy ? <TvNotice>{notice}</TvNotice> : null}
 
-                {section === "sources" && page === "list" ? (
+                {listingSources ? (
                   <>
-                    <TvButton
-                      title="添加播放源"
-                      style={styles.primaryRow}
-                      preferred={
-                        !sources.some(
-                          (source) => source.id === sourceSnapshot?.id,
-                        )
-                      }
-                      disabled={baseDisabled}
-                      onPress={openAdd}
-                    />
+                    <View style={styles.sourceHeader}>
+                      <View style={styles.sourceHeading}>
+                        <Text
+                          accessibilityRole="header"
+                          style={[
+                            styles.sourceTitle,
+                            { fontSize: (compact ? 22 : 29) * scale },
+                          ]}
+                        >
+                          播放源
+                        </Text>
+                        {sources.length > 0 && (
+                          <Text style={[styles.secondary, smallText]}>
+                            {sources.length} 个播放源
+                          </Text>
+                        )}
+                      </View>
+                      <TvButton
+                        title="添加播放源"
+                        compactAction
+                        style={styles.addSource}
+                        preferred={!sources.length}
+                        disabled={baseDisabled}
+                        onPress={openAdd}
+                      />
+                    </View>
                     {!sources.length ? (
-                      <TvNotice>尚未添加播放源</TvNotice>
-                    ) : null}
-                    {subscriptions.map(({ source, duplicates }) => {
-                      const key =
-                        source.kind === "url"
-                          ? (subscriptionUrlKey(source.location) ?? source.id)
-                          : source.id;
-                      const open = expandedSource === key;
-                      return (
-                        <Fragment key={key}>
-                          {sourceButton(source)}
-                          {duplicates.length > 0 && (
-                            <View style={styles.otherSources}>
-                              <TvButton
-                                title={`其他配置（${duplicates.length}）`}
-                                disabled={baseDisabled}
-                                active={open}
-                                onPress={() =>
-                                  setExpandedSource(open ? null : key)
-                                }
-                              />
-                              {open && duplicates.map(sourceButton)}
+                      <Text
+                        style={[styles.secondary, bodyText, styles.sourceEmpty]}
+                      >
+                        尚未添加播放源
+                      </Text>
+                    ) : (
+                      <View style={styles.sourceList}>
+                        {subscriptions.map(({ source, duplicates }, index) => {
+                          const key =
+                            source.kind === "url"
+                              ? (subscriptionUrlKey(source.location) ??
+                                source.id)
+                              : source.id;
+                          const open = expandedSource === key;
+                          return (
+                            <View key={key} style={styles.sourceEntry}>
+                              <View style={styles.sourceRowLine}>
+                                {sourceButton(
+                                  source,
+                                  !restoreSourceFocus && index === 0,
+                                )}
+                              </View>
+                              {duplicates.length > 0 && (
+                                <View style={styles.otherSources}>
+                                  <TvButton
+                                    title={`其他配置（${duplicates.length}）`}
+                                    disabled={baseDisabled}
+                                    active={open}
+                                    onPress={() =>
+                                      setExpandedSource(open ? null : key)
+                                    }
+                                  />
+                                  {open &&
+                                    duplicates.map((duplicate) =>
+                                      sourceButton(duplicate),
+                                    )}
+                                </View>
+                              )}
                             </View>
-                          )}
-                        </Fragment>
-                      );
-                    })}
+                          );
+                        })}
+                      </View>
+                    )}
                   </>
                 ) : null}
-
                 {section === "sources" && page === "add" ? (
                   <>
                     {page === "add" || selected?.kind === "url" ? (
@@ -620,6 +672,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                             editable={!baseDisabled}
                             style={[
                               styles.input,
+                              compact && styles.compactField,
                               bodyText,
                               styles.inputFocused,
                             ]}
@@ -637,7 +690,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         ) : (
                           <TvButton
                             title={draftUrl || "https://…"}
-                            style={styles.fieldButton}
+                            style={[
+                              styles.fieldButton,
+                              compact && styles.compactField,
+                            ]}
                             preferred={formFocus === "url"}
                             disabled={baseDisabled}
                             onPress={() => beginInput("url")}
@@ -660,7 +716,12 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         placeholder="例如：中国频道"
                         placeholderTextColor={tvColors.secondary}
                         editable={!baseDisabled}
-                        style={[styles.input, bodyText, styles.inputFocused]}
+                        style={[
+                          styles.input,
+                          compact && styles.compactField,
+                          bodyText,
+                          styles.inputFocused,
+                        ]}
                         autoCorrect={false}
                         onChangeText={setDraftName}
                         onBlur={() => blurInput("name", inputSession)}
@@ -673,18 +734,15 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     ) : (
                       <TvButton
                         title={draftName || "例如：中国频道"}
-                        style={styles.fieldButton}
+                        style={[
+                          styles.fieldButton,
+                          compact && styles.compactField,
+                        ]}
                         preferred={formFocus === "name"}
                         disabled={baseDisabled}
                         onPress={() => beginInput("name")}
                       />
                     )}
-                    <TvButton
-                      title={page === "add" ? "添加播放源" : "保存修改"}
-                      preferred={formFocus === "save"}
-                      disabled={baseDisabled}
-                      onPress={readDraft}
-                    />
                   </>
                 ) : null}
 
@@ -802,6 +860,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     />
                     <TvButton
                       title="清除日志"
+                      danger
                       disabled={baseDisabled}
                       onPress={() =>
                         setConfirmation({ kind: "clearDiagnostics" })
@@ -851,22 +910,36 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 ) : null}
               </ScrollView>
             )}
-            <Text
-              style={[styles.footer, smallText]}
-              accessible={!busy && !confirmation && !managerModal}
-              accessibilityElementsHidden={
-                !!busy || !!confirmation || managerModal
-              }
-              importantForAccessibility={
-                busy || confirmation || managerModal ? "no" : "auto"
-              }
-            >
-              {busy || confirmation || managerModal
-                ? " "
-                : section === "about"
-                  ? "返回键 · 取消或返回"
-                  : "返回键 · 上一级"}
-            </Text>
+            {section === "sources" && page === "add" && (
+              <View style={[styles.shortForm, styles.formActions]}>
+                <TvButton
+                  title="添加播放源"
+                  compactAction
+                  style={styles.primaryRow}
+                  preferred={formFocus === "save"}
+                  disabled={baseDisabled}
+                  onPress={readDraft}
+                />
+              </View>
+            )}
+            {!managingSource && (
+              <Text
+                style={[styles.footer, smallText]}
+                accessible={!busy && !confirmation && !managerModal}
+                accessibilityElementsHidden={
+                  !!busy || !!confirmation || managerModal
+                }
+                importantForAccessibility={
+                  busy || confirmation || managerModal ? "no" : "auto"
+                }
+              >
+                {busy || confirmation || managerModal
+                  ? " "
+                  : section === "about"
+                    ? "返回键 · 取消或返回"
+                    : "返回键 · 上一级"}
+              </Text>
+            )}
           </TVFocusGuideView>
         </View>
 
@@ -886,6 +959,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       ? "取消"
                       : "继续编辑"
                   }
+                  compactAction
                   style={styles.action}
                   preferred
                   disabled={!!busy}
@@ -902,6 +976,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       ? "清除日志"
                       : "放弃修改"
                   }
+                  danger
+                  compactAction
                   style={styles.action}
                   disabled={!!busy}
                   onPress={() => {
@@ -947,11 +1023,12 @@ const styles = StyleSheet.create({
   otherSources: { marginLeft: 14, gap: 4 },
   root: { flex: 1 },
   aboutBackground: { backgroundColor: "rgba(11,17,21,0.38)" },
-  sourceManagementBackground: { backgroundColor: "rgba(11,17,21,0.78)" },
+  sourceManagementBackground: { backgroundColor: tvColors.sidebar },
   layout: { flex: 1, minHeight: 0, flexDirection: "row", padding: 16 },
   compactLayout: { padding: 11 },
   compactSidebar: { width: 104, paddingRight: 7 },
   compactMain: { paddingLeft: 12 },
+  managerMain: { paddingLeft: 0 },
   compactTitle: { marginBottom: 9 },
   compactContent: { gap: 7, paddingBottom: 10 },
   sidebar: {
@@ -973,6 +1050,30 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderColor: tvColors.subtleBorder,
     backgroundColor: tvColors.panel,
+  },
+  sourceContent: { gap: 0 },
+  sourceHeader: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    paddingBottom: 14,
+  },
+  sourceHeading: { flexShrink: 1 },
+  sourceTitle: { color: tvColors.text, fontWeight: "700" },
+  addSource: { minHeight: 44, borderColor: tvColors.border },
+  sourceList: { borderTopWidth: 1, borderTopColor: tvColors.subtleBorder },
+  sourceEntry: {
+    borderBottomWidth: 1,
+    borderBottomColor: tvColors.subtleBorder,
+  },
+  sourceRowLine: { paddingVertical: 3 },
+  sourceRow: { minHeight: 58 },
+  sourceEmpty: {
+    borderTopWidth: 1,
+    borderTopColor: tvColors.subtleBorder,
+    paddingVertical: 15,
   },
   primaryRow: {
     minHeight: 48,
@@ -1011,11 +1112,11 @@ const styles = StyleSheet.create({
     backgroundColor: tvColors.background,
     borderWidth: 1,
     borderColor: tvColors.border,
-    borderRadius: 10,
+    borderRadius: 6,
   },
   fieldButton: {
     minHeight: 46,
-    borderRadius: 10,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: tvColors.border,
     backgroundColor: tvColors.background,
@@ -1031,5 +1132,9 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   progressText: { flex: 1 },
-  action: { flex: 1, minWidth: 0, backgroundColor: tvColors.sidebar },
+  shortForm: { width: "100%", maxWidth: 580 },
+  compactAddForm: { gap: 5, paddingBottom: 4 },
+  compactField: { minHeight: 40, paddingVertical: 4 },
+  formActions: { flexShrink: 0, paddingTop: 7 },
+  action: { backgroundColor: tvColors.sidebar },
 });

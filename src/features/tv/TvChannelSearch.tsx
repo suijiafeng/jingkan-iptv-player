@@ -477,7 +477,7 @@ const styles = StyleSheet.create({
   brand: { color: tvColors.accent, fontWeight: "700", letterSpacing: 2 },
   title: { color: tvColors.text, fontWeight: "700" },
   scopeRow: { flexDirection: "row", gap: 8 },
-  scopeButton: { flex: 1 },
+  scopeButton: { alignSelf: "flex-start", minWidth: 112 },
   inputRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   input: {
     flex: 1,
@@ -486,7 +486,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     color: tvColors.text,
-    borderRadius: 10,
+    borderRadius: 6,
     borderWidth: 1,
     backgroundColor: tvColors.background,
   },
@@ -497,7 +497,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
     borderWidth: 1,
     borderColor: tvColors.border,
-    borderRadius: 10,
+    borderRadius: 6,
   },
   clearButton: { width: 65, minHeight: 46 },
   summary: {
@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { color: tvColors.text, textAlign: "center" },
   emptyHint: { color: tvColors.secondary, textAlign: "center" },
-  row: { justifyContent: "center", paddingHorizontal: 8, borderRadius: 10 },
+  row: { justifyContent: "center", paddingHorizontal: 8, borderRadius: 6 },
   rowContent: { flexDirection: "row", alignItems: "center", gap: 10 },
   labels: { flex: 1, minWidth: 0 },
   channelName: {

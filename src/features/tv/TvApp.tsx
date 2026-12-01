@@ -31,6 +31,8 @@ import {
   type TvCatalog,
 } from "./tvCatalog";
 import { TvPlayer } from "./TvPlayer";
+import { TvPlaybackFailure, TvStartScreen } from "./TvStartScreen";
+import { channelTitle } from "../../domain/channelLabels";
 import { TvSettings, type TvSettingsHandle } from "./TvSettings";
 import {
   TvButton,
@@ -617,7 +619,7 @@ export default function TvApp() {
           <TvPlayer
             channel={playback}
             repository={repo}
-            overlayVisible={layer !== "closed"}
+            overlayVisible={layer !== "closed" || retryAvailable}
             retryKey={retryKey}
             sourcesRevision={revision}
             contentFit={preferences.contentFit}
@@ -648,6 +650,7 @@ export default function TvApp() {
               </Text>
               {!!error && (
                 <TvButton
+                  compactAction
                   title="重试"
                   preferred
                   style={styles.emptyButton}
@@ -660,6 +663,8 @@ export default function TvApp() {
               )}
             </View>
           </View>
+        ) : noChannels && noSources && layer === "closed" ? (
+          <TvStartScreen onAdd={() => openSettings("add")} />
         ) : noChannels && layer === "closed" ? (
           <View
             style={[
@@ -675,50 +680,32 @@ export default function TvApp() {
             >
               <Text style={styles.welcomeBrand}>静看 TV</Text>
               <Text style={[styles.emptyTitle, { fontSize: 29 * scale }]}>
-                {noSources
-                  ? "尚未添加播放源"
-                  : noSelectedChannels
-                    ? "尚未选择观看频道"
-                    : "没有可播放的频道"}
+                {noSelectedChannels ? "尚未选择观看频道" : "没有可播放的频道"}
               </Text>
               <Text style={[styles.emptyHint, { fontSize: 16 * scale }]}>
-                {noSources
-                  ? "添加 M3U 或 TXT 节目单，开始用遥控器选台。"
-                  : noSelectedChannels
-                    ? "在播放源中勾选频道。"
-                    : "请启用播放源，或刷新节目单。"}
+                {noSelectedChannels
+                  ? "在播放源中勾选频道。"
+                  : "请启用播放源，或刷新节目单。"}
               </Text>
               <TvButton
-                title={noSources ? "添加播放源" : "管理播放源"}
+                compactAction
+                title="管理播放源"
                 preferred
                 style={styles.emptyButton}
-                onPress={() => openSettings(noSources ? "add" : "sources")}
+                onPress={() => openSettings("sources")}
               />
             </View>
           </View>
         ) : ready && layer === "closed" && playback && retryAvailable ? (
-          <View
-            style={[
-              styles.retryActions,
-              { left: tvLayout.x, right: tvLayout.x },
-            ]}
-          >
-            <TvButton
-              title="重试"
-              preferred
-              style={styles.retryButton}
-              onPress={() => {
-                setRetryAvailable(false);
-                setNotice("");
-                setRetryKey((value) => value + 1);
-              }}
-            />
-            <TvButton
-              title="选台"
-              style={styles.retryButton}
-              onPress={openChannels}
-            />
-          </View>
+          <TvPlaybackFailure
+            channel={channelTitle(playback.name).title}
+            onRetry={() => {
+              setRetryAvailable(false);
+              setNotice("");
+              setRetryKey((value) => value + 1);
+            }}
+            onChoose={openChannels}
+          />
         ) : ready && layer === "closed" ? (
           <Pressable
             accessibilityRole="button"
@@ -817,11 +804,13 @@ export default function TvApp() {
                 <TvButton
                   title="继续观看"
                   preferred
+                  compactAction
                   style={styles.exitButton}
                   onPress={() => setLayer("closed")}
                 />
                 <TvButton
                   title="退出应用"
+                  compactAction
                   style={styles.exitButton}
                   onPress={() => {
                     setLayer("closed");
@@ -853,20 +842,6 @@ export default function TvApp() {
   );
 }
 const styles = StyleSheet.create({
-  retryActions: {
-    position: "absolute",
-    top: "62%",
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 10,
-  },
-  retryButton: {
-    minWidth: 108,
-    minHeight: 45,
-    backgroundColor: tvColors.panel,
-  },
   root: { flex: 1, backgroundColor: tvColors.background },
   fullscreenTarget: {
     ...StyleSheet.absoluteFill,
@@ -875,14 +850,12 @@ const styles = StyleSheet.create({
   },
   overlay: {
     position: "absolute",
-    borderRadius: 20,
+    borderRadius: 14,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: tvColors.border,
   },
   exitButton: {
-    flex: 1,
-    minWidth: 0,
     minHeight: 42,
     backgroundColor: tvColors.sidebar,
   },
@@ -899,7 +872,7 @@ const styles = StyleSheet.create({
     gap: 13,
     paddingHorizontal: 26,
     paddingVertical: 32,
-    borderRadius: 24,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: tvColors.border,
     backgroundColor: tvColors.sidebar,
@@ -920,7 +893,8 @@ const styles = StyleSheet.create({
   emptyTitle: { color: tvColors.text, fontWeight: "700", textAlign: "center" },
   emptyHint: { color: tvColors.secondary, textAlign: "center" },
   emptyButton: {
-    minWidth: 176,
+    minWidth: 148,
+    alignSelf: "center",
     marginTop: 8,
     backgroundColor: tvColors.selected,
   },

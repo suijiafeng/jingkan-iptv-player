@@ -52,6 +52,8 @@ export function TvButton({
   buttonRef,
   nextFocusLeft,
   titleLines = 1,
+  compactAction = false,
+  danger = false,
 }: {
   title: string;
   subtitle?: string;
@@ -68,6 +70,8 @@ export function TvButton({
   buttonRef?: Ref<ComponentRef<typeof View>>;
   nextFocusLeft?: number;
   titleLines?: 1 | 2;
+  compactAction?: boolean;
+  danger?: boolean | "subtle" | "strong";
 }) {
   const textScale = useContext(TvTextScaleContext);
   const scaledTitle = { fontSize: 17 * textScale };
@@ -88,31 +92,49 @@ export function TvButton({
       onBlur={onBlur}
       style={({ focused }) => [
         styles.button,
+        compactAction && styles.compactAction,
         style,
         active && styles.active,
+        danger && styles.dangerButton,
+        danger === "subtle" && styles.dangerButtonSubtle,
+        danger === "strong" && styles.dangerButtonStrong,
         disabled && styles.disabled,
-        focused && styles.focused,
+        focused && (danger ? styles.dangerFocused : styles.focused),
+        focused && danger === "subtle" && styles.dangerFocusedSubtle,
+        focused && danger === "strong" && styles.dangerFocusedStrong,
       ]}
     >
       {({ focused }) => {
         const titleStyle = [
           styles.buttonTitle,
           scaledTitle,
-          focused && styles.focusedTitle,
+          compactAction && styles.centeredText,
+          active && !focused && styles.selectedTitle,
+          danger && styles.dangerLabel,
+          focused && (danger ? styles.dangerFocusedLabel : styles.focusedTitle),
         ];
         const subtitleStyle = [
           styles.subtitle,
           scaledSubtitle,
+          compactAction && styles.centeredText,
           focused && styles.focusedSubtitle,
         ];
         return (
           <View
-            style={styles.buttonContent}
+            style={[
+              styles.buttonContent,
+              compactAction && styles.actionContent,
+            ]}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
             {active && !focused && <View style={styles.activeMarker} />}
-            <View style={styles.buttonLabels}>
+            <View
+              style={[
+                styles.buttonLabels,
+                compactAction && styles.actionLabels,
+              ]}
+            >
               {marquee ? (
                 <TvMarqueeText
                   text={title}
@@ -120,7 +142,10 @@ export function TvButton({
                   style={titleStyle}
                 />
               ) : (
-                <Text numberOfLines={titleLines} style={titleStyle}>
+                <Text
+                  numberOfLines={compactAction ? 2 : titleLines}
+                  style={titleStyle}
+                >
                   {title}
                 </Text>
               )}
@@ -228,13 +253,24 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "transparent",
     justifyContent: "center",
-    borderRadius: 11,
+    borderRadius: 6,
     backgroundColor: "transparent",
   },
   buttonContent: { flexDirection: "row", alignItems: "center", gap: 6 },
+  compactAction: {
+    alignSelf: "flex-start",
+    minWidth: 96,
+    maxWidth: "100%",
+    flexShrink: 1,
+    paddingHorizontal: 16,
+  },
+  actionContent: { justifyContent: "center" },
+  actionLabels: { flexGrow: 0, flexShrink: 1, flexBasis: "auto" },
+  centeredText: { textAlign: "center" },
   buttonLabels: { flex: 1, minWidth: 0 },
   buttonDetail: { maxWidth: "44%", flexShrink: 1, textAlign: "right" },
-  active: { backgroundColor: tvColors.selected, borderColor: "#315866" },
+  active: { backgroundColor: "transparent", borderColor: "transparent" },
+  selectedTitle: { color: tvColors.accent },
   activeMarker: {
     position: "absolute",
     left: -9,
@@ -246,6 +282,14 @@ const styles = StyleSheet.create({
   },
   disabled: { opacity: 0.38 },
   focused: { backgroundColor: tvColors.focus, borderColor: tvColors.focus },
+  dangerButton: { backgroundColor: "#3b222b", borderColor: "#96535c" },
+  dangerButtonSubtle: { backgroundColor: "#2b222d", borderColor: "#855861" },
+  dangerButtonStrong: { backgroundColor: "#582833", borderColor: "#bc6870" },
+  dangerFocusedSubtle: { backgroundColor: "#edb1a9", borderColor: "#edb1a9" },
+  dangerFocusedStrong: { backgroundColor: "#ff9598", borderColor: "#ff9598" },
+  dangerFocused: { backgroundColor: "#ffaaa9", borderColor: "#ffaaa9" },
+  dangerLabel: { color: "#ffc2bd", textShadowColor: "transparent" },
+  dangerFocusedLabel: { color: "#321317" },
   buttonTitle: {
     color: tvColors.text,
     fontWeight: "600",
@@ -270,7 +314,7 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     maxHeight: "100%",
     padding: 22,
-    borderRadius: 19,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: tvColors.border,
     backgroundColor: tvColors.panel,
@@ -279,7 +323,13 @@ const styles = StyleSheet.create({
   dialogScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   dialogContent: { gap: 9, paddingBottom: 14 },
   dialogTitle: { color: tvColors.text, fontWeight: "700" },
-  dialogActions: { flexDirection: "row", flexShrink: 0, gap: 9 },
+  dialogActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    flexShrink: 0,
+    gap: 9,
+  },
   notice: { color: tvColors.secondary },
   error: { color: tvColors.warning },
 });

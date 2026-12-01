@@ -288,6 +288,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                   : undefined
               }
               style={styles.compactAction}
+              compactAction
               titleLines={2}
               preferred
               onPress={action}
@@ -419,7 +420,6 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   compactAction: {
-    alignSelf: "stretch",
     minHeight: 42,
     borderColor: tvColors.border,
     backgroundColor: tvColors.selected,
