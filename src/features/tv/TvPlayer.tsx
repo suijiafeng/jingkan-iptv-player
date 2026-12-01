@@ -41,19 +41,29 @@ import {
 } from "../player/sourceFailover";
 import { TvLayoutContext, tvColors } from "./TvUi";
 import { applyTvPlaybackFailure } from "./tvPlaybackAvailability";
+import {
+  findManualTvRoute,
+  tvAlternateRoutes,
+  type TvRouteChoice,
+} from "./tvManualRoutes";
 
 export interface TvPlayerProps {
   channel: Channel;
   repository: Repository;
   overlayVisible: boolean;
   retryKey: number;
+  manualRoute?: TvRouteChoice;
   contentFit: VideoContentFit;
   autoFallback: boolean;
   sourcesRevision?: number;
   routeEvidence?: (url: string) => Partial<Channel> | undefined;
   onStarted?: (actualChannel: Channel) => void;
   onAvailability?: (channel: Channel, unavailable: boolean) => void;
-  onRetryAvailable?: (channel: Channel, available: boolean) => void;
+  onRetryAvailable?: (
+    channel: Channel,
+    available: boolean,
+    alternatives: Channel[],
+  ) => void;
 }
 
 function normalizeNetwork(network: Network.NetworkState): ConnectionState {
@@ -102,6 +112,7 @@ function TvChannelPlayer({
   channel,
   repository,
   overlayVisible,
+  manualRoute,
   contentFit,
   autoFallback,
   sourcesRevision,
@@ -120,7 +131,7 @@ function TvChannelPlayer({
   const [initialSourceId, setInitialSourceId] = useState<string>();
   const initialLookupDone = useRef(false);
   const [selectedSourceId, setSelectedSourceId] = useState<string>();
-  const keepSourceId = useRef(channel.id);
+  const keepSourceId = useRef(manualRoute?.id ?? channel.id);
   const failoverRound = useRef<FailoverRound | null>(null);
   const [currentRound, setCurrentRound] = useState<FailoverRound | null>(null);
 
@@ -131,16 +142,19 @@ function TvChannelPlayer({
         if (active) {
           if (!initialLookupDone.current) {
             initialLookupDone.current = true;
-            const preferred = rankedRoutes(
-              rows.map((row) => ({
-                ...row,
-                ...routeEvidence?.(row.streamUrl),
-              })),
-            )[0];
+            const chosen = findManualTvRoute(rows, manualRoute);
+            const preferred =
+              chosen ??
+              rankedRoutes(
+                rows.map((row) => ({
+                  ...row,
+                  ...routeEvidence?.(row.streamUrl),
+                })),
+              )[0];
             if (preferred) {
               keepSourceId.current = preferred.id;
               setInitialSourceId(preferred.id);
-              if (preferred.lastPlayableAt != null)
+              if (!chosen && preferred.lastPlayableAt != null)
                 logDiagnostic("remembered_stream_selected", preferred.id);
             }
           }
@@ -168,7 +182,7 @@ function TvChannelPlayer({
     return () => {
       active = false;
     };
-  }, [groupKey, repository, routeEvidence, sourcesRevision]);
+  }, [groupKey, manualRoute, repository, routeEvidence, sourcesRevision]);
 
   const sources = useMemo(() => {
     // A failed lookup still leaves the selected URL playable. A successful
@@ -199,8 +213,15 @@ function TvChannelPlayer({
     [channel, onAvailability],
   );
   const reportRetry = useCallback(
-    (available: boolean) => onRetryAvailable?.(channel, available),
-    [channel, onRetryAvailable],
+    (available: boolean) =>
+      onRetryAvailable?.(
+        channel,
+        available,
+        available && source && sourceQuerySettled && sourceQuery.succeeded
+          ? tvAlternateRoutes(source, sources)
+          : [],
+      ),
+    [channel, onRetryAvailable, source, sourceQuery, sourceQuerySettled, sources],
   );
   const onStable = useCallback(() => {
     failoverRound.current = null;
