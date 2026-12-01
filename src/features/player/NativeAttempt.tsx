@@ -7,6 +7,7 @@ import {
   type VideoContentFit,
   type VideoPlayer,
   type VideoSource,
+  type VideoTrack,
   isPictureInPictureSupported,
 } from "expo-video";
 import type { MediaHandle } from "./mediaHandle";
@@ -28,6 +29,7 @@ interface Props {
   controller: PlaybackController;
   /** 应用自己的覆盖控件通过此句柄驱动播放、暂停和跳转。 */
   media?: MediaHandle;
+  onVideoSize?: (size: VideoTrack["size"]) => void;
 }
 
 /** 未播放状态需持续多久，才判断为暂停。 */
@@ -53,6 +55,7 @@ export function NativeAttempt({
   attemptId,
   controller,
   media,
+  onVideoSize,
   backgroundAllowed = false,
   title = t("静看"),
   contentFit = "contain",
@@ -256,6 +259,13 @@ export function NativeAttempt({
           }
         }),
       );
+      if (onVideoSize) {
+        subscriptions.push(
+          ownedPlayer.addListener("videoTrackChange", ({ videoTrack }) => {
+            if (current() && videoTrack) onVideoSize(videoTrack.size);
+          }),
+        );
+      }
       // 这个 effect 持有外部原生资源，因此不能在
       // 不能在渲染过程中创建；构造完成后再向 VideoView 提供句柄。
       setPlayer(ownedPlayer);
@@ -331,7 +341,7 @@ export function NativeAttempt({
         }
       }
     };
-  }, [uri, channelId, attemptId, controller, media, title]);
+  }, [uri, channelId, attemptId, controller, media, title, onVideoSize]);
 
   if (!player) return null;
   return (

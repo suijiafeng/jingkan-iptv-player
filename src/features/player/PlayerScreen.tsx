@@ -32,6 +32,7 @@ import {
 import { ChannelSession } from "./ChannelSession";
 import { CloseIcon } from "./playerIcons";
 import { SourceList } from "./SourceList";
+import { rememberStreamQuality } from "./streamQuality";
 import { backDestination } from "./playbackController";
 import type { PlayerScreenProps } from "./playerShared";
 import { useSourceFailover } from "./useSourceFailover";
@@ -50,6 +51,18 @@ export function PlayerScreen(props: PlayerScreenProps) {
   // 放在按需打开的侧栏中。
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [observedQualities, setObservedQualities] = useState<
+    ReadonlyMap<string, string>
+  >(() => new Map());
+  const { id: routeId, streamUrl: routeUrl } = props.channel;
+  const onVideoSize = useCallback(
+    (size: { width: number; height: number }) => {
+      setObservedQualities((previous) =>
+        rememberStreamQuality(previous, { id: routeId, streamUrl: routeUrl }, size),
+      );
+    },
+    [routeId, routeUrl],
+  );
   // 状态放在单频道会话之上，切台时不会让已经隐藏的控件重新出现。
   const [controlsShown, setControlsShown] = useState(true);
   // 跨频道及同频道的不同来源保留音频播放意图。
@@ -228,6 +241,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
         onOpenSheet={() => setSheetOpen(true)}
         orientationError={orientationError}
         sheetOpen={fullscreen && sheetOpen}
+        observedQualities={observedQualities}
+        onVideoSize={onVideoSize}
         sourcesOpen={sourcesOpen}
         onSourcesOpenChange={setSourcesOpen}
         mini={mini}
@@ -284,6 +299,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
               <SourceList
                 current={props.channel}
                 sources={props.sources}
+                observedQualities={observedQualities}
                 onSelect={(source) => {
                   setSourcesOpen(false);
                   onManualSelect(source);

@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -45,6 +46,8 @@ export interface SessionProps extends PlayerScreenProps {
   orientationError: boolean;
   /** 由页面持有，确保硬件返回键可以关闭来源列表。 */
   sourcesOpen: boolean;
+  observedQualities: ReadonlyMap<string, string>;
+  onVideoSize: (size: { width: number; height: number }) => void;
   onSourcesOpenChange: (open: boolean) => void;
   mini: boolean;
   /** 告知页面：返回时是否应关闭，而不是保留可恢复的会话。 */
@@ -132,6 +135,7 @@ export function ChannelSession(props: SessionProps) {
             muted={props.muted}
             volume={props.volume}
             audioOnly={props.audioOnly}
+            onVideoSize={props.onVideoSize}
           />
         )}
         {/* 只给视频加遮罩；所有标签和控件都绘制在其上方。 */}
@@ -364,14 +368,17 @@ export function ChannelSession(props: SessionProps) {
             },
           ]}
         >
-          <SourceList
-            current={props.channel}
-            sources={props.sources}
-            onSelect={(source) => {
-              setSourcesOpen(false);
-              props.onSelectSource(source);
-            }}
-          />
+          <ScrollView keyboardShouldPersistTaps="handled">
+            <SourceList
+              current={props.channel}
+              sources={props.sources}
+              observedQualities={props.observedQualities}
+              onSelect={(source) => {
+                setSourcesOpen(false);
+                props.onSelectSource(source);
+              }}
+            />
+          </ScrollView>
         </View>
       )}
     </View>
