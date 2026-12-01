@@ -33,7 +33,7 @@ JINGKAN_UPLOAD_KEY_PASSWORD
 
 ## GitHub Actions
 
-[Android workflow](.github/workflows/android-build.yml) 在推送到 `main` 或 `unified-platforms` 时执行，也可手动运行。公共 TypeScript、lint、现有测试通过后，手机和电视在两个隔离的 matrix job 中分别构建，互不复用原生生成目录。构建产物保存在对应 workflow run 的 Artifacts 中，默认保留 14 天。`main` 的同一提交在 Android 和 iOS 两个工作流全部成功后，还会自动汇总发布到 Releases。
+[Android workflow](.github/workflows/android-build.yml) 在推送到 `main` 或 `unified-platforms` 时执行，也可手动运行。仅修改 Markdown、`docs/`、Web 或 iOS 工作流时，不触发 Android 构建。公共 TypeScript、lint、现有测试通过后，手机和电视在两个隔离的 matrix job 中分别构建，互不复用原生生成目录。构建产物保存在对应 workflow run 的 Artifacts 中，默认保留 14 天。`main` 的同一提交在手机和电视签名构建均通过后自动发布到 Releases，不等待 iOS。
 
 仓库 Secrets 需要设置以下四项，值来自**已有正式签名**：
 
@@ -60,20 +60,19 @@ Actions 使用其官方仓库的稳定 release，并固定完整 commit SHA：[c
 
 ## Releases 下载与自动发布
 
-[Publish combined release](.github/workflows/publish-release.yml) 监听 `main` 的 Android 和 iOS 构建完成事件。只有同一提交的手机 APK、电视 APK、iOS 模拟器包全部成功、产物信息和 SHA-256 校验一致时才发布。只完成一部分时等待另一个工作流完成，不会发布残缺版本。
+[Publish Android release](.github/workflows/publish-release.yml) 只监听 `main` 的 Android 构建。只有同一提交的手机和电视签名 APK 都成功，且产物信息、签名证书摘要和 SHA-256 均通过校验，才发布。iOS 模拟器独立按需构建，不阻塞 Android。
 
 每次发布使用独立的 `builds-<完整提交 SHA>` 标签，同一个 Release 中包含：
 
 - Android 手机签名 APK。
 - Android TV 签名 APK。
-- iOS Simulator `.app.zip`，供 Mac 上的 Xcode 模拟器使用，**不能安装到 iPhone**。
-- 三个平台各自的构建信息、汇总发布信息和 `SHA256SUMS` 校验文件。
+- 两个平台各自的构建信息、汇总发布信息和 `SHA256SUMS` 校验文件。
 
 打开公开下载仓库的 [Releases](https://github.com/suijiafeng/jingkan-releases/releases)，在对应版本的 Assets 中直接下载适合设备的文件。源码仓库保持私有，公开仓库仅保存下载说明、安装包和公开构建元数据。公开标签指向下载仓库自己的说明文件提交，私有源码的提交编号仅记录在发布信息中，不会推送源码到公开仓库。
 
-Release 附件不受 Actions 的 14 天 artifact 保留期限影响。手机与电视分别保留自己的版本系列，同一发布的三份产物来自相同源码提交。每个 Release 还包括 `update-manifest.json`，应用无需 GitHub 登录即可读取当前版本和下载信息。
+Release 附件不受 Actions 的 14 天 artifact 保留期限影响。手机与电视分别保留自己的版本系列，同一发布的两个 APK 来自相同源码提交。每个 Release 还包括 `update-manifest.json`，应用无需 GitHub 登录即可读取当前版本和下载信息。
 
-可在 Actions → **Publish combined release** → **Run workflow** 中选择 `main` 手动运行。`commit` 留空表示当前 `main`；填入完整提交 SHA 可为历史 `main` 提交补发，但该提交的两个构建必须成功且原 Artifacts 尚未过期。分支或 fork 的构建不能用于发布。
+可在 Actions → **Publish Android release** → **Run workflow** 中选择 `main` 手动运行。`commit` 留空表示当前 `main`；填入完整提交 SHA 可为历史 `main` 提交补发，但该提交的 Android 构建必须成功且原 Artifacts 尚未过期。对旧的三端合并发布进行历史验证或重试时，手动选择 `include_legacy_ios`，严格使用原来的发布范围。分支或 fork 的构建不能用于发布。
 
 发布器使用 Python 3 标准库，无新增 npm 依赖。源仓库的 GitHub 自带 token 仅用于读取构建；跨仓发布凭据保存在私有源码仓库的加密 Secret `JINGKAN_RELEASES_TOKEN`，仅发布步骤使用，应用中不包含 token。更换发布凭据时，目标仓库需要 Contents 写权限。
 
@@ -91,7 +90,7 @@ iOS 暂未接入 TestFlight/App Store 分发，应用中明确说明渠道未开
 
 iOS 应明确使用 `EXPO_TV=0`，沿用现有 Team ID 和 Bundle Identifier。本地安装 CocoaPods 依赖时需指定 `pod install --project-directory=ios`，在 Xcode 中打开 `ios/TV.xcworkspace`；完整的 Android / iOS 本地打包前置条件、流程与异常排查见 [README 打包与安装说明](./README.md#打包与安装)。无签名模拟器 Release `.app` 可用于 CI 编译验证和模拟器运行，不能当作可安装到 iPhone 的 IPA。
 
-[iOS simulator workflow](.github/workflows/ios-build.yml) 可单独手动运行；本地入口为 `node scripts/ci-ios.cjs`。产物位于 `dist/ios/simulator/`，包括明确标注 simulator 的 `.app.zip`、`SHA256SUMS` 和 `BUILD_INFO.json`。
+[iOS simulator workflow](.github/workflows/ios-build.yml) 只在 Actions 手动运行；产物在对应 Actions 页面下载，不进入 Android Release。共享 TypeScript、lint 和回归测试由 Android 工作流的 Linux 检查任务执行，不在 macOS 上重复跑。本地入口为 `node scripts/ci-ios.cjs`。产物位于 `dist/ios/simulator/`，包括明确标注 simulator 的 `.app.zip`、`SHA256SUMS` 和 `BUILD_INFO.json`。
 
 签名 IPA 需要 macOS/Xcode、现有 Apple 开发团队、匹配的签名证书与 provisioning profile，以及对应分发方式。证书、密码和描述文件应使用 GitHub Secrets，按 [GitHub 官方 Xcode 签名流程](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications)导入临时 keychain，并在结束时清理。配置 Apple 凭据前，不应生成或标注“可安装 IPA”。
 

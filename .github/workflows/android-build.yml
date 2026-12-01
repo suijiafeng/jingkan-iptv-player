@@ -3,6 +3,12 @@ name: Android phone and TV
 on:
   push:
     branches: [unified-platforms, main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "apps/web/**"
+      - ".github/workflows/web-build.yml"
+      - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
 permissions:
@@ -78,27 +84,8 @@ jobs:
           { yes || true; } | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
       - run: npm ci
-      - name: Probe Gradle dependency repositories (diagnostic only)
-        continue-on-error: true
-        shell: bash
-        run: |
-          set +e
-          echo "proxy env:"; env | grep -iE '^(https?_proxy|no_proxy|gradle_)' || echo "(none)"
-          probe() {
-            printf '%s  ' "$1"
-            curl -sS -L -o /dev/null --max-time 20 -w '%{http_code} %{remote_ip} %{time_total}s\n' "$1" 2>&1 || true
-          }
-          for base in \
-            https://repo.maven.apache.org/maven2 \
-            https://dl.google.com/dl/android/maven2 \
-            https://plugins.gradle.org/m2; do
-            probe "$base/org/jetbrains/kotlin/kotlin-stdlib/2.3.0/kotlin-stdlib-2.3.0.pom"
-            probe "$base/org/gradle/toolchains/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom"
-          done
       - name: Build and verify signed APK
         env:
-          # Verbose Gradle logging so a dependency failure shows the HTTP result.
-          GRADLE_OPTS: -Dorg.gradle.logging.level=info
           EXPO_TV: ${{ matrix.target == 'tv' && '1' || '0' }}
           JINGKAN_UPLOAD_STORE_PASSWORD: ${{ secrets.JINGKAN_UPLOAD_STORE_PASSWORD }}
           JINGKAN_UPLOAD_KEY_ALIAS: ${{ secrets.JINGKAN_UPLOAD_KEY_ALIAS }}
