@@ -1,16 +1,21 @@
-name: Publish combined release
+name: Publish Android release
 
 on:
   workflow_run:
-    workflows: [Android phone and TV, iOS simulator]
+    workflows: [Android phone and TV]
     types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
       commit:
-        description: "Full commit SHA with successful main builds (empty = current main)"
+        description: "Full commit SHA with a successful Android main build (empty = current main)"
         required: false
         type: string
+      include_legacy_ios:
+        description: "Verify/retry a legacy combined release that included the iOS simulator"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -21,7 +26,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish verified phone, TV and iOS Simulator downloads
+    name: Publish verified phone and TV downloads
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' &&
@@ -45,11 +50,15 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 -m unittest discover -s tests -p test_publish_release.py -v
-      - name: Verify matching successful builds and publish all platforms
+      - name: Verify and publish signed Android APKs
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_REPOSITORY: suijiafeng/jingkan-releases
           RELEASE_TOKEN: ${{ secrets.JINGKAN_RELEASES_TOKEN }}
           RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha || inputs.commit || github.sha }}
-        run: python3 scripts/publish-release.py --commit "$RELEASE_COMMIT"
+          INCLUDE_LEGACY_IOS: ${{ inputs.include_legacy_ios && 'true' || 'false' }}
+        run: |
+          args=(--commit "$RELEASE_COMMIT")
+          if [[ "$INCLUDE_LEGACY_IOS" == "true" ]]; then args+=(--include-ios); fi
+          python3 scripts/publish-release.py "${args[@]}"

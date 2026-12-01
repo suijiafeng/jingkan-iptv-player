@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish only verified artifacts from the two trusted main build workflows.
+"""Publish only verified artifacts from trusted main builds.
 
 No repository code or artifact is executed. --dry-run performs all producer and
 payload checks without creating tags, drafts, assets or releases.
@@ -42,7 +42,7 @@ class ReleaseError(Exception):
 
 
 class Pending(Exception):
-    """The second trusted build has not finished yet; not a release failure."""
+    """A required build is not ready; not a release failure."""
 
 
 def require(condition, message):
@@ -218,9 +218,10 @@ def verify_run(run, commit, repository_id, workflow_id, path):
     )
 
 
-def select_runs(api, commit, repository_id):
+def select_runs(api, commit, repository_id, *, include_ios=False):
     runs = {}
-    for target, path in WORKFLOWS.items():
+    for target in (("android", "ios") if include_ios else ("android",)):
+        path = WORKFLOWS[target]
         filename = path.rsplit("/", 1)[-1]
         workflow = api.request(f"actions/workflows/{filename}")
         require(workflow.get("path") == path, "Unexpected build workflow path.")
@@ -231,12 +232,12 @@ def select_runs(api, commit, repository_id):
                       and r.get("head_branch") == "main"
                       and r.get("event") in ("push", "workflow_dispatch")]
         if not candidates:
-            raise Pending("Waiting for both trusted main build workflows.")
+            raise Pending(f"Waiting for the trusted {target} main build.")
         latest = max(candidates, key=lambda r: (r.get("run_number", 0), r.get("id", 0)))
         run = api.request(f"actions/runs/{latest['id']}")
         verify_run(run, commit, repository_id, workflow["id"], path)
         if run.get("status") != "completed":
-            raise Pending("Waiting for both trusted main build workflows to complete.")
+            raise Pending(f"Waiting for the trusted {target} main build to complete.")
         require(run.get("conclusion") == "success", f"Latest {target} main build did not succeed.")
         runs[target] = run
     return runs
@@ -350,7 +351,10 @@ class Bundle:
 
 def collect_bundle(api, commit, repository_id, runs, release_repository=None):
     assets, infos, provenance = {}, {}, {}
-    for platform, targets in (("android", ("phone", "tv")), ("ios", ("ios",))):
+    builds = [("android", ("phone", "tv"))]
+    if "ios" in runs:
+        builds.append(("ios", ("ios",)))
+    for platform, targets in builds:
         run = runs[platform]
         artifacts = api.pages(f"actions/runs/{run['id']}/artifacts", "artifacts")
         for target in targets:
@@ -536,9 +540,19 @@ def repair_draft_starters(api, release, expected, dry_run=False):
 def release_text(api, source_api, bundle, tag):
     run_url = f"https://github.com/{source_api.repository}/actions/runs/"
     download_url = f"https://github.com/{api.repository}/releases/download/{tag}/"
+    ios = bundle.infos.get("ios")
+    ios_name, ios_body, ios_run = "", "", ""
+    if ios:
+        ios_name = f" / iOS 模拟器 v{ios['version']}"
+        ios_body = (
+            f"- iOS 模拟器：v{ios['version']}（构建 {ios['buildNumber']}），"
+            f"[下载 iOS 模拟器包]({download_url}{urllib.parse.quote(ios['artifact'], safe='')})。"
+            "仅用于 Mac 上的 iOS 模拟器，不能安装到 iPhone 或 iPad，也不是 IPA。\n"
+        )
+        ios_run = f" · [iOS 模拟器]({run_url}{bundle.runs['ios']['id']})"
     return {
         "name": (f"静看 · 手机 v{bundle.infos['phone']['version']} / 电视 v{bundle.infos['tv']['version']}"
-                 f" / iOS 模拟器 v{bundle.infos['ios']['version']}（{bundle.commit[:12]}）"),
+                 f"{ios_name}（{bundle.commit[:12]}）"),
         "body": (
             f"来自 main 分支已验证的提交 `{bundle.commit}`。\n\n"
             f"- Android 手机：v{bundle.infos['phone']['version']}"
@@ -547,12 +561,8 @@ def release_text(api, source_api, bundle, tag):
             f"- Android TV：v{bundle.infos['tv']['version']}"
             f"（内部版本 {bundle.infos['tv']['versionCode']}），"
             f"[下载电视版 APK]({download_url}{urllib.parse.quote(bundle.infos['tv']['filename'], safe='')})。\n"
-            f"- iOS 模拟器：v{bundle.infos['ios']['version']}"
-            f"（构建 {bundle.infos['ios']['buildNumber']}），"
-            f"[下载 iOS 模拟器包]({download_url}{urllib.parse.quote(bundle.infos['ios']['artifact'], safe='')})。"
-            "仅用于 Mac 上的 iOS 模拟器，不能安装到 iPhone 或 iPad，也不是 IPA。\n\n"
-            f"原始构建：[Android 手机及电视]({run_url}{bundle.runs['android']['id']}) · "
-            f"[iOS 模拟器]({run_url}{bundle.runs['ios']['id']})。\n\n"
+            f"{ios_body}\n"
+            f"原始构建：[Android 手机及电视]({run_url}{bundle.runs['android']['id']}){ios_run}。\n\n"
             "构建来源和附件校验和记录在 `RELEASE_INFO.json` 与 `SHA256SUMS` 中。"
         ),
     }
@@ -587,16 +597,16 @@ def publish(api, bundle, dry_run=False, source_api=None):
                 "Existing draft targets a different commit.")
 
     current_main = verify_main(source_api, bundle.commit)
-    fresh_runs = select_runs(source_api, bundle.commit, bundle.repository_id)
+    fresh_runs = select_runs(source_api, bundle.commit, bundle.repository_id, include_ios="ios" in bundle.runs)
     require(run_identity(fresh_runs) == run_identity(bundle.runs),
             "Build runs changed during validation; retry after they complete.")
     if dry_run:
         if release is not None:
             _, repairable = repair_draft_starters(api, release, bundle.assets, dry_run=True)
             if repairable:
-                return (f"Dry run: all three products verified; {repairable} failed starter upload(s) "
+                return (f"Dry run: all required products verified; {repairable} failed starter upload(s) "
                         "can be repaired on retry; no release changes.")
-        return "Dry run: all three products verified; no release changes."
+        return "Dry run: all required products verified; no release changes."
     if release is None:
         release = api.request("releases", "POST", {
             "tag_name": tag, "target_commitish": target_commit, "draft": True,
@@ -621,7 +631,7 @@ def publish(api, bundle, dry_run=False, source_api=None):
             and fresh.get("target_commitish") == target_commit,
             "Release changed during upload; no publication attempted.")
     current_main = verify_main(source_api, bundle.commit)
-    fresh_runs = select_runs(source_api, bundle.commit, bundle.repository_id)
+    fresh_runs = select_runs(source_api, bundle.commit, bundle.repository_id, include_ios="ios" in bundle.runs)
     require(run_identity(fresh_runs) == run_identity(bundle.runs),
             "Build runs changed during upload; draft retained for review.")
     result = api.request(f"releases/{release['id']}", "PATCH", {
@@ -633,17 +643,18 @@ def publish(api, bundle, dry_run=False, source_api=None):
             "GitHub did not confirm release publication.")
     verify_tag(api, tag, target_commit, required=True)
     verify_all_assets(api, release["id"], bundle.assets)
-    return "Published verified phone APK, TV APK and iOS Simulator app."
+    suffix = " and iOS Simulator app" if "ios" in bundle.runs else ""
+    return f"Published verified phone APK, TV APK{suffix}."
 
 
-def run(api, commit, dry_run=False, release_api=None):
+def run(api, commit, dry_run=False, release_api=None, *, include_ios=False):
     require(isinstance(commit, str) and SHA.fullmatch(commit), "--commit requires a full lowercase 40-character SHA.")
     if release_api:
         require(release_api.repository.casefold() != api.repository.casefold(),
                 "Explicit download repository must be separate from the source repository.")
     repository_id = api.request("")["id"]
     verify_main(api, commit)
-    runs = select_runs(api, commit, repository_id)
+    runs = select_runs(api, commit, repository_id, include_ios=include_ios)
     bundle = collect_bundle(api, commit, repository_id, runs,
                             release_api.repository if release_api else None)
     return publish(release_api or api, bundle, dry_run, source_api=api)
@@ -653,13 +664,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--include-ios", action="store_true", help="Verify or retry legacy combined releases")
     args = parser.parse_args()
     try:
         api = GitHub(os.environ.get("GITHUB_REPOSITORY", ""),
                      os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", ""))
         destination = os.environ.get("RELEASE_REPOSITORY")
         release_api = GitHub(destination, os.environ.get("RELEASE_TOKEN", "")) if destination else None
-        print(run(api, args.commit, args.dry_run, release_api))
+        print(run(api, args.commit, args.dry_run, release_api, include_ios=args.include_ios))
     except Pending as error:
         print(f"Pending: {error}")
     except ReleaseError as error:

@@ -230,11 +230,52 @@ def rewrite_source(source, commit=COMMIT, remove_minimum=False):
         artifact.update(digest="sha256:" + release.sha256(data), size_in_bytes=len(data))
 
 
+
+def legacy_run(api, commit, dry_run=False, release_api=None):
+    return release.run(api, commit, dry_run, release_api, include_ios=True)
+
+
+class AndroidOnlyReleaseTests(unittest.TestCase):
+    def test_android_publishes_without_any_ios_workflow_or_artifact(self):
+        source = ReadOnlySource()
+        del source.builds["ios"]
+        del source.artifacts[102]
+        del source.archives[102]
+        destination = PublicDestination()
+        self.assertIn("Published", release.run(source, COMMIT, release_api=destination))
+        self.assertFalse(any("ios-build" in path for path, _ in source.calls))
+        self.assertEqual(7, len(destination.uploads))
+        body = destination.existing_release["body"]
+        self.assertNotIn("iOS", body)
+        manifest = json.loads(destination.asset_bytes[destination.assets["update-manifest.json"]["id"]])
+        self.assertEqual({"phone", "tv"}, set(manifest["targets"]))
+        self.assertEqual("2026-11-22T01:10:00Z", manifest["publishedAt"])
+
+    def test_missing_or_wrong_certificate_tv_still_blocks_release(self):
+        for missing in (True, False):
+            with self.subTest(missing=missing):
+                source = ReadOnlySource()
+                destination = PublicDestination()
+                if missing:
+                    del source.artifacts[101]
+                else:
+                    info, files = payload("tv")
+                    info["certificateSha256"] = "d" * 64
+                    files["BUILD_INFO.json"] = release.json_bytes(info)
+                    data = archive(files)
+                    source.archives[101] = data
+                    source.artifacts[101].update(digest="sha256:" + release.sha256(data),
+                                                 size_in_bytes=len(data))
+                with self.assertRaises(release.ReleaseError):
+                    release.run(source, COMMIT, release_api=destination)
+                self.assertFalse(destination.writes)
+
+
 class CrossRepositoryReleaseTests(unittest.TestCase):
     def test_source_is_read_only_and_public_tag_targets_only_readme_history(self):
         source = ReadOnlySource()
         destination = PublicDestination()
-        result = release.run(source, COMMIT, release_api=destination)
+        result = legacy_run(source, COMMIT, release_api=destination)
         self.assertIn("Published", result)
         self.assertTrue(all(method == "GET" for _, method in source.calls))
         self.assertEqual([], source.writes)
@@ -286,7 +327,7 @@ class CrossRepositoryReleaseTests(unittest.TestCase):
         source = ReadOnlySource()
         rewrite_source(source, remove_minimum=True)
         with self.assertRaisesRegex(release.ReleaseError, "minimum Android SDK"):
-            release.run(source, COMMIT, release_api=PublicDestination())
+            legacy_run(source, COMMIT, release_api=PublicDestination())
         self.assertEqual([], source.writes)
         historical = "d5b851a2f411d1948dea3691ddd8d4818f0bc365"
         source = ReadOnlySource()
@@ -304,7 +345,7 @@ class CrossRepositoryReleaseTests(unittest.TestCase):
                 destination = PublicDestination()
                 setattr(destination, attribute, value)
                 with self.assertRaises(release.ReleaseError):
-                    release.run(source, COMMIT, release_api=destination)
+                    legacy_run(source, COMMIT, release_api=destination)
                 self.assertEqual([], source.writes)
                 self.assertEqual([], destination.writes)
                 self.assertEqual([], destination.uploads)
@@ -312,27 +353,27 @@ class CrossRepositoryReleaseTests(unittest.TestCase):
     def test_public_release_retry_never_retargets_tag_or_changes_published_assets(self):
         source = ReadOnlySource()
         destination = PublicDestination()
-        release.run(source, COMMIT, release_api=destination)
+        legacy_run(source, COMMIT, release_api=destination)
         original_target = destination.tag
         original_writes = copy.deepcopy(destination.writes)
         original_uploads = list(destination.uploads)
         destination.public_head = "f" * 40
         destination.public_history.add(destination.public_head)
-        result = release.run(source, COMMIT, release_api=destination)
+        result = legacy_run(source, COMMIT, release_api=destination)
         self.assertIn("no changes", result)
         self.assertEqual(original_target, destination.tag)
         self.assertEqual(original_writes, destination.writes)
         self.assertEqual(original_uploads, destination.uploads)
         destination.assets["update-manifest.json"]["digest"] = "sha256:" + "0" * 64
         with self.assertRaises(release.ReleaseError):
-            release.run(source, COMMIT, release_api=destination)
+            legacy_run(source, COMMIT, release_api=destination)
         self.assertEqual(original_writes, destination.writes)
         self.assertEqual(original_uploads, destination.uploads)
 
     def test_cross_repository_dry_run_makes_no_writes_to_either_repository(self):
         source = ReadOnlySource()
         destination = PublicDestination()
-        self.assertIn("Dry run", release.run(source, COMMIT, True, destination))
+        self.assertIn("Dry run", legacy_run(source, COMMIT, True, destination))
         self.assertEqual([], source.writes)
         self.assertEqual([], destination.writes)
         self.assertEqual([], destination.uploads)
@@ -341,7 +382,7 @@ class CrossRepositoryReleaseTests(unittest.TestCase):
 class ReleaseBoundaryTests(unittest.TestCase):
     def test_dry_run_validates_all_products_without_mutation(self):
         api = FakeGitHub()
-        self.assertIn("Dry run", release.run(api, COMMIT, True))
+        self.assertIn("Dry run", legacy_run(api, COMMIT, True))
         self.assertEqual([], api.writes)
         self.assertEqual([], api.uploads)
 
@@ -352,7 +393,7 @@ class ReleaseBoundaryTests(unittest.TestCase):
                 api = FakeGitHub()
                 api.builds["ios"].update(status=status, conclusion=conclusion)
                 with self.assertRaises(exception):
-                    release.run(api, COMMIT)
+                    legacy_run(api, COMMIT)
                 self.assertEqual([], api.writes)
 
     def test_foreign_repository_and_wrong_workflow_are_rejected(self):
@@ -361,23 +402,23 @@ class ReleaseBoundaryTests(unittest.TestCase):
                 api = FakeGitHub()
                 api.builds["android"].update(change)
                 with self.assertRaises(release.ReleaseError):
-                    release.run(api, COMMIT)
+                    legacy_run(api, COMMIT)
                 self.assertEqual([], api.writes)
 
     def test_pull_request_run_is_not_a_trusted_main_build(self):
         api = FakeGitHub()
         api.builds["android"]["event"] = "pull_request"
         with self.assertRaises(release.Pending):
-            release.run(api, COMMIT)
+            legacy_run(api, COMMIT)
         self.assertFalse(api.writes)
 
     def test_non_main_ancestry_and_short_sha_are_rejected(self):
         api = FakeGitHub()
         api.compare_status = "diverged"
         with self.assertRaises(release.ReleaseError):
-            release.run(api, COMMIT)
+            legacy_run(api, COMMIT)
         with self.assertRaises(release.ReleaseError):
-            release.run(api, COMMIT[:12])
+            legacy_run(api, COMMIT[:12])
         self.assertFalse(api.writes)
 
     def test_missing_expired_or_cross_run_artifacts_are_rejected(self):
@@ -386,14 +427,14 @@ class ReleaseBoundaryTests(unittest.TestCase):
                 api = FakeGitHub()
                 api.artifacts[100].update(change)
                 with self.assertRaises(release.ReleaseError):
-                    release.run(api, COMMIT)
+                    legacy_run(api, COMMIT)
                 self.assertFalse(api.writes)
 
     def test_archive_digest_and_payload_checksum_are_independent_checks(self):
         api = FakeGitHub()
         api.archives[100] += b"changed"
         with self.assertRaisesRegex(release.ReleaseError, "artifact length or digest"):
-            release.run(api, COMMIT)
+            legacy_run(api, COMMIT)
         info, files = payload("phone")
         files[info["filename"]] += b"changed"
         with self.assertRaisesRegex(release.ReleaseError, "product checksum"):
@@ -643,7 +684,7 @@ class ReleaseBoundaryTests(unittest.TestCase):
 
         api.pages = with_previous_run
         with self.assertRaisesRegex(release.ReleaseError, "Latest android"):
-            release.run(api, COMMIT)
+            legacy_run(api, COMMIT)
         self.assertFalse(api.writes)
 
     def test_download_uses_endpoint_media_type_and_never_forwards_authorization(self):

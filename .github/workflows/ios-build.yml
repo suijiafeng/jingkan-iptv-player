@@ -1,8 +1,6 @@
 name: iOS simulator
 
 on:
-  push:
-    branches: [unified-platforms, main]
   workflow_dispatch:
 
 permissions:
@@ -41,10 +39,6 @@ jobs:
           xcrun --sdk iphonesimulator --show-sdk-version
           pod --version
       - run: npm ci
-      - name: Check shared TypeScript and lint
-        run: npm run check
-      - name: Run shared regression tests
-        run: npm test
       - name: Build mobile iOS Simulator app
         run: node scripts/ci-ios.cjs
       - name: Upload simulator app and checksums
