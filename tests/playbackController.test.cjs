@@ -5,6 +5,8 @@ const {
   INITIAL_PLAY_TIMEOUT_MS,
   FALLBACK_CONNECT_TIMEOUT_MS,
   STALLED_PLAY_TIMEOUT_MS,
+  LIVE_RECONNECT_LIMIT,
+  LIVE_RECONNECT_WINDOW_MS,
   PlaybackController,
 } = require("../src/features/player/playbackController.ts");
 
@@ -56,8 +58,12 @@ test("确认断网可覆盖已结束的尝试，联网恢复不会自行起播",
     else if (terminal === "timeout")
       context.mock.timers.tick(INITIAL_PLAY_TIMEOUT_MS);
     else {
-      controller.nativeStarted(attemptId);
-      controller.nativeEnded(attemptId);
+      for (let count = 0; count <= LIVE_RECONNECT_LIMIT; count += 1) {
+        const current = controller.getSnapshot().attemptId;
+        controller.nativeStarted(current);
+        controller.nativeEnded(current);
+        if (count < LIVE_RECONNECT_LIMIT) await Promise.resolve();
+      }
     }
     assert.equal(controller.getSnapshot().phase, terminal);
     controller.networkChanged(disconnected);
@@ -349,4 +355,77 @@ test("没有开启前台自动恢复的电视控制器维持原行为", async (c
   appState("background");
   appState("active");
   assert.equal(controller.getSnapshot().pauseReason, "background");
+});
+
+test("直播流周期性触发结束事件时自动重连，短时高频结束有界停止且不唤醒手动暂停", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000 });
+  const cellular = { type: "CELLULAR", isConnected: true };
+  const controller = new PlaybackController({
+    hasFallback: true,
+    remoteAllowed: true,
+    mobileWarning: true,
+    checkNetwork: async () => cellular,
+    isAppActive: () => true,
+    onStarted: () => {},
+  });
+  context.after(() => controller.dispose());
+
+  // 用户首次确认使用移动网络播放后，每隔三四分钟遇到流末尾（EOF/#EXT-X-ENDLIST）可持续自动重连
+  await controller.requestPlay(true);
+  for (let cycle = 0; cycle < 5; cycle += 1) {
+    const attemptId = controller.getSnapshot().attemptId;
+    assert.notEqual(attemptId, null);
+    controller.nativeFirstFrame(attemptId);
+    context.mock.timers.tick(180_000);
+    controller.nativeEnded(attemptId);
+    await Promise.resolve();
+    assert.equal(controller.getSnapshot().phase, "connecting");
+    assert.notEqual(controller.getSnapshot().attemptId, attemptId);
+  }
+
+  // 手动原位暂停期间收到流结束事件只释放实例并保持暂停，不会自动恢复播放
+  const pausedAttempt = controller.getSnapshot().attemptId;
+  controller.nativeFirstFrame(pausedAttempt);
+  assert.equal(controller.userPaused(pausedAttempt), true);
+  controller.nativeEnded(pausedAttempt);
+  assert.deepEqual(controller.getSnapshot(), {
+    phase: "paused",
+    pauseReason: "manual",
+    attemptId: null,
+    played: true,
+  });
+
+  // 先收到未播放被记为 interrupted，随后同次尝试补发结束事件时仍自动重连
+  context.mock.timers.tick(LIVE_RECONNECT_WINDOW_MS);
+  await controller.requestPlay(true);
+  const interruptedAttempt = controller.getSnapshot().attemptId;
+  controller.nativeFirstFrame(interruptedAttempt);
+  controller.nativeStopped(interruptedAttempt);
+  assert.equal(controller.getSnapshot().pauseReason, "interrupted");
+  controller.nativeEnded(interruptedAttempt);
+  await Promise.resolve();
+  assert.equal(controller.getSnapshot().phase, "connecting");
+
+  // 短时间内连续结束超过配额时有界进入 ended，避免短视频垫片死循环
+  const activeAttempt = controller.getSnapshot().attemptId;
+  controller.nativeFirstFrame(activeAttempt);
+  context.mock.timers.tick(LIVE_RECONNECT_WINDOW_MS);
+  controller.nativeEnded(activeAttempt);
+  await Promise.resolve();
+  for (let count = 1; count <= LIVE_RECONNECT_LIMIT; count += 1) {
+    const current = controller.getSnapshot().attemptId;
+    assert.notEqual(current, null);
+    controller.nativeFirstFrame(current);
+    context.mock.timers.tick(5_000);
+    controller.nativeEnded(current);
+    if (count < LIVE_RECONNECT_LIMIT) {
+      await Promise.resolve();
+      assert.equal(controller.getSnapshot().phase, "connecting");
+    }
+  }
+  assert.deepEqual(controller.getSnapshot(), {
+    phase: "ended",
+    attemptId: null,
+    played: true,
+  });
 });

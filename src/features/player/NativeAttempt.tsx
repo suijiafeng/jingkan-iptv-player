@@ -247,7 +247,9 @@ export function NativeAttempt({
             }, STOP_CONFIRM_MS);
         }),
         ownedPlayer.addListener("playToEnd", () => {
-          if (current()) controller.nativeEnded(attemptId);
+          if (!current()) return;
+          cancelStop();
+          controller.nativeEnded(attemptId);
         }),
         AppState.addEventListener("change", (state) => {
           if (!live) return;

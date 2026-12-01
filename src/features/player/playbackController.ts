@@ -55,10 +55,10 @@ export const FALLBACK_CONNECT_TIMEOUT_MS = 15_000;
 export const STALLED_PLAY_TIMEOUT_MS = 20_000;
 export const STABLE_PLAYBACK_MS = 60_000;
 /**
- * 已经播放过的直播再报告来源错误时，通常是落后于节目单窗口
- * （BehindLiveWindowException），或服务器停止更新节目单。expo-video
- * 不提供具体类名，因此以“已经播放，随后发生媒体故障”为判断信号。
- * 新尝试会重新接入直播边缘；每个时间窗口最多重连这么多次，超过后保留错误。
+ * 已经播放过的直播再报告来源错误或到达末尾时，通常是落后于节目单窗口
+ * （BehindLiveWindowException）、切片清单带 #EXT-X-ENDLIST，或代理长连接
+ * 按周期正常断开（EOF）。新尝试会重新请求入口地址并接入直播边缘；每个时间
+ * 窗口最多自动重连这么多次，超过后保留错误或结束状态，防止短视频垫片死循环。
  */
 export const LIVE_RECONNECT_LIMIT = 3;
 export const LIVE_RECONNECT_WINDOW_MS = 120_000;
@@ -239,6 +239,7 @@ export class PlaybackController {
       this.stop("blocked");
       return;
     }
+    this.pictureInPicture = false;
     if (!this.options.isAppActive() && !this.canContinueOutsideApp()) {
       this.stop("paused", "background");
       return;
@@ -542,8 +543,20 @@ export class PlaybackController {
     // 未设置来源的空 ExoPlayer 会立即报告 ENDED。
     // 只有真正播放过的流才能结束；更早的“结束”交给
     // 等待首次连接超时或真实错误。
-    if (this.isCurrentAttempt(id) && this.startedAttempt === id)
-      this.stop("ended");
+    if (!this.isCurrentAttempt(id) || this.startedAttempt !== id) return;
+    if (
+      this.snapshot.phase === "paused" &&
+      this.snapshot.pauseReason !== "interrupted"
+    ) {
+      this.stop("paused", this.snapshot.pauseReason ?? "manual", true);
+      return;
+    }
+    if (this.takeLiveReconnect()) {
+      this.diagnostic("live_stream_reconnect", id, "ended");
+      void this.requestPlay(true);
+      return;
+    }
+    this.stop("ended", undefined, true);
   }
   dispose() {
     this.disposed = true;
