@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Clock,
-  Plus,
   Settings,
   Star,
   Tv,
@@ -211,7 +210,7 @@ export default function App() {
   const shouldDockPlayer = !shouldShowOnboarding && isPlayerTab && !shouldFloatPlayer;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F7F9] dark:bg-[#0B0E14] text-slate-900 dark:text-slate-100">
+    <div className="isolate min-h-screen flex flex-col bg-[#F6F7F9] dark:bg-[#0B0E14] text-slate-900 dark:text-slate-100">
       {/* Quiet Slim Top Bar */}
       <header className="sticky top-0 z-30 h-[52px] sm:h-14 bg-white/85 dark:bg-[#0B0E14]/88 backdrop-blur-md border-b border-slate-200/80 dark:border-white/[0.06]">
         <div className="max-w-[1600px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6 md:grid md:grid-cols-[1fr_auto_1fr]">
@@ -243,28 +242,15 @@ export default function App() {
               );
             })}
           </nav>
-
-          {activeTab !== 'settings' && (
-            <button
-              type="button"
-              onClick={() => openImportDialog(DEFAULT_IMPORT_MODE)}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 md:justify-self-end ${
-                shouldShowOnboarding
-                  ? 'text-white bg-[#2E7D6B] hover:bg-[#256657]'
-                  : 'text-slate-700 dark:text-slate-300 bg-slate-900/[0.04] dark:bg-white/[0.06] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.11] border border-slate-200/80 dark:border-white/[0.08]'
-              }`}
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t(settings.locale, '导入节目单')}</span>
-            </button>
-          )}
         </div>
       </header>
 
       {/* Main Content Workspace */}
       <main
         className={`flex-1 w-full max-w-[1600px] mx-auto pb-24 md:pb-10 ${
-          shouldDockPlayer
+          shouldShowOnboarding
+            ? 'px-0 md:px-8 md:pt-6'
+            : shouldDockPlayer
             ? 'px-0 pt-0 lg:px-8 lg:py-6'
             : 'px-4 sm:px-6 lg:px-8 py-5 sm:py-6'
         }`}
