@@ -1,6 +1,7 @@
 import { t } from "../../i18n/core";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { colors, controls } from "../../theme";
 import { CloseIcon } from "../player/playerIcons";
 import type { FloatingSide } from "./useFloatingWindow";
 
@@ -52,7 +53,7 @@ export function FloatingChrome({
               pressed && styles.closePressed,
             ]}
           >
-            <CloseIcon size={12} weight={1.5} color="#F1F5F5B3" />
+            <CloseIcon size={12} weight={1.5} color={colors.text} />
           </View>
         )}
       </Pressable>
@@ -83,12 +84,12 @@ const styles = StyleSheet.create({
     top: 5,
     width: 20,
     height: 20,
-    borderRadius: 10,
-    backgroundColor: "#0B111566",
+    borderRadius: controls.radius,
+    backgroundColor: colors.raised,
     alignItems: "center",
     justifyContent: "center",
   },
   discRight: { right: 5 },
   discLeft: { left: 5 },
-  closePressed: { backgroundColor: "#0B1115CC" },
+  closePressed: { opacity: controls.pressedOpacity },
 });

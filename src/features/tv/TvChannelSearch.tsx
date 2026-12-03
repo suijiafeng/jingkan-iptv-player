@@ -32,8 +32,11 @@ import { TvMarqueeText } from "./TvMarqueeText";
 import {
   TvButton,
   TvLayoutContext,
+  TvPanelFooter,
   TvTextScaleContext,
   tvColors,
+  tvFocusOutline,
+  tvFocusSurface,
 } from "./TvUi";
 
 interface Props {
@@ -185,182 +188,191 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
     }));
 
     return (
-      <TVFocusGuideView
-        autoFocus
-        trapFocusUp
-        trapFocusDown
-        trapFocusLeft
-        trapFocusRight
-        style={[styles.root, compact && styles.compactRoot]}
-      >
-        <View style={styles.heading}>
-          {!compact && (
-            <Text style={[styles.brand, { fontSize: 12 * scale }]}>
-              静看 TV
-            </Text>
-          )}
-          <Text
-            style={[styles.title, { fontSize: (compact ? 21 : 25) * scale }]}
-          >
-            搜索频道
-          </Text>
-        </View>
-        <View style={styles.scopeRow}>
-          {scopes.map((item) => (
-            <TvButton
-              key={item.key}
-              title={item.title}
-              active={scope === item.key}
-              style={[styles.scopeButton, compact && styles.compactScopeButton]}
-              onFocus={() => setPreferInput(false)}
-              onPress={() => {
-                finishInput(false);
-                setSortKeys(unavailableKeys);
-                setScope(item.key);
-              }}
-            />
-          ))}
-        </View>
-        <View style={styles.inputRow}>
-          {editing ? (
-            <TextInput
-              ref={input}
-              value={query}
-              onChangeText={(value) => {
-                setSortKeys(unavailableKeys);
-                setQuery(value);
-              }}
-              accessibilityLabel="输入频道名称"
-              placeholder="输入频道名称"
-              placeholderTextColor={tvColors.secondary}
-              autoCapitalize="none"
-              autoCorrect={false}
-              maxLength={120}
-              returnKeyType="done"
-              style={[
-                styles.input,
-                compact && styles.compactInput,
-                styles.inputFocused,
-                { fontSize: 16 * scale },
-              ]}
-              onBlur={() => handleBlur(inputSession)}
-              onSubmitEditing={() => {
-                if (inputSequence.current === inputSession) finishInput();
-              }}
-            />
-          ) : (
-            <TvButton
-              title={query || "输入频道名称"}
-              preferred={preferInput}
-              style={[styles.inputButton, compact && styles.compactInputButton]}
-              onPress={beginInput}
-            />
-          )}
-          {query.length > 0 ? (
-            <TvButton
-              title="清空"
-              compactAction
-              style={[styles.clearButton, compact && styles.compactInputButton]}
-              onFocus={() => setPreferInput(false)}
-              onPress={() => {
-                setQuery("");
-                beginInput();
-              }}
-            />
-          ) : null}
-        </View>
-        {rows.length > 0 && (
-          <View style={styles.summary}>
-            <Text style={[styles.secondary, { fontSize: 12 * scale }]}>
-              {rows.length} 个结果
-            </Text>
+      <View style={styles.root}>
+        <TVFocusGuideView
+          autoFocus
+          trapFocusUp
+          trapFocusDown
+          trapFocusLeft
+          trapFocusRight
+          style={[styles.content, compact && styles.compactContent]}
+        >
+          <View style={styles.heading}>
+            {!compact && (
+              <Text style={[styles.brand, { fontSize: 12 * scale }]}>
+                静看 TV
+              </Text>
+            )}
             <Text
-              numberOfLines={1}
-              style={[styles.summaryHint, { fontSize: 12 * scale }]}
+              style={[styles.title, { fontSize: (compact ? 21 : 25) * scale }]}
             >
-              长按 OK 收藏
+              搜索频道
             </Text>
           </View>
-        )}
-        <View
-          style={styles.viewport}
-          onLayout={({ nativeEvent }) =>
-            setViewportHeight(Math.max(0, nativeEvent.layout.height))
-          }
-        >
-          {!hasQuery ? (
-            <View style={styles.empty}>
-              <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
-                搜索你想看的频道
-              </Text>
-              <Text style={[styles.emptyHint, { fontSize: 14 * scale }]}>
-                输入频道名称，按 OK 选台
-              </Text>
-            </View>
-          ) : !rows.length ? (
-            <View style={styles.empty}>
-              <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
-                {matched.length ? "匹配的频道暂不可用" : "没有找到相关频道"}
-              </Text>
-              {matched.length > 0 && (
-                <Text
-                  style={[
-                    styles.emptyHint,
-                    { fontSize: 12 * scale, lineHeight: 19 * scale },
-                  ]}
-                >
-                  可在播放设置中显示暂不可用频道
-                </Text>
-              )}
-            </View>
-          ) : viewportHeight > 0 ? (
-            <TVFocusGuideView
-              autoFocus
-              focusable={!blockResults}
-              style={styles.results}
-            >
-              <FlatList
-                key={JSON.stringify([scope, query])}
-                style={{
-                  height: resultsHeight,
-                  ...(compact ? { maxHeight: resultsHeight } : {}),
+          <View style={styles.scopeRow}>
+            {scopes.map((item) => (
+              <TvButton
+                key={item.key}
+                title={item.title}
+                active={scope === item.key}
+                style={[
+                  styles.scopeButton,
+                  compact && styles.compactScopeButton,
+                ]}
+                onFocus={() => setPreferInput(false)}
+                onPress={() => {
+                  finishInput(false);
+                  setSortKeys(unavailableKeys);
+                  setScope(item.key);
                 }}
-                data={rows}
-                extraData={rowState}
-                keyExtractor={sourceGroupKey}
-                contentOffset={TOP_OFFSET}
-                getItemLayout={(_data, index) => ({
-                  length: rowHeight,
-                  offset: rowHeight * index,
-                  index,
-                })}
-                initialNumToRender={16}
-                maxToRenderPerBatch={16}
-                windowSize={7}
-                removeClippedSubviews={false}
-                showsVerticalScrollIndicator={false}
-                renderItem={({ item }) => (
-                  <SearchRow
-                    channel={item}
-                    height={rowHeight}
-                    editing={blockResults}
-                    playing={sourceGroupKey(item) === currentKey}
-                    unavailable={
-                      unavailableKeys?.has(sourceGroupKey(item)) ?? false
-                    }
-                    onFocus={() => setPreferInput(false)}
-                    onPlay={() => onPlay(item)}
-                    onFavorite={() => onFavorite(item)}
-                  />
-                )}
               />
-            </TVFocusGuideView>
-          ) : null}
-        </View>
-        <Text style={[styles.footer, { fontSize: 12 * scale }]}>
-          {keyboardVisible ? "返回键 · 收起键盘" : "返回键 · 频道列表"}
-        </Text>
-      </TVFocusGuideView>
+            ))}
+          </View>
+          <View style={styles.inputRow}>
+            {editing ? (
+              <TextInput
+                ref={input}
+                value={query}
+                onChangeText={(value) => {
+                  setSortKeys(unavailableKeys);
+                  setQuery(value);
+                }}
+                accessibilityLabel="输入频道名称"
+                placeholder="输入频道名称"
+                placeholderTextColor={tvColors.secondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={120}
+                returnKeyType="done"
+                style={[
+                  styles.input,
+                  compact && styles.compactInput,
+                  styles.inputFocused,
+                  { fontSize: 16 * scale },
+                ]}
+                onBlur={() => handleBlur(inputSession)}
+                onSubmitEditing={() => {
+                  if (inputSequence.current === inputSession) finishInput();
+                }}
+              />
+            ) : (
+              <TvButton
+                title={query || "输入频道名称"}
+                preferred={preferInput}
+                style={[
+                  styles.inputButton,
+                  compact && styles.compactInputButton,
+                ]}
+                onPress={beginInput}
+              />
+            )}
+            {query.length > 0 ? (
+              <TvButton
+                title="清空"
+                compactAction
+                style={[
+                  styles.clearButton,
+                  compact && styles.compactInputButton,
+                ]}
+                onFocus={() => setPreferInput(false)}
+                onPress={() => {
+                  setQuery("");
+                  beginInput();
+                }}
+              />
+            ) : null}
+          </View>
+          {rows.length > 0 && (
+            <View style={styles.summary}>
+              <Text style={[styles.secondary, { fontSize: 12 * scale }]}>
+                {rows.length} 个结果
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[styles.summaryHint, { fontSize: 12 * scale }]}
+              >
+                长按 OK 收藏
+              </Text>
+            </View>
+          )}
+          <View
+            style={styles.viewport}
+            onLayout={({ nativeEvent }) =>
+              setViewportHeight(Math.max(0, nativeEvent.layout.height))
+            }
+          >
+            {!hasQuery ? (
+              <View style={styles.empty}>
+                <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
+                  搜索你想看的频道
+                </Text>
+                <Text style={[styles.emptyHint, { fontSize: 14 * scale }]}>
+                  输入频道名称，按 OK 选台
+                </Text>
+              </View>
+            ) : !rows.length ? (
+              <View style={styles.empty}>
+                <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
+                  {matched.length ? "匹配的频道暂不可用" : "没有找到相关频道"}
+                </Text>
+                {matched.length > 0 && (
+                  <Text
+                    style={[
+                      styles.emptyHint,
+                      { fontSize: 12 * scale, lineHeight: 19 * scale },
+                    ]}
+                  >
+                    可在播放设置中显示暂不可用频道
+                  </Text>
+                )}
+              </View>
+            ) : viewportHeight > 0 ? (
+              <TVFocusGuideView
+                autoFocus
+                focusable={!blockResults}
+                style={styles.results}
+              >
+                <FlatList
+                  key={JSON.stringify([scope, query])}
+                  style={{
+                    height: resultsHeight,
+                    ...(compact ? { maxHeight: resultsHeight } : {}),
+                  }}
+                  data={rows}
+                  extraData={rowState}
+                  keyExtractor={sourceGroupKey}
+                  contentOffset={TOP_OFFSET}
+                  getItemLayout={(_data, index) => ({
+                    length: rowHeight,
+                    offset: rowHeight * index,
+                    index,
+                  })}
+                  initialNumToRender={16}
+                  maxToRenderPerBatch={16}
+                  windowSize={7}
+                  removeClippedSubviews={false}
+                  showsVerticalScrollIndicator={false}
+                  renderItem={({ item }) => (
+                    <SearchRow
+                      channel={item}
+                      height={rowHeight}
+                      editing={blockResults}
+                      playing={sourceGroupKey(item) === currentKey}
+                      unavailable={
+                        unavailableKeys?.has(sourceGroupKey(item)) ?? false
+                      }
+                      onFocus={() => setPreferInput(false)}
+                      onPlay={() => onPlay(item)}
+                      onFavorite={() => onFavorite(item)}
+                    />
+                  )}
+                />
+              </TVFocusGuideView>
+            ) : null}
+          </View>
+        </TVFocusGuideView>
+        <TvPanelFooter action={keyboardVisible ? "收起键盘" : undefined} />
+      </View>
     );
   },
 );
@@ -452,12 +464,16 @@ function SearchRow({
             />
           </View>
           {playing && !unavailable ? (
-            <View
+            <Text
+              numberOfLines={1}
               style={[
                 styles.playing,
-                focused && { borderLeftColor: tvColors.ink },
+                { fontSize: 11 * scale },
+                focused && styles.focusedText,
               ]}
-            />
+            >
+              播放中
+            </Text>
           ) : null}
           {channel.favorite ? (
             <Text style={[styles.favorite, focused && styles.focusedText]}>
@@ -483,11 +499,18 @@ function SearchRow({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, minWidth: 0, padding: 18, gap: 12 },
-  compactRoot: { padding: 10, gap: 5 },
+  root: { flex: 1, minWidth: 0 },
+  content: {
+    flex: 1,
+    minHeight: 0,
+    paddingTop: 18,
+    paddingHorizontal: 18,
+    gap: 12,
+  },
+  compactContent: { paddingTop: 10, paddingHorizontal: 10, gap: 5 },
   heading: { gap: 4 },
-  brand: { color: tvColors.accent, fontWeight: "700", letterSpacing: 2 },
-  title: { color: tvColors.text, fontWeight: "700" },
+  brand: { color: tvColors.secondary, fontWeight: "500" },
+  title: { color: tvColors.text, fontWeight: "600" },
   scopeRow: { flexDirection: "row", gap: 8 },
   scopeButton: { alignSelf: "flex-start", minWidth: 112 },
   compactScopeButton: { minHeight: 34, paddingVertical: 3 },
@@ -503,7 +526,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     backgroundColor: tvColors.background,
   },
-  inputFocused: { borderColor: tvColors.accent },
+  inputFocused: tvFocusOutline,
   inputButton: {
     flex: 1,
     minWidth: 0,
@@ -527,7 +550,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   summaryHint: { color: tvColors.secondary, textAlign: "right", flexShrink: 1 },
-  footer: { color: tvColors.secondary, textAlign: "right", flexShrink: 0 },
   viewport: { flex: 1, minWidth: 0, minHeight: 0 },
   results: { flex: 1, minWidth: 0 },
   empty: {
@@ -539,7 +561,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { color: tvColors.text, textAlign: "center" },
   emptyHint: { color: tvColors.secondary, textAlign: "center" },
-  row: { justifyContent: "center", paddingHorizontal: 8, borderRadius: 6 },
+  row: { justifyContent: "center", paddingHorizontal: 8, borderRadius: 8 },
   rowContent: { flexDirection: "row", alignItems: "center", gap: 10 },
   labels: { flex: 1, minWidth: 0 },
   channelName: {
@@ -550,18 +572,9 @@ const styles = StyleSheet.create({
     textShadowRadius: 2,
   },
   secondary: { color: tvColors.secondary },
-  focused: { backgroundColor: tvColors.focus },
+  focused: tvFocusSurface,
   focusedText: { color: tvColors.ink, textShadowRadius: 0 },
   favorite: { color: tvColors.accent, fontSize: 13 },
   unavailable: { color: tvColors.warning },
-  playing: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 6,
-    borderTopWidth: 4,
-    borderBottomWidth: 4,
-    borderLeftColor: tvColors.accent,
-    borderTopColor: "transparent",
-    borderBottomColor: "transparent",
-  },
+  playing: { color: tvColors.accent, flexShrink: 0 },
 });

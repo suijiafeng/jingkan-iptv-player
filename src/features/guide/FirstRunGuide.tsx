@@ -1,11 +1,11 @@
 import { t } from "../../i18n/core";
 import React from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
 import { Button } from "../../components/ui";
 import type { SourceKind } from "../../domain/types";
-import { colors, sizes, styles, type } from "../../theme";
+import { colors, sizes, styles } from "../../theme";
 
 /** 引导的结束方式：开始添加第一份节目单，或者稍后再添加。 */
 export type GuideExit = SourceKind | null;
@@ -30,17 +30,12 @@ export function FirstRunGuide({
         edges={["top", "bottom", "left", "right"]}
       >
         <View style={guideStyles.topBar}>
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            label={t("稍后再说")}
+            compact
+            secondary
             onPress={() => onFinish(null)}
-            hitSlop={8}
-            style={({ pressed }) => [
-              guideStyles.textAction,
-              pressed && guideStyles.pressed,
-            ]}
-          >
-            <Text style={guideStyles.textActionLabel}>{t("稍后再说")}</Text>
-          </Pressable>
+          />
         </View>
         <ScrollView
           style={guideStyles.scroller}
@@ -53,22 +48,22 @@ export function FirstRunGuide({
             <Text style={guideStyles.body}>
               {t("播放你自己添加的节目单。")}
             </Text>
-            <Text style={guideStyles.body}>
+            <View style={guideStyles.actions}>
+              <Button
+                label={t("添加节目单链接")}
+                onPress={() => onFinish("url")}
+              />
+              <Button
+                label={t("从文件导入")}
+                secondary
+                onPress={() => onFinish("file")}
+              />
+            </View>
+            <Text style={styles.muted}>
               {t(
                 "应用不提供节目来源。请添加可信且有权使用的节目单链接或 M3U/TXT 文件。",
               )}
             </Text>
-          </View>
-          <View style={guideStyles.footer}>
-            <Button
-              label={t("添加节目单链接")}
-              onPress={() => onFinish("url")}
-            />
-            <Button
-              label={t("从文件导入")}
-              secondary
-              onPress={() => onFinish("file")}
-            />
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -80,26 +75,21 @@ const guideStyles = StyleSheet.create({
   topBar: {
     flexDirection: "row",
     justifyContent: "flex-end",
+    alignItems: "center",
     minHeight: sizes.touch,
-    paddingHorizontal: 8,
+    paddingHorizontal: 20,
   },
-  textAction: {
-    minHeight: sizes.touch,
-    paddingHorizontal: 12,
-    justifyContent: "center",
-  },
-  textActionLabel: { ...type.body, color: colors.muted },
-  pressed: { opacity: 0.6 },
   scroller: { flex: 1 },
-  content: { flexGrow: 1 },
+  content: { flexGrow: 1, justifyContent: "center" },
   page: {
-    flexGrow: 1,
-    paddingHorizontal: 28,
-    paddingTop: 64,
-    paddingBottom: 40,
-    gap: 12,
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: 520,
+    paddingHorizontal: 24,
+    paddingVertical: 32,
+    gap: 8,
   },
   title: { ...styles.title, fontSize: 28, lineHeight: 36 },
-  body: { color: colors.muted, fontSize: 16, lineHeight: 24 },
-  footer: { paddingHorizontal: 20, paddingBottom: 20, gap: 12 },
+  body: { ...styles.body, color: colors.muted },
+  actions: { marginTop: 16, gap: 8, marginBottom: 8 },
 });

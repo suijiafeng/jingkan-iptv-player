@@ -20,7 +20,7 @@ import type {
   FacetKind,
 } from "../../domain/channelFacets";
 import type { Source } from "../../domain/types";
-import { colors, sizes, styles, type } from "../../theme";
+import { colors, controls, sizes, styles, type } from "../../theme";
 
 export type Tab = "all" | "favorites" | "recent" | "settings";
 export type ListTab = Exclude<Tab, "settings">;
@@ -85,7 +85,10 @@ export function ChannelSearchInput(
           accessibilityRole="button"
           accessibilityLabel={t("清除搜索")}
           onPress={props.onClearSearch}
-          style={partStyles.clearSearch}
+          style={({ pressed }) => [
+            partStyles.clearSearch,
+            pressed && partStyles.controlPressed,
+          ]}
         >
           <Text accessible={false} style={partStyles.clearText}>
             ×
@@ -176,7 +179,7 @@ export function ChannelFilterBar(props: HeaderProps) {
                   style={({ pressed }) => [
                     partStyles.sourceToggle,
                     !!props.sourceId && partStyles.sourceToggleOn,
-                    pressed && { opacity: 0.7 },
+                    pressed && partStyles.controlPressed,
                   ]}
                 >
                   <Text numberOfLines={1} style={partStyles.sourceText}>
@@ -197,7 +200,7 @@ export function ChannelFilterBar(props: HeaderProps) {
                     onPress={() => props.onSourceChange("")}
                     style={({ pressed }) => [
                       partStyles.sourceClear,
-                      pressed && { opacity: 0.7 },
+                      pressed && partStyles.controlPressed,
                     ]}
                   >
                     <Text style={partStyles.sourceText}>×</Text>
@@ -416,7 +419,7 @@ const partStyles = StyleSheet.create({
     maxWidth: 144,
     paddingHorizontal: 12,
     justifyContent: "center",
-    borderRadius: 12,
+    borderRadius: controls.radius,
     backgroundColor: colors.raised,
   },
   sourceToggleOn: {
@@ -430,8 +433,8 @@ const partStyles = StyleSheet.create({
     minHeight: sizes.field,
     alignItems: "center",
     justifyContent: "center",
-    borderTopRightRadius: 12,
-    borderBottomRightRadius: 12,
+    borderTopRightRadius: controls.radius,
+    borderBottomRightRadius: controls.radius,
     backgroundColor: colors.accentSoft,
   },
   sourceText: { ...type.body, color: colors.accent },
@@ -441,7 +444,7 @@ const partStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.raised,
-    borderRadius: 14,
+    borderRadius: controls.radius,
   },
   searchInput: {
     flex: 1,
@@ -460,6 +463,7 @@ const partStyles = StyleSheet.create({
     justifyContent: "center",
   },
   clearText: { ...type.muted, color: colors.accent },
+  controlPressed: { opacity: controls.pressedOpacity },
   checkTrack: {
     height: 2,
     borderRadius: 1,

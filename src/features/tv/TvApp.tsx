@@ -31,7 +31,11 @@ import {
   type TvCatalog,
 } from "./tvCatalog";
 import { TvPlayer } from "./TvPlayer";
-import { TvPlaybackFailure, TvRoutePicker, TvStartScreen } from "./TvStartScreen";
+import {
+  TvPlaybackFailure,
+  TvRoutePicker,
+  TvStartScreen,
+} from "./TvStartScreen";
 import { channelTitle } from "../../domain/channelLabels";
 import { TvSettings, type TvSettingsHandle } from "./TvSettings";
 import {
@@ -143,21 +147,24 @@ export default function TvApp() {
     setLayerState(next);
     if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
   }, []);
-  const setChannel = useCallback((next: Channel | undefined) => {
-    if (
-      playbackRef.current?.id !== next?.id ||
-      playbackRef.current?.streamUrl !== next?.streamUrl
-    ) {
-      actualSource.current = undefined;
-      setRetryAvailable(false);
-      setRouteAlternatives([]);
-      setManualRoute(undefined);
-      setActualSourceId(next?.sourceId);
-      if (layerRef.current === "routes") setLayer("closed");
-    }
-    playbackRef.current = next;
-    setPlayback(next);
-  }, [setLayer]);
+  const setChannel = useCallback(
+    (next: Channel | undefined) => {
+      if (
+        playbackRef.current?.id !== next?.id ||
+        playbackRef.current?.streamUrl !== next?.streamUrl
+      ) {
+        actualSource.current = undefined;
+        setRetryAvailable(false);
+        setRouteAlternatives([]);
+        setManualRoute(undefined);
+        setActualSourceId(next?.sourceId);
+        if (layerRef.current === "routes") setLayer("closed");
+      }
+      playbackRef.current = next;
+      setPlayback(next);
+    },
+    [setLayer],
+  );
   const resetIdle = useCallback(() => {
     if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
     if (layerRef.current !== "channels" || AppState.currentState !== "active")
@@ -839,13 +846,11 @@ export default function TvApp() {
                   title="继续观看"
                   preferred
                   compactAction
-                  style={styles.exitButton}
                   onPress={() => setLayer("closed")}
                 />
                 <TvButton
                   title="退出应用"
                   compactAction
-                  style={styles.exitButton}
                   onPress={() => {
                     setLayer("closed");
                     hideDiagnostics();
@@ -889,10 +894,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tvColors.border,
   },
-  exitButton: {
-    minHeight: 42,
-    backgroundColor: tvColors.sidebar,
-  },
   empty: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",
@@ -930,7 +931,6 @@ const styles = StyleSheet.create({
     minWidth: 148,
     alignSelf: "center",
     marginTop: 8,
-    backgroundColor: tvColors.selected,
   },
   toast: {
     position: "absolute",

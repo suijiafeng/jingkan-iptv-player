@@ -1,7 +1,7 @@
 import { t } from "../../i18n/core";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { colors, sizes } from "../../theme";
+import { colors, controls, sizes } from "../../theme";
 
 /** 在搜索行末放一个图标，替代常驻的“国家/地区 全部 ▾ 语言 全部 ▾”一整行；只有用户需要时才展开菜单。 */
 export function FacetToggle({
@@ -25,7 +25,7 @@ export function FacetToggle({
       style={({ pressed }) => [
         chipStyles.toggle,
         open && chipStyles.toggleOn,
-        pressed && { opacity: 0.7 },
+        pressed && { opacity: controls.pressedOpacity },
       ]}
     >
       {/* 三条逐渐缩短的横线，即常见的“筛选”图形。 */}
@@ -49,12 +49,14 @@ const chipStyles = StyleSheet.create({
   toggle: {
     width: sizes.field,
     height: sizes.field,
-    borderRadius: 12,
+    borderRadius: controls.radius,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.raised,
+    borderWidth: 1,
+    borderColor: colors.line,
   },
-  toggleOn: { backgroundColor: colors.accentSoft },
+  toggleOn: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
   glyph: { gap: 3, alignItems: "center" },
   bar: { height: 2, borderRadius: 1, backgroundColor: colors.accent },
   activeDot: {

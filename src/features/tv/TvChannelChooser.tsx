@@ -22,8 +22,10 @@ import { TvMarqueeText } from "./TvMarqueeText";
 import {
   TvButton,
   TvLayoutContext,
+  TvPanelFooter,
   TvTextScaleContext,
   tvColors,
+  tvFocusSurface,
 } from "./TvUi";
 import { visibleTvChannels } from "./tvChannelOrder";
 import { tvPanelBackground, type TvPreferences } from "./tvPreferences";
@@ -299,11 +301,11 @@ export function TvChannelChooser({
           </>
         )}
       </View>
-      <View style={[styles.footer, compact && styles.compactFooter]}>
+      <TvPanelFooter>
         <Text style={styles.footerText}>方向键 浏览</Text>
         <Text style={styles.footerText}>OK 播放</Text>
         <Text style={styles.footerText}>长按 OK 收藏</Text>
-      </View>
+      </TvPanelFooter>
     </TVFocusGuideView>
   );
 }
@@ -405,12 +407,16 @@ function ChannelRow({
             <Text style={[styles.badge, focused && styles.focusedText]}>★</Text>
           )}
           {playing && (
-            <View
+            <Text
+              numberOfLines={1}
               style={[
-                styles.playingBadge,
-                focused && { borderLeftColor: tvColors.ink },
+                styles.playingText,
+                { fontSize: 11 * scale },
+                focused && styles.focusedText,
               ]}
-            />
+            >
+              播放中
+            </Text>
           )}
           {unavailable && (
             <Text
@@ -432,18 +438,7 @@ function ChannelRow({
 const styles = StyleSheet.create({
   panel: { flex: 1 },
   headerIdentity: { gap: 4 },
-  brand: { color: tvColors.accent, fontWeight: "700", letterSpacing: 2 },
-  footer: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    flexShrink: 0,
-    columnGap: 18,
-    rowGap: 3,
-    paddingHorizontal: 17,
-    paddingVertical: 9,
-    borderTopWidth: 1,
-    borderColor: tvColors.subtleBorder,
-  },
+  brand: { color: tvColors.secondary, fontWeight: "500" },
   footerText: { color: tvColors.secondary, fontSize: 12 },
   header: {
     flexDirection: "row",
@@ -455,10 +450,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: tvColors.subtleBorder,
   },
-  headerTitle: { color: tvColors.text, fontWeight: "700", flexShrink: 0 },
+  headerTitle: { color: tvColors.text, fontWeight: "600", flexShrink: 0 },
   headerHint: { color: tvColors.secondary, flexShrink: 1, textAlign: "right" },
   compactHeader: { paddingVertical: 6 },
-  compactFooter: { paddingVertical: 5 },
   body: { flex: 1, minHeight: 0, flexDirection: "row" },
   list: { flex: 1, minHeight: 0 },
   categories: {
@@ -491,7 +485,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "transparent",
   },
-  focused: { backgroundColor: tvColors.focus },
+  focused: tvFocusSurface,
   focusedText: { color: tvColors.ink, textShadowRadius: 0 },
   number: {
     color: tvColors.secondary,
@@ -499,6 +493,7 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   name: { flex: 1, minWidth: 0 },
+  playingText: { color: tvColors.accent, flexShrink: 0 },
   channelName: {
     color: tvColors.text,
     fontWeight: "500",
@@ -509,16 +504,6 @@ const styles = StyleSheet.create({
   unavailableName: { color: tvColors.secondary },
   unavailableBadge: { color: tvColors.warning },
   badge: { color: tvColors.accent, fontSize: 12 },
-  playingBadge: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 6,
-    borderTopWidth: 4,
-    borderBottomWidth: 4,
-    borderLeftColor: tvColors.accent,
-    borderTopColor: "transparent",
-    borderBottomColor: "transparent",
-  },
   empty: { flex: 1, justifyContent: "center", alignItems: "center", gap: 10 },
   emptyTitle: { color: tvColors.text, textAlign: "center" },
 });

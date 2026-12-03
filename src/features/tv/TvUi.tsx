@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { getTvLayout } from "./tvLayout";
 import { TvMarqueeText } from "./TvMarqueeText";
+import { controls } from "../../theme";
 
 export const TvTextScaleContext = createContext(1);
 export const TvLayoutContext = createContext(getTvLayout(1280, 720));
@@ -32,10 +33,64 @@ export const tvColors = {
   secondary: "#afc4d4",
   accent: "#82dfd3",
   focus: "#6bbdb3",
+  focusOutline: "#e0fff8",
   focusSecondary: "#23444a",
   ink: "#091f27",
   warning: "#ffbcb1",
 };
+
+export const tvFocusOutline = {
+  outlineWidth: 3,
+  outlineOffset: -3,
+  outlineColor: tvColors.focusOutline,
+} satisfies ViewStyle;
+
+export const tvFocusSurface = {
+  ...tvFocusOutline,
+  backgroundColor: tvColors.focus,
+} satisfies ViewStyle;
+
+export function TvPanelFooter({
+  action = "上一级",
+  hidden = false,
+  children,
+}: {
+  action?: string;
+  hidden?: boolean;
+  children?: ReactNode;
+}) {
+  const { compact } = useContext(TvLayoutContext);
+  const scale = useContext(TvTextScaleContext);
+  const inset = compact ? 12 : 16;
+  const lineHeight = 20 * scale;
+  const hasHelp = children != null;
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.panelFooter,
+        hasHelp && styles.panelFooterDivider,
+        {
+          paddingHorizontal: inset,
+          paddingBottom: inset,
+          minHeight: 8 + lineHeight + inset,
+        },
+      ]}
+    >
+      {hasHelp && <View style={styles.panelFooterHelp}>{children}</View>}
+      {!hidden && (
+        <Text
+          testID="tv-panel-back-hint"
+          numberOfLines={1}
+          style={[styles.backHint, { fontSize: 13 * scale, lineHeight }]}
+        >
+          {`返回键 · ${action}`}
+        </Text>
+      )}
+    </View>
+  );
+}
 
 export function TvButton({
   title,
@@ -54,6 +109,7 @@ export function TvButton({
   nextFocusLeft,
   titleLines = 1,
   compactAction = false,
+  primaryAction = false,
   danger = false,
 }: {
   title: string;
@@ -72,6 +128,7 @@ export function TvButton({
   nextFocusLeft?: number;
   titleLines?: 1 | 2;
   compactAction?: boolean;
+  primaryAction?: boolean;
   danger?: boolean | "subtle" | "strong";
 }) {
   const textScale = useContext(TvTextScaleContext);
@@ -91,11 +148,12 @@ export function TvButton({
       onLongPress={onLongPress}
       onFocus={onFocus}
       onBlur={onBlur}
-      style={({ focused }) => [
+      style={({ focused, pressed }) => [
         styles.button,
         compactAction && styles.compactAction,
         style,
         active && styles.active,
+        primaryAction && !disabled && styles.primaryAction,
         danger && styles.dangerButton,
         danger === "subtle" && styles.dangerButtonSubtle,
         danger === "strong" && styles.dangerButtonStrong,
@@ -103,6 +161,7 @@ export function TvButton({
         focused && (danger ? styles.dangerFocused : styles.focused),
         focused && danger === "subtle" && styles.dangerFocusedSubtle,
         focused && danger === "strong" && styles.dangerFocusedStrong,
+        pressed && !disabled && styles.pressed,
       ]}
     >
       {({ focused }) => {
@@ -131,10 +190,7 @@ export function TvButton({
           >
             {active && !focused && <View style={styles.activeMarker} />}
             <View
-              style={[
-                styles.buttonLabels,
-                compactAction && styles.actionLabels,
-              ]}
+              style={compactAction ? styles.actionLabels : styles.buttonLabels}
             >
               {marquee ? (
                 <TvMarqueeText
@@ -159,7 +215,10 @@ export function TvButton({
             {detail ? (
               <Text
                 numberOfLines={2}
-                style={[subtitleStyle, styles.buttonDetail]}
+                style={[
+                  subtitleStyle,
+                  compactAction ? styles.actionDetail : styles.buttonDetail,
+                ]}
               >
                 {detail}
               </Text>
@@ -247,26 +306,59 @@ export function TvNotice({
 }
 
 const styles = StyleSheet.create({
+  panelFooter: {
+    flexDirection: "row",
+    flexShrink: 0,
+    justifyContent: "flex-end",
+    alignItems: "flex-end",
+    gap: 12,
+    paddingTop: 8,
+  },
+  panelFooterDivider: {
+    borderTopWidth: 1,
+    borderTopColor: tvColors.subtleBorder,
+  },
+  panelFooterHelp: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 18,
+    rowGap: 3,
+  },
+  backHint: {
+    flexShrink: 1,
+    color: tvColors.secondary,
+    textAlign: "right",
+  },
   button: {
-    paddingHorizontal: 13,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    minHeight: 42,
+    minHeight: 44,
     borderWidth: 1,
     borderColor: "transparent",
     justifyContent: "center",
-    borderRadius: 6,
+    borderRadius: controls.radius,
     backgroundColor: "transparent",
   },
-  buttonContent: { flexDirection: "row", alignItems: "center", gap: 6 },
+  buttonContent: { flexDirection: "row", alignItems: "center", gap: 8 },
   compactAction: {
     alignSelf: "flex-start",
     minWidth: 96,
     maxWidth: "100%",
     flexShrink: 1,
     paddingHorizontal: 16,
+    backgroundColor: tvColors.sidebar,
+    borderColor: tvColors.border,
   },
-  actionContent: { justifyContent: "center" },
-  actionLabels: { flexGrow: 0, flexShrink: 1, flexBasis: "auto" },
+  primaryAction: {
+    backgroundColor: tvColors.selected,
+    borderColor: tvColors.accent,
+  },
+  // A compact action sizes to its label. A flex basis of 0 makes the label
+  // collapse inside the intrinsic-width button on Android TV.
+  actionContent: { flexDirection: "column", alignItems: "stretch", gap: 4 },
+  actionLabels: { minWidth: 0 },
+  actionDetail: { textAlign: "center" },
   centeredText: { textAlign: "center" },
   buttonLabels: { flex: 1, minWidth: 0 },
   buttonDetail: { maxWidth: "44%", flexShrink: 1, textAlign: "right" },
@@ -281,14 +373,20 @@ const styles = StyleSheet.create({
     borderRadius: 1,
     backgroundColor: tvColors.accent,
   },
-  disabled: { opacity: 0.38 },
-  focused: { backgroundColor: tvColors.focus, borderColor: tvColors.focus },
+  disabled: { opacity: 0.6 },
+  focused: { ...tvFocusSurface, borderColor: tvColors.focus },
+  pressed: { opacity: controls.pressedOpacity },
   dangerButton: { backgroundColor: "#3b222b", borderColor: "#96535c" },
   dangerButtonSubtle: { backgroundColor: "#2b222d", borderColor: "#855861" },
   dangerButtonStrong: { backgroundColor: "#582833", borderColor: "#bc6870" },
   dangerFocusedSubtle: { backgroundColor: "#edb1a9", borderColor: "#edb1a9" },
   dangerFocusedStrong: { backgroundColor: "#ff9598", borderColor: "#ff9598" },
-  dangerFocused: { backgroundColor: "#ffaaa9", borderColor: "#ffaaa9" },
+  dangerFocused: {
+    ...tvFocusOutline,
+    outlineColor: "#ffe5e1",
+    backgroundColor: "#ffaaa9",
+    borderColor: "#ffaaa9",
+  },
   dangerLabel: { color: "#ffc2bd", textShadowColor: "transparent" },
   dangerFocusedLabel: { color: "#321317" },
   buttonTitle: {

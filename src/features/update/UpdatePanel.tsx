@@ -67,14 +67,20 @@ export interface UpdatePanelHandle {
   back(): boolean;
 }
 
+export type UpdatePanelBackMode = "navigate" | "cancel" | "blocked";
+
 interface UpdatePanelProps {
   tv?: boolean;
   compactTv?: boolean;
   onVersionPress?: () => void;
+  onBackModeChange?: (mode: UpdatePanelBackMode) => void;
 }
 
 export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
-  function UpdatePanel({ tv = false, compactTv = false, onVersionPress }, ref) {
+  function UpdatePanel(
+    { tv = false, compactTv = false, onVersionPress, onBackModeChange },
+    ref,
+  ) {
     const scale = useContext(TvTextScaleContext);
     const [controller] = useState(
       () =>
@@ -111,13 +117,22 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     const cancellable = ["checking", "downloading", "verifying"].includes(
       state.phase,
     );
+    const backMode: UpdatePanelBackMode = cancellable
+      ? "cancel"
+      : state.phase === "installing"
+        ? "blocked"
+        : "navigate";
+    useEffect(() => {
+      onBackModeChange?.(backMode);
+      return () => onBackModeChange?.("navigate");
+    }, [backMode, onBackModeChange]);
     useImperativeHandle(ref, () => ({
       back: () => {
-        if (cancellable) {
+        if (backMode === "cancel") {
           controller.cancel();
           return true;
         }
-        return state.phase === "installing";
+        return backMode === "blocked";
       },
     }));
     const text = (message: string) => (tv ? message : t(message));
@@ -353,6 +368,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 <TvButton
                   key={state.phase}
                   title={text(label)}
+                  compactAction
                   preferred
                   onPress={action}
                 />

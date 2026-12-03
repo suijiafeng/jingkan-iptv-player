@@ -9,7 +9,7 @@ import {
   type StyleProp,
   type TextStyle,
 } from "react-native";
-import { colors, type } from "../../theme";
+import { colors, controls, type } from "../../theme";
 import { LIVE_EDGE_MARGIN_S, type MediaHandle } from "./mediaHandle";
 
 /** 每 DOTS_CYCLE_MS 循环一次 ""、"."、".."、"..."。 */
@@ -62,7 +62,7 @@ export function LoadingTitle({
 
 /** 原型中的视觉角色：pill 为画面上的 38dp 文字按钮；
  * quiet 为 40dp 图标，按下前无底色；ring 为 44dp 换台键，
- * 带半透明圆底及细边框；solid 放在不透明表面上。 */
+ * 带半透明背景及细边框；solid 放在不透明表面上。 */
 export type OverlayVariant = "pill" | "quiet" | "ring" | "solid";
 
 export function OverlayButton({
@@ -88,7 +88,7 @@ export function OverlayButton({
   selected?: boolean;
   testID?: string;
 }) {
-  const round = variant === "quiet" || variant === "ring";
+  const iconOnly = variant === "quiet" || variant === "ring";
   return (
     <Pressable
       testID={testID}
@@ -99,7 +99,7 @@ export function OverlayButton({
         ...(selected === undefined ? {} : { selected }),
       }}
       disabled={disabled}
-      hitSlop={round ? 4 : 6}
+      hitSlop={iconOnly ? 4 : 6}
       style={({ pressed }) => [
         styles.overlayButton,
         variant === "quiet" && styles.overlayButtonQuiet,
@@ -158,7 +158,9 @@ export function SourceChip({
   onPress: () => void;
 }) {
   if (count < 1) return null;
-  const positionText = quality ? ` · ${position}/${count}` : `${position}/${count}`;
+  const positionText = quality
+    ? ` · ${position}/${count}`
+    : `${position}/${count}`;
   return (
     <Pressable
       accessibilityRole="button"
@@ -376,7 +378,7 @@ const styles = StyleSheet.create({
     minHeight: 32,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 16,
+    borderRadius: controls.radius,
     backgroundColor: "#FFFFFF24",
   },
   backToLiveText: {
@@ -396,7 +398,7 @@ const styles = StyleSheet.create({
     minHeight: 38,
     minWidth: 38,
     paddingHorizontal: 14,
-    borderRadius: 999,
+    borderRadius: controls.radius,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#FFFFFF24",
@@ -428,7 +430,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: controls.radius,
     backgroundColor: "#FFFFFF1F",
     flexShrink: 1,
   },
@@ -454,7 +456,7 @@ const styles = StyleSheet.create({
     ...type.chip,
     color: colors.text,
   },
-  pressed: { opacity: 0.7 },
+  pressed: { opacity: controls.pressedOpacity },
   timelineBar: {
     height: 4,
     borderRadius: 2,

@@ -6,7 +6,8 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { colors, sizes, styles, type } from "../../theme";
+import { colors, controls, styles, type } from "../../theme";
+import { Button } from "../../components/ui";
 
 /** 分组卡片上方的说明标题。 */
 export function SettingSection({
@@ -149,8 +150,7 @@ export function SettingRow({
 }
 
 /**
- * 行尾的次要操作，例如“撤销”：沿用旁边紧凑按钮的胶囊形状，
- * 使用填充背景，让它在卡片上明确呈现为按钮。
+ * 行尾的次要操作，例如“撤销”，和对话框及表单使用同一套按钮状态。
  */
 export function RowAction({
   label,
@@ -166,22 +166,15 @@ export function RowAction({
   accessibilityLabel?: string;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled }}
+    <Button
+      compact
+      secondary
+      danger={danger}
+      accessibilityLabel={accessibilityLabel}
       disabled={disabled}
+      label={label}
       onPress={onPress}
-      style={({ pressed }) => [
-        rowStyles.action,
-        disabled && rowStyles.dimmed,
-        pressed && rowStyles.pressed,
-      ]}
-    >
-      <Text style={[rowStyles.actionText, danger && rowStyles.dangerTitle]}>
-        {label}
-      </Text>
-    </Pressable>
+    />
   );
 }
 
@@ -194,17 +187,19 @@ export function Chevron() {
 }
 
 const rowStyles = StyleSheet.create({
-  section: { gap: 6 },
+  section: { gap: 8 },
   sectionLabel: { paddingHorizontal: 4 },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
     overflow: "hidden",
   },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.line,
-    marginLeft: 16,
+    marginLeft: 48,
   },
   row: {
     flexDirection: "row",
@@ -215,7 +210,7 @@ const rowStyles = StyleSheet.create({
     paddingLeft: 16,
     paddingRight: 12,
   },
-  pressed: { opacity: 0.7 },
+  pressed: { opacity: controls.pressedOpacity },
   dimmed: { opacity: 0.4 },
   leading: {
     flex: 1,
@@ -253,24 +248,13 @@ const rowStyles = StyleSheet.create({
   value: { ...type.body, color: colors.muted, flexShrink: 1 },
   pill: {
     ...type.caption,
-    borderRadius: 999,
+    borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 1,
     overflow: "hidden",
   },
-  pill_accent: { color: colors.ink, backgroundColor: colors.accent },
+  pill_accent: { color: colors.accent, backgroundColor: colors.accentSoft },
   pill_muted: { color: colors.muted, backgroundColor: colors.raised },
   pill_warn: { color: colors.ink, backgroundColor: colors.warn },
-  action: {
-    minHeight: sizes.chip,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    justifyContent: "center",
-    backgroundColor: colors.raised,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  actionText: { ...type.chip, color: colors.accent },
   chevron: { ...type.heading, color: colors.muted, paddingHorizontal: 4 },
 });

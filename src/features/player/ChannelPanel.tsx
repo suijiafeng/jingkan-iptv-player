@@ -19,7 +19,7 @@ import {
   ChannelSearchInput,
 } from "../channel/ChannelListParts";
 import { Button, Notice } from "../../components/ui";
-import { colors, type } from "../../theme";
+import { colors, controls, sizes, type } from "../../theme";
 import type { Channel } from "../../domain/types";
 import { filteredGroup } from "../../domain/channelLabels";
 import { sameChannel, type ChannelSheetProps } from "./playerShared";
@@ -119,7 +119,10 @@ export function ChannelPanel(props: ChannelPanelProps) {
           </Text>
           <View style={styles.flex} />
           <Pressable
-            style={styles.headingAction}
+            style={({ pressed }) => [
+              styles.headingAction,
+              pressed && styles.headingActionPressed,
+            ]}
             accessibilityRole="button"
             accessibilityLabel={t("关闭频道列表")}
             onPress={props.onClose}
@@ -267,11 +270,14 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   headingAction: {
-    minWidth: 48,
-    minHeight: 48,
+    minWidth: sizes.touch,
+    minHeight: sizes.touch,
     alignItems: "center",
     justifyContent: "center",
+    borderRadius: controls.radius,
+    backgroundColor: colors.raised,
   },
+  headingActionPressed: { opacity: controls.pressedOpacity },
   list: { flex: 1 },
   listContent: { gap: CHANNEL_ROW_GAP },
   empty: {

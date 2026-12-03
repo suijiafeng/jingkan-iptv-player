@@ -23,7 +23,7 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { NavigationBar } from "expo-navigation-bar";
 import * as Orientation from "expo-screen-orientation";
-import { colors, styles as theme } from "../../theme";
+import { colors, controls, styles as theme } from "../../theme";
 import {
   ChannelPanel,
   type ListPositionStore,
@@ -58,7 +58,11 @@ export function PlayerScreen(props: PlayerScreenProps) {
   const onVideoSize = useCallback(
     (size: { width: number; height: number }) => {
       setObservedQualities((previous) =>
-        rememberStreamQuality(previous, { id: routeId, streamUrl: routeUrl }, size),
+        rememberStreamQuality(
+          previous,
+          { id: routeId, streamUrl: routeUrl },
+          size,
+        ),
       );
     },
     [routeId, routeUrl],
@@ -207,6 +211,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
   return (
     <SafeAreaView
       testID="player-screen"
+      accessibilityViewIsModal={!mini}
       style={mini ? screenStyles.miniScreen : screenStyles.screen}
       // 全屏媒体延伸到屏幕边缘，交互覆盖层分别应用
       // 在下面分别应用实际屏幕的安全区边距，避免刘海缩小
@@ -272,7 +277,6 @@ export function PlayerScreen(props: PlayerScreenProps) {
             ]}
             testID="source-sheet"
           >
-            <View style={screenStyles.sheetGrab} />
             <View style={screenStyles.sheetHeading}>
               <View style={screenStyles.flex}>
                 <Text accessibilityRole="header" style={theme.heading}>
@@ -283,7 +287,10 @@ export function PlayerScreen(props: PlayerScreenProps) {
                 {t("共 {value0} 条线路", { value0: props.sources.length })}
               </Text>
               <Pressable
-                style={screenStyles.sheetAction}
+                style={({ pressed }) => [
+                  screenStyles.sheetAction,
+                  pressed && { backgroundColor: colors.raised },
+                ]}
                 accessibilityRole="button"
                 accessibilityLabel={t("关闭线路")}
                 onPress={() => setSourcesOpen(false)}
@@ -366,6 +373,7 @@ const screenStyles = StyleSheet.create({
   sourceSheet: {
     width: "100%",
     maxHeight: "60%",
+    paddingTop: 8,
     paddingHorizontal: 12,
     paddingBottom: 20,
     gap: 8,
@@ -374,19 +382,11 @@ const screenStyles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   sourceScroll: { flexShrink: 1 },
-  sheetGrab: {
-    alignSelf: "center",
-    width: 32,
-    height: 4,
-    marginTop: 8,
-    marginBottom: 4,
-    borderRadius: 4,
-    backgroundColor: colors.line,
-  },
   sheetHeading: { flexDirection: "row", alignItems: "center", gap: 4 },
   sheetAction: {
     minWidth: 48,
     minHeight: 48,
+    borderRadius: controls.radius,
     alignItems: "center",
     justifyContent: "center",
   },

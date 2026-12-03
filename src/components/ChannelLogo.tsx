@@ -81,7 +81,11 @@ function RemoteLogo({
         testID="channel-logo-image"
         source={{ uri }}
         resizeMode="contain"
-        style={{ width: size, height: size, ...(loading ? { opacity: 0 } : {}) }}
+        style={{
+          width: size,
+          height: size,
+          ...(loading ? { opacity: 0 } : {}),
+        }}
         accessible={false}
         onLoad={showLoadingPlaceholder ? () => setLoaded(true) : undefined}
         onError={() => setFailed(true)}
@@ -99,9 +103,9 @@ function RemoteLogo({
 }
 
 const logoStyles = StyleSheet.create({
-  monogram: { color: colors.accent },
+  monogram: { color: colors.muted },
   // “15”“5+”“CG”：40dp 标识内必须容纳两到三个字符。
-  monogramWide: { fontSize: 14, letterSpacing: -0.3 },
+  monogramWide: { fontSize: 14 },
   loadingPlaceholder: { alignItems: "center", justifyContent: "center" },
   badge: {
     borderRadius: 10,

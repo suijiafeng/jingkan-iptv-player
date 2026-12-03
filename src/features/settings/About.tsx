@@ -1,6 +1,6 @@
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { t } from "../../i18n/core";
-import { styles } from "../../theme";
+import { colors, styles, type } from "../../theme";
 import { RISK } from "../common/confirm";
 
 const SECTIONS: { title: string; paragraphs: string[] }[] = [
@@ -52,7 +52,7 @@ export function About() {
             {t(title)}
           </Text>
           {paragraphs.map((paragraph) => (
-            <Text key={paragraph} style={styles.muted}>
+            <Text key={paragraph} style={aboutStyles.paragraph}>
               {t(paragraph)}
             </Text>
           ))}
@@ -64,6 +64,12 @@ export function About() {
 
 const aboutStyles = StyleSheet.create({
   content: { ...styles.content, gap: 20 },
-  section: { gap: 8 },
-  sectionTitle: { ...styles.body, fontWeight: "600" },
+  section: {
+    gap: 8,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
+  sectionTitle: { ...styles.heading },
+  paragraph: { ...type.muted, color: colors.muted, lineHeight: 22 },
 });

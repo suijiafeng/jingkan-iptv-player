@@ -16,8 +16,8 @@ export function TvStartScreen({ onAdd }: { onAdd: () => void }) {
   const showArt = availableWidth >= 560;
   return (
     <View style={[styles.screen, { paddingHorizontal: x, paddingVertical: y }]}>
-      <View style={[styles.composition, { gap: compact ? 28 : 64 }]}>
-        <View style={[styles.intro, { gap: compact ? 10 : 15 }]}>
+      <View style={[styles.composition, { gap: compact ? 24 : 64 }]}>
+        <View style={[styles.intro, { gap: compact ? 8 : 16 }]}>
           <View style={styles.brandLine}>
             <View style={styles.brandMark} />
             <Text style={[styles.brand, { fontSize: 15 * scale }]}>
@@ -39,7 +39,6 @@ export function TvStartScreen({ onAdd }: { onAdd: () => void }) {
             title="添加播放源"
             preferred
             compactAction
-            style={styles.startButton}
             onPress={onAdd}
           />
         </View>
@@ -122,7 +121,6 @@ export function TvPlaybackFailure({
             title="重试播放"
             preferred={!onSwitchRoute}
             compactAction
-            style={styles.startButton}
             onPress={onRetry}
           />
           {onSwitchRoute && (
@@ -130,16 +128,10 @@ export function TvPlaybackFailure({
               title="换线路"
               preferred
               compactAction
-              style={styles.secondaryButton}
               onPress={onSwitchRoute}
             />
           )}
-          <TvButton
-            title="选择其他频道"
-            compactAction
-            style={styles.secondaryButton}
-            onPress={onChoose}
-          />
+          <TvButton title="选择其他频道" compactAction onPress={onChoose} />
         </View>
       </View>
     </View>
@@ -206,18 +198,6 @@ const styles = StyleSheet.create({
   brand: { color: tvColors.accent, fontWeight: "700", letterSpacing: 1 },
   heading: { color: tvColors.text, fontWeight: "700" },
   hint: { color: tvColors.secondary },
-  startButton: {
-    alignSelf: "flex-start",
-    minWidth: 124,
-    minHeight: 47,
-    backgroundColor: tvColors.selected,
-    borderColor: "#497575",
-  },
-  secondaryButton: {
-    alignSelf: "flex-start",
-    minHeight: 47,
-    borderColor: tvColors.border,
-  },
   illustration: { alignItems: "center" },
   display: {
     width: "100%",

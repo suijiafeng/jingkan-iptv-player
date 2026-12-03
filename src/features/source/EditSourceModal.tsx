@@ -29,7 +29,7 @@ import { BackBar, Button, ErrorNotice } from "../../components/ui";
 import { channelRowHeight } from "../../components/ChannelRow";
 import { displayGroups, groupLabel } from "../../domain/channelLabels";
 import type { Source } from "../../domain/types";
-import { colors, styles, type } from "../../theme";
+import { colors, controls, styles, type } from "../../theme";
 import type { Repository } from "../../data/repository";
 import {
   useSourceEdit,
@@ -154,7 +154,11 @@ function EditSourceScreen(
   });
 
   const handleRemoveSource = async () => {
-    if (isRemovalPendingRef.current || sourceEdit.phase || sourceEdit.committing)
+    if (
+      isRemovalPendingRef.current ||
+      sourceEdit.phase ||
+      sourceEdit.committing
+    )
       return;
     isRemovalPendingRef.current = true;
     setIsRemovingSource(true);
@@ -219,13 +223,18 @@ function EditSourceScreen(
 
   const getChannelItemLayout = shouldScrollHeaderWithList
     ? undefined
-    : (_rows: ArrayLike<SourceChannelChoice> | null | undefined, index: number) => ({
+    : (
+        _rows: ArrayLike<SourceChannelChoice> | null | undefined,
+        index: number,
+      ) => ({
         index,
         length: rowHeight,
         offset: rowHeight * index,
       });
 
-  const renderChannelItem = ({ item }: ListRenderItemInfo<SourceChannelChoice>) => (
+  const renderChannelItem = ({
+    item,
+  }: ListRenderItemInfo<SourceChannelChoice>) => (
     <SourceChannelRow
       channel={item}
       selected={!sourceEdit.hiddenGroupKeys.has(item.groupKey)}
@@ -332,10 +341,7 @@ function EditSourceScreen(
   return (
     <SafeAreaView style={styles.screen}>
       <BackBar title={screenTitle} onBack={handleBack} />
-      <KeyboardAvoidingView
-        style={editStyles.root}
-        behavior={keyboardBehavior}
-      >
+      <KeyboardAvoidingView style={editStyles.root} behavior={keyboardBehavior}>
         {isOptionsView ? (
           <SourceOptionsForm
             sourceKind={source.kind}
@@ -344,7 +350,11 @@ function EditSourceScreen(
             fileName={sourceEdit.fileName}
             operationError={operationError}
             isRemoving={isRemovingSource}
-            isLocked={isRemovingSource || Boolean(sourceEdit.phase) || sourceEdit.committing}
+            isLocked={
+              isRemovingSource ||
+              Boolean(sourceEdit.phase) ||
+              sourceEdit.committing
+            }
             onDismissError={dismissOperationError}
             onChangeName={sourceEdit.setName}
             onChangeUrl={sourceEdit.setUrl}
@@ -512,7 +522,8 @@ const CategoryFilterChip = memo(function CategoryFilterChip({
   }, [onToggleFilter, category.name]);
 
   const getSegmentStyle = useCallback(
-    ({ pressed }: { pressed: boolean }) => (pressed ? editStyles.pressed : undefined),
+    ({ pressed }: { pressed: boolean }) =>
+      pressed ? editStyles.pressed : undefined,
     [],
   );
 
@@ -592,7 +603,7 @@ function SourceOptionsForm({
       keyboardShouldPersistTaps="handled"
     >
       <ErrorNotice message={operationError} onDismiss={onDismissError} />
-      <Text style={styles.caption}>{t("名称")}</Text>
+      <Text style={styles.fieldLabel}>{t("名称")}</Text>
       <TextInput
         accessibilityLabel={t("来源名称")}
         style={styles.input}
@@ -601,7 +612,7 @@ function SourceOptionsForm({
         onChangeText={onChangeName}
         maxLength={100}
       />
-      <Text style={styles.caption}>{locationLabel}</Text>
+      <Text style={styles.fieldLabel}>{locationLabel}</Text>
       {sourceKind === "file" ? (
         <Button
           label={replaceFileLabel}
@@ -709,9 +720,9 @@ const editStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     minHeight: 34,
-    borderRadius: 12,
+    borderRadius: controls.radius,
     borderWidth: 1,
-    borderColor: "transparent",
+    borderColor: colors.line,
     backgroundColor: colors.raised,
   },
   categoryChipActive: {
@@ -757,7 +768,7 @@ const editStyles = StyleSheet.create({
   chipLabel: { ...type.chip, color: colors.text },
   chipCount: { ...type.caption, color: colors.muted },
   chipLabelActive: { color: colors.accent },
-  pressed: { opacity: 0.7 },
+  pressed: { opacity: controls.pressedOpacity },
   line: {
     flexDirection: "row",
     alignItems: "center",

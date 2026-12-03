@@ -74,6 +74,12 @@ export function ImportPreviewBody({
     () => preview.channels.filter(needsLanguageLookup).length,
     [preview.channels],
   );
+  const showSummary =
+    Boolean(header) ||
+    grouped.total > channels.length ||
+    grouped.http > 0 ||
+    unlabelled > 0 ||
+    skipped > 0;
   return (
     <View style={previewStyles.root}>
       <FlatList
@@ -96,62 +102,66 @@ export function ImportPreviewBody({
         windowSize={11}
         contentContainerStyle={previewStyles.content}
         ListHeaderComponent={
-          <View style={previewStyles.header}>
-            {header}
-            {grouped.total > channels.length && (
-              <Text style={styles.muted}>
-                {t("共 {value0} 条线路", { value0: grouped.total })}
-              </Text>
-            )}
-            {grouped.http > 0 && (
-              <Text style={previewStyles.warnText}>
-                {t("{value0} 条线路未加密（HTTP）", { value0: grouped.http })}
-              </Text>
-            )}
-            {unlabelled > 0 && (
-              <View style={previewStyles.fillRow}>
-                <View style={previewStyles.fillText}>
-                  {/* 知情许可提示只放在标题行。 */}
-                  <Text style={styles.body}>
-                    {t("自动补全语言")}
-                    <Text style={styles.muted}> {t(" · 联网约 8 MB")}</Text>
-                  </Text>
+          showSummary ? (
+            <View style={previewStyles.header}>
+              {header}
+              {grouped.total > channels.length && (
+                <Text style={styles.muted}>
+                  {t("共 {value0} 条线路", { value0: grouped.total })}
+                </Text>
+              )}
+              {grouped.http > 0 && (
+                <Text style={previewStyles.warnText}>
+                  {t("{value0} 条线路未加密（HTTP）", { value0: grouped.http })}
+                </Text>
+              )}
+              {unlabelled > 0 && (
+                <View style={previewStyles.fillRow}>
+                  <View style={previewStyles.fillText}>
+                    {/* 知情许可提示只放在标题行。 */}
+                    <Text style={styles.body}>
+                      {t("自动补全语言")}
+                      <Text style={styles.muted}> {t(" · 联网约 8 MB")}</Text>
+                    </Text>
+                  </View>
+                  <Switch
+                    accessibilityLabel={t("导入后自动补全语言")}
+                    accessibilityHint={t("从 iptv-org 公开数据库下载约 8 MB")}
+                    value={fillLanguages}
+                    disabled={busy}
+                    onValueChange={onFillLanguages}
+                    trackColor={{ true: colors.accent }}
+                  />
                 </View>
-                <Switch
-                  accessibilityLabel={t("导入后自动补全语言")}
-                  accessibilityHint={t("从 iptv-org 公开数据库下载约 8 MB")}
-                  value={fillLanguages}
-                  disabled={busy}
-                  onValueChange={onFillLanguages}
-                  trackColor={{ true: colors.accent }}
-                />
-              </View>
-            )}
-            {skipped > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: skippedOpen }}
-                onPress={() => setSkippedOpen((open) => !open)}
-                style={previewStyles.skippedToggle}
-              >
-                <Text style={styles.muted}>
-                  {t("{value0} 条未导入", { value0: skipped })}
-                </Text>
-                <Text style={styles.muted}>
-                  {skippedOpen ? t("收起") : "›"}
-                </Text>
-              </Pressable>
-            )}
-            {skippedOpen &&
-              Object.entries(preview.issueCounts).map(([reason, count]) => (
-                <Text key={reason} style={styles.muted}>
-                  {t("{value0}：{value1}", {
-                    value0: t(IMPORT_ISSUE_LABELS[reason as ImportIssueReason]),
-                    value1: count,
-                  })}
-                </Text>
-              ))}
-          </View>
+              )}
+              {skipped > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: skippedOpen }}
+                  onPress={() => setSkippedOpen((open) => !open)}
+                  style={previewStyles.skippedToggle}
+                >
+                  <Text style={styles.muted}>
+                    {t("{value0} 条未导入", { value0: skipped })}
+                  </Text>
+                  <Text style={styles.muted}>
+                    {skippedOpen ? t("收起") : "›"}
+                  </Text>
+                </Pressable>
+              )}
+              {skippedOpen &&
+                Object.entries(preview.issueCounts).map(([reason, count]) => (
+                  <Text key={reason} style={styles.muted}>
+                    {t("{value0}：{value1}", {
+                      value0: t(
+                        IMPORT_ISSUE_LABELS[reason as ImportIssueReason],
+                      ),
+                      value1: count,
+                    })}
+                  </Text>
+                ))}
+            </View>
+          ) : undefined
         }
       />
       <View style={previewStyles.footer}>
@@ -209,8 +219,8 @@ function PreviewRow({
 
 const previewStyles = StyleSheet.create({
   root: { flex: 1 },
-  content: { paddingHorizontal: 20, paddingBottom: 16 },
-  header: { gap: 12, paddingTop: 20, paddingBottom: 8 },
+  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
+  header: { gap: 8, paddingBottom: 12 },
   warnText: { ...type.body, color: colors.warn },
   fillRow: {
     minHeight: sizes.touch,
@@ -243,7 +253,7 @@ const previewStyles = StyleSheet.create({
   },
   footer: {
     flexDirection: "row",
-    gap: 10,
+    gap: 8,
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 16,

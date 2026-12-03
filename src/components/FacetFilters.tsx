@@ -16,7 +16,7 @@ import {
   type ChannelFacetSelection,
   type FacetKind,
 } from "../domain/channelFacets";
-import { colors, sizes, type } from "../theme";
+import { colors, controls, sizes, type } from "../theme";
 import { UNGROUPED } from "../domain/channelLabels";
 import { GroupTabs } from "./GroupTabs";
 
@@ -128,7 +128,7 @@ export function FacetFilters({
             style={({ pressed }) => [
               styles.trigger,
               selected[kind] !== null && styles.selectedTrigger,
-              pressed && { opacity: 0.7 },
+              pressed && { opacity: controls.pressedOpacity },
             ]}
           >
             <Text numberOfLines={1} style={styles.triggerText}>
@@ -200,7 +200,7 @@ export function FacetFilters({
                         style={({ pressed }) => [
                           styles.option,
                           isSelected && styles.chosenOption,
-                          pressed && { opacity: 0.7 },
+                          pressed && { opacity: controls.pressedOpacity },
                         ]}
                       >
                         <Text
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: sizes.field,
-    borderRadius: 999,
+    borderRadius: controls.radius,
     paddingHorizontal: 10,
     paddingVertical: 6,
     backgroundColor: colors.raised,
@@ -258,9 +258,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     borderWidth: 1,
-    borderColor: "transparent",
+    borderColor: colors.line,
   },
-  selectedTrigger: { borderColor: colors.accent },
+  selectedTrigger: {
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSoft,
+  },
   triggerText: { flex: 1, minWidth: 0 },
   dimension: { ...type.caption, color: colors.muted },
   value: { ...type.chip, color: colors.text, fontWeight: "600" },
@@ -285,7 +288,7 @@ const styles = StyleSheet.create({
     minHeight: sizes.button,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: controls.radius,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

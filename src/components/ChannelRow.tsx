@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { Channel } from "../domain/types";
 import { channelTitle, displayGroups } from "../domain/channelLabels";
-import { colors, sizes, styles, type } from "../theme";
+import { colors, controls, sizes, styles, type } from "../theme";
 import { ChannelLogo } from "./ChannelLogo";
 import { isChannelUnavailable } from "../domain/channelAvailability";
 import { useAvailabilityNow } from "../lib/useAvailabilityNow";
@@ -93,7 +93,8 @@ export const ChannelRow = memo(function ChannelRow({
   const { title, tags } = channelTitle(channel.name);
   const availabilityEvidence = useMemo(() => [channel], [channel]);
   const availabilityNow = useAvailabilityNow(availabilityEvidence);
-  const unreachable = channel.active && isChannelUnavailable(channel, availabilityNow);
+  const unreachable =
+    channel.active && isChannelUnavailable(channel, availabilityNow);
   const spokenLabels = [...tags, ...(unreachable ? [t("暂时无法连接")] : [])];
   const { fontScale } = useWindowDimensions();
   const rowHeight = channelRowHeight(fontScale);
@@ -169,7 +170,7 @@ export const ChannelRow = memo(function ChannelRow({
         style={({ pressed }) => [
           rowStyles.main,
           unreachable && rowStyles.unreachable,
-          pressed && { opacity: 0.65 },
+          pressed && { opacity: controls.pressedOpacity },
         ]}
       >
         <ChannelLogo
@@ -207,12 +208,15 @@ export const ChannelRow = memo(function ChannelRow({
         onPress={() => {
           if (!pressCanceled.current) onFavorite(channel);
         }}
-        style={rowStyles.star}
+        style={({ pressed }) => [
+          rowStyles.star,
+          pressed && { backgroundColor: colors.raised },
+        ]}
       >
         <Text
           style={{
             fontSize: 20,
-            color: channel.favorite ? colors.warn : colors.mutedFaint,
+            color: channel.favorite ? colors.accent : colors.mutedFaint,
           }}
         >
           {channel.favorite ? "★" : "☆"}
@@ -233,7 +237,7 @@ const rowStyles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   currentRow: {
     backgroundColor: colors.accentSoft,
-    borderRadius: 10,
+    borderRadius: controls.radius,
   },
   title: { ...type.rowTitle, color: colors.text, flexShrink: 1 },
   currentTitle: { color: colors.accent, fontWeight: "600" },
@@ -248,6 +252,7 @@ const rowStyles = StyleSheet.create({
   star: {
     minWidth: sizes.touch,
     minHeight: sizes.touch,
+    borderRadius: controls.radius,
     alignItems: "center",
     justifyContent: "center",
   },

@@ -1,7 +1,6 @@
 import { t } from "../../i18n/core";
 import React, { useMemo } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -49,6 +48,8 @@ export function SourceFormModal({
   onDismiss,
 }: Props) {
   const preview = form?.preview;
+  const canPreview =
+    form?.kind === "url" ? Boolean(form.url.trim()) : Boolean(form?.fileName);
   const previewSourceId = form?.refresh?.sourceId ?? "preview";
   const previewChannels = useMemo(
     () =>
@@ -86,7 +87,7 @@ export function SourceFormModal({
             <ImportPreviewBody
               preview={form.preview}
               channels={previewChannels}
-              header={<>{error && <Notice title={error} error />}</>}
+              header={error ? <Notice title={error} error /> : null}
               busy={busy}
               fillLanguages={form.fillLanguages}
               onFillLanguages={onFillLanguages}
@@ -103,17 +104,32 @@ export function SourceFormModal({
                   {error && <Notice title={error} error />}
                   <>
                     {!form.refresh && (
-                      <View style={styles.row}>
+                      <View
+                        style={[styles.row, formStyles.methods]}
+                        accessibilityRole="tablist"
+                      >
                         <Button
-                          style={{ flex: 1 }}
-                          secondary={form.kind !== "url"}
+                          style={
+                            form.kind === "url"
+                              ? formStyles.selectedMethod
+                              : formStyles.method
+                          }
+                          secondary
+                          accessibilityRole="tab"
+                          selected={form.kind === "url"}
                           label={t("链接")}
                           disabled={busy}
                           onPress={() => onUpdate({ kind: "url" })}
                         />
                         <Button
-                          style={{ flex: 1 }}
-                          secondary={form.kind !== "file"}
+                          style={
+                            form.kind === "file"
+                              ? formStyles.selectedMethod
+                              : formStyles.method
+                          }
+                          secondary
+                          accessibilityRole="tab"
+                          selected={form.kind === "file"}
                           label={t("文件")}
                           disabled={busy}
                           // 直接打开文件选择器；下方的方框用于
@@ -126,18 +142,21 @@ export function SourceFormModal({
                       </View>
                     )}
                     {form.kind === "url" ? (
-                      <TextInput
-                        accessibilityLabel={t("节目单链接")}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        keyboardType="url"
-                        editable={!busy && !form.refresh}
-                        style={styles.input}
-                        value={form.url}
-                        onChangeText={(url) => onUpdate({ url })}
-                        placeholder="https://example.com/channels.m3u"
-                        placeholderTextColor={colors.muted}
-                      />
+                      <View style={styles.fieldGroup}>
+                        <Text style={styles.fieldLabel}>{t("节目单链接")}</Text>
+                        <TextInput
+                          accessibilityLabel={t("节目单链接")}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          keyboardType="url"
+                          editable={!busy && !form.refresh}
+                          style={styles.input}
+                          value={form.url}
+                          onChangeText={(url) => onUpdate({ url })}
+                          placeholder="https://example.com/channels.m3u"
+                          placeholderTextColor={colors.muted}
+                        />
+                      </View>
                     ) : (
                       // 只有在确有需要时，才说明编码和大小限制，
                       // 文件会使这些链接无法解析；到时通过错误提示说明。
@@ -165,23 +184,23 @@ export function SourceFormModal({
                         </Text>
                       </Pressable>
                     )}
-                    <TextInput
-                      accessibilityLabel={t("来源名称")}
-                      editable={!busy && !form.refresh}
-                      style={styles.input}
-                      value={form.name}
-                      maxLength={100}
-                      placeholder={t("名称（可选）")}
-                      placeholderTextColor={colors.muted}
-                      onChangeText={(name) => onUpdate({ name })}
-                    />
+                    <View style={styles.fieldGroup}>
+                      <Text style={styles.fieldLabel}>{t("名称（可选）")}</Text>
+                      <TextInput
+                        accessibilityLabel={t("名称（可选）")}
+                        editable={!busy && !form.refresh}
+                        style={styles.input}
+                        value={form.name}
+                        maxLength={100}
+                        onChangeText={(name) => onUpdate({ name })}
+                      />
+                    </View>
                     <Button
                       label={busy ? t("正在读取…") : t("预览")}
-                      disabled={busy}
+                      disabled={busy || !canPreview}
                       onPress={onPreview}
                     />
                   </>
-                  {busy && <ActivityIndicator color={colors.accent} />}
                 </>
               )}
             </ScrollView>
@@ -193,6 +212,19 @@ export function SourceFormModal({
 }
 
 const formStyles = StyleSheet.create({
+  methods: { gap: 8 },
+  method: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  selectedMethod: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSoft,
+  },
   fileBox: {
     minHeight: 88,
     borderRadius: 16,

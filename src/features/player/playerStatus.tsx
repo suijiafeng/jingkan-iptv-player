@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { showToast } from "../../components/Toast";
 import { PlayIcon } from "./playerIcons";
-import { colors, type } from "../../theme";
+import { colors, controls, sizes, type } from "../../theme";
 import type { PlaybackSnapshot } from "./playbackController";
 import { descriptions, SLOW_START_SECONDS } from "./playerShared";
 
@@ -258,15 +258,16 @@ const statusStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    minHeight: 34,
+    minHeight: sizes.chip,
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 17,
+    borderRadius: controls.radius,
     borderWidth: 1,
     borderColor: "#F1F5F552",
+    backgroundColor: "#FFFFFF24",
   },
   chipText: { ...type.chip, color: colors.text },
-  pressed: { opacity: 0.7 },
+  pressed: { opacity: controls.pressedOpacity },
   disabled: { opacity: 0.4 },
   prompt: { alignItems: "center", gap: 14, paddingHorizontal: 16 },
   promptText: {

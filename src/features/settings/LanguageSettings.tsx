@@ -12,7 +12,7 @@ import {
 import type { Repository } from "../../data/repository";
 import { t, type LanguagePreference } from "../../i18n/core";
 import { useLanguage } from "../../i18n/react";
-import { colors, sizes, type } from "../../theme";
+import { colors, controls, sizes, type } from "../../theme";
 import { SettingIcon } from "./SettingIcon";
 import { SettingRow } from "./SettingRows";
 
@@ -150,7 +150,7 @@ export function LanguageSettings({
                       style={({ pressed }) => [
                         styles.option,
                         preference === value && styles.selected,
-                        pressed && { opacity: 0.7 },
+                        pressed && { opacity: controls.pressedOpacity },
                       ]}
                     >
                       <Text
@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
     minHeight: sizes.touch,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: controls.radius,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

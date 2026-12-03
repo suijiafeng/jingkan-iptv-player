@@ -7,7 +7,7 @@ import {
   StarIcon,
   TvIcon,
 } from "../../components/navIcons";
-import { colors, sizes, type } from "../../theme";
+import { colors, controls, sizes, type } from "../../theme";
 import type { Tab } from "./ChannelListParts";
 
 const TABS = [
@@ -19,7 +19,7 @@ const TABS = [
 
 /**
  * 应用的四个入口：短标签上方放图标；选中入口使用强调色，
- * 并在图标后方显示一个小胶囊背景。
+ * 并在图标后方显示一块浅色底。
  */
 export function BottomTabs({
   tab,
@@ -47,11 +47,11 @@ export function BottomTabs({
               pressed && tabStyles.pressed,
             ]}
           >
-            {/* 使用不同的 key，使胶囊形底色在创建时就存在；
+            {/* 使用不同的 key，使选中底色在创建时就存在；
                 Android 在后加颜色时曾丢失圆角。 */}
             <View
               key={selected ? "selected" : "idle"}
-              style={[tabStyles.iconPill, selected && tabStyles.iconPillOn]}
+              style={[tabStyles.iconSlot, selected && tabStyles.iconSlotOn]}
             >
               <Icon color={tint} filled={selected} size={24} />
             </View>
@@ -88,14 +88,17 @@ const tabStyles = StyleSheet.create({
     justifyContent: "center",
     gap: 2,
   },
-  pressed: { opacity: 0.7 },
-  iconPill: {
-    width: 56,
+  pressed: { opacity: controls.pressedOpacity },
+  iconSlot: {
+    width: 52,
     height: 28,
     alignItems: "center",
     justifyContent: "center",
   },
-  iconPillOn: { borderRadius: 14, backgroundColor: colors.raised },
+  iconSlotOn: {
+    borderRadius: controls.radius,
+    backgroundColor: colors.accentSoft,
+  },
   label: type.tabLabel,
   labelOn: { fontWeight: "600" },
 });

@@ -15,10 +15,11 @@ export const colors = {
   warn: "#F3C58B",
   bad: "#FFB4AC",
 };
+export const controls = { radius: 10, pressedOpacity: 0.7 };
 /** 以 16 号正文为基准；频道页与播放器面板共享字号和行高，文字继续跟随系统字体缩放。 */
 export const type = {
   /** 页面标题：频道、设置、管理节目来源。 */
-  title: { fontSize: 22, lineHeight: 28, fontWeight: "700" },
+  title: { fontSize: 24, lineHeight: 32, fontWeight: "600" },
   /** 分区标题和卡片标题。 */
   heading: { fontSize: 18, lineHeight: 26, fontWeight: "600" },
   /** 正文、输入框和主按钮。 */
@@ -41,7 +42,7 @@ export const sizes = {
   /** 筛选标签和范围标签。 */
   chip: 34,
   /** 搜索框和维度筛选触发区域。 */
-  field: 40,
+  field: 44,
   /** 纯文字操作（清除、管理、删除）的点击区域。 */
   touch: 48,
   /** 列表行中的频道台标或首字标识。 */
@@ -51,25 +52,31 @@ export const sizes = {
 };
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, gap: 12, paddingBottom: 32 },
+  content: { padding: 20, gap: 16, paddingBottom: 32 },
   title: { ...type.title, color: colors.text },
   heading: { ...type.heading, color: colors.text },
   body: { ...type.body, color: colors.text },
   muted: { ...type.muted, color: colors.muted },
   caption: { ...type.caption, color: colors.muted },
+  fieldGroup: { gap: 4 },
+  fieldLabel: { ...type.muted, color: colors.text },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   input: {
     minHeight: sizes.field,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 14,
+    borderRadius: controls.radius,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.raised,
     color: colors.text,
     ...type.body,
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
     padding: 16,
     gap: 12,
   },

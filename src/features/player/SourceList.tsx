@@ -1,7 +1,7 @@
 import { t } from "../../i18n/core";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors, type } from "../../theme";
+import { colors, controls, type } from "../../theme";
 import type { Channel } from "../../domain/types";
 import { streamQualityLabel } from "./streamQuality";
 import { displayStreamAddress } from "../../domain/url";
@@ -52,14 +52,21 @@ export function SourceList({
             onPress={() => onSelect(source)}
           >
             <View style={styles.sourceHeading}>
-              <Text
-                style={[styles.sourceText, selected && styles.accent]}
-                numberOfLines={1}
-              >
-                {selected ? "●" : "○"}{" "}
-                {t("线路 {value0}", { value0: index + 1 })}
-                {manySources ? ` · ${source.sourceName}` : ""}
-              </Text>
+              <View style={styles.sourceTitle}>
+                <View
+                  style={[
+                    styles.indicator,
+                    selected && styles.indicatorSelected,
+                  ]}
+                />
+                <Text
+                  style={[styles.sourceText, selected && styles.accent]}
+                  numberOfLines={1}
+                >
+                  {t("线路 {value0}", { value0: index + 1 })}
+                  {manySources ? ` · ${source.sourceName}` : ""}
+                </Text>
+              </View>
               <Text style={[styles.qualityLabel, selected && styles.accent]}>
                 {quality}
               </Text>
@@ -85,18 +92,32 @@ export function SourceList({
 
 const styles = StyleSheet.create({
   accent: { color: colors.accent },
-  pressed: { opacity: 0.7 },
+  pressed: { opacity: controls.pressedOpacity },
   sourceList: { gap: 4 },
   sourceRow: {
     minHeight: 48,
     justifyContent: "center",
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 10,
+    borderRadius: controls.radius,
     backgroundColor: colors.raised,
   },
   sourceRowSelected: { backgroundColor: colors.accentSoft },
   sourceHeading: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sourceTitle: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  indicator: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.mutedFaint,
+  },
+  indicatorSelected: { backgroundColor: colors.accent },
   sourceText: { ...type.body, color: colors.text, flex: 1, minWidth: 0 },
   qualityLabel: { ...type.caption, color: colors.muted, fontWeight: "600" },
   sourceAddress: { ...type.caption, color: colors.muted },

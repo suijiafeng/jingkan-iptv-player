@@ -37,12 +37,18 @@ import {
   TvDialog,
   TvLayoutContext,
   TvNotice,
+  TvPanelFooter,
   TvTextScaleContext,
   tvColors,
+  tvFocusOutline,
 } from "./TvUi";
 import { TvSourceManager, type TvSourceManagerHandle } from "./TvSourceManager";
 import type { TvPreferences } from "./tvPreferences";
-import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
+import {
+  UpdatePanel,
+  type UpdatePanelBackMode,
+  type UpdatePanelHandle,
+} from "../update/UpdatePanel";
 import {
   clearDiagnostics,
   exportDiagnostics,
@@ -134,6 +140,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const [page, setPage] = useState<Page>(
       initialPage === "add" ? "add" : "list",
     );
+    const addOpenedFromWelcome = useRef(initialPage === "add");
+    const [focusAddEntry, setFocusAddEntry] = useState(false);
     const [expandedSource, setExpandedSource] = useState<string | null>(null);
     const subscriptions = useMemo(
       () => groupSourceSubscriptions(sources),
@@ -150,6 +158,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const updatePanel = useRef<UpdatePanelHandle>(null);
+    const [updateBackMode, setUpdateBackMode] =
+      useState<UpdatePanelBackMode>("navigate");
     const sourceManager = useRef<TvSourceManagerHandle>(null);
     const [managerModal, setManagerModal] = useState(false);
     const [preferenceFocus, setPreferenceFocus] = useState("first");
@@ -157,6 +167,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const [focusedInput, setFocusedInput] = useState<"name" | "url" | null>(
       null,
     );
+    const [keyboardVisible, setKeyboardVisible] = useState(false);
     const [inputSession, setInputSession] = useState(0);
     const inputSequence = useRef(0);
     const blurFrame = useRef<number | null>(null);
@@ -177,9 +188,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       alive.current = true;
       const show = Keyboard.addListener("keyboardDidShow", () => {
         keyboardShown.current = true;
+        setKeyboardVisible(true);
       });
       const hide = Keyboard.addListener("keyboardDidHide", () => {
         keyboardShown.current = false;
+        setKeyboardVisible(false);
         // IME 切换或硬件输入也会隐藏键盘，不能据此卸载正在编辑的输入框。
       });
       return () => {
@@ -236,6 +249,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       nameInput.current?.blur();
       urlInput.current?.blur();
       keyboardShown.current = false;
+      setKeyboardVisible(false);
       setFocusedInput(null);
     };
 
@@ -300,6 +314,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     };
 
     const closeForm = () => {
+      if (addOpenedFromWelcome.current) {
+        onClose();
+        return;
+      }
+      setFocusAddEntry(true);
       setPage("list");
       clearMessage();
       restoreFocus();
@@ -343,6 +362,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       navigate(() => {
         setSection(next);
         setPreferenceFocus("first");
+        setFocusAddEntry(false);
         setPage("list");
         clearMessage();
         restoreFocus();
@@ -350,6 +370,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     };
 
     const openAdd = () => {
+      addOpenedFromWelcome.current = false;
       setDraftName("");
       setDraftUrl("");
       setOriginal({ name: "", url: "" });
@@ -358,19 +379,31 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       clearMessage();
     };
     const openSource = (source: Source) => {
+      setFocusAddEntry(false);
       setSourceSnapshot(source);
       setPage("channels");
       clearMessage();
     };
     const readDraft = () => {
       dismissKeyboard();
-      setFormFocus("save");
+      const showAddressError = (message: string) => {
+        setError(message);
+        setFormFocus("url");
+        restoreFocus();
+      };
       if (!draftUrl.trim()) {
-        setError("请输入节目单地址。");
+        showAddressError("请输入节目单地址。");
         return;
       }
+      let address: string;
+      try {
+        address = normalizeRemoteUrl(draftUrl);
+      } catch (cause) {
+        showAddressError(errorMessage(cause));
+        return;
+      }
+      setFormFocus("save");
       run("正在读取节目单…", async (context) => {
-        const address = normalizeRemoteUrl(draftUrl);
         const existing = await repository.findSourceByUrl(address);
         if (!context.current()) return;
         if (existing) {
@@ -406,6 +439,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         }
         setSourceSnapshot(source);
         setOriginal({ name: draftName, url: draftUrl });
+        setFocusAddEntry(false);
         setPage("list");
         if (!onImported) setNotice(`已添加 ${source.channelCount} 个频道。`);
         onChanged();
@@ -442,7 +476,22 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               : "关于静看 TV";
     const bodyText = { fontSize: 16 * scale, lineHeight: 24 * scale };
     const smallText = { fontSize: 13 * scale, lineHeight: 20 * scale };
+    const panelInset = compact ? 12 : 16;
     const baseDisabled = !!busy || !!confirmation || managerModal;
+    const addingSource = section === "sources" && page === "add";
+    const backAction = keyboardVisible
+      ? "收起键盘"
+      : busy
+        ? "取消操作"
+        : section === "about" && updateBackMode === "cancel"
+          ? "取消更新"
+          : undefined;
+    const hideBackHint =
+      !!confirmation ||
+      managerModal ||
+      committing ||
+      (!!busy && task.current?.controller.signal.aborted) ||
+      (section === "about" && updateBackMode === "blocked");
 
     const sourceButton = (source: Source, initial = false) => (
       <TvButton
@@ -452,7 +501,9 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         title={sourceLabels.get(source.id) ?? source.name}
         subtitle={`${source.channelCount} 个频道`}
         detail={source.enabled ? "已启用" : "已停用"}
-        preferred={initial || source.id === sourceSnapshot?.id}
+        preferred={
+          !focusAddEntry && (initial || source.id === sourceSnapshot?.id)
+        }
         disabled={baseDisabled}
         onPress={() => openSource(source)}
       />
@@ -469,7 +520,13 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         ]}
       >
         <View
-          style={[styles.layout, compact && styles.compactLayout]}
+          style={[
+            styles.layout,
+            {
+              padding: panelInset,
+              paddingBottom: 0,
+            },
+          ]}
           pointerEvents={confirmation ? "none" : "auto"}
           importantForAccessibility={
             confirmation ? "no-hide-descendants" : "auto"
@@ -604,8 +661,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       <TvButton
                         title="添加播放源"
                         compactAction
-                        style={styles.addSource}
-                        preferred={!sources.length}
+                        preferred={focusAddEntry || !sources.length}
                         disabled={baseDisabled}
                         onPress={openAdd}
                       />
@@ -874,6 +930,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       ref={updatePanel}
                       tv
                       compactTv
+                      onBackModeChange={setUpdateBackMode}
                       onVersionPress={
                         hasDiagnostics ? pressDiagnosticVersion : undefined
                       }
@@ -910,38 +967,23 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 ) : null}
               </ScrollView>
             )}
-            {section === "sources" && page === "add" && (
+            {addingSource && (
               <View style={[styles.shortForm, styles.formActions]}>
                 <TvButton
                   title="添加播放源"
                   compactAction
-                  style={styles.primaryRow}
                   preferred={formFocus === "save"}
                   disabled={baseDisabled}
                   onPress={readDraft}
                 />
               </View>
             )}
-            {!managingSource && (
-              <Text
-                style={[styles.footer, smallText]}
-                accessible={!busy && !confirmation && !managerModal}
-                accessibilityElementsHidden={
-                  !!busy || !!confirmation || managerModal
-                }
-                importantForAccessibility={
-                  busy || confirmation || managerModal ? "no" : "auto"
-                }
-              >
-                {busy || confirmation || managerModal
-                  ? " "
-                  : section === "about"
-                    ? "返回键 · 取消或返回"
-                    : "返回键 · 上一级"}
-              </Text>
-            )}
           </TVFocusGuideView>
         </View>
+
+        {!managingSource && (
+          <TvPanelFooter action={backAction} hidden={hideBackHint} />
+        )}
 
         {confirmation ? (
           <TvDialog
@@ -960,7 +1002,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       : "继续编辑"
                   }
                   compactAction
-                  style={styles.action}
                   preferred
                   disabled={!!busy}
                   onPress={() => {
@@ -978,7 +1019,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   }
                   danger
                   compactAction
-                  style={styles.action}
                   disabled={!!busy}
                   onPress={() => {
                     const action = afterDiscard.current;
@@ -1024,8 +1064,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   aboutBackground: { backgroundColor: "rgba(11,17,21,0.38)" },
   sourceManagementBackground: { backgroundColor: tvColors.sidebar },
-  layout: { flex: 1, minHeight: 0, flexDirection: "row", padding: 16 },
-  compactLayout: { padding: 11 },
+  layout: { flex: 1, minHeight: 0, flexDirection: "row" },
   compactSidebar: { width: 104, paddingRight: 7 },
   compactMain: { paddingLeft: 12 },
   managerMain: { paddingLeft: 0 },
@@ -1040,10 +1079,10 @@ const styles = StyleSheet.create({
     borderRightColor: tvColors.subtleBorder,
   },
   sidebarHeading: { paddingHorizontal: 11, gap: 4, paddingBottom: 13 },
-  brand: { color: tvColors.accent, fontWeight: "700", letterSpacing: 2 },
-  settingsLabel: { color: tvColors.text, fontWeight: "700" },
+  brand: { color: tvColors.secondary, fontWeight: "500" },
+  settingsLabel: { color: tvColors.text, fontWeight: "600" },
   main: { flex: 1, minWidth: 0, minHeight: 0, paddingLeft: 18 },
-  title: { color: tvColors.text, fontWeight: "700", marginBottom: 16 },
+  title: { color: tvColors.text, fontWeight: "600", marginBottom: 16 },
   scroll: { flex: 1, minHeight: 0 },
   content: { gap: 12, paddingBottom: 16 },
   settingRow: {
@@ -1062,7 +1101,6 @@ const styles = StyleSheet.create({
   },
   sourceHeading: { flexShrink: 1 },
   sourceTitle: { color: tvColors.text, fontWeight: "700" },
-  addSource: { minHeight: 44, borderColor: tvColors.border },
   sourceList: { borderTopWidth: 1, borderTopColor: tvColors.subtleBorder },
   sourceEntry: {
     borderBottomWidth: 1,
@@ -1075,11 +1113,6 @@ const styles = StyleSheet.create({
     borderTopColor: tvColors.subtleBorder,
     paddingVertical: 15,
   },
-  primaryRow: {
-    minHeight: 48,
-    borderColor: tvColors.border,
-    backgroundColor: tvColors.selected,
-  },
   text: {
     color: tvColors.text,
     textShadowColor: "rgba(0,0,0,0.5)",
@@ -1087,12 +1120,6 @@ const styles = StyleSheet.create({
     textShadowRadius: 2,
   },
   secondary: { color: tvColors.secondary },
-  footer: {
-    color: tvColors.secondary,
-    paddingTop: 6,
-    textAlign: "right",
-    flexShrink: 0,
-  },
   about: { gap: 16 },
   aboutGuide: {
     gap: 5,
@@ -1116,13 +1143,12 @@ const styles = StyleSheet.create({
   },
   fieldButton: {
     minHeight: 46,
-    borderRadius: 6,
     borderWidth: 1,
     borderColor: tvColors.border,
     backgroundColor: tvColors.background,
   },
   inputFocused: {
-    borderColor: tvColors.accent,
+    ...tvFocusOutline,
     backgroundColor: "rgba(6,14,19,0.5)",
   },
   progress: {
@@ -1136,5 +1162,4 @@ const styles = StyleSheet.create({
   compactAddForm: { gap: 5, paddingBottom: 4 },
   compactField: { minHeight: 40, paddingVertical: 4 },
   formActions: { flexShrink: 0, paddingTop: 7 },
-  action: { backgroundColor: tvColors.sidebar },
 });

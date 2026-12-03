@@ -8,7 +8,7 @@ import {
   ViewStyle,
   type AccessibilityRole,
 } from "react-native";
-import { colors, sizes, styles, type } from "../theme";
+import { colors, controls, sizes, styles, type } from "../theme";
 export function Button({
   label,
   onPress,
@@ -31,9 +31,12 @@ export function Button({
   /** 可见文字缩写时使用的读屏标签，默认使用 label。 */
   accessibilityLabel?: string;
   style?: ViewStyle;
-  /** 用于筛选标签和紧凑行的胶囊尺寸：34dp 高、13px 字号。 */
+  /** 紧凑页只收横向留白，带选中状态的筛选项另有较小的字号与高度。 */
   compact?: boolean;
 }) {
+  const filter = compact && selected !== undefined;
+  const primary = !secondary && !danger && !filter;
+  const selectedFilter = filter && selected === true;
   return (
     <Pressable
       accessibilityRole={accessibilityRole}
@@ -47,15 +50,20 @@ export function Button({
       style={({ pressed }) => [
         uiStyles.button,
         compact && uiStyles.buttonCompact,
+        filter && uiStyles.filter,
         {
-          backgroundColor: secondary
-            ? compact
-              ? colors.surface
-              : colors.raised
-            : compact
-              ? colors.text
-              : colors.accent,
-          opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
+          backgroundColor: disabled
+            ? colors.surface
+            : primary
+              ? colors.accent
+              : selectedFilter
+                ? colors.accentSoft
+                : colors.raised,
+          borderColor:
+            !disabled && (primary || selectedFilter)
+              ? colors.accent
+              : colors.line,
+          opacity: pressed && !disabled ? controls.pressedOpacity : 1,
         },
         style,
       ]}
@@ -63,17 +71,17 @@ export function Button({
       <Text
         style={[
           uiStyles.label,
-          compact && uiStyles.labelCompact,
+          filter && uiStyles.filterLabel,
           {
-            color: danger
-              ? colors.bad
-              : secondary
-                ? compact
-                  ? colors.muted
-                  : colors.text
-                : compact
-                  ? colors.bg
-                  : colors.ink,
+            color: disabled
+              ? colors.muted
+              : danger
+                ? colors.bad
+                : primary
+                  ? colors.ink
+                  : selectedFilter
+                    ? colors.accent
+                    : colors.text,
           },
         ]}
       >
@@ -111,17 +119,17 @@ export function Notice({
   error?: boolean;
 }) {
   return (
-    <Card>
+    <View style={[styles.card, uiStyles.notice, error && uiStyles.noticeError]}>
       <Text
         accessibilityRole={error ? "alert" : "text"}
-        style={[styles.heading, { color: error ? colors.bad : colors.accent }]}
+        style={[styles.body, uiStyles.noticeTitle, error && uiStyles.errorText]}
       >
         {title}
       </Text>
       {body && (
         <Text style={[styles.body, { color: colors.muted }]}>{body}</Text>
       )}
-    </Card>
+    </View>
   );
 }
 /** 可选带“关闭提示”操作的错误信息；空值不渲染。 */
@@ -163,7 +171,10 @@ export function BackBar({
         accessibilityLabel={accessibilityLabel}
         hitSlop={8}
         onPress={onBack}
-        style={({ pressed }) => [uiStyles.back, pressed && { opacity: 0.6 }]}
+        style={({ pressed }) => [
+          uiStyles.back,
+          pressed && { backgroundColor: colors.raised },
+        ]}
       >
         <View accessible={false} style={uiStyles.chevron} />
       </Pressable>
@@ -184,7 +195,7 @@ const uiStyles = StyleSheet.create({
   backBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 8,
     paddingLeft: 8,
     paddingRight: 20,
     paddingTop: 8,
@@ -192,6 +203,7 @@ const uiStyles = StyleSheet.create({
   back: {
     width: sizes.touch,
     height: sizes.touch,
+    borderRadius: controls.radius,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -208,18 +220,24 @@ const uiStyles = StyleSheet.create({
   backTitle: { flex: 1 },
   button: {
     minHeight: sizes.button,
-    borderRadius: 12,
-    paddingVertical: 10,
+    borderRadius: controls.radius,
+    borderWidth: 1,
+    paddingVertical: 8,
     paddingHorizontal: 16,
     alignItems: "center",
     justifyContent: "center",
   },
   buttonCompact: {
+    paddingHorizontal: 12,
+  },
+  filter: {
     minHeight: sizes.chip,
-    borderRadius: 999,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
+    paddingVertical: 4,
   },
   label: { ...type.body, fontWeight: "600", textAlign: "center" },
-  labelCompact: type.chip,
+  filterLabel: type.chip,
+  notice: { gap: 4 },
+  noticeError: { borderLeftWidth: 3, borderLeftColor: colors.bad },
+  noticeTitle: { fontWeight: "500" },
+  errorText: { color: colors.bad },
 });
