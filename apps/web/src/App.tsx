@@ -100,9 +100,10 @@ export default function App() {
 
   const handleConfirmImport = useCallback(
     (payload: ImportCommitPayload) => {
-      library.commitImportedSource(payload);
+      if (!library.commitImportedSource(payload)) return false;
       setEditingSource(null);
       setActiveTab((tab) => (tab === 'settings' ? tab : 'channels'));
+      return true;
     },
     [library.commitImportedSource]
   );
@@ -136,11 +137,12 @@ export default function App() {
     (jsonText: string): { ok: boolean; message: string } => {
       try {
         const restored = parseAndValidateBackupJson(jsonText);
-        library.replaceLibraryFromBackup(
-          restored.sources,
-          restored.channels,
-          restored.favoriteIds
-        );
+        if (!library.replaceLibraryFromBackup(restored)) {
+          return {
+            ok: false,
+            message: t(settings.locale, '浏览器存储空间不足或无法写入，请释放空间后重试。'),
+          };
+        }
         settings.applyRestoredSettings(
           restored.preferences,
           restored.permissions,

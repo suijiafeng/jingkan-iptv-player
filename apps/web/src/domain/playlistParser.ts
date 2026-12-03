@@ -290,7 +290,7 @@ function assertEntryCountWithinLimit(entryCount: number): void {
   }
 }
 
-function parseM3uLines(lines: string[]): FormatParseOutcome {
+function parseM3uLines(lines: string[], baseUrl?: string): FormatParseOutcome {
   const items: RawPlaylistItem[] = [];
   let pendingMeta: PendingExtinfMetadata | 'timestamp' | null = null;
   let activeExtGroup: string | undefined;
@@ -348,7 +348,15 @@ function parseM3uLines(lines: string[]): FormatParseOutcome {
       rawEntryCount += 1;
       assertEntryCountWithinLimit(rawEntryCount);
 
-      const validation = validateExternalHttpUrl(candidateUrl);
+      let validation = validateExternalHttpUrl(candidateUrl);
+      if (baseUrl && validation.reason === 'invalid_syntax' && !/^[a-z][a-z0-9+.-]*:/i.test(candidateUrl)) {
+        try {
+          validation = validateExternalHttpUrl(new URL(candidateUrl, baseUrl).href);
+        } catch {
+          skippedInvalidUrls += 1;
+          continue;
+        }
+      }
       if (!validation.valid || !validation.normalizedUrl) {
         skippedInvalidUrls += 1;
         continue;
@@ -549,6 +557,7 @@ export function parsePlaylistText(
     encoding?: 'UTF-8' | 'GBK';
     byteLength?: number;
     autoCompleteLanguage?: boolean;
+    baseUrl?: string;
   }
 ): ParsedPlaylistPreview {
   const encoding = options?.encoding ?? 'UTF-8';
@@ -577,7 +586,8 @@ export function parsePlaylistText(
     return trimmed.startsWith('#EXTM3U') || trimmed.startsWith('#EXTINF');
   });
 
-  const outcome = isM3uFormat ? parseM3uLines(lines) : parseTxtLines(lines);
+  const baseUrl = options?.baseUrl && validateExternalHttpUrl(options.baseUrl).normalizedUrl;
+  const outcome = isM3uFormat ? parseM3uLines(lines, baseUrl) : parseTxtLines(lines);
 
   if (outcome.items.length === 0) {
     throw new PlaylistParseError(

@@ -89,7 +89,13 @@ export function useHlsPlayback({
     }
 
     let isDisposed = false;
+    let failureHandled = false;
+    let playbackRequested = false;
+    let hasPlayed = false;
+    let lastMediaTime = 0;
     let connectionTimeoutId: number | null = null;
+    let stallTimeoutId: number | null = null;
+    let failoverTimeoutId: number | null = null;
     const requiresProxy = shouldProxyStreamUrl(activeStreamUrl, IS_STATIC_PREVIEW ? 'https:' : undefined);
     let hasAttemptedProxy = IS_STATIC_PREVIEW || requiresProxy;
 
@@ -97,6 +103,13 @@ export function useHlsPlayback({
       if (connectionTimeoutId !== null) {
         window.clearTimeout(connectionTimeoutId);
         connectionTimeoutId = null;
+      }
+    };
+
+    const clearStallTimeout = () => {
+      if (stallTimeoutId !== null) {
+        window.clearTimeout(stallTimeoutId);
+        stallTimeoutId = null;
       }
     };
 
@@ -113,8 +126,10 @@ export function useHlsPlayback({
     setDuration(NaN);
 
     const handleRouteFailure = () => {
-      if (isDisposed) return;
+      if (isDisposed || failureHandled) return;
+      failureHandled = true;
       clearConnectionTimeout();
+      clearStallTimeout();
       destroyHls();
       attemptedRouteIndicesRef.current.add(activeRouteIndex);
 
@@ -127,7 +142,8 @@ export function useHlsPlayback({
             nextRouteNumber: nextUntriedIndex + 1,
             totalRoutes: channel.routes.length,
           });
-          window.setTimeout(() => {
+          failoverTimeoutId = window.setTimeout(() => {
+            failoverTimeoutId = null;
             if (!isDisposed) {
               onSelectRouteIndex(nextUntriedIndex);
             }
@@ -137,6 +153,7 @@ export function useHlsPlayback({
       }
 
       setFailoverTarget(null);
+      setIsPlaying(false);
       setIsBuffering(false);
       setPlaybackStatus('error');
     };
@@ -180,8 +197,10 @@ export function useHlsPlayback({
     };
 
     const attachSource = (useProxy: boolean) => {
-      if (isDisposed) return;
+      if (isDisposed || failureHandled) return;
       clearConnectionTimeout();
+      clearStallTimeout();
+      hasPlayed = false;
       destroyHls();
       resetNativeVideoElement();
 
@@ -213,13 +232,13 @@ export function useHlsPlayback({
         hlsInstanceRef.current = hls;
 
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          if (isDisposed) return;
+          if (isDisposed || hlsInstanceRef.current !== hls) return;
           setFailoverTarget(null);
           void attemptPlayback();
         });
 
         hls.on(Hls.Events.ERROR, (_event, errorData) => {
-          if (isDisposed || !errorData.fatal) return;
+          if (isDisposed || hlsInstanceRef.current !== hls || !errorData.fatal) return;
 
           // Recover transient live PTS discontinuities and codec switches before failing
           if (errorData.type === Hls.ErrorTypes.MEDIA_ERROR) {
@@ -278,36 +297,61 @@ export function useHlsPlayback({
     };
 
     const onCanPlay = () => {
-      if (isDisposed) return;
+      if (isDisposed || failureHandled) return;
       clearConnectionTimeout();
       setFailoverTarget(null);
-      setIsBuffering(false);
+      if (stallTimeoutId === null) setIsBuffering(false);
       setPlaybackStatus('playing');
     };
-    const onPlay = () => setIsPlaying(true);
+    const onPlay = () => {
+      playbackRequested = true;
+      setIsPlaying(true);
+    };
     const onPlaying = () => {
-      if (isDisposed) return;
+      if (isDisposed || failureHandled) return;
       clearConnectionTimeout();
+      clearStallTimeout();
+      playbackRequested = true;
+      hasPlayed = true;
+      lastMediaTime = videoElement.currentTime;
       setFailoverTarget(null);
       setIsPlaying(true);
       setIsBuffering(false);
       setPlaybackStatus('playing');
     };
     const onWaiting = () => {
-      if (isDisposed) return;
+      if (isDisposed || failureHandled || !playbackRequested) return;
       setIsBuffering(true);
+      if (!hasPlayed || stallTimeoutId !== null || videoElement.seeking) return;
+      stallTimeoutId = window.setTimeout(() => {
+        stallTimeoutId = null;
+        if (playbackRequested && !videoElement.paused && !videoElement.seeking) {
+          handleRouteFailure();
+        }
+      }, timeoutMs);
     };
     const onPause = () => {
+      playbackRequested = false;
+      clearStallTimeout();
       setIsPlaying(false);
       setIsBuffering(false);
     };
-    const onTimeUpdate = () => setCurrentTime(videoElement.currentTime);
+    const onTimeUpdate = () => {
+      const time = videoElement.currentTime;
+      if (time !== lastMediaTime && !videoElement.seeking && stallTimeoutId !== null) {
+        clearStallTimeout();
+        setIsBuffering(false);
+      }
+      lastMediaTime = time;
+      setCurrentTime(time);
+    };
     const onDurationChange = () => setDuration(videoElement.duration);
     const onVolumeChange = () => {
       if (isDisposed) return;
       onNativeAudioChangeRef.current?.(videoElement.muted, videoElement.volume);
     };
     const onNativeError = () => {
+      if (isDisposed || failureHandled) return;
       if (!tryHlsEngine || !Hls.isSupported()) {
         if (!hasAttemptedProxy) {
           hasAttemptedProxy = true;
@@ -323,6 +367,8 @@ export function useHlsPlayback({
     videoElement.addEventListener('playing', onPlaying);
     videoElement.addEventListener('waiting', onWaiting);
     videoElement.addEventListener('pause', onPause);
+    videoElement.addEventListener('ended', onPause);
+    videoElement.addEventListener('seeking', clearStallTimeout);
     videoElement.addEventListener('timeupdate', onTimeUpdate);
     videoElement.addEventListener('durationchange', onDurationChange);
     videoElement.addEventListener('volumechange', onVolumeChange);
@@ -337,11 +383,15 @@ export function useHlsPlayback({
     return () => {
       isDisposed = true;
       clearConnectionTimeout();
+      clearStallTimeout();
+      if (failoverTimeoutId !== null) window.clearTimeout(failoverTimeoutId);
       videoElement.removeEventListener('canplay', onCanPlay);
       videoElement.removeEventListener('play', onPlay);
       videoElement.removeEventListener('playing', onPlaying);
       videoElement.removeEventListener('waiting', onWaiting);
       videoElement.removeEventListener('pause', onPause);
+      videoElement.removeEventListener('ended', onPause);
+      videoElement.removeEventListener('seeking', clearStallTimeout);
       videoElement.removeEventListener('timeupdate', onTimeUpdate);
       videoElement.removeEventListener('durationchange', onDurationChange);
       videoElement.removeEventListener('volumechange', onVolumeChange);

@@ -8,9 +8,7 @@ import type {
 import {
   DEFAULT_NETWORK_PERMISSIONS,
   DEFAULT_PLAYBACK_PREFERENCES,
-  loadLanguagePreference,
-  loadNetworkPermissions,
-  loadPlaybackPreferences,
+  loadAppData,
   saveLanguagePreference,
   saveNetworkPermissions,
   savePlaybackPreferences,
@@ -36,15 +34,14 @@ export interface AppSettingsController {
 }
 
 export function useAppSettings(): AppSettingsController {
-  const [preferences, setPreferences] = useState<PlaybackPreferences>(() =>
-    loadPlaybackPreferences()
-  );
-  const [permissions, setPermissions] = useState<NetworkPermissions>(() =>
-    loadNetworkPermissions()
-  );
-  const [languagePreference, setLanguagePreference] = useState<LanguagePreference>(() =>
-    loadLanguagePreference()
-  );
+  const [{ preferences, permissions, languagePreference }, setSettings] = useState(() => {
+    const data = loadAppData();
+    return {
+      preferences: data.preferences,
+      permissions: data.permissions,
+      languagePreference: data.language,
+    };
+  });
   const [systemLanguage, setSystemLanguage] = useState<string>(() =>
     typeof navigator !== 'undefined' ? navigator.language : 'zh-CN'
   );
@@ -96,30 +93,27 @@ export function useAppSettings(): AppSettingsController {
   }, [preferences.theme]);
 
   const updatePreferences = useCallback((next: PlaybackPreferences) => {
-    setPreferences(next);
-    savePlaybackPreferences(next);
+    if (savePlaybackPreferences(next)) {
+      setSettings((previous) => ({ ...previous, preferences: next }));
+    }
   }, []);
 
   const updatePermissions = useCallback((next: NetworkPermissions) => {
-    setPermissions(next);
-    saveNetworkPermissions(next);
+    if (saveNetworkPermissions(next)) {
+      setSettings((previous) => ({ ...previous, permissions: next }));
+    }
   }, []);
 
   const grantPlaylistNetworkAccess = useCallback(() => {
-    setPermissions((previous) => {
-      const updated: NetworkPermissions = {
-        ...previous,
-        allowPlaylistNetwork: true,
-      };
-      saveNetworkPermissions(updated);
-      return updated;
-    });
-  }, []);
+    const updated = { ...permissions, allowPlaylistNetwork: true };
+    saveNetworkPermissions(updated);
+    setSettings((previous) => ({ ...previous, permissions: updated }));
+  }, [permissions]);
 
   const updateLanguagePreference = useCallback((next: LanguagePreference) => {
     const persisted = saveLanguagePreference(next);
     if (persisted) {
-      setLanguagePreference(next);
+      setSettings((previous) => ({ ...previous, languagePreference: next }));
     }
   }, []);
 
@@ -129,20 +123,22 @@ export function useAppSettings(): AppSettingsController {
       nextPermissions: NetworkPermissions,
       nextLanguage: LanguagePreference
     ) => {
-      setPreferences(nextPreferences);
-      setPermissions(nextPermissions);
-      setLanguagePreference(nextLanguage);
-      savePlaybackPreferences(nextPreferences);
-      saveNetworkPermissions(nextPermissions);
-      saveLanguagePreference(nextLanguage);
+      // The backup restore has already committed the settings with the library.
+      setSettings({
+        preferences: nextPreferences,
+        permissions: nextPermissions,
+        languagePreference: nextLanguage,
+      });
     },
     []
   );
 
   const resetSettings = useCallback(() => {
-    setPreferences(DEFAULT_PLAYBACK_PREFERENCES);
-    setPermissions(DEFAULT_NETWORK_PERMISSIONS);
-    setLanguagePreference('system');
+    setSettings({
+      preferences: DEFAULT_PLAYBACK_PREFERENCES,
+      permissions: DEFAULT_NETWORK_PERMISSIONS,
+      languagePreference: 'system',
+    });
   }, []);
 
   return {

@@ -224,6 +224,8 @@ export const EN_MESSAGES: Record<string, string> = {
   '已恢复备份：{sources} 个来源，{channels} 个频道，{favorites} 个收藏。权限与界面语言已重置。':
     'Backup restored: {sources} sources, {channels} channels, {favorites} favorites. Permissions and UI language reset.',
   '备份文件格式无效或已损坏。': 'Backup file is invalid or corrupted.',
+  '浏览器存储空间不足或无法写入，请释放空间后重试。':
+    'Browser storage is full or unavailable. Free up space and try again.',
   '确认清除所有本地数据？将移除来源、频道、收藏、最近播放并重置偏好设置（不会影响已导出的文件）。':
     'Clear all local data? Sources, channels, favorites, recent history, and preferences will be reset.',
   '已清除所有本地数据': 'All local data cleared',

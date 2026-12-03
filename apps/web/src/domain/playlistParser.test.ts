@@ -129,6 +129,30 @@ http://192.168.1.50/live/lan.m3u8
   assert.equal(preview.skippedInvalidUrls, 1);
 });
 
+test('resolves M3U track URLs from the downloaded playlist location', () => {
+  const m3u = [
+    '#EXTM3U',
+    '#EXTINF:-1,Relative station',
+    '../live/relative.m3u8',
+    '#EXTINF:-1,Root station',
+    '/streams/root.m3u8?key=example',
+    '#EXTINF:-1,Absolute station',
+    'https://example.net/live/absolute.m3u8',
+    '#EXTINF:-1,Unsupported station',
+    'file:///tmp/local.m3u8',
+  ].join('\n');
+  const preview = parsePlaylistText(m3u, {
+    baseUrl: 'https://example.org/catalog/2026/channels.m3u',
+  });
+  assert.deepEqual(preview.channels.map((channel) => channel.routes[0].url), [
+    'https://example.org/catalog/live/relative.m3u8',
+    'https://example.org/streams/root.m3u8?key=example',
+    'https://example.net/live/absolute.m3u8',
+  ]);
+  assert.equal(preview.skippedInvalidUrls, 1);
+  assert.equal(parsePlaylistText(m3u).channels.length, 1);
+});
+
 test('decodes UTF-8 with BOM and GBK bytes accurately', () => {
   const utf8Bom = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('#EXTM3U\n')]);
   const resUtf8 = decodePlaylistBytes(utf8Bom);

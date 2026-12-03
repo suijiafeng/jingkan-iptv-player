@@ -12,8 +12,8 @@ import type {
   ParsedPlaylistPreview,
   PlaylistSource,
   ResolvedLocale,
-  SourceKind,
 } from '../types';
+import type { ImportCommitPayload } from '../hooks/useAppLibrary';
 import {
   PlaylistParseError,
   decodePlaylistBytes,
@@ -40,14 +40,7 @@ interface ImportModalProps {
   allowPlaylistNetwork: boolean;
   defaultAutoCompleteLanguage: boolean;
   onRequestNetworkAuth: (onAuthorized: () => void) => void;
-  onConfirmImport: (payload: {
-    editingSourceId?: string;
-    name: string;
-    kind: SourceKind;
-    url?: string;
-    fileName?: string;
-    preview: ParsedPlaylistPreview;
-  }) => void;
+  onConfirmImport: (payload: ImportCommitPayload) => boolean;
   onClose: () => void;
 }
 
@@ -75,16 +68,19 @@ export function ImportModal({
   const [step, setStep] = useState<'input' | 'preview'>('input');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [preview, setPreview] = useState<ParsedPlaylistPreview | null>(null);
+  const [preparedImport, setPreparedImport] = useState<ImportCommitPayload | null>(null);
+  const preview = preparedImport?.preview;
   const [previewSearch, setPreviewSearch] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const previewRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setStep('input');
+    setLoading(false);
     setErrorMsg(null);
-    setPreview(null);
+    setPreparedImport(null);
     setPreviewSearch('');
     setAutoCompleteLanguage(defaultAutoCompleteLanguage);
 
@@ -105,6 +101,10 @@ export function ImportModal({
       setFileByteLength(0);
       setFileEncoding('UTF-8');
     }
+    return () => {
+      previewRequest.current?.abort();
+      previewRequest.current = null;
+    };
   }, [open, initialMode, editingSource, defaultAutoCompleteLanguage]);
 
   if (!open) return null;
@@ -129,33 +129,31 @@ export function ImportModal({
     }
   };
 
-  const executeRemotePreview = async () => {
-    const trimmedUrl = urlInput.trim();
-    if (!trimmedUrl) {
-      setErrorMsg(t(locale, '请输入节目单链接'));
-      return;
-    }
+  const showPreview = (
+    parsed: ParsedPlaylistPreview,
+    details: Omit<ImportCommitPayload, 'editingSourceId' | 'preview'>
+  ) => {
+    setSourceName(details.name);
+    setPreparedImport({ ...details, editingSourceId: editingSource?.id, preview: parsed });
+    setPreviewSearch('');
+    setStep('preview');
+  };
 
-    const urlCheck = validateExternalHttpUrl(trimmedUrl);
-    if (!urlCheck.valid) {
-      setErrorMsg(
-        t(
-          locale,
-          '仅支持公网 HTTP / HTTPS 地址，不接受含用户名密码、本机或局域网地址。'
-        )
-      );
-      return;
-    }
-
+  const executeRemotePreview = async (url: string) => {
+    if (previewRequest.current) return;
+    const request = new AbortController();
+    previewRequest.current = request;
     setLoading(true);
     setErrorMsg(null);
     try {
       const resp = await fetch('/api/fetch-playlist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: trimmedUrl }),
+        body: JSON.stringify({ url }),
+        signal: request.signal,
       });
       const data = await resp.json();
+      if (request.signal.aborted) return;
       if (!resp.ok || !data.ok) {
         throw new Error(data.message || `HTTP ${resp.status}`);
       }
@@ -164,28 +162,25 @@ export function ImportModal({
         encoding: data.encoding,
         byteLength: data.byteLength,
         autoCompleteLanguage,
+        baseUrl: typeof data.finalUrl === 'string' ? data.finalUrl : url,
       });
 
-      if (!sourceName.trim()) {
-        try {
-          const parsedUrl = new URL(trimmedUrl);
-          const lastSeg = parsedUrl.pathname.split('/').filter(Boolean).pop();
-          setSourceName(lastSeg ? lastSeg.replace(/\.(m3u8?|txt)$/i, '') : parsedUrl.hostname);
-        } catch {
-          setSourceName(locale === 'en' ? 'Remote Source' : '远程节目源');
-        }
-      }
-
-      setPreview(parsed);
-      setStep('preview');
+      const parsedUrl = new URL(url);
+      const lastSegment = parsedUrl.pathname.split('/').filter(Boolean).pop();
+      const name = sourceName.trim() || (lastSegment?.replace(/\.(m3u8?|txt)$/i, '') || parsedUrl.hostname);
+      showPreview(parsed, { name, kind: 'url', url });
     } catch (err) {
+      if (request.signal.aborted) return;
       if (err instanceof PlaylistParseError) {
         setErrorMsg(err.message);
       } else {
         setErrorMsg(err instanceof Error ? err.message : '无法解析远程节目单');
       }
     } finally {
-      setLoading(false);
+      if (previewRequest.current === request) {
+        previewRequest.current = null;
+        setLoading(false);
+      }
     }
   };
 
@@ -199,7 +194,8 @@ export function ImportModal({
         return;
       }
       const urlCheck = validateExternalHttpUrl(trimmedUrl);
-      if (!urlCheck.valid) {
+      const url = urlCheck.normalizedUrl;
+      if (!urlCheck.valid || !url) {
         setErrorMsg(
           t(
             locale,
@@ -211,12 +207,12 @@ export function ImportModal({
 
       if (!allowPlaylistNetwork) {
         onRequestNetworkAuth(() => {
-          void executeRemotePreview();
+          void executeRemotePreview(url);
         });
         return;
       }
 
-      await executeRemotePreview();
+      await executeRemotePreview(url);
       return;
     }
 
@@ -237,48 +233,24 @@ export function ImportModal({
         autoCompleteLanguage,
       });
 
-      if (!sourceName.trim()) {
-        setSourceName(
-          selectedFileName
-            ? selectedFileName.replace(/\.(m3u8?|txt)$/i, '')
-            : locale === 'en'
-              ? 'Local Playlist'
-              : '本地节目单'
-        );
-      }
-
-      setPreview(parsed);
-      setStep('preview');
+      const name = sourceName.trim() || (
+        selectedFileName
+          ? selectedFileName.replace(/\.(m3u8?|txt)$/i, '')
+          : locale === 'en' ? 'Local Playlist' : '本地节目单'
+      );
+      const fileName = mode === 'file' ? selectedFileName || 'playlist.m3u' : `pasted.${parsed.format}`;
+      showPreview(parsed, { name, kind: 'file', fileName });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '节目单解析失败');
     }
   };
 
   const handleConfirm = () => {
-    if (!preview) return;
-    const finalName =
-      sourceName.trim() ||
-      (mode === 'url'
-        ? locale === 'en'
-          ? 'Remote Source'
-          : '远程节目源'
-        : locale === 'en'
-          ? 'Local Playlist'
-          : '本地节目单');
-
-    onConfirmImport({
-      editingSourceId: editingSource?.id,
-      name: finalName,
-      kind: mode === 'url' ? 'url' : 'file',
-      url: mode === 'url' ? urlInput.trim() : undefined,
-      fileName:
-        mode === 'file'
-          ? selectedFileName || 'playlist.m3u'
-          : mode === 'paste'
-            ? `pasted.${preview.format}`
-            : undefined,
-      preview,
-    });
+    if (!preparedImport) return;
+    if (!onConfirmImport(preparedImport)) {
+      setErrorMsg(t(locale, '浏览器存储空间不足或无法写入，请释放空间后重试。'));
+      return;
+    }
     onClose();
   };
 
@@ -330,8 +302,17 @@ export function ImportModal({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto flex-1 space-y-5">
+          {errorMsg && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 text-xs text-rose-700 dark:text-rose-300"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
           {step === 'input' ? (
-            <>
+            <fieldset disabled={loading} className="min-w-0 space-y-5">
               {/* Segmented mode selector */}
               <div
                 className={`grid ${IS_STATIC_PREVIEW ? 'grid-cols-2' : 'grid-cols-3'} gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.05]`}
@@ -512,16 +493,7 @@ export function ImportModal({
                 </span>
               </label>
 
-              {errorMsg && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 text-xs text-rose-700 dark:text-rose-300"
-                >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-            </>
+            </fieldset>
           ) : (
             preview && (
               <div className="space-y-4">
@@ -650,7 +622,10 @@ export function ImportModal({
             <>
               <button
                 type="button"
-                onClick={() => setStep('input')}
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStep('input');
+                }}
                 className="min-h-[42px] px-4 py-2 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
               >
                 {t(locale, '返回修改')}

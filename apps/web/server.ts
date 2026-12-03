@@ -105,29 +105,20 @@ async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
   const timeoutHandle = setTimeout(() => abortController.abort(), PLAYLIST_FETCH_TIMEOUT_MS);
 
   try {
-    const upstreamResponse = await fetch(urlValidation.normalizedUrl, {
-      method: 'GET',
-      signal: abortController.signal,
-      redirect: 'follow',
-      headers: {
+    const { response: upstreamResponse, finalUrl } = await fetchPublicUpstreamWithRedirects(
+      urlValidation.normalizedUrl,
+      {
         'User-Agent': REQUEST_USER_AGENT,
         Accept: 'application/vnd.apple.mpegurl, audio/mpegurl, text/plain, */*',
       },
-    });
+      abortController.signal
+    );
 
     if (!upstreamResponse.ok) {
       res.status(502).json({
         error: 'UPSTREAM_ERROR',
         status: upstreamResponse.status,
         message: `远程服务器返回状态码 ${upstreamResponse.status}`,
-      });
-      return;
-    }
-
-    if (upstreamResponse.url && !validateExternalHttpUrl(upstreamResponse.url).valid) {
-      res.status(400).json({
-        error: 'INVALID_REDIRECT_URL',
-        message: '重定向目标地址不符合公网 HTTP / HTTPS 安全规则。',
       });
       return;
     }
@@ -161,8 +152,16 @@ async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
       text: decoded.text,
       encoding: decoded.encoding,
       byteLength: rawBytes.byteLength,
+      finalUrl,
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'INVALID_REDIRECT_URL') {
+      res.status(400).json({
+        error: 'INVALID_REDIRECT_URL',
+        message: '重定向目标地址不符合公网 HTTP / HTTPS 安全规则。',
+      });
+      return;
+    }
     const isTimeout = error instanceof Error && error.name === 'AbortError';
     res.status(504).json({
       error: isTimeout ? 'TIMEOUT' : 'FETCH_FAILED',

@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
-  ChannelRecord,
   ParsedPlaylistPreview,
   PlaylistSource,
   ProbeResult,
-  RecentEntry,
   SourceKind,
 } from '../types';
 import {
@@ -14,16 +12,15 @@ import {
 } from '../domain/playlistParser';
 import { SAMPLE_M3U_CONTENT, SAMPLE_M3U_NAME } from '../domain/samplePlaylists';
 import {
-  loadChannels,
-  loadFavoriteIds,
-  loadRecentEntries,
-  loadSources,
+  loadAppData,
   pushRecentEntry,
-  saveChannels,
-  saveFavoriteIds,
-  saveRecentEntries,
-  saveSources,
+  updateAppData,
+  type AppStorageData,
 } from '../data/storage';
+
+function pickLibrary({ sources, channels, favoriteIds, recentEntries }: AppStorageData) {
+  return { sources, rawChannels: channels, favoriteIds, recentEntries };
+}
 
 export interface ImportCommitPayload {
   editingSourceId?: string;
@@ -35,18 +32,21 @@ export interface ImportCommitPayload {
 }
 
 export function useAppLibrary() {
-  const [sources, setSources] = useState<PlaylistSource[]>(() => loadSources());
-  const [rawChannels, setRawChannels] = useState<ChannelRecord[]>(() => loadChannels());
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteIds());
-  const [recentEntries, setRecentEntries] = useState<RecentEntry[]>(() =>
-    loadRecentEntries()
-  );
+  const [{ sources, rawChannels, favoriteIds, recentEntries }, setLibrary] =
+    useState(() => pickLibrary(loadAppData()));
+
+  const commitLibrary = useCallback((update: Parameters<typeof updateAppData>[0]) => {
+    const saved = updateAppData(update);
+    if (!saved) return false;
+    setLibrary(pickLibrary(saved));
+    return true;
+  }, []);
 
   // Optional ?autostart=1 helper for direct populated-workspace testing
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const searchParams = new URLSearchParams(window.location.search);
-    if (searchParams.get('autostart') !== '1' || loadSources().length > 0) return;
+    if (searchParams.get('autostart') !== '1') return;
 
     const preview = parsePlaylistText(SAMPLE_M3U_CONTENT, {
       encoding: 'UTF-8',
@@ -69,11 +69,10 @@ export function useAppLibrary() {
     };
     const sampleChannels = buildChannelsForSource(sourceId, preview);
 
-    setSources([sampleSource]);
-    setRawChannels(sampleChannels);
-    saveSources([sampleSource]);
-    saveChannels(sampleChannels);
-  }, []);
+    commitLibrary((previous) =>
+      previous.sources.length === 0 ? { sources: [sampleSource], channels: sampleChannels } : null
+    );
+  }, [commitLibrary]);
 
   const sourcesById = useMemo(() => {
     const lookup = new Map<string, PlaylistSource>();
@@ -91,120 +90,85 @@ export function useAppLibrary() {
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
   const recordRecentPlayback = useCallback((channelId: string, routeId?: string) => {
-    setRecentEntries((previous) => {
-      const updated = pushRecentEntry(previous, channelId, routeId);
-      saveRecentEntries(updated);
-      return updated;
-    });
-  }, []);
+    commitLibrary((previous) => ({
+      recentEntries: pushRecentEntry(previous.recentEntries, channelId, routeId),
+    }));
+  }, [commitLibrary]);
 
   const removeRecentPlayback = useCallback((channelId: string) => {
-    setRecentEntries((previous) => {
-      const updated = previous.filter((entry) => entry.channelId !== channelId);
-      saveRecentEntries(updated);
-      return updated;
-    });
-  }, []);
+    commitLibrary((previous) => ({
+      recentEntries: previous.recentEntries.filter((entry) => entry.channelId !== channelId),
+    }));
+  }, [commitLibrary]);
 
   const clearRecentPlayback = useCallback(() => {
-    setRecentEntries([]);
-    saveRecentEntries([]);
-  }, []);
+    commitLibrary(() => ({ recentEntries: [] }));
+  }, [commitLibrary]);
 
   const toggleFavoriteChannel = useCallback((channelId: string) => {
-    setFavoriteIds((previous) => {
-      const updated = previous.includes(channelId)
+    commitLibrary(({ favoriteIds: previous }) => ({
+      favoriteIds: previous.includes(channelId)
         ? previous.filter((id) => id !== channelId)
-        : [channelId, ...previous];
-      saveFavoriteIds(updated);
-      return updated;
-    });
-  }, []);
+        : [channelId, ...previous],
+    }));
+  }, [commitLibrary]);
 
   const commitImportedSource = useCallback(
-    (payload: ImportCommitPayload) => {
+    (payload: ImportCommitPayload) => commitLibrary(({ sources, channels }) => {
       const timestamp = Date.now();
       const sourceId =
         payload.editingSourceId ??
         `src_${timestamp}_${Math.random().toString(36).slice(2, 7)}`;
+      if (payload.editingSourceId && !sources.some((source) => source.id === sourceId)) {
+        return null;
+      }
 
-      const importedChannels = buildChannelsForSource(sourceId, payload.preview);
-
-      const updatedSources: PlaylistSource[] = payload.editingSourceId
-        ? sources.map((existing) =>
-            existing.id === sourceId
-              ? {
-                  ...existing,
-                  name: payload.name,
-                  kind: payload.kind,
-                  url: payload.url,
-                  fileName: payload.fileName,
-                  encoding: payload.preview.encoding,
-                  channelCount: payload.preview.channels.length,
-                  routeCount: payload.preview.totalRoutes,
-                  updatedAt: timestamp,
-                  healthSummary: undefined,
-                }
-              : existing
+      const details = {
+        name: payload.name,
+        kind: payload.kind,
+        url: payload.url,
+        fileName: payload.fileName,
+        encoding: payload.preview.encoding,
+        channelCount: payload.preview.channels.length,
+        routeCount: payload.preview.totalRoutes,
+        updatedAt: timestamp,
+      };
+      const updatedSources = payload.editingSourceId
+        ? sources.map((source) =>
+            source.id === sourceId ? { ...source, ...details, healthSummary: undefined } : source
           )
-        : [
-            ...sources,
-            {
-              id: sourceId,
-              name: payload.name,
-              kind: payload.kind,
-              url: payload.url,
-              fileName: payload.fileName,
-              enabled: true,
-              encoding: payload.preview.encoding,
-              channelCount: payload.preview.channels.length,
-              routeCount: payload.preview.totalRoutes,
-              createdAt: timestamp,
-              updatedAt: timestamp,
-            },
-          ];
+        : [...sources, { ...details, id: sourceId, enabled: true, createdAt: timestamp }];
 
-      const preservedChannels = rawChannels.filter(
+      const preservedChannels = channels.filter(
         (channel) => !channel.routes.every((route) => route.sourceId === sourceId)
       );
-      const updatedChannels = [...preservedChannels, ...importedChannels];
-
-      setSources(updatedSources);
-      setRawChannels(updatedChannels);
-      saveSources(updatedSources);
-      saveChannels(updatedChannels);
-    },
-    [sources, rawChannels]
+      return {
+        sources: updatedSources,
+        channels: [...preservedChannels, ...buildChannelsForSource(sourceId, payload.preview)],
+      };
+    }),
+    [commitLibrary]
   );
 
   const toggleSourceEnabled = useCallback((sourceId: string) => {
-    setSources((previous) => {
-      const updated = previous.map((source) =>
+    commitLibrary(({ sources }) => ({
+      sources: sources.map((source) =>
         source.id === sourceId ? { ...source, enabled: !source.enabled } : source
-      );
-      saveSources(updated);
-      return updated;
-    });
-  }, []);
+      ),
+    }));
+  }, [commitLibrary]);
 
   const removeSource = useCallback((sourceId: string) => {
-    setSources((previous) => {
-      const updated = previous.filter((source) => source.id !== sourceId);
-      saveSources(updated);
-      return updated;
-    });
-
-    setRawChannels((previous) => {
-      const updated = previous
+    commitLibrary(({ sources, channels }) => ({
+      sources: sources.filter((source) => source.id !== sourceId),
+      channels: channels
         .map((channel) => ({
           ...channel,
           routes: channel.routes.filter((route) => route.sourceId !== sourceId),
         }))
-        .filter((channel) => channel.routes.length > 0);
-      saveChannels(updated);
-      return updated;
-    });
-  }, []);
+        .filter((channel) => channel.routes.length > 0),
+    }));
+  }, [commitLibrary]);
 
   const applyProbeResults = useCallback(
     (sourceId: string, results: ProbeResult[]) => {
@@ -222,21 +186,16 @@ export function useAppLibrary() {
             )
           : undefined;
 
-      setRawChannels((previous) => {
-        const updated = previous.map((channel) => ({
+      commitLibrary(({ sources, channels }) => ({
+        channels: channels.map((channel) => ({
           ...channel,
           routes: channel.routes.map((route) =>
             probeByUrl.has(route.url)
               ? { ...route, lastProbe: probeByUrl.get(route.url) }
               : route
           ),
-        }));
-        saveChannels(updated);
-        return updated;
-      });
-
-      setSources((previous) => {
-        const updated = previous.map((source) =>
+        })),
+        sources: sources.map((source) =>
           source.id === sourceId
             ? {
                 ...source,
@@ -248,37 +207,20 @@ export function useAppLibrary() {
                 },
               }
             : source
-        );
-        saveSources(updated);
-        return updated;
-      });
+        ),
+      }));
     },
-    []
+    [commitLibrary]
   );
 
   const replaceLibraryFromBackup = useCallback(
-    (
-      restoredSources: PlaylistSource[],
-      restoredChannels: ChannelRecord[],
-      restoredFavoriteIds: string[]
-    ) => {
-      setSources(restoredSources);
-      setRawChannels(restoredChannels);
-      setFavoriteIds(restoredFavoriteIds);
-      setRecentEntries([]);
-      saveSources(restoredSources);
-      saveChannels(restoredChannels);
-      saveFavoriteIds(restoredFavoriteIds);
-      saveRecentEntries([]);
-    },
-    []
+    (restored: Omit<AppStorageData, 'recentEntries'>) =>
+      commitLibrary(() => ({ ...restored, recentEntries: [] })),
+    [commitLibrary]
   );
 
   const resetLibrary = useCallback(() => {
-    setSources([]);
-    setRawChannels([]);
-    setFavoriteIds([]);
-    setRecentEntries([]);
+    setLibrary({ sources: [], rawChannels: [], favoriteIds: [], recentEntries: [] });
   }, []);
 
   return {

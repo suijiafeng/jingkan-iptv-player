@@ -33,6 +33,18 @@ const KEYS = {
   language: 'jingkan_tv_lang_v1',
 } as const;
 
+export interface AppStorageData {
+  sources: PlaylistSource[];
+  channels: ChannelRecord[];
+  favoriteIds: string[];
+  recentEntries: RecentEntry[];
+  preferences: PlaybackPreferences;
+  permissions: NetworkPermissions;
+  language: LanguagePreference;
+}
+
+type StoredAppData = AppStorageData & { version: 2 };
+
 function readJson<T>(key: string, fallback: T): T {
   try {
     if (typeof localStorage === 'undefined') return fallback;
@@ -44,46 +56,60 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson(key: string, value: unknown): boolean {
+function readAppData() {
+  // Reuse the legacy channels key so migration does not need to store a
+  // second copy of the largest part of the library.
+  const stored = readJson<StoredAppData | ChannelRecord[] | null>(KEYS.channels, null);
+  const snapshot = stored && typeof stored === 'object' && 'version' in stored &&
+    stored.version === 2 ? stored : null;
+  const sources = snapshot ? snapshot.sources : readJson<PlaylistSource[]>(KEYS.sources, []);
+  const channels = snapshot ? snapshot.channels : stored;
+  const favorites = snapshot ? snapshot.favoriteIds : readJson<string[]>(KEYS.favorites, []);
+  const recent = snapshot ? snapshot.recentEntries : readJson<RecentEntry[]>(KEYS.recent, []);
+  const preferences = snapshot ? snapshot.preferences : readJson<Partial<PlaybackPreferences>>(KEYS.preferences, {});
+  const permissions = snapshot ? snapshot.permissions : readJson<Partial<NetworkPermissions>>(KEYS.permissions, {});
+  const language = snapshot ? snapshot.language : readJson<string>(KEYS.language, 'system');
+  const data: AppStorageData = {
+    sources: Array.isArray(sources) ? sources : [],
+    channels: Array.isArray(channels) ? channels : [],
+    favoriteIds: Array.isArray(favorites) ? favorites : [],
+    recentEntries: Array.isArray(recent) ? recent.slice(0, MAX_RECENT_CHANNELS) : [],
+    preferences: { ...DEFAULT_PLAYBACK_PREFERENCES, ...preferences },
+    permissions: { ...DEFAULT_NETWORK_PERMISSIONS, ...permissions },
+    language: language === 'zh-CN' || language === 'en' ? language : 'system',
+  };
+  return { data, migrated: snapshot !== null };
+}
+
+export function loadAppData(): AppStorageData {
+  return readAppData().data;
+}
+
+export function updateAppData(
+  update: (previous: AppStorageData) => Partial<AppStorageData> | null
+): AppStorageData | null {
+  const { data, migrated } = readAppData();
+  const patch = update(data);
+  if (!patch) return null;
+  const next = { ...data, ...patch };
   try {
-    if (typeof localStorage === 'undefined') return false;
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
+    localStorage.setItem(KEYS.channels, JSON.stringify({ ...next, version: 2 }));
   } catch {
-    return false;
+    return null;
   }
-}
 
-export function loadSources(): PlaylistSource[] {
-  return readJson<PlaylistSource[]>(KEYS.sources, []);
-}
+  if (!migrated) {
+    for (const key of Object.values(KEYS)) {
+      if (key === KEYS.channels) continue;
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // The new snapshot is already authoritative.
+      }
+    }
+  }
 
-export function saveSources(sources: PlaylistSource[]): boolean {
-  return writeJson(KEYS.sources, sources);
-}
-
-export function loadChannels(): ChannelRecord[] {
-  return readJson<ChannelRecord[]>(KEYS.channels, []);
-}
-
-export function saveChannels(channels: ChannelRecord[]): boolean {
-  return writeJson(KEYS.channels, channels);
-}
-
-export function loadFavoriteIds(): string[] {
-  return readJson<string[]>(KEYS.favorites, []);
-}
-
-export function saveFavoriteIds(ids: string[]): boolean {
-  return writeJson(KEYS.favorites, ids);
-}
-
-export function loadRecentEntries(): RecentEntry[] {
-  return readJson<RecentEntry[]>(KEYS.recent, []).slice(0, MAX_RECENT_CHANNELS);
-}
-
-export function saveRecentEntries(entries: RecentEntry[]): boolean {
-  return writeJson(KEYS.recent, entries.slice(0, MAX_RECENT_CHANNELS));
+  return next;
 }
 
 export function pushRecentEntry(
@@ -99,36 +125,16 @@ export function pushRecentEntry(
   );
 }
 
-export function loadPlaybackPreferences(): PlaybackPreferences {
-  return {
-    ...DEFAULT_PLAYBACK_PREFERENCES,
-    ...readJson<Partial<PlaybackPreferences>>(KEYS.preferences, {}),
-  };
-}
-
 export function savePlaybackPreferences(prefs: PlaybackPreferences): boolean {
-  return writeJson(KEYS.preferences, prefs);
-}
-
-export function loadNetworkPermissions(): NetworkPermissions {
-  return {
-    ...DEFAULT_NETWORK_PERMISSIONS,
-    ...readJson<Partial<NetworkPermissions>>(KEYS.permissions, {}),
-  };
+  return updateAppData(() => ({ preferences: prefs })) !== null;
 }
 
 export function saveNetworkPermissions(perms: NetworkPermissions): boolean {
-  return writeJson(KEYS.permissions, perms);
-}
-
-export function loadLanguagePreference(): LanguagePreference {
-  const raw = readJson<string>(KEYS.language, 'system');
-  if (raw === 'zh-CN' || raw === 'en' || raw === 'system') return raw;
-  return 'system';
+  return updateAppData(() => ({ permissions: perms })) !== null;
 }
 
 export function saveLanguagePreference(pref: LanguagePreference): boolean {
-  return writeJson(KEYS.language, pref);
+  return updateAppData(() => ({ language: pref })) !== null;
 }
 
 export function clearAllStoredData(): void {

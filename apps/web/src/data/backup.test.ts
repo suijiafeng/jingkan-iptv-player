@@ -1,8 +1,70 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBackupPayload, parseAndValidateBackupJson } from './backup';
-import { DEFAULT_NETWORK_PERMISSIONS, DEFAULT_PLAYBACK_PREFERENCES } from './storage';
+import {
+  DEFAULT_NETWORK_PERMISSIONS,
+  DEFAULT_PLAYBACK_PREFERENCES,
+  loadAppData,
+  updateAppData,
+} from './storage';
 import type { ChannelRecord, PlaylistSource } from '../types';
+
+test('a failed snapshot write keeps the prior library and settings together', () => {
+  const oldSource = { id: 'old-source', name: 'Original source' };
+  const oldChannel = { id: 'old-channel', name: 'Original channel' };
+  const writes = new Map([
+    ['jingkan_tv_sources_v1', JSON.stringify([oldSource])],
+    ['jingkan_tv_channels_v1', JSON.stringify([oldChannel])],
+    ['jingkan_tv_favorites_v1', JSON.stringify(['old-channel'])],
+    ['jingkan_tv_lang_v1', JSON.stringify('en')],
+  ]);
+  const legacyStorage = new Map(writes);
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  let storageFull = true;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => writes.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (storageFull) throw new DOMException('Storage is full', 'QuotaExceededError');
+        writes.set(key, value);
+      },
+      removeItem: (key: string) => writes.delete(key),
+    },
+  });
+  try {
+    const baseline = loadAppData();
+    assert.deepEqual(baseline.sources, [oldSource]);
+    assert.deepEqual(baseline.channels, [oldChannel]);
+    assert.deepEqual(baseline.favoriteIds, ['old-channel']);
+    assert.equal(baseline.language, 'en');
+
+    const restore = () => updateAppData(() => ({
+      sources: [],
+      channels: [],
+      favoriteIds: [],
+      language: 'system',
+    }));
+    assert.equal(restore(), null);
+    assert.deepEqual(writes, legacyStorage);
+    assert.deepEqual(loadAppData(), baseline);
+
+    storageFull = false;
+    const restored = restore();
+    assert.ok(restored);
+    assert.equal(writes.size, 1);
+    assert.deepEqual(loadAppData(), restored);
+    assert.deepEqual(restored.channels, []);
+    assert.equal(restored.language, 'system');
+
+    storageFull = true;
+    assert.equal(updateAppData(() => ({ language: 'en' })), null);
+    assert.deepEqual(loadAppData(), restored);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
 
 test('backup excludes recent history, permissions, and UI language, and sanitizes invalid logos', () => {
   const sources: PlaylistSource[] = [
