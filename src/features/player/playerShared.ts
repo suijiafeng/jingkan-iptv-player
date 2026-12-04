@@ -8,7 +8,6 @@ export interface ChannelSheetProps {
   filters: Pick<
     HeaderProps,
     | "tab"
-    | "autoCheck"
     | "search"
     | "onSearchChange"
     | "onClearSearch"

@@ -27,7 +27,6 @@ import { ErrorNotice } from "./components/ui";
 import { hideToast, ToastHost } from "./components/Toast";
 import { ConsentHost } from "./features/common/ConsentDialog";
 
-import { useAutoAvailabilityCheck } from "./features/channel/useAutoAvailabilityCheck";
 import { useChannelFilters } from "./features/channel/useChannelFilters";
 import { SettingsScreen } from "./features/settings/SettingsScreen";
 import { hideDiagnostics } from "./features/settings/diagnosticAccess";
@@ -171,25 +170,6 @@ export default function App() {
     onReturnToManagement: () => setManage(true),
     onFillLanguages: (sourceId) => void sourceTasks.runLanguageLookup(sourceId),
   });
-  // 分类切换后，在后台检测当前显示的频道。
-  const { progress: autoCheck, cancel: cancelAutoCheck } =
-    useAutoAvailabilityCheck({
-      filterKey:
-        tab === "all" && group !== null
-          ? JSON.stringify([sourceId, country, language, group, query])
-          : null,
-      listComplete:
-        list.hasCurrentList &&
-        !list.listLoading &&
-        !list.listIncomplete &&
-        !list.listError,
-      channels,
-      paused: !!playing || !!rename || manage,
-      remoteAllowed: settings.remoteAllowed && !settings.revokePending,
-      repo,
-      onFinished: changed,
-      onError: setError,
-    });
   const controls = useDataControls({
     repo,
     setError,
@@ -198,7 +178,6 @@ export default function App() {
     playback,
     importer,
     sourceTasks,
-    cancelAutoCheck,
     region,
     filters,
     setTab,
@@ -212,10 +191,9 @@ export default function App() {
       if (state === "active") return;
       if (taskRunning()) cancelTask();
       stopLanguageLookup();
-      cancelAutoCheck();
     });
     return () => subscription.remove();
-  }, [cancelTask, taskRunning, stopLanguageLookup, cancelAutoCheck]);
+  }, [cancelTask, taskRunning, stopLanguageLookup]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
@@ -315,7 +293,6 @@ export default function App() {
     countryHint: countryBypassed
       ? t("已临时显示全部地区，选择地区可恢复")
       : regionBasis(region.preference, region.result, country),
-    autoCheck,
     onManageSources: openSources,
     onSearchChange: (text) => {
       restartList();
@@ -394,13 +371,14 @@ export default function App() {
             onScrollBeginDrag={list.scrollRestore.cancel}
             onScrollSettled={list.saveTabOffset}
             listLoading={list.listLoading}
+            pendingFilter={list.pendingFilter}
             listError={
               list.listError || (!rows.length ? disabledFavoritesError : "")
             }
             listIncomplete={list.listIncomplete}
             listTailError={list.listTailError || disabledFavoritesError}
             headerProps={listHeaderProps}
-            rows={rows}
+            rows={list.pendingFilter ? channels : rows}
             disabledFavorites={
               tab === "favorites" && showList ? list.disabledFavorites : []
             }

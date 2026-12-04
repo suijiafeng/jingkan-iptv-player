@@ -6,18 +6,19 @@ import { ISO639_3_NAMES, ISO639_3_ONLY, ISO639_3_TO_1 } from "./iso639";
 import { COUNTRY_NAMES_ZH, LANGUAGE_NAMES_ZH } from "./displayNamesZh";
 
 export type FacetKind = "country" | "language" | "content";
+export const COUNTRY_LANGUAGE_FACETS = ["country", "language"] as const;
+export const FACET_KINDS = [...COUNTRY_LANGUAGE_FACETS, "content"] as const;
 export interface ChannelFacetSelection {
   country: string | null;
   language: string | null;
   content: string | null;
 }
 /** 空字符串代表“未标注”条件，仍属于有效筛选。 */
-export function hasActiveFacets(selection: ChannelFacetSelection): boolean {
-  return (
-    selection.country !== null ||
-    selection.language !== null ||
-    selection.content !== null
-  );
+export function hasActiveFacets(
+  selection: ChannelFacetSelection,
+  kinds: readonly FacetKind[] = FACET_KINDS,
+): boolean {
+  return kinds.some((kind) => selection[kind] !== null);
 }
 
 export interface ChannelFacetOptions {

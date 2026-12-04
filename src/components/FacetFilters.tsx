@@ -11,6 +11,8 @@ import {
   View,
 } from "react-native";
 import {
+  COUNTRY_LANGUAGE_FACETS,
+  FACET_KINDS,
   facetLabel,
   type ChannelFacetOptions,
   type ChannelFacetSelection,
@@ -33,7 +35,6 @@ export interface FacetFiltersProps {
   testID?: string;
 }
 
-const KINDS = ["country", "language", "content"] as const;
 const LABELS = { country: "国家/地区", language: "语言", content: "内容" };
 const OPTION_KEYS = {
   country: "countries",
@@ -87,7 +88,9 @@ export function FacetFilters({
     if (kind === "country" || selected[kind] !== value)
       onChange({ ...selected, [kind]: value }, kind);
   };
-  const choices = open ? [null, ...new Set(options[OPTION_KEYS[open]])] : [];
+  const choices = open
+    ? [...new Set([null, ...options[OPTION_KEYS[open]], selected[open]])]
+    : [];
   const menuWidth = Math.max(1, Math.min(260, width * 0.68, width - 32));
   const below =
     !dropdown || height - dropdown.bottom >= Math.min(180, dropdown.top);
@@ -101,9 +104,7 @@ export function FacetFilters({
       ? dropdown.right - menuWidth
       : dropdown.left
     : 16;
-  const menuKinds = contentAsTabs
-    ? KINDS.filter((kind) => kind !== "content")
-    : KINDS;
+  const menuKinds = contentAsTabs ? COUNTRY_LANGUAGE_FACETS : FACET_KINDS;
   // 空字符串（未标注）在标签中显示为“未分组”。
   const contentTabs = options.contents.map((value) => value || UNGROUPED);
   const selectedTab = selected.content === "" ? UNGROUPED : selected.content;

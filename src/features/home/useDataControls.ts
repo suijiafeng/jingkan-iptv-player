@@ -22,7 +22,6 @@ export function useDataControls({
   playback,
   importer,
   sourceTasks,
-  cancelAutoCheck,
   region,
   filters,
   setTab,
@@ -34,7 +33,6 @@ export function useDataControls({
   playback: Playback;
   importer: SourceImport;
   sourceTasks: ReturnType<typeof useSourceTasks>;
-  cancelAutoCheck: () => void;
   region: ReturnType<typeof useRegionPreference>;
   filters: ReturnType<typeof useChannelFilters>;
   setTab: (tab: Tab) => void;
@@ -45,7 +43,6 @@ export function useDataControls({
     playback.stopPlayback();
     importer.cancelTask();
     sourceTasks.stopLanguageLookup();
-    cancelAutoCheck();
     region.cancel();
     return restorePermission;
   };

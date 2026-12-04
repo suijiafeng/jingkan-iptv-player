@@ -63,6 +63,7 @@ export function ChannelListPage({
   onScrollBeginDrag,
   onScrollSettled,
   listLoading,
+  pendingFilter,
   listError,
   listIncomplete,
   listTailError,
@@ -87,6 +88,7 @@ export function ChannelListPage({
   /** 拖动或惯性滚动停止时的偏移量。 */
   onScrollSettled: (offsetY: number) => void;
   listLoading: boolean;
+  pendingFilter: { previousGroup: string | null } | null;
   listError: string;
   listIncomplete: boolean;
   listTailError: string;
@@ -139,9 +141,12 @@ export function ChannelListPage({
   );
   const rowHeight = channelRowHeight(fontScale);
   const listTop = headerHeight + LIST_TOP_GAP;
+  const showingPreviousRows = pendingFilter !== null && rows.length > 0;
   const hiddenGroup = filteredGroup(
     headerProps.tab,
-    headerProps.facetSelection.content,
+    pendingFilter
+      ? pendingFilter.previousGroup
+      : headerProps.facetSelection.content,
   );
   const headerCollapse = scrollY.interpolate({
     inputRange: [0, Math.max(1, titleSpace)],
@@ -156,6 +161,11 @@ export function ChannelListPage({
         ref={listRef}
         data={listData}
         extraData={rowState}
+        pointerEvents={showingPreviousRows ? "none" : "auto"}
+        accessibilityElementsHidden={showingPreviousRows}
+        importantForAccessibility={
+          showingPreviousRows ? "no-hide-descendants" : "auto"
+        }
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onScroll={onListScroll}
@@ -190,7 +200,7 @@ export function ChannelListPage({
         ]}
         ItemSeparatorComponent={ListSeparator}
         ListFooterComponent={
-          listData[0] !== EMPTY_ROW ? (
+          !showingPreviousRows && listData[0] !== EMPTY_ROW ? (
             <ChannelLoadNotice
               loading={listLoading || listIncomplete}
               error={listLoading ? "" : listTailError}
@@ -204,6 +214,7 @@ export function ChannelListPage({
               <ChannelListEmpty
                 tab={headerProps.tab}
                 loading={listLoading}
+                showSkeleton={pendingFilter === null}
                 error={listError}
                 {...emptyActions}
               />

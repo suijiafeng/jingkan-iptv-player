@@ -12,7 +12,10 @@ import {
 import { Button, Heading, Notice } from "../../components/ui";
 import { FacetToggle } from "./FacetChips";
 import { FacetFilters } from "../../components/FacetFilters";
-import { hasActiveFacets } from "../../domain/channelFacets";
+import {
+  COUNTRY_LANGUAGE_FACETS,
+  hasActiveFacets,
+} from "../../domain/channelFacets";
 import type {
   ChannelFacetOptions,
   ChannelFacetSelection,
@@ -32,8 +35,6 @@ export type ListTab = Exclude<Tab, "settings">;
 
 export interface HeaderProps {
   tab: ListTab;
-  /** 分类切换后执行的后台可用性检测。 */
-  autoCheck?: { done: number; total: number } | null;
   sources: Source[];
   sourceLabels: ReadonlyMap<string, string>;
   search: string;
@@ -107,33 +108,6 @@ export function ChannelSearchInput(
   );
 }
 
-/** 分类后台检测进度，不提供额外的筛选入口。 */
-export function ChannelCheckProgress({
-  progress,
-}: {
-  progress: NonNullable<HeaderProps["autoCheck"]>;
-}) {
-  const partStyles = usePartStyles();
-  return (
-    <View
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel={t("正在检测")}
-      accessibilityValue={{ min: 0, max: progress.total, now: progress.done }}
-      style={partStyles.checkTrack}
-    >
-      <View
-        style={[
-          partStyles.checkFill,
-          {
-            width: `${Math.round((progress.done / Math.max(progress.total, 1)) * 100)}%`,
-          },
-        ]}
-      />
-    </View>
-  );
-}
-
 /** 搜索、来源选择、内容维度和范围标签始终固定在顶部，长列表滚动后也无需返回顶部才能筛选。 */
 export function ChannelFilterBar(props: HeaderProps) {
   const partStyles = usePartStyles();
@@ -146,9 +120,10 @@ export function ChannelFilterBar(props: HeaderProps) {
   const [facetsOpen, setFacetsOpen] = useState(false);
   const facetMenus = tab === "all";
   const showSourceSelect = tab === "all" && props.sources.length > 1;
-  const filterActive =
-    hasActiveFacets(props.facetSelection) ||
-    (showSourceSelect && !!props.sourceId);
+  const filterActive = hasActiveFacets(
+    props.facetSelection,
+    COUNTRY_LANGUAGE_FACETS,
+  );
   // 展开的筛选行算一级页面，返回键应先将其收起。
   const rowOpen = sourcesOpen || facetsOpen;
   useEffect(() => {
@@ -273,9 +248,6 @@ export function ChannelFilterBar(props: HeaderProps) {
           testID="channel-facet-filters"
         />
       )}
-      {tab === "all" && props.autoCheck && (
-        <ChannelCheckProgress progress={props.autoCheck} />
-      )}
     </View>
   );
 }
@@ -294,6 +266,7 @@ export function ChannelListHeader(props: HeaderProps) {
 interface EmptyProps {
   tab: ListTab;
   loading: boolean;
+  showSkeleton: boolean;
   error: string;
   hasSources: boolean;
   filtered: boolean;
@@ -311,7 +284,7 @@ export function ChannelListEmpty(props: EmptyProps) {
   if (props.loading)
     return (
       <View style={partStyles.loadingState}>
-        <ChannelListSkeleton />
+        {props.showSkeleton && <ChannelListSkeleton />}
         <Text style={styles.muted} accessibilityLiveRegion="polite">
           {t("正在读取频道…")}
         </Text>
@@ -478,11 +451,4 @@ const usePartStyles = createThemedStyles(({ colors }) => ({
   },
   clearText: { ...type.muted, color: colors.accent },
   controlPressed: { opacity: controls.pressedOpacity },
-  checkTrack: {
-    height: 2,
-    borderRadius: 1,
-    overflow: "hidden",
-    backgroundColor: colors.raised,
-  },
-  checkFill: { height: 2, backgroundColor: colors.accent },
 }));

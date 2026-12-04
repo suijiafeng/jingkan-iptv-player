@@ -87,7 +87,6 @@ export default function TvApp() {
   const [chooserSession, setChooserSession] = useState(0);
   const [focusSearch, setFocusSearch] = useState(false);
   const [searchScope, setSearchScope] = useState<TvLanguageScope>("chinese");
-  const [hasOpenedChooser, setHasOpenedChooser] = useState(false);
   const [selectedCategory, setCategory] = useState<TvCategory | null>(null);
   const [settingsPage, setSettingsPage] = useState<"sources" | "add">(
     "sources",
@@ -123,31 +122,18 @@ export default function TvApp() {
     setCategory(category);
     setChooserSession((value) => value + 1);
   }
-  const categoryChannels = useMemo(
-    () => channelsInCategory(channels, category, catalog),
-    [channels, category, catalog],
-  );
   const {
     unavailableKeys,
     reportPlayback,
     recordPlaybackSuccess,
     routeEvidence,
   } = useTvAvailability({
-    active:
-      hasOpenedChooser &&
-      (layer === "channels" || layer === "closed") &&
-      ready &&
-      !error,
-    categoryKey: `${category}:${chooserSession}`,
-    channels: categoryChannels,
     repo,
     sourceRevision: revision,
-    measureResponse: category !== null && category !== "favorites",
   });
 
   const setLayer = useCallback((next: Layer) => {
     layerRef.current = next;
-    if (next === "channels") setHasOpenedChooser(true);
     setLayerState(next);
     if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
   }, []);

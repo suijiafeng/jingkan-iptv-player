@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   Dimensions,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -24,6 +25,7 @@ import {
   type ListRenderItemInfo,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { confirm } from "../common/confirm";
 import { ScreenModal } from "../common/ScreenModal";
 import { BackBar, Button, ErrorNotice } from "../../components/ui";
 import { channelRowHeight } from "../../components/ChannelRow";
@@ -31,11 +33,7 @@ import { displayGroups, groupLabel } from "../../domain/channelLabels";
 import type { Source } from "../../domain/types";
 import { createThemedStyles, useTheme, controls, type } from "../../theme";
 import type { Repository } from "../../data/repository";
-import {
-  useSourceEdit,
-  type SourceEdit,
-  type SourceEditDeps,
-} from "./useSourceEdit";
+import { useSourceEdit, type SourceEditDeps } from "./useSourceEdit";
 import {
   categorySelectionState,
   filterBySourceCategories,
@@ -68,23 +66,6 @@ function getDetectionStatusText(status: SourceDraftStatus): string {
   if (status === "available") return t(DETECTION_STATUS_LABELS.available);
   if (status === "unavailable") return t(DETECTION_STATUS_LABELS.unavailable);
   return "";
-}
-
-function getFooterStatusText(sourceEdit: SourceEdit): string {
-  if (sourceEdit.phase) {
-    if (sourceEdit.progress) {
-      return t("正在检测 {value0}/{value1}", {
-        value0: sourceEdit.progress.done,
-        value1: sourceEdit.progress.total,
-      });
-    }
-    return t(
-      sourceEdit.phase === "reading"
-        ? "正在读取节目单…"
-        : "正在读取待测试频道…",
-    );
-  }
-  return sourceEdit.needsLinkPreview ? t("请先读取新链接") : "";
 }
 
 function extractChannelKey(channel: SourceChannelChoice): string {
@@ -122,7 +103,7 @@ function EditSourceScreen(
     requestCloseRef: MutableRefObject<() => void>;
   },
 ) {
-  const { styles, colors } = useTheme();
+  const { styles, colors, mode } = useTheme();
   const editStyles = useEditStyles();
   const {
     source,
@@ -132,7 +113,14 @@ function EditSourceScreen(
     dismissOperationError,
     requestCloseRef,
   } = props;
-  const sourceEdit = useSourceEdit(props);
+  const sourceEdit = useSourceEdit({
+    ...props,
+    deps: {
+      ...props.deps,
+      confirmSaveWhileChecking: (title, message, action, cancel) =>
+        confirm(title, message, action, cancel, mode),
+    },
+  });
   const { fontScale } = useWindowDimensions();
   const rowHeight = channelRowHeight(fontScale);
   const shouldScrollHeaderWithList =
@@ -145,9 +133,14 @@ function EditSourceScreen(
   >(() => new Set());
   const isRemovalPendingRef = useRef(false);
 
+  const handleCloseOptions = () => {
+    sourceEdit.stopTask();
+    Keyboard.dismiss();
+    setIsOptionsView(false);
+  };
   const handleBack = () => {
     if (isRemovalPendingRef.current) return;
-    if (isOptionsView) setIsOptionsView(false);
+    if (isOptionsView) handleCloseOptions();
     else sourceEdit.cancel();
   };
 
@@ -173,7 +166,6 @@ function EditSourceScreen(
     }
   };
 
-  const isChecking = sourceEdit.phase === "checking";
   const isChannelListReady =
     !sourceEdit.channelsLoading && !sourceEdit.channelsError;
   const allCategories = useMemo(
@@ -193,7 +185,6 @@ function EditSourceScreen(
     [sourceEdit.filteredChannels, activeSelectedCategories],
   );
   const handleOpenOptions = useCallback(() => setIsOptionsView(true), []);
-  const handleCloseOptions = useCallback(() => setIsOptionsView(false), []);
   const handleClearCategoryFilters = useCallback(
     () => setSelectedCategories(new Set()),
     [],
@@ -219,9 +210,14 @@ function EditSourceScreen(
   const handleRemoveButtonPress = () => {
     void handleRemoveSource();
   };
-  const handleDetectAction = sourceEdit.phase
-    ? sourceEdit.stopDetection
-    : sourceEdit.detect;
+  const handleDetect = () => {
+    Keyboard.dismiss();
+    sourceEdit.detect(() => setIsOptionsView(false));
+  };
+  const displayError = sourceEdit.error || operationError;
+  const dismissError = sourceEdit.error
+    ? sourceEdit.dismissError
+    : dismissOperationError;
 
   const getChannelItemLayout = shouldScrollHeaderWithList
     ? undefined
@@ -255,15 +251,23 @@ function EditSourceScreen(
   });
   const showSourceMeta = isChannelListReady || sourceEdit.dirty;
   const showMissingNameHint = !sourceEdit.name.trim();
-  const isOptionsButtonDisabled = sourceEdit.busy || isChecking;
+  const isOptionsButtonDisabled = sourceEdit.busy;
   const emptyListMessage = t(
     sourceEdit.channels.length ? "没有匹配的频道" : "此来源没有可选频道",
   );
-  const footerStatusText = getFooterStatusText(sourceEdit);
-  const detectButtonLabel = sourceEdit.phase
-    ? t("停止")
-    : t(source.kind === "url" ? "更新并检测" : "检测频道");
-  const isDetectButtonDisabled = !isChannelListReady || sourceEdit.committing;
+  const isRefreshing = sourceEdit.phase === "refreshing";
+  const updateAction = {
+    label: t(
+      isRefreshing ? "取消更新" : "更新并检测",
+    ),
+    disabled: isRefreshing ? sourceEdit.committing : !sourceEdit.canRefresh,
+    onPress: isRefreshing
+      ? sourceEdit.stopTask
+      : () => {
+          Keyboard.dismiss();
+          sourceEdit.refreshAndDetect();
+        },
+  };
   const saveButtonLabel = t(sourceEdit.committing ? "正在保存…" : "保存");
   const listData = isChannelListReady ? visibleChannels : [];
   const headerContainerStyle = shouldScrollHeaderWithList
@@ -299,10 +303,7 @@ function EditSourceScreen(
           onPress={handleOpenOptions}
         />
       </View>
-      <ErrorNotice
-        message={sourceEdit.error}
-        onDismiss={sourceEdit.dismissError}
-      />
+      <ErrorNotice message={displayError} onDismiss={dismissError} />
       {showMissingNameHint && (
         <Text style={styles.caption}>{t("请填写名称")}</Text>
       )}
@@ -350,18 +351,21 @@ function EditSourceScreen(
             name={sourceEdit.name}
             url={sourceEdit.url}
             fileName={sourceEdit.fileName}
-            operationError={operationError}
+            operationError={displayError}
+            statusMessage={sourceEdit.statusMessage}
+            canDetect={sourceEdit.canDetect}
             isRemoving={isRemovingSource}
             isLocked={
               isRemovingSource ||
               Boolean(sourceEdit.phase) ||
               sourceEdit.committing
             }
-            onDismissError={dismissOperationError}
+            onDismissError={dismissError}
             onChangeName={sourceEdit.setName}
             onChangeUrl={sourceEdit.setUrl}
             onChooseFile={handleChooseReplacementFile}
-            onDone={handleCloseOptions}
+            onDetect={handleDetect}
+            onBack={handleCloseOptions}
             onRemove={handleRemoveButtonPress}
           />
         ) : (
@@ -386,19 +390,26 @@ function EditSourceScreen(
               ListEmptyComponent={emptyListElement}
             />
             <View style={editStyles.footer}>
-              {Boolean(footerStatusText) && (
+              {Boolean(sourceEdit.statusMessage) && (
                 <Text style={styles.caption} accessibilityLiveRegion="polite">
-                  {footerStatusText}
+                  {sourceEdit.statusMessage}
                 </Text>
               )}
               <View style={[editStyles.line, editStyles.footerActions]}>
-                <Button
-                  label={detectButtonLabel}
-                  secondary
-                  style={editStyles.footerAction}
-                  disabled={isDetectButtonDisabled}
-                  onPress={handleDetectAction}
-                />
+                {sourceEdit.phase === "checking" ? (
+                  <Button
+                    label={t("停止检测")}
+                    secondary
+                    style={editStyles.footerAction}
+                    onPress={sourceEdit.stopTask}
+                  />
+                ) : source.kind === "url" ? (
+                  <Button
+                    secondary
+                    style={editStyles.footerAction}
+                    {...updateAction}
+                  />
+                ) : null}
                 <Button
                   label={saveButtonLabel}
                   style={editStyles.footerAction}
@@ -574,13 +585,16 @@ function SourceOptionsForm({
   url,
   fileName,
   operationError,
+  statusMessage,
+  canDetect,
   isRemoving,
   isLocked,
   onDismissError,
   onChangeName,
   onChangeUrl,
   onChooseFile,
-  onDone,
+  onDetect,
+  onBack,
   onRemove,
 }: {
   sourceKind: Source["kind"];
@@ -588,16 +602,19 @@ function SourceOptionsForm({
   url: string;
   fileName: string;
   operationError: string;
+  statusMessage: string;
+  canDetect: boolean;
   isRemoving: boolean;
   isLocked: boolean;
   onDismissError: () => void;
   onChangeName: (value: string) => void;
   onChangeUrl: (value: string) => void;
   onChooseFile: () => void;
-  onDone: () => void;
+  onDetect: () => void;
+  onBack: () => void;
   onRemove: () => void;
 }) {
-  const { styles } = useTheme();
+  const { styles, mode } = useTheme();
   const editStyles = useEditStyles();
   const locationLabel = t(sourceKind === "file" ? "文件" : "链接");
   const replaceFileLabel = t("更换文件，当前 {value0}", { value0: fileName });
@@ -615,6 +632,7 @@ function SourceOptionsForm({
         style={styles.input}
         value={name}
         editable={isEditable}
+        keyboardAppearance={mode}
         onChangeText={onChangeName}
         maxLength={100}
       />
@@ -632,13 +650,34 @@ function SourceOptionsForm({
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
+          keyboardAppearance={mode}
           style={styles.input}
           value={url}
           editable={isEditable}
           onChangeText={onChangeUrl}
         />
       )}
-      <Button label={t("完成")} onPress={onDone} disabled={isRemoving} />
+      {Boolean(statusMessage) && (
+        <Text style={styles.caption} accessibilityLiveRegion="polite">
+          {statusMessage}
+        </Text>
+      )}
+      <View style={editStyles.availabilityAction}>
+        <Button
+          label={t("检测可用性")}
+          disabled={!canDetect || isRemoving}
+          onPress={onDetect}
+        />
+        <Text style={styles.caption}>
+          {t("检测进度和结果会显示在频道管理")}
+        </Text>
+      </View>
+      <Button
+        label={t("返回频道管理")}
+        secondary
+        onPress={onBack}
+        disabled={isRemoving}
+      />
       <Button
         label={t("删除来源")}
         secondary
@@ -676,9 +715,11 @@ const SourceChannelRow = memo(function SourceChannelRow({
     status === "available"
       ? [styles.caption, editStyles.available]
       : [styles.caption, editStyles.unavailable];
-  const checkboxStyle = selected
-    ? [editStyles.checkbox, editStyles.checkboxSelected]
-    : editStyles.checkbox;
+  const checkboxStyle = [
+    editStyles.checkbox,
+    selected && editStyles.checkboxSelected,
+    disabled && editStyles.checkboxDisabled,
+  ];
 
   const handlePress = useCallback(() => {
     onToggle(channel.groupKey);
@@ -687,9 +728,9 @@ const SourceChannelRow = memo(function SourceChannelRow({
   const getRowStyle = useCallback(
     ({ pressed }: { pressed: boolean }) => [
       editStyles.channelRow,
-      { height, opacity: disabled ? 0.5 : pressed ? 0.7 : 1 },
+      { height, opacity: pressed ? 0.7 : 1 },
     ],
-    [height, disabled, editStyles.channelRow],
+    [height, editStyles.channelRow],
   );
 
   return (
@@ -723,6 +764,7 @@ const useEditStyles = createThemedStyles(({ colors }) => ({
   header: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 8 },
   headerFlush: { paddingHorizontal: 0 },
   options: { paddingHorizontal: 20, paddingTop: 16, gap: 12 },
+  availabilityAction: { gap: 8 },
   categoryChips: { flexDirection: "row", alignItems: "center", gap: 8 },
   categoryChip: {
     flexDirection: "row",
@@ -807,6 +849,7 @@ const useEditStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.accent,
     borderColor: colors.accent,
   },
+  checkboxDisabled: { opacity: 0.5 },
   checkmark: {
     fontSize: 17,
     lineHeight: 20,

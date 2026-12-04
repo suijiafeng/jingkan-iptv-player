@@ -36,8 +36,9 @@ export {
   SOURCE_DRAFT_STORED_FAILURE_TTL_MS,
   SOURCE_DRAFT_UNKNOWN_TTL_MS,
 };
-const DEFAULT_CONCURRENCY = 4;
-const MAX_CONCURRENCY = 8;
+export const CHECK_CONCURRENCY = 4;
+/** Wi-Fi 或以太网下，手动检测的并发探测数量加倍。 */
+export const UNMETERED_CHECK_CONCURRENCY = 8;
 
 function statusOf(result: SourceDraftUrlResult | undefined): SourceDraftStatus {
   if (result?.ok) return "available";
@@ -260,10 +261,13 @@ export async function checkSourceDraft(
     options.check ??
     (async (url: string, signal: AbortSignal) =>
       (await import("./streamProbe")).probeStream(url, signal));
-  const requestedConcurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
+  const requestedConcurrency = options.concurrency ?? CHECK_CONCURRENCY;
   const concurrency = Number.isFinite(requestedConcurrency)
-    ? Math.max(1, Math.min(MAX_CONCURRENCY, Math.floor(requestedConcurrency)))
-    : DEFAULT_CONCURRENCY;
+    ? Math.max(
+        1,
+        Math.min(UNMETERED_CHECK_CONCURRENCY, Math.floor(requestedConcurrency)),
+      )
+    : CHECK_CONCURRENCY;
   let next = 0;
   const worker = async () => {
     while (active() && next < pending.length) {

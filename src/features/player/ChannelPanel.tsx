@@ -13,10 +13,7 @@ import {
   channelRowHeight,
   channelRowLayout,
 } from "../../components/ChannelRow";
-import {
-  ChannelCheckProgress,
-  ChannelSearchInput,
-} from "../channel/ChannelListParts";
+import { ChannelSearchInput } from "../channel/ChannelListParts";
 import { Button, Notice } from "../../components/ui";
 import {
   createThemedStyles,
@@ -144,9 +141,6 @@ export function ChannelPanel(props: ChannelPanelProps) {
       >
         <ChannelSearchInput {...sheet.filters} />
       </View>
-      {scope === "all" && sheet.filters.autoCheck && (
-        <ChannelCheckProgress progress={sheet.filters.autoCheck} />
-      )}
       {!!props.error && (
         <View>
           <Notice title={props.error} error />

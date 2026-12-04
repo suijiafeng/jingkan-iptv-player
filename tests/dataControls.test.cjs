@@ -55,7 +55,6 @@ test("failed restore and clear operations roll back temporary network suspension
     playback: { stopPlayback: noop },
     importer: { cancelTask: noop, closeForm: async () => {} },
     sourceTasks: { stopLanguageLookup: noop },
-    cancelAutoCheck: noop,
     region: { cancel: noop },
   });
   await assert.rejects(controls.restoreBackup("{}"), /database write rejected/);

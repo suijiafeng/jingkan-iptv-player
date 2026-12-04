@@ -1,5 +1,6 @@
 import { createTvStyles, useTvTheme } from "./tvTheme";
 import {
+  Children,
   forwardRef,
   memo,
   useCallback,
@@ -76,30 +77,13 @@ interface ConfirmPrompt {
   title: string;
   message: string;
   acceptLabel: string;
+  cancelLabel: string;
+  danger: boolean;
   resolve(accepted: boolean): void;
 }
 
 const TOP_OFFSET = { x: 0, y: 0 };
 const EMPTY_PROJECTED_ROWS: Channel[] = [];
-
-function getTvProgressMessage(sourceEdit: SourceEdit): string {
-  if (sourceEdit.phase === "reading") return "正在读取节目单…";
-  if (sourceEdit.phase === "checking") {
-    return sourceEdit.progress
-      ? `正在检测 ${sourceEdit.progress.done}/${sourceEdit.progress.total}`
-      : "正在准备检测…";
-  }
-  return sourceEdit.committing ? "正在保存…" : "";
-}
-
-function getDetectButtonTitle(
-  sourceEdit: SourceEdit,
-  sourceKind: Source["kind"],
-): string {
-  if (sourceEdit.phase) return "停止检测";
-  if (sourceEdit.needsLinkPreview) return "读取新链接";
-  return sourceKind === "url" ? "更新并检测" : "检测";
-}
 
 function getTvStatusLabel(status: SourceDraftStatus): string {
   if (status === "available") return "可用";
@@ -119,7 +103,14 @@ function extractTvChoiceKey(choice: TvSourceChoice): string {
 /** One shared draft, including while the source options page is open. */
 export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
   function TvSourceManager(
-    { repository, source, currentSourceId, onClose, onChanged, onModalChange },
+    {
+      repository,
+      source,
+      currentSourceId,
+      onClose,
+      onChanged,
+      onModalChange,
+    },
     ref,
   ) {
     const { tvColors } = useTvTheme();
@@ -162,7 +153,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     const focusFrameRef = useRef<number | null>(null);
     const focusedChannelKeyRef = useRef<string | null>(null);
     const focusBeforePromptRef = useRef("search");
-    const previousPhaseRef = useRef<"reading" | "checking" | null>(null);
+    const previousPhaseRef = useRef<SourceEdit["phase"]>(null);
     const initialFocusPlacedRef = useRef(false);
 
     const searchFieldRef = useRef<FieldHandle>(null);
@@ -173,7 +164,11 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       title: string,
       message: string,
       acceptLabel: string,
-      restoreFocusKey = focusedKey,
+      {
+        restoreFocusKey = focusedKey,
+        cancelLabel = acceptLabel === "放弃修改" ? "继续编辑" : "保留",
+        danger = true,
+      }: { restoreFocusKey?: string; cancelLabel?: string; danger?: boolean } = {},
     ) =>
       new Promise<boolean>((resolve) => {
         if (confirmPromptRef.current || !mountedRef.current) {
@@ -181,7 +176,14 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
           return;
         }
         focusBeforePromptRef.current = restoreFocusKey;
-        const nextPrompt = { title, message, acceptLabel, resolve };
+        const nextPrompt = {
+          title,
+          message,
+          acceptLabel,
+          cancelLabel,
+          danger,
+          resolve,
+        };
         confirmPromptRef.current = nextPrompt;
         setConfirmPrompt(nextPrompt);
       });
@@ -268,6 +270,12 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
             "尚未保存的修改和频道选择将被丢弃。",
             "放弃修改",
           ),
+        confirmSaveWhileChecking: (title, message, acceptLabel, cancelLabel) =>
+          askConfirmation(title, message, acceptLabel, {
+            restoreFocusKey: "save",
+            cancelLabel,
+            danger: false,
+          }),
       },
     });
 
@@ -296,26 +304,22 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     );
 
     useEffect(() => {
-      const wasReading = previousPhaseRef.current === "reading";
-      previousPhaseRef.current = sourceEdit.phase;
+      if (sourceEdit.phase) previousPhaseRef.current = sourceEdit.phase;
       if (
         isGroupingLoading ||
         sourceEdit.channelsLoading ||
         sourceEdit.channelsError ||
-        isOptionsView ||
         confirmPrompt ||
-        sourceEdit.committing
+        sourceEdit.busy
       )
         return;
-      if (
-        !initialFocusPlacedRef.current ||
-        (wasReading && sourceEdit.phase !== "reading")
-      ) {
+      const finishedTask = previousPhaseRef.current !== null;
+      previousPhaseRef.current = null;
+      if (!initialFocusPlacedRef.current || finishedTask) {
         initialFocusPlacedRef.current = true;
         const frame = requestAnimationFrame(() => {
           if (!mountedRef.current) return;
-          setFocusedKey("search");
-          setShouldRequestFocus(true);
+          focusTarget(isOptionsView ? "availability" : "search");
         });
         return () => cancelAnimationFrame(frame);
       }
@@ -326,7 +330,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       isOptionsView,
       confirmPrompt,
       sourceEdit.phase,
-      sourceEdit.committing,
+      sourceEdit.busy,
+      focusTarget,
     ]);
 
     useTVEventHandler((event) => {
@@ -363,7 +368,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       if (closeActiveKeyboard()) return true;
       if (isSavingSourceAction || sourceEdit.committing) return true;
       if (isOptionsView) {
-        sourceEdit.stopDetection();
+        sourceEdit.stopTask();
         setIsOptionsView(false);
         focusTarget("options");
         return true;
@@ -383,7 +388,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       if (isInteractionDisabled) return;
       const isPlayingCurrentSource =
         source.enabled && currentSourceId === source.id;
-      if (isPlayingCurrentSource) sourceEdit.stopDetection();
       const approved = isPlayingCurrentSource
         ? await askConfirmation(
             "停用正在播放的来源？",
@@ -391,7 +395,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
               ? "当前播放可能停止，未保存的修改也会丢弃。"
               : "当前频道若没有其他可用线路，将停止播放。",
             "停用播放源",
-            "source-enabled",
+            { restoreFocusKey: "source-enabled" },
           )
         : await sourceEdit.confirmLeave();
       if (!approved || !mountedRef.current) return;
@@ -411,12 +415,11 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
 
     const handleRemoveSource = async () => {
       if (isInteractionDisabled) return;
-      sourceEdit.stopDetection();
       const approved = await askConfirmation(
         "移除播放源？",
         `移除“${source.name}”及其频道，尚未保存的修改也会丢弃。`,
         "移除播放源",
-        "source-remove",
+        { restoreFocusKey: "source-remove" },
       );
       if (!approved || !mountedRef.current) return;
       setIsSavingSourceAction(true);
@@ -511,12 +514,21 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       sourceEdit.setQuery("");
       focusTarget("search");
     }, [sourceEdit, focusTarget]);
-    const handleDetectPress = () => {
+    const handleAvailabilityPress = () => {
       // The OK release that opened this page must not also start a network task.
       if (Date.now() - enteredAtRef.current < 250) return;
-      focusTarget("detect");
-      if (sourceEdit.phase) sourceEdit.stopDetection();
-      else sourceEdit.detect();
+      closeActiveKeyboard();
+      sourceEdit.detect(() => {
+        setIsOptionsView(false);
+        focusTarget("source-task");
+      });
+    };
+    const handleSourceTaskPress = () => {
+      if (Date.now() - enteredAtRef.current < 250) return;
+      closeActiveKeyboard();
+      focusTarget("source-task");
+      if (sourceEdit.phase) sourceEdit.stopTask();
+      else sourceEdit.refreshAndDetect();
     };
     const handleViewportLayout = useCallback(
       ({ nativeEvent }: LayoutChangeEvent) => {
@@ -576,27 +588,37 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       sourceEdit.error ||
       formValidationError ||
       groupingError;
-    const progressMessage = getTvProgressMessage(sourceEdit);
-    const showProgressBanner = Boolean(progressMessage) || isSavingSourceAction;
+    const showProgressBanner = sourceEdit.busy || isSavingSourceAction;
     const progressBannerLabel = isSavingSourceAction
       ? "正在保存…"
-      : progressMessage;
+      : sourceEdit.statusMessage;
     const isProgressFocusable = sourceEdit.committing || isSavingSourceAction;
-    const detectButtonTitle = getDetectButtonTitle(sourceEdit, source.kind);
-    const isDetectButtonDisabled =
+    const canStopTask =
+      !sourceEdit.committing &&
+      (sourceEdit.phase === "refreshing" || sourceEdit.phase === "checking");
+    const showSourceTask =
+      !isOptionsView && (source.kind === "url" || sourceEdit.phase === "checking");
+    const sourceTaskTitle = canStopTask
+      ? sourceEdit.phase === "checking"
+        ? "停止检测"
+        : "取消更新"
+      : "更新并检测";
+    const isSourceTaskDisabled =
       isSavingSourceAction ||
       Boolean(confirmPrompt) ||
       isGroupingLoading ||
-      sourceEdit.channelsLoading ||
-      Boolean(sourceEdit.channelsError) ||
-      sourceEdit.committing ||
-      (!sourceEdit.phase && sourceEdit.busy);
+      (!canStopTask && !sourceEdit.canRefresh);
     const showEmptySelectionWarning =
       choices.length > 0 && selectedChannelCount === 0;
     const isListLoading = sourceEdit.channelsLoading || isGroupingLoading;
     const fullRows = Math.floor(listViewportHeight / rowHeight);
     const listHeight = fullRows > 0 ? fullRows * rowHeight : listViewportHeight;
-    const isSaveButtonDisabled = isInteractionDisabled || !sourceEdit.canSave;
+    const isSaveButtonDisabled =
+      isSavingSourceAction ||
+      Boolean(confirmPrompt) ||
+      isGroupingLoading ||
+      (isOptionsView && sourceEdit.busy) ||
+      !sourceEdit.canSave;
     const listExtraData = useMemo(
       () => ({
         hidden: sourceEdit.hiddenGroupKeys,
@@ -698,6 +720,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                 {progressBannerLabel}
               </Text>
             </View>
+          ) : sourceEdit.statusMessage ? (
+            <TvNotice>{sourceEdit.statusMessage}</TvNotice>
           ) : null}
           {isOptionsView ? (
             <TvSourceOptionsPanel
@@ -715,14 +739,17 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
               onTrackFocus={trackFocusTarget}
               onChangeName={sourceEdit.setName}
               onChangeUrl={sourceEdit.setUrl}
-              detectAction={
+              availabilityAction={
                 <TvButton
-                  title={detectButtonTitle}
+                  title="检测可用性"
+                  detail="进度和结果显示在频道管理"
                   compactAction
-                  disabled={isDetectButtonDisabled}
-                  preferred={shouldRequestFocus && focusedKey === "detect"}
-                  onFocus={trackFocusTarget("detect")}
-                  onPress={handleDetectPress}
+                  disabled={isInteractionDisabled || !sourceEdit.canDetect}
+                  preferred={
+                    shouldRequestFocus && focusedKey === "availability"
+                  }
+                  onFocus={trackFocusTarget("availability")}
+                  onPress={handleAvailabilityPress}
                 />
               }
               onToggleEnabled={handleOptionsToggleEnabled}
@@ -813,16 +840,23 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
               onFocus={trackFocusTarget("back")}
               onPress={isOptionsView ? handleCloseOptions : handleBack}
             />
+            {showSourceTask && (
+              <TvButton
+                title={sourceTaskTitle}
+                compactAction
+                style={styles.footerButton}
+                disabled={isSourceTaskDisabled}
+                preferred={shouldRequestFocus && focusedKey === "source-task"}
+                onFocus={trackFocusTarget("source-task")}
+                onPress={handleSourceTaskPress}
+              />
+            )}
             <TvButton
               title="保存"
               compactAction
               primaryAction
               style={styles.footerButton}
-              disabled={
-                isOptionsView
-                  ? isInteractionDisabled || !sourceEdit.canSave
-                  : isSaveButtonDisabled
-              }
+              disabled={isSaveButtonDisabled}
               preferred={shouldRequestFocus && focusedKey === "save"}
               onFocus={trackFocusTarget("save")}
               onPress={sourceEdit.save}
@@ -848,12 +882,14 @@ function TvSourceFooter({ children }: { children: React.ReactNode }) {
   const styles = useStyles();
   const { compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
+  const actions = Children.toArray(children);
   const actionsWidth =
-    2 * Math.round(FOOTER_BUTTON_WIDTH * scale) + FOOTER_ACTION_GAP;
+    actions.length * Math.round(FOOTER_BUTTON_WIDTH * scale) +
+    (actions.length - 1) * FOOTER_ACTION_GAP;
   return (
     <View style={[styles.footerBar, { paddingBottom: compact ? 12 : 16 }]}>
       <View style={[styles.footerActions, { width: actionsWidth }]}>
-        {children}
+        {actions}
       </View>
     </View>
   );
@@ -1112,7 +1148,7 @@ function TvSourceOptionsPanel({
   onTrackFocus,
   onChangeName,
   onChangeUrl,
-  detectAction,
+  availabilityAction,
   onToggleEnabled,
   onRemove,
 }: {
@@ -1130,7 +1166,7 @@ function TvSourceOptionsPanel({
   onTrackFocus: (target: string) => () => void;
   onChangeName: (value: string) => void;
   onChangeUrl: (value: string) => void;
-  detectAction: React.ReactNode;
+  availabilityAction: React.ReactNode;
   onToggleEnabled: () => void;
   onRemove: () => void;
 }) {
@@ -1167,7 +1203,7 @@ function TvSourceOptionsPanel({
           <Text style={[styles.secondary, captionTextStyle]}>{fileName}</Text>
         )}
         <View style={styles.optionsActionGroup}>
-          {detectAction}
+          {availabilityAction}
           <TvButton
             compactAction
             title={toggleEnabledTitle}
@@ -1201,7 +1237,6 @@ function TvConfirmDialog({
   onCancel: () => void;
   onAccept: () => void;
 }) {
-  const cancelTitle = prompt.acceptLabel === "放弃修改" ? "继续编辑" : "保留";
   return (
     <TvDialog
       inset
@@ -1209,7 +1244,7 @@ function TvConfirmDialog({
       actions={
         <>
           <TvButton
-            title={cancelTitle}
+            title={prompt.cancelLabel}
             compactAction
             titleLines={2}
             preferred
@@ -1217,7 +1252,8 @@ function TvConfirmDialog({
           />
           <TvButton
             title={prompt.acceptLabel}
-            danger
+            danger={prompt.danger}
+            primaryAction={!prompt.danger}
             compactAction
             titleLines={2}
             onPress={onAccept}

@@ -166,6 +166,10 @@ export function useChannelListData({
     loadedRequest.countryKey === countryKey &&
     loadedRequest.countryBypassed === countryBypassed &&
     loadedRequest.query === query;
+  const pendingFilter =
+    tab === "all" && loadedRequest?.tab === tab && !hasCurrentList && !listError
+      ? { previousGroup: loadedRequest.group }
+      : null;
 
   useEffect(() => {
     if (!repo || !region.ready) return;
@@ -332,6 +336,7 @@ export function useChannelListData({
     listError,
     listLoading,
     hasCurrentList,
+    pendingFilter,
     sources,
     setSources,
     sourceEnabledSaved,
