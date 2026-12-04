@@ -45,6 +45,7 @@ interface VideoPlayerProps {
   preferences: PlaybackPreferences;
   onSelectChannel: (channel: ChannelRecord) => void;
   onSelectRouteIndex: (index: number) => void;
+  onPlaybackStarted: (channelId: string, routeId: string) => void;
   onOpenRouteDrawer: () => void;
   onToggleFavorite: (channelId: string) => void;
   onToggleDesktopSidebar: () => void;
@@ -78,6 +79,7 @@ export function VideoPlayer({
   preferences,
   onSelectChannel,
   onSelectRouteIndex,
+  onPlaybackStarted,
   onOpenRouteDrawer,
   onToggleFavorite,
   onToggleDesktopSidebar,
@@ -261,6 +263,7 @@ export function VideoPlayer({
     volume,
     isMuted,
     onSelectRouteIndex,
+    onPlaybackStarted,
     onAutoplayMuted: handleAutoplayMuted,
     onNativeAudioChange: handleNativeAudioChange,
   });

@@ -7,7 +7,7 @@ import type {
 } from '../types';
 import {
   buildChannelsForSource,
-  mergeEnabledChannels,
+  indexChannels,
   parsePlaylistText,
 } from '../domain/playlistParser';
 import { SAMPLE_M3U_CONTENT, SAMPLE_M3U_NAME } from '../domain/samplePlaylists';
@@ -17,6 +17,7 @@ import {
   updateAppData,
   type AppStorageData,
 } from '../data/storage';
+import { keepChannelReferences, projectRecentEntries } from '../data/channelReferences';
 
 function pickLibrary({ sources, channels, favoriteIds, recentEntries }: AppStorageData) {
   return { sources, rawChannels: channels, favoriteIds, recentEntries };
@@ -32,7 +33,7 @@ export interface ImportCommitPayload {
 }
 
 export function useAppLibrary() {
-  const [{ sources, rawChannels, favoriteIds, recentEntries }, setLibrary] =
+  const [{ sources, rawChannels, favoriteIds, recentEntries: savedRecentEntries }, setLibrary] =
     useState(() => pickLibrary(loadAppData()));
 
   const commitLibrary = useCallback((update: Parameters<typeof updateAppData>[0]) => {
@@ -82,39 +83,55 @@ export function useAppLibrary() {
     return lookup;
   }, [sources]);
 
-  const mergedChannels = useMemo(
-    () => mergeEnabledChannels(sources, rawChannels),
+  const catalog = useMemo(
+    () => indexChannels(sources, rawChannels),
     [sources, rawChannels]
   );
 
-  const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+  const favoriteIdSet = useMemo(() => new Set(favoriteIds.flatMap((id) => {
+    const groupId = catalog.groupIds.get(id);
+    return groupId ? [groupId] : [];
+  })), [favoriteIds, catalog]);
+  const recentEntries = useMemo(
+    () => projectRecentEntries(savedRecentEntries, catalog.groupIds),
+    [savedRecentEntries, catalog]
+  );
 
-  const recordRecentPlayback = useCallback((channelId: string, routeId?: string) => {
-    commitLibrary((previous) => ({
-      recentEntries: pushRecentEntry(previous.recentEntries, channelId, routeId),
-    }));
-  }, [commitLibrary]);
+  const recordRecentPlayback = useCallback((channelId: string, routeId: string) => {
+    const group = catalog.visibleByMember.get(channelId);
+    const route = group?.routes.find((item) => item.id === routeId);
+    if (!group || !route) return;
+    const members = new Set(group.memberIds);
+    commitLibrary((previous) => {
+      if (!previous.sources.some((source) => source.id === route.sourceId && source.enabled)) return null;
+      const remaining = previous.recentEntries.filter((entry) => !members.has(entry.channelId));
+      return { recentEntries: pushRecentEntry(remaining, group.id, routeId) };
+    });
+  }, [catalog, commitLibrary]);
 
   const removeRecentPlayback = useCallback((channelId: string) => {
+    const members = new Set(catalog.membersByGroup.get(channelId) ?? [channelId]);
     commitLibrary((previous) => ({
-      recentEntries: previous.recentEntries.filter((entry) => entry.channelId !== channelId),
+      recentEntries: previous.recentEntries.filter((entry) => !members.has(entry.channelId)),
     }));
-  }, [commitLibrary]);
+  }, [catalog, commitLibrary]);
 
   const clearRecentPlayback = useCallback(() => {
     commitLibrary(() => ({ recentEntries: [] }));
   }, [commitLibrary]);
 
   const toggleFavoriteChannel = useCallback((channelId: string) => {
+    const members = new Set(catalog.membersByGroup.get(channelId) ?? [channelId]);
     commitLibrary(({ favoriteIds: previous }) => ({
-      favoriteIds: previous.includes(channelId)
-        ? previous.filter((id) => id !== channelId)
+      favoriteIds: previous.some((id) => members.has(id))
+        ? previous.filter((id) => !members.has(id))
         : [channelId, ...previous],
     }));
-  }, [commitLibrary]);
+  }, [catalog, commitLibrary]);
 
   const commitImportedSource = useCallback(
-    (payload: ImportCommitPayload) => commitLibrary(({ sources, channels }) => {
+    (payload: ImportCommitPayload) => commitLibrary((previous) => {
+      const { sources, channels } = previous;
       const timestamp = Date.now();
       const sourceId =
         payload.editingSourceId ??
@@ -139,12 +156,21 @@ export function useAppLibrary() {
           )
         : [...sources, { ...details, id: sourceId, enabled: true, createdAt: timestamp }];
 
-      const preservedChannels = channels.filter(
-        (channel) => !channel.routes.every((route) => route.sourceId === sourceId)
+      const replacedChannels = channels.filter(
+        (channel) => channel.routes.every((route) => route.sourceId === sourceId)
       );
+      const preservedChannels = channels.flatMap((channel) => {
+        const routes = channel.routes.filter((route) => route.sourceId !== sourceId);
+        return routes.length ? [{ ...channel, routes }] : [];
+      });
+      const updatedChannels = [
+        ...preservedChannels,
+        ...buildChannelsForSource(sourceId, payload.preview, replacedChannels),
+      ];
       return {
+        ...keepChannelReferences(previous, updatedChannels),
         sources: updatedSources,
-        channels: [...preservedChannels, ...buildChannelsForSource(sourceId, payload.preview)],
+        channels: updatedChannels,
       };
     }),
     [commitLibrary]
@@ -159,15 +185,19 @@ export function useAppLibrary() {
   }, [commitLibrary]);
 
   const removeSource = useCallback((sourceId: string) => {
-    commitLibrary(({ sources, channels }) => ({
-      sources: sources.filter((source) => source.id !== sourceId),
-      channels: channels
+    commitLibrary((previous) => {
+      const channels = previous.channels
         .map((channel) => ({
           ...channel,
           routes: channel.routes.filter((route) => route.sourceId !== sourceId),
         }))
-        .filter((channel) => channel.routes.length > 0),
-    }));
+        .filter((channel) => channel.routes.length > 0);
+      return {
+        ...keepChannelReferences(previous, channels),
+        sources: previous.sources.filter((source) => source.id !== sourceId),
+        channels,
+      };
+    });
   }, [commitLibrary]);
 
   const applyProbeResults = useCallback(
@@ -227,7 +257,8 @@ export function useAppLibrary() {
     sources,
     rawChannels,
     sourcesById,
-    mergedChannels,
+    mergedChannels: catalog.channels,
+    visibleByMember: catalog.visibleByMember,
     favoriteIds,
     favoriteIdSet,
     recentEntries,

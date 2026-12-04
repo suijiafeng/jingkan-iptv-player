@@ -6,7 +6,8 @@ import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { StorageAccessFramework, deleteAsync } from "expo-file-system/legacy";
 import type { Repository } from "../../data/repository";
-import { BackupError, MAX_BACKUP_BYTES, parseBackup } from "../../data/backup";
+import { BackupError, type BackupInput } from "../../data/backup";
+import { inspectBackupFile, writeBackupFile } from "../../data/backupFile";
 import { confirm } from "../common/confirm";
 import { Chevron, SettingRow } from "./SettingRows";
 import { SettingIcon } from "./SettingIcon";
@@ -18,7 +19,7 @@ export function BackupControls({
   onBusyChange,
 }: {
   repo: Repository;
-  onRestore: (text: string) => Promise<void>;
+  onRestore: (input: BackupInput) => Promise<void>;
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
@@ -59,14 +60,15 @@ export function BackupControls({
       const permission =
         await StorageAccessFramework.requestDirectoryPermissionsAsync();
       if (!permission.granted) return;
-      const text = await repo.exportBackup();
       const uri = await StorageAccessFramework.createFileAsync(
         permission.directoryUri,
-        `jingkan-backup-${Date.now()}.json`,
-        "application/json",
+        `jingkan-backup-${Date.now()}.txt`,
+        "text/plain",
       );
       try {
-        await StorageAccessFramework.writeAsStringAsync(uri, text);
+        await writeBackupFile(new File(uri), (write) =>
+          repo.exportBackupTo(write),
+        );
       } catch (error) {
         try {
           await deleteAsync(uri, { idempotent: true });
@@ -88,27 +90,22 @@ export function BackupControls({
       const asset = result.assets[0],
         file = new File(asset.uri);
       try {
-        if (!file.exists || file.size > MAX_BACKUP_BYTES)
-          throw new BackupError(t("文件无法打开或超过 32 MB"));
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(
-          await file.bytes(),
-        );
-        const backup = parseBackup(text);
+        const backup = await inspectBackupFile(file);
         if (
           !(await confirm(
             t("用备份替换本机资料？"),
             t(
               "将恢复 {value0} 份节目来源和 {value1} 个收藏，并替换当前来源、频道、收藏和设置。当前最近播放记录会被清除，备份中不含观看记录。建议先导出本机备份。恢复后需重新允许联网和台标，地区筛选将重置。",
               {
-                value0: backup.sources.length,
-                value1: backup.favorites.length,
+                value0: backup.sources,
+                value1: backup.favorites,
               },
             ),
             t("替换并恢复"),
           ))
         )
           return;
-        await onRestore(text);
+        await onRestore(backup.input);
         setMessage("已恢复，联网许可已重置");
       } finally {
         try {

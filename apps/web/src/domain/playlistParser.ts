@@ -1,9 +1,11 @@
 import type {
   ChannelRecord,
+  ChannelRoute,
   ParsedChannelEntry,
   ParsedPlaylistPreview,
   PlaylistSource,
 } from '../types';
+import { groupBySharedKeys } from './channelGroups';
 import { sanitizeOptionalLogoUrl, validateExternalHttpUrl } from './urlValidation';
 import {
   inferLanguageAndCountryFromTvgId,
@@ -229,7 +231,7 @@ function sortedIdentityTokens(raw?: string): string[] {
 }
 
 function localStationGroupKey(
-  item: RawPlaylistItem,
+  item: Pick<RawPlaylistItem, 'name' | 'group' | 'tvgId' | 'country' | 'language'>,
   format: 'm3u' | 'txt'
 ): string | undefined {
   const normalizedName = normalizeIdentityPart(item.name);
@@ -466,89 +468,54 @@ function mergeRawItemsIntoChannels(
   format: 'm3u' | 'txt',
   autoCompleteLanguage: boolean
 ): ParsedChannelEntry[] {
-  const mergedChannels: ParsedChannelEntry[] = [];
-  const channelByIptvId = new Map<string, ParsedChannelEntry>();
-  const channelByStationKey = new Map<string, ParsedChannelEntry>();
-  const channelByExactUrl = new Map<string, ParsedChannelEntry>();
-  let uniqueEntrySequence = 0;
+  const groups = groupBySharedKeys(items, (item) => {
+    const canonicalId = canonicalIptvOrgTvgId(item.tvgId);
+    const stationKey = canonicalId ? `tvg:${canonicalId}` : localStationGroupKey(item, format);
+    return stationKey ? [stationKey, `url:${item.url}`] : [`url:${item.url}`];
+  });
 
-  for (const item of items) {
-    const canonicalIptvId = canonicalIptvOrgTvgId(item.tvgId);
-    const stationKey = canonicalIptvId ? undefined : localStationGroupKey(item, format);
-    const existingChannel =
-      (canonicalIptvId ? channelByIptvId.get(canonicalIptvId) : undefined) ??
-      (stationKey ? channelByStationKey.get(stationKey) : undefined) ??
-      channelByExactUrl.get(item.url);
+  return groups.map((group) => {
+    const first = group[0];
+    const station = group.find((item) => canonicalIptvOrgTvgId(item.tvgId));
+    const canonicalId = canonicalIptvOrgTvgId(station?.tvgId);
+    const channel: ParsedChannelEntry = {
+      identityKey: canonicalId
+        ? `tvg:${canonicalId}`
+        : localStationGroupKey(first, format) ?? `url:${first.url}`,
+      tvgId: (station?.tvgId ?? first.tvgId)?.trim() || undefined,
+      name: first.name,
+      group: first.group,
+      logo: null,
+      routes: [],
+    };
+    const routes = new Map<string, ParsedChannelEntry['routes'][number]>();
 
-    const inferredMetadata = autoCompleteLanguage
-      ? inferLanguageAndCountryFromTvgId(item.tvgId, item.name)
-      : {};
-    const resolvedCountry = item.country || inferredMetadata.country;
-    const resolvedLanguage = item.language || inferredMetadata.language;
+    for (const item of group) {
+      const inferred = autoCompleteLanguage
+        ? inferLanguageAndCountryFromTvgId(item.tvgId, item.name)
+        : {};
+      channel.country ||= item.country || inferred.country;
+      channel.language ||= item.language || inferred.language;
+      channel.logo ||= item.logo ?? null;
+      if (channel.group === '未分组') channel.group = item.group;
 
-    if (existingChannel) {
-      const matchingRoute = existingChannel.routes.find((route) => route.url === item.url);
-      if (!matchingRoute) {
-        existingChannel.routes.push({
+      const route = routes.get(item.url);
+      if (route) {
+        route.label ||= item.routeLabel;
+        route.quality ||= item.quality;
+      } else {
+        routes.set(item.url, {
           url: item.url,
           label: item.routeLabel,
           quality: item.quality,
           logo: item.logo ?? null,
         });
-      } else {
-        if (!matchingRoute.quality && item.quality) matchingRoute.quality = item.quality;
-        if (!matchingRoute.label && item.routeLabel) matchingRoute.label = item.routeLabel;
       }
-
-      if (!existingChannel.logo && item.logo) existingChannel.logo = item.logo;
-      if (!existingChannel.country && resolvedCountry) existingChannel.country = resolvedCountry;
-      if (!existingChannel.language && resolvedLanguage) {
-        existingChannel.language = resolvedLanguage;
-      }
-      if (existingChannel.group === '未分组' && item.group !== '未分组') {
-        existingChannel.group = item.group;
-      }
-      if (stationKey && !channelByStationKey.has(stationKey)) {
-        channelByStationKey.set(stationKey, existingChannel);
-      }
-      channelByExactUrl.set(item.url, existingChannel);
-      continue;
     }
 
-    uniqueEntrySequence += 1;
-    const identityKey = canonicalIptvId
-      ? `tvg:${canonicalIptvId}`
-      : `entry:${uniqueEntrySequence}:${item.url}`;
-
-    const createdChannel: ParsedChannelEntry = {
-      identityKey,
-      tvgId: item.tvgId?.trim() || undefined,
-      name: item.name,
-      group: item.group,
-      country: resolvedCountry,
-      language: resolvedLanguage,
-      logo: item.logo ?? null,
-      routes: [
-        {
-          url: item.url,
-          label: item.routeLabel,
-          quality: item.quality,
-          logo: item.logo ?? null,
-        },
-      ],
-    };
-
-    mergedChannels.push(createdChannel);
-    if (canonicalIptvId) {
-      channelByIptvId.set(canonicalIptvId, createdChannel);
-    }
-    if (stationKey) {
-      channelByStationKey.set(stationKey, createdChannel);
-    }
-    channelByExactUrl.set(item.url, createdChannel);
-  }
-
-  return mergedChannels;
+    channel.routes = Array.from(routes.values());
+    return channel;
+  });
 }
 
 export function parsePlaylistText(
@@ -632,32 +599,87 @@ export function parsePlaylistText(
   };
 }
 
-/**
- * Converts preview channel entries into persisted ChannelRecord objects bound to a sourceId.
- */
+function newRecordId(kind: 'channel' | 'route'): string {
+  const random = crypto.getRandomValues(new Uint32Array(4));
+  return `${kind}:${Array.from(random, (word) => word.toString(16).padStart(8, '0')).join('')}`;
+}
+
+function indexPreviousChannels(
+  previous: readonly ChannelRecord[],
+  format: ParsedPlaylistPreview['format']
+) {
+  const index = new Map<string, ChannelRecord[]>();
+  for (const channel of previous) {
+    const canonicalId = canonicalIptvOrgTvgId(channel.tvgId);
+    const station = canonicalId ? `tvg:${canonicalId}` : localStationGroupKey(channel, format);
+    const keys = new Set([channel.identityKey, ...channel.routes.map((route) => `url:${route.url}`)]);
+    if (station) keys.add(station);
+    for (const key of keys) {
+      const candidates = index.get(key);
+      if (candidates) candidates.push(channel);
+      else index.set(key, [channel]);
+    }
+  }
+  return index;
+}
+
+/** Reuse stored IDs on refresh, including IDs made by older versions. */
 export function buildChannelsForSource(
   sourceId: string,
-  preview: ParsedPlaylistPreview
+  preview: ParsedPlaylistPreview,
+  previous: readonly ChannelRecord[] = []
 ): ChannelRecord[] {
-  return preview.channels.map((entry, channelIndex) => {
-    const canonicalIptvId = canonicalIptvOrgTvgId(entry.tvgId);
-    const channelId = canonicalIptvId
-      ? `ch_${sourceId}_${canonicalIptvId.replace(/[^a-z0-9._-]/g, '_')}_${channelIndex}`
-      : `ch_${sourceId}_${channelIndex}`;
+  const index = indexPreviousChannels(previous, preview.format);
+  const matches = new Map<ParsedChannelEntry, ChannelRecord>();
+  const claimed = new Set<string>();
+
+  function matchEntries(keysFor: (entry: ParsedChannelEntry) => string[]) {
+    const proposals = new Map<ChannelRecord, ParsedChannelEntry[]>();
+    for (const entry of preview.channels) {
+      if (matches.has(entry)) continue;
+      const currentId = canonicalIptvOrgTvgId(entry.tvgId);
+      const candidates = new Set<ChannelRecord>();
+      for (const key of keysFor(entry)) {
+        for (const old of index.get(key) ?? []) {
+          if (claimed.has(old.id)) continue;
+          const previousId = canonicalIptvOrgTvgId(old.tvgId);
+          if (!currentId || !previousId || currentId === previousId) candidates.add(old);
+        }
+      }
+      if (candidates.size !== 1) continue;
+      const [match] = candidates;
+      const entries = proposals.get(match);
+      if (entries) entries.push(entry);
+      else proposals.set(match, [entry]);
+    }
+    for (const [old, entries] of proposals) {
+      if (entries.length !== 1) continue;
+      matches.set(entries[0], old);
+      claimed.add(old.id);
+    }
+  }
+
+  matchEntries((entry) => entry.identityKey.startsWith('tvg:') ? [entry.identityKey] : []);
+  matchEntries((entry) => entry.routes.map((route) => `url:${route.url}`));
+  matchEntries((entry) => [entry.identityKey]);
+
+  return preview.channels.map((entry) => {
+    const old = matches.get(entry);
+    const oldRoutes = new Map(old?.routes
+      .filter((route) => route.sourceId === sourceId)
+      .map((route) => [route.url, route]));
 
     return {
-      id: channelId,
-      identityKey: canonicalIptvId
-        ? `tvg:${canonicalIptvId}`
-        : `src:${sourceId}:${channelIndex}:${entry.routes[0]?.url ?? ''}`,
+      id: old?.id ?? newRecordId('channel'),
+      identityKey: entry.identityKey,
       tvgId: entry.tvgId,
       name: entry.name,
       group: entry.group,
       country: entry.country,
       language: entry.language,
       logo: sanitizeOptionalLogoUrl(entry.logo),
-      routes: entry.routes.map((route, routeIndex) => ({
-        id: `rt_${sourceId}_${channelIndex}_${routeIndex}`,
+      routes: entry.routes.map((route) => ({
+        id: oldRoutes.get(route.url)?.id ?? newRecordId('route'),
         sourceId,
         url: route.url,
         label: route.label,
@@ -668,74 +690,80 @@ export function buildChannelsForSource(
   });
 }
 
-/**
- * Merges channels across all currently enabled sources using reliable `tvgId` or identical URLs.
- */
+export interface CatalogChannel extends ChannelRecord {
+  memberIds: string[];
+}
+
+/** Group every known route so disabling a source cannot change a channel's identity. */
+export function indexChannels(
+  sources: readonly PlaylistSource[],
+  allChannels: readonly ChannelRecord[]
+) {
+  const sourceById = new Map(sources.map((source, order) => [source.id, { enabled: source.enabled, order }]));
+  const rows = allChannels.filter((channel) => channel.routes.some((route) => sourceById.has(route.sourceId)));
+  const groups = groupBySharedKeys(rows, function* (row) {
+    const canonicalId = canonicalIptvOrgTvgId(row.tvgId);
+    if (canonicalId) yield `tvg:${canonicalId}`;
+    for (const route of row.routes) {
+      if (sourceById.has(route.sourceId)) yield `url:${route.url}`;
+    }
+  });
+
+  const channels: CatalogChannel[] = [];
+  const groupIds = new Map<string, string>();
+  const membersByGroup = new Map<string, string[]>();
+  const visibleByMember = new Map<string, CatalogChannel>();
+
+  for (const group of groups) {
+    let representative = group[0];
+    let bestSourceOrder = Infinity;
+    const routes = new Map<string, ChannelRoute>();
+    let visible: ChannelRecord | undefined;
+    for (const member of group) {
+      for (const route of member.routes) {
+        const source = sourceById.get(route.sourceId);
+        if (!source) continue;
+        if (
+          source.order < bestSourceOrder ||
+          (source.order === bestSourceOrder && member.id < representative.id)
+        ) {
+          representative = member;
+          bestSourceOrder = source.order;
+        }
+        if (!source.enabled) continue;
+        visible ??= { ...member };
+        visible.logo ||= member.logo;
+        visible.country ||= member.country;
+        visible.language ||= member.language;
+        if (visible.group === '未分组') visible.group = member.group;
+        if (!routes.has(route.url)) routes.set(route.url, route);
+      }
+    }
+    const memberIds = [
+      representative.id,
+      ...group.filter((member) => member.id !== representative.id).map((member) => member.id),
+    ];
+    for (const id of memberIds) groupIds.set(id, representative.id);
+    membersByGroup.set(representative.id, memberIds);
+    if (!visible) continue;
+
+    const channel = {
+      ...visible,
+      id: representative.id,
+      identityKey: representative.identityKey,
+      routes: Array.from(routes.values()),
+      memberIds,
+    };
+    for (const id of memberIds) visibleByMember.set(id, channel);
+    channels.push(channel);
+  }
+
+  return { channels, groupIds, membersByGroup, visibleByMember };
+}
+
 export function mergeEnabledChannels(
   sources: PlaylistSource[],
   allChannels: ChannelRecord[]
 ): ChannelRecord[] {
-  const enabledSourceIds = new Set(
-    sources.filter((source) => source.enabled).map((source) => source.id)
-  );
-  const mergedChannels: ChannelRecord[] = [];
-  const channelByTvgId = new Map<string, ChannelRecord>();
-  const channelByUrl = new Map<string, ChannelRecord>();
-
-  for (const channel of allChannels) {
-    const enabledRoutes = channel.routes.filter((route) =>
-      enabledSourceIds.has(route.sourceId)
-    );
-    if (enabledRoutes.length === 0) continue;
-
-    const canonicalIptvId = canonicalIptvOrgTvgId(channel.tvgId);
-    let existingChannel = canonicalIptvId
-      ? channelByTvgId.get(canonicalIptvId)
-      : undefined;
-
-    if (!existingChannel) {
-      for (const route of enabledRoutes) {
-        const matchedChannel = channelByUrl.get(route.url);
-        if (matchedChannel) {
-          existingChannel = matchedChannel;
-          break;
-        }
-      }
-    }
-
-    if (existingChannel) {
-      for (const route of enabledRoutes) {
-        if (!existingChannel.routes.some((existing) => existing.url === route.url)) {
-          existingChannel.routes.push({ ...route });
-        }
-        channelByUrl.set(route.url, existingChannel);
-      }
-      if (!existingChannel.logo && channel.logo) existingChannel.logo = channel.logo;
-      if (!existingChannel.country && channel.country) {
-        existingChannel.country = channel.country;
-      }
-      if (!existingChannel.language && channel.language) {
-        existingChannel.language = channel.language;
-      }
-      if (existingChannel.group === '未分组' && channel.group !== '未分组') {
-        existingChannel.group = channel.group;
-      }
-      continue;
-    }
-
-    const clonedChannel: ChannelRecord = {
-      ...channel,
-      routes: enabledRoutes.map((route) => ({ ...route })),
-    };
-    mergedChannels.push(clonedChannel);
-
-    if (canonicalIptvId) {
-      channelByTvgId.set(canonicalIptvId, clonedChannel);
-    }
-    for (const route of clonedChannel.routes) {
-      channelByUrl.set(route.url, clonedChannel);
-    }
-  }
-
-  return mergedChannels;
+  return indexChannels(sources, allChannels).channels;
 }

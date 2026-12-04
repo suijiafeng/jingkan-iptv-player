@@ -1,10 +1,15 @@
 const assert = require("node:assert/strict");
+const { Buffer } = require("node:buffer");
 const { test } = require("node:test");
 const { DatabaseSync } = require("node:sqlite");
 require("./register.cjs");
 const { Repository } = require("../src/data/channelRepository.ts");
 const { parseM3U } = require("../src/domain/m3u.ts");
-const { parseBackup } = require("../src/data/backup.ts");
+const {
+  BACKUP_STREAM_MAGIC,
+  MAX_BACKUP_BYTES,
+  parseBackup,
+} = require("../src/data/backup.ts");
 
 async function createFixture(context, logoUrl = null) {
   const database = new DatabaseSync(":memory:");
@@ -96,6 +101,50 @@ test("不安全播放地址仍拒绝，恢复失败保留原资料", async (cont
   const after = (await repository.listFavorites())[0];
   assert.equal(after.id, channel.id);
   assert.equal(after.streamUrl, channel.streamUrl);
+});
+
+test("流式备份可往返恢复超过 32 MiB 的频道库，截断时保留本机资料", async (context) => {
+  const { repository, channel } = await createFixture(context);
+  const playlist =
+    "#EXTM3U\n" +
+    ("#" + "a".repeat(1022) + "\n").repeat(7 * 1024) +
+    "#EXTINF:-1,本地频道\nhttps://example.com/additional.m3u8\n";
+  const preview = await parseM3U(playlist);
+  for (let index = 0; index < 5; index++) {
+    await repository.importSource({
+      name: `本地来源 ${index}`,
+      kind: "file",
+      location: `source-${index}.m3u`,
+      content: playlist,
+      preview,
+    });
+  }
+  const chunks = [];
+  await repository.exportBackupTo(async (chunk) => chunks.push(chunk));
+  assert.ok(chunks[0].startsWith(BACKUP_STREAM_MAGIC + "\n"));
+  assert.ok(
+    chunks.reduce((bytes, chunk) => bytes + Buffer.byteLength(chunk), 0) >
+      MAX_BACKUP_BYTES,
+  );
+
+  const { repository: restored } = await createFixture(context);
+  await restored.setSetting("remoteAllowed", true);
+  async function* lines(parts) {
+    for (const chunk of parts) yield* chunk.slice(0, -1).split("\n");
+  }
+  await assert.rejects(restored.restoreBackup(lines(chunks.slice(0, -1))));
+  assert.equal((await restored.listSources()).length, 1);
+  assert.equal(await restored.getSetting("remoteAllowed", false), true);
+  assert.equal((await restored.listFavorites())[0].id, channel.id);
+
+  await restored.restoreBackup(lines(chunks));
+  const sources = await restored.listSources();
+  assert.equal(sources.length, 6);
+  for (const source of sources.filter((source) => source.kind === "file")) {
+    assert.equal(await restored.getSourceContent(source.id), playlist);
+  }
+  assert.equal((await restored.listFavorites())[0].id, channel.id);
+  assert.equal(await restored.getSetting("remoteAllowed", false), false);
 });
 
 for (const streamUrl of [
@@ -480,7 +529,10 @@ test("旧的重复订阅保留各自配置，重复添加定位到已启用的�
   );
   const [visibleGroup] = groupSourceSubscriptions(
     await repository.listSources(),
-    new Map([[original.id, 0], [older.id, 1]]),
+    new Map([
+      [original.id, 0],
+      [older.id, 1],
+    ]),
   );
   assert.equal(visibleGroup.source.id, original.id);
   assert.equal(visibleGroup.duplicates[0].id, older.id);

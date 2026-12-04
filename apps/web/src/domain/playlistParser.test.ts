@@ -2,13 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PlaylistParseError,
+  buildChannelsForSource,
   decodePlaylistBytes,
+  indexChannels,
   isSingleChannelHlsManifest,
   mergeEnabledChannels,
   parsePlaylistText,
   splitTxtUrlAndLabel,
 } from './playlistParser';
 import type { ChannelRecord, PlaylistSource } from '../types';
+import { keepChannelReferences, projectRecentEntries } from '../data/channelReferences';
+import { DEFAULT_NETWORK_PERMISSIONS, DEFAULT_PLAYBACK_PREFERENCES } from '../data/storage';
 
 test('merges M3U routes by verified iptv-org tvg-id or same-source station, never across dirty custom tvg-ids', () => {
   const m3u = `#EXTM3U
@@ -219,4 +223,111 @@ test('cross-source merge respects enabled flag and merges by tvgId or exact URL 
   const mergedOne = mergeEnabledChannels(sources, channels);
   assert.equal(mergedOne.length, 1);
   assert.equal(mergedOne[0].routes.length, 1);
+});
+
+function fixtureSource(id: string, enabled = true): PlaylistSource {
+  return {
+    id,
+    name: id,
+    kind: 'file',
+    enabled,
+    encoding: 'UTF-8',
+    channelCount: 1,
+    routeCount: 1,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+}
+
+const newsUrl = 'https://example.com/news.m3u8';
+const newsHdUrl = 'https://example.com/news-hd.m3u8';
+const sportsUrl = 'https://example.com/sports.m3u8';
+
+test('refresh keeps legacy channel and route IDs after reordering channels and routes', () => {
+  const first = parsePlaylistText(`News,${newsUrl}#${newsHdUrl}\nSports,${sportsUrl}`);
+  const legacy = buildChannelsForSource('list', first).map((channel, index) => ({
+    ...channel,
+    id: `ch_list_${index}`,
+    identityKey: `src:list:${index}:${channel.routes[0].url}`,
+    routes: channel.routes.map((route, routeIndex) => ({
+      ...route,
+      id: `rt_list_${index}_${routeIndex}`,
+    })),
+  }));
+  const reordered = parsePlaylistText(`Sports,${sportsUrl}\nNews,${newsHdUrl}#${newsUrl}`);
+  const saved = buildChannelsForSource('list', reordered, legacy);
+  assert.deepEqual(saved.map(({ id }) => id), ['ch_list_1', 'ch_list_0']);
+  assert.deepEqual(saved[1].routes.map(({ id }) => id), ['rt_list_0_1', 'rt_list_0_0']);
+});
+
+test('a replaced station cannot inherit the channel ID at the same position', () => {
+  const old = buildChannelsForSource('list', parsePlaylistText(`News,${newsUrl}`));
+  const updated = buildChannelsForSource('list', parsePlaylistText(`Sports,${sportsUrl}`), old);
+  assert.notEqual(updated[0].id, old[0].id);
+});
+
+test('a playlist splitting one old station into unrelated stations does not guess by row order', () => {
+  const old = buildChannelsForSource('list', parsePlaylistText(`News,${newsUrl}#${newsHdUrl}`));
+  const split = parsePlaylistText(`Sports,${newsUrl}\nMusic,${newsHdUrl}`);
+  const updated = buildChannelsForSource('list', split, old);
+  assert.equal(updated.length, 2);
+  assert.ok(updated.every(({ id }) => id !== old[0].id));
+});
+
+test('shared URLs and verified IDs join all connected sources regardless of discovery order', () => {
+  const byUrl = buildChannelsForSource('a', parsePlaylistText(`News,${newsUrl}`));
+  const byId = buildChannelsForSource('b', parsePlaylistText(
+    `#EXTM3U\n#EXTINF:-1 tvg-id="News.cn",News\n${newsHdUrl}`
+  ));
+  const bridge = buildChannelsForSource('c', parsePlaylistText(
+    `#EXTM3U\n#EXTINF:-1 tvg-id="News.cn",News\n${newsUrl}`
+  ));
+  const sources = ['a', 'b', 'c'].map((id) => fixtureSource(id));
+  const first = indexChannels(sources, [...byUrl, ...byId, ...bridge]);
+  assert.equal(first.channels.length, 1);
+  assert.deepEqual(first.channels[0].routes.map(({ url }) => url), [newsUrl, newsHdUrl]);
+  assert.equal(first.visibleByMember.get(byId[0].id)?.id, byUrl[0].id);
+
+  const disabled = indexChannels(
+    [fixtureSource('a', false), fixtureSource('b'), fixtureSource('c', false)],
+    [...byId, ...bridge, ...byUrl],
+  );
+  assert.deepEqual(disabled.channels.map(({ id, routes }) => [id, routes.map(({ url }) => url)]),
+    [[byUrl[0].id, [newsHdUrl]]]);
+  const entries = [
+    { channelId: byId[0].id, playedAt: 3, routeId: byId[0].routes[0].id },
+    { channelId: byUrl[0].id, playedAt: 2 },
+  ];
+  assert.deepEqual(projectRecentEntries(entries, disabled.groupIds), [
+    { ...entries[0], channelId: byUrl[0].id },
+  ]);
+
+  const references = keepChannelReferences({
+    sources,
+    channels: [...byUrl, ...byId, ...bridge],
+    favoriteIds: [byUrl[0].id, byId[0].id],
+    recentEntries: entries,
+    preferences: DEFAULT_PLAYBACK_PREFERENCES,
+    permissions: DEFAULT_NETWORK_PERMISSIONS,
+    language: 'system',
+  }, byId);
+  assert.deepEqual(references, {
+    favoriteIds: [byId[0].id],
+    recentEntries: [entries[0]],
+  });
+});
+
+test('within one playlist a later recognized ID connects previously seen routes', () => {
+  const text = `#EXTM3U
+#EXTINF:-1,News
+${newsUrl}
+#EXTINF:-1 tvg-id="News.cn",News HD
+${newsHdUrl}
+#EXTINF:-1 tvg-id="News.cn",News
+${newsUrl}
+`;
+  const preview = parsePlaylistText(text);
+  assert.equal(preview.channels.length, 1);
+  assert.equal(preview.channels[0].tvgId, 'News.cn');
+  assert.deepEqual(preview.channels[0].routes.map(({ url }) => url), [newsUrl, newsHdUrl]);
 });

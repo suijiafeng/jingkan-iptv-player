@@ -34,8 +34,8 @@ export default function App() {
   );
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('channels');
-  const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
-  const [activeRouteIndex, setActiveRouteIndex] = useState(0);
+  const [activeMemberIds, setActiveMemberIds] = useState<string[]>([]);
+  const [activeRouteId, setActiveRouteId] = useState<string>();
   const [isManualMiniMode, setIsManualMiniMode] = useState(false);
   const [isDesktopSidebarCollapsed, setIsDesktopSidebarCollapsed] = useState(false);
 
@@ -56,27 +56,44 @@ export default function App() {
   }, [activeTab]);
 
   const activeChannel = useMemo(() => {
-    if (!activeChannelId) return null;
-    return (
-      library.mergedChannels.find((channel) => channel.id === activeChannelId) ?? null
-    );
-  }, [library.mergedChannels, activeChannelId]);
+    for (const id of activeMemberIds) {
+      const channel = library.visibleByMember.get(id);
+      if (channel) return channel;
+    }
+    return null;
+  }, [library.visibleByMember, activeMemberIds]);
+  const activeRouteIndex = Math.max(0, activeChannel?.routes.findIndex((route) => route.id === activeRouteId) ?? 0);
 
   useEffect(() => {
-    if (activeChannel && activeRouteIndex >= activeChannel.routes.length) {
-      setActiveRouteIndex(0);
+    if (!activeChannel) {
+      if (activeMemberIds.length) setActiveMemberIds([]);
+      return;
     }
-  }, [activeChannel, activeRouteIndex]);
+    const members = activeChannel.memberIds;
+    if (
+      members.length !== activeMemberIds.length ||
+      members.some((id, index) => id !== activeMemberIds[index])
+    ) {
+      setActiveMemberIds(members);
+    }
+    setActiveRouteId(activeChannel.routes[activeRouteIndex]?.id);
+  }, [activeChannel, activeMemberIds, activeRouteIndex]);
 
   const handleSelectChannel = useCallback(
     (channel: ChannelRecord) => {
-      setActiveChannelId(channel.id);
-      setActiveRouteIndex(0);
+      const selected = library.visibleByMember.get(channel.id);
+      if (!selected) return;
+      setActiveMemberIds(selected.memberIds);
+      setActiveRouteId(selected.routes[0]?.id);
       setIsManualMiniMode(false);
-      library.recordRecentPlayback(channel.id, channel.routes[0]?.id);
     },
-    [library.recordRecentPlayback]
+    [library.visibleByMember]
   );
+
+  const handleSelectRouteIndex = useCallback((index: number) => {
+    const route = activeChannel?.routes[index];
+    if (route) setActiveRouteId(route.id);
+  }, [activeChannel]);
 
   const requireNetworkAuthorization = useCallback(
     (onAuthorized: () => void) => {
@@ -148,7 +165,7 @@ export default function App() {
           restored.permissions,
           restored.language
         );
-        setActiveChannelId(null);
+        setActiveMemberIds([]);
 
         const nextLocale = resolveLocale(restored.language, settings.systemLanguage);
         return {
@@ -182,7 +199,7 @@ export default function App() {
     clearAllStoredData();
     library.resetLibrary();
     settings.resetSettings();
-    setActiveChannelId(null);
+    setActiveMemberIds([]);
     setIsManualMiniMode(false);
     setActiveTab('channels');
   }, [library.resetLibrary, settings.resetSettings]);
@@ -300,7 +317,8 @@ export default function App() {
                   }
                   preferences={settings.preferences}
                   onSelectChannel={handleSelectChannel}
-                  onSelectRouteIndex={setActiveRouteIndex}
+                  onSelectRouteIndex={handleSelectRouteIndex}
+                  onPlaybackStarted={library.recordRecentPlayback}
                   onOpenRouteDrawer={() => setIsRouteDrawerOpen(true)}
                   onToggleFavorite={library.toggleFavoriteChannel}
                   onToggleDesktopSidebar={() =>
@@ -313,7 +331,7 @@ export default function App() {
                     }
                   }}
                   onClosePlayer={() => {
-                    setActiveChannelId(null);
+                    setActiveMemberIds([]);
                     setIsManualMiniMode(false);
                     setIsDesktopSidebarCollapsed(false);
                   }}
@@ -440,7 +458,7 @@ export default function App() {
         channel={activeChannel}
         activeRouteIndex={activeRouteIndex}
         sourcesById={library.sourcesById}
-        onSelectRoute={setActiveRouteIndex}
+        onSelectRoute={handleSelectRouteIndex}
         onClose={() => setIsRouteDrawerOpen(false)}
       />
 

@@ -11,7 +11,14 @@ import type {
 import { normalizeRemoteUrl } from "../domain/url";
 import { uniqueStreams } from "../domain/channelSources";
 import { subscriptionUrlKey } from "../domain/sourceSubscriptions";
-import { parseBackup, readBackup, writeBackup } from "./backup";
+import {
+  exportBackupStream,
+  parseBackup,
+  readBackup,
+  restoreBackupStream,
+  writeBackup,
+  type BackupInput,
+} from "./backup";
 import {
   buildFacetOptions,
   normalizeLanguages,
@@ -723,11 +730,23 @@ export class Repository {
     });
   }
 
-  async restoreBackup(text: string): Promise<void> {
-    const backup = parseBackup(text);
+  exportBackupTo(write: (chunk: string) => Promise<void>): Promise<void> {
+    return this.serialize(() =>
+      this.db.withExclusiveTransactionAsync((tx) =>
+        exportBackupStream(tx, this.now(), write),
+      ),
+    );
+  }
+
+  async restoreBackup(input: BackupInput): Promise<void> {
+    const backup = typeof input === "string" ? parseBackup(input) : input;
     for (const key of this.generations.keys()) this.cancelRefresh(key);
     return this.serialize(() =>
-      this.db.withExclusiveTransactionAsync((tx) => writeBackup(tx, backup)),
+      this.db.withExclusiveTransactionAsync((tx) =>
+        Symbol.asyncIterator in backup
+          ? restoreBackupStream(tx, backup)
+          : writeBackup(tx, backup),
+      ),
     );
   }
 }

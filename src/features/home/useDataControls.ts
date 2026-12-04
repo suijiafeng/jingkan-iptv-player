@@ -1,5 +1,6 @@
 import { t } from "../../i18n/core";
 import type { Repository } from "../../data/repository";
+import type { BackupInput } from "../../data/backup";
 import type { Source } from "../../domain/types";
 import { showToast } from "../../components/Toast";
 import { confirm } from "../common/confirm";
@@ -163,12 +164,12 @@ export function useDataControls({
     list.changed();
   };
 
-  const restoreBackup = async (text: string) => {
+  const restoreBackup = async (input: BackupInput) => {
     if (!repo) throw new Error("Database unavailable");
     const restorePermission = stopRemoteWork();
     try {
       await importer.closeForm();
-      await repo.restoreBackup(text);
+      await repo.restoreBackup(input);
     } catch (error) {
       restorePermission();
       throw error;

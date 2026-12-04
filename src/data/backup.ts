@@ -17,6 +17,9 @@ import { migrateLegacyM3uGroups } from "./m3uGroupMigration";
 import { rebuildMirrorGroups } from "./mirrorGroups";
 
 export const MAX_BACKUP_BYTES = 32 * 1024 * 1024;
+export const BACKUP_STREAM_MAGIC = "JINGKAN BACKUP 2";
+// Escaped JSON can be larger than the original 8 MiB playlist content.
+export const MAX_BACKUP_LINE_LENGTH = 64 * 1024 * 1024;
 const MAX_ROWS = 100_000;
 const SOURCE_COLUMNS = [
   "id",
@@ -79,6 +82,53 @@ export interface LocalBackup {
   hiddenSourceGroups: BackupRow[];
   preferences: Record<string, boolean>;
 }
+export type BackupInput = string | AsyncIterable<string>;
+
+const BACKUP_TABLES = [
+  {
+    key: "sources",
+    table: "sources",
+    columns: SOURCE_COLUMNS,
+    order: "createdAt,id",
+    filter: "",
+  },
+  {
+    key: "channels",
+    table: "channels",
+    columns: CHANNEL_COLUMNS,
+    order: "sourceId,sortIndex,id",
+    filter:
+      " WHERE active = 1 OR groupKey IN (SELECT groupKey FROM favorite_groups)",
+  },
+  {
+    key: "favorites",
+    table: "favorite_groups",
+    columns: ["groupKey", "createdAt"],
+    order: "groupKey",
+    filter: "",
+  },
+  {
+    key: "groupLanguages",
+    table: "source_group_languages",
+    columns: GROUP_LANGUAGE_COLUMNS,
+    order: "sourceId,groupName",
+    filter: "",
+  },
+  {
+    key: "hiddenSourceGroups",
+    table: "source_hidden_groups",
+    columns: HIDDEN_GROUP_COLUMNS,
+    order: "sourceId,groupKey",
+    filter: "",
+  },
+] as const;
+
+type BackupTable = (typeof BACKUP_TABLES)[number];
+type BackupStreamHeader = {
+  createdAt: number;
+  preferences: Record<string, boolean>;
+  counts: Record<BackupTable["key"], number>;
+};
 export class BackupError extends Error {
   constructor(
     message = t("备份格式无效或数据不完整，请选择静看 TV 导出的备份。"),
@@ -135,16 +185,17 @@ function select(
   ) as BackupRow;
 }
 
-/** 严格限制大小并带版本的本地数据；不从文件执行 SQL 或任意设置。 */
-export function parseBackup(text: string): LocalBackup {
-  if (text.length > MAX_BACKUP_BYTES || utf8ByteLength(text) > MAX_BACKUP_BYTES)
-    throw new BackupError(t("备份文件超过 32 MB。"));
-  try {
-    const data = object(JSON.parse(text));
-    if (data.format !== "jingkan-backup" || data.version !== 1)
-      throw new BackupError(t("备份版本不受支持，请更新静看 TV 后重试。"));
-    const sourceIds = new Set<string>();
-    const sources = rows(data.sources).map((row) => {
+function createRowValidator(m3uGroupingVersion: unknown) {
+  const sourceIds = new Set<string>();
+  const channelIds = new Set<string>();
+  const identities = new Set<string>();
+  const groupKeys = new Set<string>();
+  const favoriteKeys = new Set<string>();
+  const groupLanguageKeys = new Set<string>();
+  const hiddenPairs = new Set<string>();
+
+  return {
+    sources(row: Record<string, unknown>) {
       const id = string(row.id);
       if (sourceIds.has(id)) throw new BackupError();
       sourceIds.add(id);
@@ -165,11 +216,8 @@ export function parseBackup(text: string): LocalBackup {
         { ...row, enabled: row.enabled ?? 1, defaultLanguage },
         SOURCE_COLUMNS,
       );
-    });
-    const channelIds = new Set<string>(),
-      identities = new Set<string>(),
-      groupKeys = new Set<string>();
-    const channels = rows(data.channels).map((row) => {
+    },
+    channels(row: Record<string, unknown>) {
       const id = string(row.id),
         sourceId = string(row.sourceId),
         identityKey = string(row.identityKey);
@@ -209,7 +257,7 @@ export function parseBackup(text: string): LocalBackup {
             languages: normalizeLanguages(languages),
           };
           if (
-            data.m3uGroupingVersion !== 1 ||
+            m3uGroupingVersion !== 1 ||
             !m3uNameGroupKeys(sourceId, [route], new Set([groupKey])).has(
               groupKey,
             )
@@ -234,17 +282,15 @@ export function parseBackup(text: string): LocalBackup {
       if (row.qualityLabel !== null) string(row.qualityLabel);
       if (row.qualityRank !== null) integer(row.qualityRank);
       return select({ ...row, logoUrl }, CHANNEL_COLUMNS);
-    });
-    const favoriteKeys = new Set<string>();
-    const favorites = rows(data.favorites).map((row) => {
+    },
+    favorites(row: Record<string, unknown>) {
       const key = string(row.groupKey);
       if (!groupKeys.has(key) || favoriteKeys.has(key)) throw new BackupError();
       favoriteKeys.add(key);
       integer(row.createdAt);
       return select(row, ["groupKey", "createdAt"]);
-    });
-    const groupLanguageKeys = new Set<string>();
-    const groupLanguages = rows(data.groupLanguages ?? []).map((row) => {
+    },
+    groupLanguages(row: Record<string, unknown>) {
       const sourceId = string(row.sourceId),
         groupName = string(row.groupName);
       const key = JSON.stringify([sourceId, groupName]);
@@ -257,30 +303,53 @@ export function parseBackup(text: string): LocalBackup {
       groupLanguageKeys.add(key);
       language(row.language, false);
       return select(row, GROUP_LANGUAGE_COLUMNS);
-    });
-    const preferences: Record<string, boolean> = {};
-    const hiddenPairs = new Set<string>();
-    const hiddenSourceGroups = rows(data.hiddenSourceGroups ?? []).map(
-      (row) => {
-        const sourceId = string(row.sourceId),
-          groupKey = string(row.groupKey);
-        const pair = JSON.stringify([sourceId, groupKey]);
-        if (!sourceIds.has(sourceId) || hiddenPairs.has(pair))
-          throw new BackupError();
-        hiddenPairs.add(pair);
-        return select(row, HIDDEN_GROUP_COLUMNS);
-      },
+    },
+    hiddenSourceGroups(row: Record<string, unknown>) {
+      const sourceId = string(row.sourceId),
+        groupKey = string(row.groupKey);
+      const pair = JSON.stringify([sourceId, groupKey]);
+      if (!sourceIds.has(sourceId) || hiddenPairs.has(pair))
+        throw new BackupError();
+      hiddenPairs.add(pair);
+      return select(row, HIDDEN_GROUP_COLUMNS);
+    },
+  };
+}
+
+function readPreferences(value: unknown): Record<string, boolean> {
+  const preferences: Record<string, boolean> = {};
+  const saved = object(value);
+  for (const key of PREFERENCES) {
+    if (typeof saved[key] !== "boolean") throw new BackupError();
+    preferences[key] = saved[key];
+  }
+  for (const [key, fallback] of Object.entries(OPTIONAL_PREFERENCES)) {
+    const value = saved[key] ?? fallback;
+    if (typeof value !== "boolean") throw new BackupError();
+    preferences[key] = value;
+  }
+  return preferences;
+}
+
+/** 严格限制大小并带版本的本地数据；不从文件执行 SQL 或任意设置。 */
+export function parseBackup(text: string): LocalBackup {
+  if (text.length > MAX_BACKUP_BYTES || utf8ByteLength(text) > MAX_BACKUP_BYTES)
+    throw new BackupError(t("备份文件超过 32 MB。"));
+  try {
+    const data = object(JSON.parse(text));
+    if (data.format !== "jingkan-backup" || data.version !== 1)
+      throw new BackupError(t("备份版本不受支持，请更新静看 TV 后重试。"));
+    const validator = createRowValidator(data.m3uGroupingVersion);
+    const sources = rows(data.sources).map(validator.sources);
+    const channels = rows(data.channels).map(validator.channels);
+    const favorites = rows(data.favorites).map(validator.favorites);
+    const groupLanguages = rows(data.groupLanguages ?? []).map(
+      validator.groupLanguages,
     );
-    const saved = object(data.preferences);
-    for (const key of PREFERENCES) {
-      if (typeof saved[key] !== "boolean") throw new BackupError();
-      preferences[key] = saved[key];
-    }
-    for (const [key, fallback] of Object.entries(OPTIONAL_PREFERENCES)) {
-      const value = saved[key] ?? fallback;
-      if (typeof value !== "boolean") throw new BackupError();
-      preferences[key] = value;
-    }
+    const hiddenSourceGroups = rows(data.hiddenSourceGroups ?? []).map(
+      validator.hiddenSourceGroups,
+    );
+    const preferences = readPreferences(data.preferences);
     if (
       (data.txtGroupingVersion !== undefined &&
         data.txtGroupingVersion !== 1) ||
@@ -306,10 +375,7 @@ export function parseBackup(text: string): LocalBackup {
   }
 }
 
-export async function readBackup(
-  tx: SqlExecutor,
-  now: number,
-): Promise<LocalBackup> {
+async function readStoredPreferences(tx: SqlExecutor) {
   const preferences: Record<string, boolean> = {};
   for (const key of PREFERENCES) {
     const row = await tx.getFirstAsync<{ value: string }>(
@@ -326,6 +392,14 @@ export async function readBackup(
     preferences[key] = row ? row.value === "true" : fallback;
   }
   Object.assign(preferences, LEGACY_PREFERENCES);
+  return preferences;
+}
+
+export async function readBackup(
+  tx: SqlExecutor,
+  now: number,
+): Promise<LocalBackup> {
+  const preferences = await readStoredPreferences(tx);
   return {
     format: "jingkan-backup",
     version: 1,
@@ -333,29 +407,33 @@ export async function readBackup(
     m3uGroupingVersion: 1,
     createdAt: now,
     sources: await tx.getAllAsync<BackupRow>(
-      `SELECT ${SOURCE_COLUMNS.join(",")} FROM sources ORDER BY createdAt,id`,
+      selectBackupRows(BACKUP_TABLES[0]),
     ),
     channels: await tx.getAllAsync<BackupRow>(
-      `SELECT ${CHANNEL_COLUMNS.join(",")} FROM channels WHERE active = 1 OR groupKey IN (SELECT groupKey FROM favorite_groups) ORDER BY sourceId,sortIndex,id`,
+      selectBackupRows(BACKUP_TABLES[1]),
     ),
     favorites: await tx.getAllAsync<BackupRow>(
-      "SELECT groupKey,createdAt FROM favorite_groups ORDER BY groupKey",
+      selectBackupRows(BACKUP_TABLES[2]),
     ),
     groupLanguages: await tx.getAllAsync<BackupRow>(
-      `SELECT ${GROUP_LANGUAGE_COLUMNS.join(",")} FROM source_group_languages ORDER BY sourceId,groupName`,
+      selectBackupRows(BACKUP_TABLES[3]),
     ),
     hiddenSourceGroups: await tx.getAllAsync<BackupRow>(
-      "SELECT sourceId,groupKey FROM source_hidden_groups ORDER BY sourceId,groupKey",
+      selectBackupRows(BACKUP_TABLES[4]),
     ),
     preferences,
   };
 }
 
-/** 调用方持有一个独占事务；失败时回滚整个替换操作。 */
-export async function writeBackup(
-  tx: SqlExecutor,
-  backup: LocalBackup,
-): Promise<void> {
+function selectBackupRows(table: BackupTable): string {
+  return `SELECT ${table.columns.join(",")} FROM ${table.table}${table.filter} ORDER BY ${table.order}`;
+}
+
+function batchSize(table: BackupTable): number {
+  return table.key === "sources" ? 1 : Math.floor(900 / table.columns.length);
+}
+
+async function resetBackupTables(tx: SqlExecutor) {
   for (const table of [
     "source_hidden_groups",
     "source_group_languages",
@@ -366,28 +444,152 @@ export async function writeBackup(
     "settings",
   ])
     await tx.runAsync(`DELETE FROM ${table}`);
-  for (const [table, columns, entries] of [
-    ["sources", SOURCE_COLUMNS, backup.sources],
-    ["channels", CHANNEL_COLUMNS, backup.channels],
-    ["favorite_groups", ["groupKey", "createdAt"], backup.favorites],
-    ["source_group_languages", GROUP_LANGUAGE_COLUMNS, backup.groupLanguages],
-    ["source_hidden_groups", HIDDEN_GROUP_COLUMNS, backup.hiddenSourceGroups],
-  ] as const) {
-    const batchSize = Math.floor(900 / columns.length);
-    for (let offset = 0; offset < entries.length; offset += batchSize) {
-      const batch = entries.slice(offset, offset + batchSize);
-      await tx.runAsync(
-        `INSERT INTO ${table}(${columns.join(",")}) VALUES ${batch.map(() => `(${columns.map(() => "?").join(",")})`).join(",")}`,
-        batch.flatMap((row) => columns.map((key) => row[key])),
-      );
-    }
-  }
-  if (!backup.txtGroupingVersion) await migrateLegacyTxtGroups(tx);
-  if (!backup.m3uGroupingVersion) await migrateLegacyM3uGroups(tx);
+}
+
+async function insertBackupRows(
+  tx: SqlExecutor,
+  table: BackupTable,
+  batch: BackupRow[],
+) {
+  const columns = table.columns;
+  await tx.runAsync(
+    `INSERT INTO ${table.table}(${columns.join(",")}) VALUES ${batch.map(() => `(${columns.map(() => "?").join(",")})`).join(",")}`,
+    batch.flatMap((row) => columns.map((key) => row[key])),
+  );
+}
+
+async function finishBackupRestore(
+  tx: SqlExecutor,
+  preferences: Record<string, boolean>,
+) {
   await rebuildMirrorGroups(tx);
   for (const key of [...PREFERENCES, ...Object.keys(OPTIONAL_PREFERENCES)])
     await tx.runAsync("INSERT INTO settings(key,value) VALUES(?,?)", [
       key,
-      JSON.stringify(backup.preferences[key]),
+      JSON.stringify(preferences[key]),
     ]);
+}
+
+/** 调用方持有一个独占事务；失败时回滚整个替换操作。 */
+export async function writeBackup(
+  tx: SqlExecutor,
+  backup: LocalBackup,
+): Promise<void> {
+  await resetBackupTables(tx);
+  for (const table of BACKUP_TABLES) {
+    const entries = backup[table.key];
+    const size = batchSize(table);
+    for (let offset = 0; offset < entries.length; offset += size)
+      await insertBackupRows(tx, table, entries.slice(offset, offset + size));
+  }
+  if (!backup.txtGroupingVersion) await migrateLegacyTxtGroups(tx);
+  if (!backup.m3uGroupingVersion) await migrateLegacyM3uGroups(tx);
+  await finishBackupRestore(tx, backup.preferences);
+}
+
+function parseBackupLine(line: string | undefined): Record<string, unknown> {
+  if (!line || line.length > MAX_BACKUP_LINE_LENGTH) throw new BackupError();
+  try {
+    return object(JSON.parse(line));
+  } catch {
+    throw new BackupError();
+  }
+}
+
+export function parseBackupStreamHeader(
+  line: string | undefined,
+): BackupStreamHeader {
+  const header = parseBackupLine(line);
+  const rawCounts = object(header.counts);
+  const counts = Object.fromEntries(
+    BACKUP_TABLES.map(({ key }) => [key, integer(rawCounts[key])]),
+  ) as BackupStreamHeader["counts"];
+  return {
+    createdAt: integer(header.createdAt),
+    preferences: readPreferences(header.preferences),
+    counts,
+  };
+}
+
+/** Produce ordered rows from one database snapshot, keeping at most one batch in memory. */
+export async function exportBackupStream(
+  tx: SqlExecutor,
+  createdAt: number,
+  write: (chunk: string) => Promise<void>,
+): Promise<void> {
+  const counts = {} as BackupStreamHeader["counts"];
+  for (const { key, table, filter } of BACKUP_TABLES) {
+    const result = await tx.getFirstAsync<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM ${table}${filter}`,
+    );
+    counts[key] = integer(result?.count);
+  }
+  const preferences = await readStoredPreferences(tx);
+  await write(
+    `${BACKUP_STREAM_MAGIC}\n${JSON.stringify({ createdAt, preferences, counts })}\n`,
+  );
+  const validator = createRowValidator(1);
+  for (const table of BACKUP_TABLES) {
+    const size = batchSize(table);
+    const conditions = table.filter ? `(${table.filter.slice(7)})` : "1";
+    let cursor: number | undefined;
+    let remaining = counts[table.key];
+    while (remaining > 0) {
+      const batch: (BackupRow & { backupRowId: number })[] =
+        await tx.getAllAsync(
+          `SELECT rowid AS backupRowId,${table.columns.join(",")} FROM ${table.table}
+         WHERE ${conditions}${cursor === undefined ? "" : " AND rowid > ?"} ORDER BY rowid LIMIT ?`,
+          cursor === undefined ? [size] : [cursor, size],
+        );
+      if (!batch.length || batch.length > remaining) throw new BackupError();
+      cursor = batch[batch.length - 1].backupRowId;
+      remaining -= batch.length;
+      const lines = batch.map((row) =>
+        JSON.stringify(validator[table.key](row)),
+      );
+      if (lines.some((line) => line.length > MAX_BACKUP_LINE_LENGTH))
+        throw new BackupError();
+      await write(lines.join("\n") + "\n");
+    }
+  }
+}
+
+/** Validate and replace within the caller's transaction, including the final row counts. */
+export async function restoreBackupStream(
+  tx: SqlExecutor,
+  input: AsyncIterable<string>,
+) {
+  const iterator = input[Symbol.asyncIterator]();
+  try {
+    const magic = await iterator.next();
+    if (magic.done || magic.value !== BACKUP_STREAM_MAGIC)
+      throw new BackupError();
+    const header = await iterator.next();
+    const { counts, preferences } = parseBackupStreamHeader(
+      header.done ? undefined : header.value,
+    );
+    const validator = createRowValidator(1);
+    await resetBackupTables(tx);
+    for (const table of BACKUP_TABLES) {
+      const size = batchSize(table);
+      let batch: BackupRow[] = [];
+      for (let index = 0; index < counts[table.key]; index++) {
+        const line = await iterator.next();
+        batch.push(
+          validator[table.key](
+            parseBackupLine(line.done ? undefined : line.value),
+          ),
+        );
+        if (batch.length === size) {
+          await insertBackupRows(tx, table, batch);
+          batch = [];
+        }
+      }
+      if (batch.length) await insertBackupRows(tx, table, batch);
+    }
+    if (!(await iterator.next()).done) throw new BackupError();
+    await finishBackupRestore(tx, preferences);
+  } finally {
+    await iterator.return?.();
+  }
 }

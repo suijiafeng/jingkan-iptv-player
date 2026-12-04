@@ -16,6 +16,7 @@ import { BackBar, Button, ErrorNotice, Heading } from "../../components/ui";
 
 import { Chevron, SettingRow, SettingSection } from "./SettingRows";
 import type { Repository } from "../../data/repository";
+import type { BackupInput } from "../../data/backup";
 import { BackupControls } from "./BackupControls";
 import { About } from "./About";
 import { MINI_WINDOW_SPACE } from "../home/useFloatingWindow";
@@ -32,7 +33,7 @@ import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
 
 interface Props {
   repo?: Repository | null;
-  onRestoreBackup?: (text: string) => Promise<void>;
+  onRestoreBackup?: (input: BackupInput) => Promise<void>;
   /** 显示在“管理节目来源”下方；来源未知时省略。 */
   sourceCount?: number;
   remoteAllowed: boolean;
