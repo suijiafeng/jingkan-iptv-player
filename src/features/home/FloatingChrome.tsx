@@ -1,7 +1,7 @@
 import { t } from "../../i18n/core";
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { colors, controls } from "../../theme";
+import { Pressable, View } from "react-native";
+import { createThemedStyles, useTheme, controls } from "../../theme";
 import { CloseIcon } from "../player/playerIcons";
 import type { FloatingSide } from "./useFloatingWindow";
 
@@ -25,6 +25,8 @@ export function FloatingChrome({
   onEdgeTouch: () => void;
   onEdgeTouchEnd: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const outer = side === "right" ? styles.right : styles.left;
   const inner = side === "right" ? styles.left : styles.right;
   // 边缘条仅用于拖动缩放；TalkBack 不执行缩放，因此跳过这些条。
@@ -61,7 +63,7 @@ export function FloatingChrome({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors }) => ({
   topEdge: {
     position: "absolute",
     top: 0,
@@ -92,4 +94,4 @@ const styles = StyleSheet.create({
   discRight: { right: 5 },
   discLeft: { left: 5 },
   closePressed: { opacity: controls.pressedOpacity },
-});
+}));

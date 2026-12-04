@@ -1,3 +1,5 @@
+import { useTheme } from "../../theme";
+import { createTvStyles, useTvTheme } from "../tv/tvTheme";
 import {
   forwardRef,
   useContext,
@@ -11,15 +13,14 @@ import {
   AppState,
   Platform,
   Pressable,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
 import Constants from "expo-constants";
 import { Button } from "../../components/ui";
 import { t } from "../../i18n/core";
-import { colors, styles as appStyles } from "../../theme";
-import { TvButton, TvTextScaleContext, tvColors } from "../tv/TvUi";
+
+import { TvButton, TvTextScaleContext } from "../tv/TvUi";
 import { AppUpdateController } from "./appUpdateController";
 import { appUpdateNative } from "./appUpdateNative";
 import { fetchUpdateManifest } from "./updateIO";
@@ -81,6 +82,9 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     { tv = false, compactTv = false, onVersionPress, onBackModeChange },
     ref,
   ) {
+    const { styles: appStyles, colors } = useTheme();
+    const { tvColors } = useTvTheme();
+    const styles = useStyles();
     const scale = useContext(TvTextScaleContext);
     const [controller] = useState(
       () =>
@@ -409,7 +413,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
   },
 );
 
-const styles = StyleSheet.create({
+const useStyles = createTvStyles(({ tvColors, colors }) => ({
   versionButton: { alignSelf: "flex-start" },
   tvVersionButton: {
     borderRadius: 6,
@@ -456,4 +460,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.line,
   },
   fill: { height: 5, backgroundColor: colors.accent },
-});
+}));

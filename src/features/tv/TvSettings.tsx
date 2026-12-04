@@ -1,3 +1,4 @@
+import { createTvStyles, useTvTheme } from "./tvTheme";
 import {
   forwardRef,
   useContext,
@@ -39,11 +40,11 @@ import {
   TvNotice,
   TvPanelFooter,
   TvTextScaleContext,
-  tvColors,
-  tvFocusOutline,
 } from "./TvUi";
 import { TvSourceManager, type TvSourceManagerHandle } from "./TvSourceManager";
 import type { TvPreferences } from "./tvPreferences";
+import { useThemePreference } from "../settings/ThemeRuntime";
+import { themeLabels, themeOptions } from "../settings/themePreference";
 import {
   UpdatePanel,
   type UpdatePanelBackMode,
@@ -130,7 +131,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     },
     ref,
   ) {
+    const { tvColors } = useTvTheme();
+    const styles = useStyles();
     const scale = useContext(TvTextScaleContext);
+    const { preference: themePreference, savePreference: saveTheme } =
+      useThemePreference();
     const { compact } = useContext(TvLayoutContext);
     const [section, setSection] = useState<Section>("sources");
     const diagnosticsVisible = useDiagnosticAccess();
@@ -153,6 +158,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const [draftUrl, setDraftUrl] = useState("");
     const [original, setOriginal] = useState({ name: "", url: "" });
     const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+    const [themePickerOpen, setThemePickerOpen] = useState(false);
     const [busy, setBusy] = useState("");
     const [committing, setCommitting] = useState(false);
     const [error, setError] = useState("");
@@ -221,6 +227,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       setNotice("");
     };
     const restoreFocus = () => setFocusVersion((value) => value + 1);
+    const closeThemePicker = () => {
+      setThemePickerOpen(false);
+      clearMessage();
+      restoreFocus();
+    };
     const beginInput = (field: "name" | "url") => {
       if (blurFrame.current !== null) cancelAnimationFrame(blurFrame.current);
       blurFrame.current = null;
@@ -341,6 +352,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           setBusy("正在取消…");
           setNotice("已取消，输入内容已保留。");
         }
+        return true;
+      }
+      if (themePickerOpen) {
+        closeThemePicker();
         return true;
       }
       if (confirmation) {
@@ -477,7 +492,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const bodyText = { fontSize: 16 * scale, lineHeight: 24 * scale };
     const smallText = { fontSize: 13 * scale, lineHeight: 20 * scale };
     const panelInset = compact ? 12 : 16;
-    const baseDisabled = !!busy || !!confirmation || managerModal;
+    const dialogOpen = !!confirmation || themePickerOpen;
+    const baseDisabled = !!busy || dialogOpen || managerModal;
     const addingSource = section === "sources" && page === "add";
     const backAction = keyboardVisible
       ? "收起键盘"
@@ -487,7 +503,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           ? "取消更新"
           : undefined;
     const hideBackHint =
-      !!confirmation ||
+      dialogOpen ||
       managerModal ||
       committing ||
       (!!busy && task.current?.controller.signal.aborted) ||
@@ -527,9 +543,9 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               paddingBottom: 0,
             },
           ]}
-          pointerEvents={confirmation ? "none" : "auto"}
+          pointerEvents={dialogOpen ? "none" : "auto"}
           importantForAccessibility={
-            confirmation ? "no-hide-descendants" : "auto"
+            dialogOpen ? "no-hide-descendants" : "auto"
           }
         >
           {!managingSource && (
@@ -619,8 +635,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 {busy ? (
                   <View
                     style={styles.progress}
-                    focusable={!confirmation}
-                    hasTVPreferredFocus={!confirmation}
+                    focusable={!dialogOpen}
+                    hasTVPreferredFocus={!dialogOpen}
                     accessibilityRole="progressbar"
                     accessibilityLabel={
                       !committing && !task.current?.controller.signal.aborted
@@ -634,7 +650,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     </Text>
                   </View>
                 ) : null}
-                {error && !confirmation ? (
+                {error && !dialogOpen ? (
                   <TvNotice error>{error}</TvNotice>
                 ) : null}
                 {notice && !busy ? <TvNotice>{notice}</TvNotice> : null}
@@ -860,13 +876,25 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 {section === "display" ? (
                   <>
                     <TvButton
-                      title="文字大小"
+                      title="界面主题"
                       style={styles.settingRow}
                       preferred={preferenceFocus === "first"}
                       disabled={baseDisabled}
-                      detail={preferences.fontSize === "large" ? "大" : "标准"}
+                      detail={themeLabels[themePreference]}
                       onPress={() => {
                         setPreferenceFocus("first");
+                        clearMessage();
+                        setThemePickerOpen(true);
+                      }}
+                    />
+                    <TvButton
+                      title="文字大小"
+                      style={styles.settingRow}
+                      preferred={preferenceFocus === "second"}
+                      disabled={baseDisabled}
+                      detail={preferences.fontSize === "large" ? "大" : "标准"}
+                      onPress={() => {
+                        setPreferenceFocus("second");
                         savePreference({
                           fontSize:
                             preferences.fontSize === "large"
@@ -878,7 +906,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     <TvButton
                       title="浮框背景"
                       style={styles.settingRow}
-                      preferred={preferenceFocus === "second"}
+                      preferred={preferenceFocus === "third"}
                       disabled={baseDisabled}
                       detail={
                         { light: "浅", medium: "中", dark: "深" }[
@@ -886,7 +914,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         ]
                       }
                       onPress={() => {
-                        setPreferenceFocus("second");
+                        setPreferenceFocus("third");
                         const choices = ["light", "medium", "dark"] as const;
                         savePreference({
                           background:
@@ -985,6 +1013,43 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           <TvPanelFooter action={backAction} hidden={hideBackHint} />
         )}
 
+        {themePickerOpen && (
+          <TvDialog
+            inset
+            title="界面主题"
+            actions={
+              <TvButton
+                title="取消"
+                compactAction
+                disabled={!!busy}
+                onPress={closeThemePicker}
+              />
+            }
+          >
+            {themeOptions.map((value) => (
+              <TvButton
+                key={value}
+                title={themeLabels[value]}
+                active={value === themePreference}
+                preferred={value === themePreference}
+                disabled={!!busy}
+                onPress={() => {
+                  if (value === themePreference) {
+                    closeThemePicker();
+                    return;
+                  }
+                  run("正在保存设置…", async (context) => {
+                    if (!context.commit()) return;
+                    await saveTheme(repository, value);
+                    if (context.current()) closeThemePicker();
+                  });
+                }}
+              />
+            ))}
+            {!!busy && <TvNotice>{busy}</TvNotice>}
+            {!!error && <TvNotice error>{error}</TvNotice>}
+          </TvDialog>
+        )}
         {confirmation ? (
           <TvDialog
             inset
@@ -1059,10 +1124,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
   },
 );
 
-const styles = StyleSheet.create({
+const useStyles = createTvStyles(({ tvColors, tvFocusOutline }) => ({
   otherSources: { marginLeft: 14, gap: 4 },
   root: { flex: 1 },
-  aboutBackground: { backgroundColor: "rgba(11,17,21,0.38)" },
+  aboutBackground: { backgroundColor: tvColors.sidebar },
   sourceManagementBackground: { backgroundColor: tvColors.sidebar },
   layout: { flex: 1, minHeight: 0, flexDirection: "row" },
   compactSidebar: { width: 104, paddingRight: 7 },
@@ -1115,7 +1180,7 @@ const styles = StyleSheet.create({
   },
   text: {
     color: tvColors.text,
-    textShadowColor: "rgba(0,0,0,0.5)",
+    textShadowColor: tvColors.textShadow,
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
   },
@@ -1124,7 +1189,7 @@ const styles = StyleSheet.create({
   aboutGuide: {
     gap: 5,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(234,243,244,0.18)",
+    borderTopColor: tvColors.subtleBorder,
     paddingTop: 12,
   },
   aboutHeading: { fontWeight: "600", marginBottom: 2 },
@@ -1149,7 +1214,7 @@ const styles = StyleSheet.create({
   },
   inputFocused: {
     ...tvFocusOutline,
-    backgroundColor: "rgba(6,14,19,0.5)",
+    backgroundColor: tvColors.selected,
   },
   progress: {
     flexDirection: "row",
@@ -1162,4 +1227,4 @@ const styles = StyleSheet.create({
   compactAddForm: { gap: 5, paddingBottom: 4 },
   compactField: { minHeight: 40, paddingVertical: 4 },
   formActions: { flexShrink: 0, paddingTop: 7 },
-});
+}));

@@ -1,3 +1,4 @@
+import { createThemedStyles, darkColors } from "../../theme";
 import { t } from "../../i18n/core";
 import { logDiagnostic } from "../settings/diagnostics";
 import React, {
@@ -12,13 +13,12 @@ import {
   Alert,
   AppState,
   Pressable,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Network from "expo-network";
-import { colors } from "../../theme";
+
 import type { Channel } from "../../domain/types";
 import { isChannelUnavailable } from "../../domain/channelAvailability";
 import { useAvailabilityNow } from "../../lib/useAvailabilityNow";
@@ -60,6 +60,7 @@ import type { SessionProps } from "./ChannelSession";
 
 /** 计算频道会话渲染前所需的一切：播放控制器及快照、媒体句柄、控件可见性、主要操作（播放、暂停、取消或重试）、换台及共享按钮。 */
 export function useChannelSession(props: SessionProps) {
+  const styles = useStyles(props.fullscreen ? "dark" : undefined);
   const insets = useSafeAreaInsets();
   const { sourcesOpen, onSourcesOpenChange: setSourcesOpen } = props;
   const [controller] = useState(
@@ -536,7 +537,7 @@ export function useChannelSession(props: SessionProps) {
 
 export type SessionView = ReturnType<typeof useChannelSession>;
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors }) => ({
   failureNotice: {
     maxWidth: "100%",
     alignItems: "center",
@@ -546,13 +547,13 @@ const styles = StyleSheet.create({
   failureTitle: {
     fontSize: 16,
     lineHeight: 24,
-    color: colors.text,
+    color: darkColors.text,
     textAlign: "center",
   },
   failureBody: {
     fontSize: 14,
     lineHeight: 20,
-    color: colors.muted,
+    color: darkColors.muted,
     textAlign: "center",
   },
   failureActions: {
@@ -584,4 +585,4 @@ const styles = StyleSheet.create({
   favoriteSolid: { borderRadius: 12, backgroundColor: colors.raised },
   star: { color: colors.muted, fontSize: 20, lineHeight: 24 },
   starOn: { color: colors.warn },
-});
+}));

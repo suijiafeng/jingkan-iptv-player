@@ -4,11 +4,10 @@ import {
   Pressable,
   Text,
   View,
-  StyleSheet,
   ViewStyle,
   type AccessibilityRole,
 } from "react-native";
-import { colors, controls, sizes, styles, type } from "../theme";
+import { createThemedStyles, useTheme, controls, sizes, type } from "../theme";
 export function Button({
   label,
   onPress,
@@ -34,6 +33,8 @@ export function Button({
   /** 紧凑页只收横向留白，带选中状态的筛选项另有较小的字号与高度。 */
   compact?: boolean;
 }) {
+  const { colors } = useTheme();
+  const uiStyles = useUiStyles();
   const filter = compact && selected !== undefined;
   const primary = !secondary && !danger && !filter;
   const selectedFilter = filter && selected === true;
@@ -97,6 +98,7 @@ export function Heading({
   title: string;
   subtitle?: string;
 }) {
+  const { styles } = useTheme();
   return (
     <View style={{ gap: 4, marginBottom: 4 }}>
       <Text accessibilityRole="header" style={styles.title}>
@@ -107,6 +109,7 @@ export function Heading({
   );
 }
 export function Card({ children }: { children: React.ReactNode }) {
+  const { styles } = useTheme();
   return <View style={styles.card}>{children}</View>;
 }
 export function Notice({
@@ -118,6 +121,8 @@ export function Notice({
   body?: string;
   error?: boolean;
 }) {
+  const { styles, colors } = useTheme();
+  const uiStyles = useUiStyles();
   return (
     <View style={[styles.card, uiStyles.notice, error && uiStyles.noticeError]}>
       <Text
@@ -164,6 +169,8 @@ export function BackBar({
   title?: string;
   accessibilityLabel?: string;
 }) {
+  const { colors, styles } = useTheme();
+  const uiStyles = useUiStyles();
   return (
     <View style={uiStyles.backBar}>
       <Pressable
@@ -191,7 +198,7 @@ export function BackBar({
   );
 }
 
-const uiStyles = StyleSheet.create({
+const useUiStyles = createThemedStyles(({ colors }) => ({
   backBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -240,4 +247,4 @@ const uiStyles = StyleSheet.create({
   noticeError: { borderLeftWidth: 3, borderLeftColor: colors.bad },
   noticeTitle: { fontWeight: "500" },
   errorText: { color: colors.bad },
-});
+}));

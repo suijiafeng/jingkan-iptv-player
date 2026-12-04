@@ -6,7 +6,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { colors, controls, styles, type } from "../../theme";
+import { createThemedStyles, useTheme, controls, type } from "../../theme";
 import { Button } from "../../components/ui";
 
 /** 分组卡片上方的说明标题。 */
@@ -18,6 +18,8 @@ export function SettingSection({
   label?: string;
   children: React.ReactNode;
 }) {
+  const { styles } = useTheme();
+  const rowStyles = useRowStyles();
   const rows = React.Children.toArray(children).filter(Boolean);
   return (
     <View style={rowStyles.section}>
@@ -71,6 +73,8 @@ export function SettingRow({
   /** 当前不适用时淡化显示，与禁用的开关一致。 */
   dimmed?: boolean;
 }) {
+  const { styles } = useTheme();
+  const rowStyles = useRowStyles();
   const { width, fontScale } = useWindowDimensions();
   // 控件占据大半行时，仍保持标题和状态可读。
   const stacked = width / Math.max(1, fontScale) < 340;
@@ -179,6 +183,7 @@ export function RowAction({
 }
 
 export function Chevron() {
+  const rowStyles = useRowStyles();
   return (
     <Text accessible={false} style={rowStyles.chevron}>
       ›
@@ -186,7 +191,7 @@ export function Chevron() {
   );
 }
 
-const rowStyles = StyleSheet.create({
+const useRowStyles = createThemedStyles(({ colors }) => ({
   section: { gap: 8 },
   sectionLabel: { paddingHorizontal: 4 },
   card: {
@@ -257,4 +262,4 @@ const rowStyles = StyleSheet.create({
   pill_muted: { color: colors.muted, backgroundColor: colors.raised },
   pill_warn: { color: colors.ink, backgroundColor: colors.warn },
   chevron: { ...type.heading, color: colors.muted, paddingHorizontal: 4 },
-});
+}));

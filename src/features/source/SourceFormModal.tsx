@@ -1,3 +1,4 @@
+import { createThemedStyles, useTheme } from "../../theme";
 import { t } from "../../i18n/core";
 import React, { useMemo } from "react";
 import {
@@ -5,7 +6,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
 import { BackBar, Button, Notice } from "../../components/ui";
-import { colors, styles } from "../../theme";
+
 import type { SourceFormState } from "./form";
 import { ImportPreviewBody } from "./ImportPreview";
 import { sourceDraftChannels } from "./sourceChannelSelection";
@@ -47,6 +47,8 @@ export function SourceFormModal({
   onBack,
   onDismiss,
 }: Props) {
+  const { styles, colors } = useTheme();
+  const formStyles = useFormStyles();
   const preview = form?.preview;
   const canPreview =
     form?.kind === "url" ? Boolean(form.url.trim()) : Boolean(form?.fileName);
@@ -211,7 +213,7 @@ export function SourceFormModal({
   );
 }
 
-const formStyles = StyleSheet.create({
+const useFormStyles = createThemedStyles(({ colors }) => ({
   methods: { gap: 8 },
   method: {
     flex: 1,
@@ -236,4 +238,4 @@ const formStyles = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 16,
   },
-});
+}));

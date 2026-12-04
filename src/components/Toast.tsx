@@ -1,13 +1,7 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
-import {
-  AccessibilityInfo,
-  Animated,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { AccessibilityInfo, Animated, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, type } from "../theme";
+import { createThemedStyles, type } from "../theme";
 
 /** 单条提示在屏幕上的停留时长。 */
 export const TOAST_MS = 3000;
@@ -54,6 +48,7 @@ export const currentToast = () => current?.text ?? null;
 
 /** 在应用根视图的所有内容之上绘制提示，但不覆盖系统对话框或模态页。提示不接收触摸；每条新提示只向读屏用户播报一次。 */
 export function ToastHost() {
+  const toastStyles = useToastStyles();
   const toast = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const insets = useSafeAreaInsets();
   const [opacity] = useState(() => new Animated.Value(0));
@@ -90,7 +85,7 @@ export function ToastHost() {
   );
 }
 
-const toastStyles = StyleSheet.create({
+const useToastStyles = createThemedStyles(({ colors }) => ({
   // 避开状态栏下方 40dp 的角落按钮（返回、画中画），
   // 位于状态栏下方；较长的提示改为换行显示。
   host: { position: "absolute", alignItems: "center", paddingHorizontal: 56 },
@@ -109,4 +104,4 @@ const toastStyles = StyleSheet.create({
     elevation: 6,
   },
   text: { ...type.chip, fontWeight: "400", color: colors.text },
-});
+}));

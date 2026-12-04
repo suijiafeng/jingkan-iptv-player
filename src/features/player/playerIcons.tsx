@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
-import { colors } from "../../theme";
+import { darkColors as colors } from "../../theme";
 
 /**
  * 播放器图形由普通 View 的边框和角落绘制，各设备上的外观一致，

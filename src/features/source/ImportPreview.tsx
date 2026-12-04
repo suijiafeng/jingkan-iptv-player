@@ -18,7 +18,7 @@ import {
   type ImportIssueReason,
   type ParsedChannel,
 } from "../../domain/types";
-import { colors, sizes, styles, type } from "../../theme";
+import { createThemedStyles, useTheme, sizes, type } from "../../theme";
 import type { SourceFormState } from "./form";
 import type { SourceDraftChannel } from "./sourceChannelSelection";
 import { needsLanguageLookup } from "./iptvOrgLanguages";
@@ -49,6 +49,8 @@ export function ImportPreviewBody({
   onSave: () => void;
   onBack: () => void;
 }) {
+  const { styles, colors } = useTheme();
+  const previewStyles = usePreviewStyles();
   const { fontScale } = useWindowDimensions();
   const rowHeight = channelRowHeight(fontScale);
   const [skippedOpen, setSkippedOpen] = useState(false);
@@ -195,6 +197,8 @@ function PreviewRow({
   routeCount: number;
   height: number;
 }) {
+  const { styles } = useTheme();
+  const previewStyles = usePreviewStyles();
   return (
     <View style={[previewStyles.row, { height }]}>
       <View style={previewStyles.titleLine}>
@@ -217,7 +221,7 @@ function PreviewRow({
   );
 }
 
-const previewStyles = StyleSheet.create({
+const usePreviewStyles = createThemedStyles(({ colors }) => ({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
   header: { gap: 8, paddingBottom: 12 },
@@ -262,4 +266,4 @@ const previewStyles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   footerButton: { flex: 1 },
-});
+}));

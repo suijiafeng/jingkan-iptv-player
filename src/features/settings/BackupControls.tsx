@@ -1,3 +1,4 @@
+import { useTheme } from "../../theme";
 import { t } from "../../i18n/core";
 import React, { useRef, useState } from "react";
 import { Platform, Text } from "react-native";
@@ -9,7 +10,6 @@ import { BackupError, MAX_BACKUP_BYTES, parseBackup } from "../../data/backup";
 import { confirm } from "../common/confirm";
 import { Chevron, SettingRow } from "./SettingRows";
 import { SettingIcon } from "./SettingIcon";
-import { styles } from "../../theme";
 
 export function BackupControls({
   repo,
@@ -22,6 +22,7 @@ export function BackupControls({
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const { styles } = useTheme();
   const running = useRef(false);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");

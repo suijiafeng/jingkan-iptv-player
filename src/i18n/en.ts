@@ -693,6 +693,11 @@ export const en = {
   昨天: "Yesterday",
   "{value0} 天前": "{value0} days ago",
   界面语言: "App language",
+  界面主题: "App theme",
+  外观与语言: "Appearance and language",
+  浅色: "Light",
+  深色: "Dark",
+  "主题设置未保存，请重试": "Couldn't save the theme. Try again.",
   跟随系统: "Follow system",
   "语言设置未保存，请重试":
     "Language preference was not saved. Please try again.",

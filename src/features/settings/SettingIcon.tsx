@@ -1,12 +1,14 @@
+import { useTheme } from "../../theme";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { colors } from "../../theme";
+
 import { PictureInPictureIcon } from "../player/playerIcons";
 
 type SettingIconName =
   | "sources"
   | "diagnostics"
   | "language"
+  | "theme"
   | "network"
   | "artwork"
   | "floating"
@@ -18,15 +20,25 @@ type SettingIconName =
 /** 设置菜单的装饰图标：沿用原生 View 线条，不依赖图标字体。 */
 export function SettingIcon({
   name,
-  color = colors.muted,
+  color,
 }: {
   name: SettingIconName;
   color?: string;
 }) {
+  const { colors } = useTheme();
+  color ??= colors.muted;
   const line = { borderColor: color };
   const fill = { backgroundColor: color };
   let shape: React.ReactNode;
   switch (name) {
+    case "theme":
+      shape = (
+        <>
+          <View style={[iconStyles.themeRing, line]} />
+          <View style={[iconStyles.themeHalf, fill]} />
+        </>
+      );
+      break;
     case "language":
       shape = (
         <>
@@ -136,6 +148,16 @@ export function SettingIcon({
 }
 
 const iconStyles = StyleSheet.create({
+  themeRing: { width: 15, height: 15, borderRadius: 8, borderWidth: 1.5 },
+  themeHalf: {
+    position: "absolute",
+    left: 10,
+    top: 4,
+    width: 6,
+    height: 12,
+    borderTopRightRadius: 6,
+    borderBottomRightRadius: 6,
+  },
   languageGlyph: {
     position: "absolute",
     fontSize: 11,

@@ -1,9 +1,9 @@
+import { createThemedStyles, useTheme } from "../../theme";
 import { useLanguage } from "../../i18n/react";
 import React, { useMemo, useRef, useState, type RefObject } from "react";
 import {
   Animated,
   FlatList,
-  StyleSheet,
   View,
   useWindowDimensions,
   type NativeScrollEvent,
@@ -17,7 +17,7 @@ import {
   channelRowHeight,
   channelRowLayout,
 } from "../../components/ChannelRow";
-import { colors, styles as theme } from "../../theme";
+
 import {
   ChannelFilterBar,
   ChannelListEmpty,
@@ -104,6 +104,8 @@ export function ChannelListPage({
   /** 底部留白，防止最后几行被停靠播放器遮挡。 */
   reserveMiniBar: boolean;
 }) {
+  const { styles: theme } = useTheme();
+  const pageStyles = usePageStyles();
   const { locale } = useLanguage();
   // 频道行会随字体缩放而增高；参见 channelRowHeight。
   const { fontScale } = useWindowDimensions();
@@ -252,7 +254,7 @@ export function ChannelListPage({
   );
 }
 
-const pageStyles = StyleSheet.create({
+const usePageStyles = createThemedStyles(({ colors }) => ({
   clip: { flex: 1, overflow: "hidden" },
   headerOverlay: {
     position: "absolute",
@@ -263,4 +265,4 @@ const pageStyles = StyleSheet.create({
     paddingHorizontal: 20,
     backgroundColor: colors.bg,
   },
-});
+}));

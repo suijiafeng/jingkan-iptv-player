@@ -1,7 +1,13 @@
+import { createContext, useContext } from "react";
 import { StyleSheet, type TextStyle } from "react-native";
-export const colors = {
+
+export type ThemeMode = "dark" | "light";
+export const ThemeModeContext = createContext<ThemeMode>("dark");
+
+export const darkColors = {
   bg: "#0B1115",
   surface: "#131D23",
+  panelOverlay: "#0B1115F5",
   raised: "#1C2A31",
   text: "#F1F5F5",
   muted: "#A6B6BD",
@@ -14,6 +20,22 @@ export const colors = {
   line: "#293B43",
   warn: "#F3C58B",
   bad: "#FFB4AC",
+};
+
+const lightColors: typeof darkColors = {
+  bg: "#F4F6F6",
+  surface: "#FFFFFF",
+  panelOverlay: "#F4F6F6F5",
+  raised: "#E9EEEE",
+  text: "#18282A",
+  muted: "#4C6265",
+  mutedFaint: "#4C6265B3",
+  accent: "#00695C",
+  accentSoft: "#00695C17",
+  ink: "#FFFFFF",
+  line: "#CEDAD9",
+  warn: "#855015",
+  bad: "#A42624",
 };
 export const controls = { radius: 10, pressedOpacity: 0.7 };
 /** 以 16 号正文为基准；频道页与播放器面板共享字号和行高，文字继续跟随系统字体缩放。 */
@@ -50,34 +72,63 @@ export const sizes = {
   /** 频道行的最小高度；实际高度还会根据文字行高和系统字体缩放增加。 */
   row: 56,
 };
-export const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, gap: 16, paddingBottom: 32 },
-  title: { ...type.title, color: colors.text },
-  heading: { ...type.heading, color: colors.text },
-  body: { ...type.body, color: colors.text },
-  muted: { ...type.muted, color: colors.muted },
-  caption: { ...type.caption, color: colors.muted },
-  fieldGroup: { gap: 4 },
-  fieldLabel: { ...type.muted, color: colors.text },
-  row: { flexDirection: "row", alignItems: "center", gap: 12 },
-  input: {
-    minHeight: sizes.field,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: controls.radius,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.raised,
-    color: colors.text,
-    ...type.body,
+const sharedStyles = (colors: typeof darkColors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.bg },
+    content: { padding: 20, gap: 16, paddingBottom: 32 },
+    title: { ...type.title, color: colors.text },
+    heading: { ...type.heading, color: colors.text },
+    body: { ...type.body, color: colors.text },
+    muted: { ...type.muted, color: colors.muted },
+    caption: { ...type.caption, color: colors.muted },
+    fieldGroup: { gap: 4 },
+    fieldLabel: { ...type.muted, color: colors.text },
+    row: { flexDirection: "row", alignItems: "center", gap: 12 },
+    input: {
+      minHeight: sizes.field,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: controls.radius,
+      borderWidth: 1,
+      borderColor: colors.line,
+      backgroundColor: colors.raised,
+      color: colors.text,
+      ...type.body,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.line,
+      padding: 16,
+      gap: 12,
+    },
+  });
+
+const themes = {
+  dark: { mode: "dark", colors: darkColors, styles: sharedStyles(darkColors) },
+  light: {
+    mode: "light",
+    colors: lightColors,
+    styles: sharedStyles(lightColors),
   },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 16,
-    gap: 12,
-  },
-});
+} as const;
+
+export type Theme = (typeof themes)[ThemeMode];
+export type NativeStyles = Parameters<typeof StyleSheet.create>[0];
+
+export function useTheme(override?: ThemeMode): Theme {
+  const mode = useContext(ThemeModeContext);
+  return themes[override ?? mode];
+}
+
+export function createThemedStyles<T extends NativeStyles>(
+  create: (theme: Theme) => T,
+) {
+  const dark = StyleSheet.create(create(themes.dark));
+  const light = StyleSheet.create(create(themes.light));
+  return function useThemedStyles(override?: ThemeMode) {
+    const { mode } = useTheme(override);
+    return mode === "light" ? light : dark;
+  };
+}

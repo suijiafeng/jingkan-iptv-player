@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { channelArtworkUrl } from "../domain/channelArtwork";
 import { channelMonogram } from "../domain/channelLabels";
-import { colors, sizes, styles } from "../theme";
+import { createThemedStyles, useTheme, sizes } from "../theme";
 
 export interface ChannelLogoProps {
   uri: string | null | undefined;
@@ -19,6 +19,7 @@ export function ChannelLogo({
   size = sizes.logo,
   showLoadingPlaceholder = false,
 }: ChannelLogoProps) {
+  const logoStyles = useLogoStyles();
   const safeUri = enabled ? channelArtworkUrl(uri) : null;
   return (
     <View
@@ -42,6 +43,8 @@ export function ChannelLogo({
 }
 
 function Monogram({ title }: { title: string }) {
+  const { styles } = useTheme();
+  const logoStyles = useLogoStyles();
   const mark = channelMonogram(title);
   return (
     <Text
@@ -70,6 +73,7 @@ function RemoteLogo({
   size: number;
   showLoadingPlaceholder: boolean;
 }) {
+  const logoStyles = useLogoStyles();
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const loading = showLoadingPlaceholder && !loaded;
@@ -102,7 +106,7 @@ function RemoteLogo({
   );
 }
 
-const logoStyles = StyleSheet.create({
+const useLogoStyles = createThemedStyles(({ colors }) => ({
   monogram: { color: colors.muted },
   // “15”“5+”“CG”：40dp 标识内必须容纳两到三个字符。
   monogramWide: { fontSize: 14 },
@@ -114,4 +118,4 @@ const logoStyles = StyleSheet.create({
     justifyContent: "center",
     overflow: "hidden",
   },
-});
+}));

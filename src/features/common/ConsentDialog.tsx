@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { Button } from "../../components/ui";
-import { colors, sizes, styles, type } from "../../theme";
+import { createThemedStyles, useTheme, sizes, type } from "../../theme";
 
 export interface ConsentAction<Value extends string = string> {
   label: string;
@@ -39,6 +39,8 @@ export function ConsentDialog({
   request: ConsentRequest;
   onAnswer: (value: string) => void;
 }) {
+  const { styles } = useTheme();
+  const dialogStyles = useDialogStyles();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const answer = (value: string) => {
     setDetailsOpen(false);
@@ -179,7 +181,7 @@ export function ConsentHost({ layer }: { layer?: object }) {
   );
 }
 
-const dialogStyles = StyleSheet.create({
+const useDialogStyles = createThemedStyles(({ colors }) => ({
   scrim: {
     flex: 1,
     padding: 24,
@@ -222,4 +224,4 @@ const dialogStyles = StyleSheet.create({
     borderTopColor: colors.line,
     paddingTop: 12,
   },
-});
+}));

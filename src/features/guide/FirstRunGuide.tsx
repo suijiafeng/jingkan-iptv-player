@@ -1,11 +1,11 @@
 import { t } from "../../i18n/core";
 import React from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
 import { Button } from "../../components/ui";
 import type { SourceKind } from "../../domain/types";
-import { colors, sizes, styles } from "../../theme";
+import { createThemedStyles, useTheme, sizes } from "../../theme";
 
 /** 引导的结束方式：开始添加第一份节目单，或者稍后再添加。 */
 export type GuideExit = SourceKind | null;
@@ -18,6 +18,8 @@ export function FirstRunGuide({
   visible: boolean;
   onFinish: (exit: GuideExit) => void;
 }) {
+  const { styles } = useTheme();
+  const guideStyles = useGuideStyles();
   return (
     <ScreenModal
       sheet={false}
@@ -71,7 +73,7 @@ export function FirstRunGuide({
   );
 }
 
-const guideStyles = StyleSheet.create({
+const useGuideStyles = createThemedStyles(({ styles, colors }) => ({
   topBar: {
     flexDirection: "row",
     justifyContent: "flex-end",
@@ -92,4 +94,4 @@ const guideStyles = StyleSheet.create({
   title: { ...styles.title, fontSize: 28, lineHeight: 36 },
   body: { ...styles.body, color: colors.muted },
   actions: { marginTop: 16, gap: 8, marginBottom: 8 },
-});
+}));

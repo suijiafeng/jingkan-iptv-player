@@ -1,3 +1,4 @@
+import { createTvStyles, useTvTheme } from "./tvTheme";
 import {
   useCallback,
   useContext,
@@ -24,11 +25,9 @@ import {
   TvLayoutContext,
   TvPanelFooter,
   TvTextScaleContext,
-  tvColors,
-  tvFocusSurface,
 } from "./TvUi";
 import { visibleTvChannels } from "./tvChannelOrder";
-import { tvPanelBackground, type TvPreferences } from "./tvPreferences";
+import { type TvPreferences } from "./tvPreferences";
 
 import {
   channelsInCategory,
@@ -79,6 +78,8 @@ export function TvChannelChooser({
   onSearch,
   onActivity,
 }: Props) {
+  const { tvPanelBackground } = useTvTheme();
+  const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
   const { compact } = useContext(TvLayoutContext);
   const categoryRows = useMemo(
@@ -356,6 +357,7 @@ function ChannelRow({
   onPress: () => void;
   onLongPress: () => void;
 }) {
+  const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
   const status = unavailable ? "，暂不可用" : playing ? "，正在播放" : "";
   return (
@@ -435,7 +437,7 @@ function ChannelRow({
     </Pressable>
   );
 }
-const styles = StyleSheet.create({
+const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   panel: { flex: 1 },
   headerIdentity: { gap: 4 },
   brand: { color: tvColors.secondary, fontWeight: "500" },
@@ -497,7 +499,7 @@ const styles = StyleSheet.create({
   channelName: {
     color: tvColors.text,
     fontWeight: "500",
-    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowColor: tvColors.textShadow,
     textShadowRadius: 2,
     textShadowOffset: { width: 0, height: 1 },
   },
@@ -506,4 +508,4 @@ const styles = StyleSheet.create({
   badge: { color: tvColors.accent, fontSize: 12 },
   empty: { flex: 1, justifyContent: "center", alignItems: "center", gap: 10 },
   emptyTitle: { color: tvColors.text, textAlign: "center" },
-});
+}));

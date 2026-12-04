@@ -9,7 +9,7 @@ import {
   type StyleProp,
   type TextStyle,
 } from "react-native";
-import { colors, controls, type } from "../../theme";
+import { darkColors as colors, controls, type, useTheme } from "../../theme";
 import { LIVE_EDGE_MARGIN_S, type MediaHandle } from "./mediaHandle";
 
 /** 每 DOTS_CYCLE_MS 循环一次 ""、"."、".."、"..."。 */
@@ -88,6 +88,7 @@ export function OverlayButton({
   selected?: boolean;
   testID?: string;
 }) {
+  const { colors: themeColors } = useTheme();
   const iconOnly = variant === "quiet" || variant === "ring";
   return (
     <Pressable
@@ -105,7 +106,7 @@ export function OverlayButton({
         variant === "quiet" && styles.overlayButtonQuiet,
         variant === "ring" && styles.overlayButtonRing,
         variant === "ring" && compact && styles.overlayButtonRingCompact,
-        variant === "solid" && styles.overlayButtonSolid,
+        variant === "solid" && { backgroundColor: themeColors.raised },
         pressed && styles.pressed,
         pressed && variant === "quiet" && styles.overlayButtonQuietPressed,
         disabled && styles.overlayButtonDisabled,
@@ -116,6 +117,7 @@ export function OverlayButton({
         <Text
           style={[
             styles.overlayButtonText,
+            variant === "solid" && { color: themeColors.text },
             variant === "ring" && styles.overlayButtonRingText,
             variant === "ring" &&
               compact &&
@@ -157,6 +159,7 @@ export function SourceChip({
   accessibilityLabel: string;
   onPress: () => void;
 }) {
+  const { colors: chipColors } = useTheme(solid ? undefined : "dark");
   if (count < 1) return null;
   const positionText = quality
     ? ` · ${position}/${count}`
@@ -170,16 +173,23 @@ export function SourceChip({
       hitSlop={6}
       style={({ pressed }) => [
         styles.chip,
-        solid && styles.chipSolid,
+        solid && { backgroundColor: chipColors.raised },
         pressed && styles.pressed,
         disabled && styles.chipDisabled,
       ]}
       onPress={onPress}
     >
-      <Text style={styles.chipText} numberOfLines={1}>
+      <Text
+        style={[styles.chipText, { color: chipColors.text }]}
+        numberOfLines={1}
+      >
         {/* 明确标签按钮将打开的内容：当前频道的来源列表。 */}
-        <Text style={styles.chipLead}>{t("线路：")}</Text>
-        {quality ? <Text style={styles.chipQuality}>{quality}</Text> : null}
+        <Text style={{ color: chipColors.muted }}>{t("线路：")}</Text>
+        {quality ? (
+          <Text style={[styles.chipQuality, { color: chipColors.accent }]}>
+            {quality}
+          </Text>
+        ) : null}
         {positionText}
       </Text>
     </Pressable>
@@ -434,11 +444,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF1F",
     flexShrink: 1,
   },
-  chipSolid: { backgroundColor: colors.raised },
   chipDisabled: { opacity: 0.7 },
-  chipText: { ...type.muted, color: colors.text },
-  chipLead: { color: colors.muted },
-  chipQuality: { color: colors.accent, fontWeight: "600" },
+  chipText: type.muted,
+  chipQuality: { fontWeight: "600" },
   shade: { position: "absolute", left: 0, right: 0 },
   shadeTop: {
     top: 0,
@@ -451,7 +459,6 @@ const styles = StyleSheet.create({
       "linear-gradient(to top, rgba(4, 8, 10, 0.55), rgba(4, 8, 10, 0))",
   },
   overlayButtonDisabled: { opacity: 0.4 },
-  overlayButtonSolid: { backgroundColor: colors.raised },
   overlayButtonText: {
     ...type.chip,
     color: colors.text,

@@ -1,7 +1,7 @@
 import { t } from "../../i18n/core";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors, controls, type } from "../../theme";
+import { Pressable, Text, View } from "react-native";
+import { createThemedStyles, controls, type } from "../../theme";
 import type { Channel } from "../../domain/types";
 import { streamQualityLabel } from "./streamQuality";
 import { displayStreamAddress } from "../../domain/url";
@@ -20,6 +20,7 @@ export function SourceList({
   observedQualities: ReadonlyMap<string, string>;
   onSelect: (source: Channel) => void;
 }) {
+  const styles = useStyles();
   const now = useAvailabilityNow(sources, false);
   // 只有一份节目单时，每行重复来源名称没有意义。
   const manySources =
@@ -90,7 +91,7 @@ export function SourceList({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors }) => ({
   accent: { color: colors.accent },
   pressed: { opacity: controls.pressedOpacity },
   sourceList: { gap: 4 },
@@ -122,4 +123,4 @@ const styles = StyleSheet.create({
   qualityLabel: { ...type.caption, color: colors.muted, fontWeight: "600" },
   sourceAddress: { ...type.caption, color: colors.muted },
   sourceWarning: { ...type.caption, color: colors.warn },
-});
+}));

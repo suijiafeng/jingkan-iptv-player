@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { colors } from "../../theme";
+import { darkColors as colors } from "../../theme";
 import { channelTitle, displayGroups } from "../../domain/channelLabels";
 import { NativeAttempt } from "./NativeAttempt";
 import { FullscreenBars } from "./FullscreenBars";
@@ -20,7 +20,7 @@ import { type PlayerScreenProps } from "./playerShared";
 import { useEdgeAdjust } from "./edgeAdjust";
 import { useChannelSession } from "./useChannelSession";
 import type { FailoverView } from "./useSourceFailover";
-import { sessionStyles } from "./channelSessionStyles";
+import { useSessionStyles } from "./channelSessionStyles";
 import { shouldCloseWhenReturning } from "./playbackController";
 
 /** 长按后，频道名称在停靠画面上保留的时长。 */
@@ -56,6 +56,7 @@ export interface SessionProps extends PlayerScreenProps {
 
 /** 单频道播放会话：持有控制器和原生播放尝试，并在竖屏、全屏和停靠布局中绘制画面及覆盖控件。 */
 export function ChannelSession(props: SessionProps) {
+  const sessionStyles = useSessionStyles();
   const view = useChannelSession(props);
   // 提前根据窗口计算竖屏画面的尺寸，使页面
   // 原生播放器尚在创建或尚未开始播放时，页面也不会
@@ -332,6 +333,7 @@ export function ChannelSession(props: SessionProps) {
               props.onEnableBackgroundPlayback && (
                 <OverlayButton
                   label={t("锁屏继续听")}
+                  variant="solid"
                   onPress={props.onRequestBackgroundPlayback}
                 />
               )}

@@ -1,3 +1,4 @@
+import { createTvStyles } from "./tvTheme";
 import { useContext } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { qualityName } from "../../domain/channelSources";
@@ -7,10 +8,10 @@ import {
   TvDialog,
   TvLayoutContext,
   TvTextScaleContext,
-  tvColors,
 } from "./TvUi";
 
 export function TvStartScreen({ onAdd }: { onAdd: () => void }) {
+  const styles = useStyles();
   const { x, y, compact, availableWidth } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
   const showArt = availableWidth >= 560;
@@ -89,6 +90,7 @@ export function TvPlaybackFailure({
   onChoose: () => void;
   onSwitchRoute?: () => void;
 }) {
+  const styles = useStyles();
   const { x, y, compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
   return (
@@ -149,6 +151,7 @@ export function TvRoutePicker({
   onSelect: (route: Channel) => void;
   onCancel: () => void;
 }) {
+  const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
   return (
     <TvDialog
@@ -178,7 +181,7 @@ export function TvRoutePicker({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createTvStyles(({ tvColors }) => ({
   routeList: { gap: 5 },
   routeButton: { backgroundColor: tvColors.sidebar },
   screen: {
@@ -204,7 +207,7 @@ const styles = StyleSheet.create({
     aspectRatio: 1.65,
     padding: 8,
     borderRadius: 12,
-    borderColor: "#48687e",
+    borderColor: tvColors.border,
     borderWidth: 1,
     backgroundColor: tvColors.sidebar,
   },
@@ -212,7 +215,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     borderRadius: 5,
-    backgroundColor: "#0c1622",
+    backgroundColor: tvColors.background,
   },
   displaySidebar: {
     width: "28%",
@@ -234,11 +237,11 @@ const styles = StyleSheet.create({
   },
   currentChannel: { backgroundColor: tvColors.selected },
   signal: { width: 5, height: 5, backgroundColor: tvColors.accent },
-  shortLine: { width: "62%", height: 2, backgroundColor: "#3d5b6c" },
-  longLine: { width: "81%", height: 2, backgroundColor: "#476475" },
+  shortLine: { width: "62%", height: 2, backgroundColor: tvColors.border },
+  longLine: { width: "81%", height: 2, backgroundColor: tvColors.border },
   currentLine: { width: "53%", height: 2, backgroundColor: tvColors.accent },
   stem: { width: "10%", height: 11, backgroundColor: tvColors.border },
-  stand: { width: "31%", height: 2, backgroundColor: "#48687e" },
+  stand: { width: "31%", height: 2, backgroundColor: tvColors.border },
   failureScreen: {
     ...StyleSheet.absoluteFill,
     justifyContent: "center",
@@ -256,4 +259,4 @@ const styles = StyleSheet.create({
     borderTopColor: tvColors.subtleBorder,
     paddingTop: 16,
   },
-});
+}));

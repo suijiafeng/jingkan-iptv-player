@@ -1,3 +1,4 @@
+import { createTvStyles, useTvTheme } from "./tvTheme";
 import {
   forwardRef,
   useContext,
@@ -12,7 +13,6 @@ import {
   FlatList,
   Keyboard,
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   TVFocusGuideView,
@@ -34,9 +34,6 @@ import {
   TvLayoutContext,
   TvPanelFooter,
   TvTextScaleContext,
-  tvColors,
-  tvFocusOutline,
-  tvFocusSurface,
 } from "./TvUi";
 
 interface Props {
@@ -75,6 +72,8 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
     },
     ref,
   ) {
+    const { tvColors } = useTvTheme();
+    const styles = useStyles();
     const scale = useContext(TvTextScaleContext);
     const { compact } = useContext(TvLayoutContext);
     const [scope, setScope] = useState<TvLanguageScope>(initialScope);
@@ -396,6 +395,7 @@ function SearchRow({
   onPlay: () => void;
   onFavorite: () => void;
 }) {
+  const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
   const longPressed = useRef(false);
   const stateLabel = [
@@ -498,83 +498,89 @@ function SearchRow({
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, minWidth: 0 },
-  content: {
-    flex: 1,
-    minHeight: 0,
-    paddingTop: 18,
-    paddingHorizontal: 18,
-    gap: 12,
-  },
-  compactContent: { paddingTop: 10, paddingHorizontal: 10, gap: 5 },
-  heading: { gap: 4 },
-  brand: { color: tvColors.secondary, fontWeight: "500" },
-  title: { color: tvColors.text, fontWeight: "600" },
-  scopeRow: { flexDirection: "row", gap: 8 },
-  scopeButton: { alignSelf: "flex-start", minWidth: 112 },
-  compactScopeButton: { minHeight: 34, paddingVertical: 3 },
-  inputRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  input: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 46,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    color: tvColors.text,
-    borderRadius: 6,
-    borderWidth: 1,
-    backgroundColor: tvColors.background,
-  },
-  inputFocused: tvFocusOutline,
-  inputButton: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 46,
-    borderWidth: 1,
-    borderColor: tvColors.border,
-    borderRadius: 6,
-  },
-  clearButton: {
-    minWidth: 0,
-    minHeight: 46,
-    flexShrink: 0,
-    alignSelf: "center",
-  },
-  compactInput: { minHeight: 40, paddingVertical: 4 },
-  compactInputButton: { minHeight: 40, paddingVertical: 4 },
-  summary: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  summaryHint: { color: tvColors.secondary, textAlign: "right", flexShrink: 1 },
-  viewport: { flex: 1, minWidth: 0, minHeight: 0 },
-  results: { flex: 1, minWidth: 0 },
-  empty: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 6,
-  },
-  emptyTitle: { color: tvColors.text, textAlign: "center" },
-  emptyHint: { color: tvColors.secondary, textAlign: "center" },
-  row: { justifyContent: "center", paddingHorizontal: 8, borderRadius: 8 },
-  rowContent: { flexDirection: "row", alignItems: "center", gap: 10 },
-  labels: { flex: 1, minWidth: 0 },
-  channelName: {
-    color: tvColors.text,
-    fontWeight: "500",
-    textShadowColor: "rgba(0,0,0,0.5)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  secondary: { color: tvColors.secondary },
-  focused: tvFocusSurface,
-  focusedText: { color: tvColors.ink, textShadowRadius: 0 },
-  favorite: { color: tvColors.accent, fontSize: 13 },
-  unavailable: { color: tvColors.warning },
-  playing: { color: tvColors.accent, flexShrink: 0 },
-});
+const useStyles = createTvStyles(
+  ({ tvColors, tvFocusOutline, tvFocusSurface }) => ({
+    root: { flex: 1, minWidth: 0 },
+    content: {
+      flex: 1,
+      minHeight: 0,
+      paddingTop: 18,
+      paddingHorizontal: 18,
+      gap: 12,
+    },
+    compactContent: { paddingTop: 10, paddingHorizontal: 10, gap: 5 },
+    heading: { gap: 4 },
+    brand: { color: tvColors.secondary, fontWeight: "500" },
+    title: { color: tvColors.text, fontWeight: "600" },
+    scopeRow: { flexDirection: "row", gap: 8 },
+    scopeButton: { alignSelf: "flex-start", minWidth: 112 },
+    compactScopeButton: { minHeight: 34, paddingVertical: 3 },
+    inputRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+    input: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: 46,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      color: tvColors.text,
+      borderRadius: 6,
+      borderWidth: 1,
+      backgroundColor: tvColors.background,
+    },
+    inputFocused: tvFocusOutline,
+    inputButton: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: 46,
+      borderWidth: 1,
+      borderColor: tvColors.border,
+      borderRadius: 6,
+    },
+    clearButton: {
+      minWidth: 0,
+      minHeight: 46,
+      flexShrink: 0,
+      alignSelf: "center",
+    },
+    compactInput: { minHeight: 40, paddingVertical: 4 },
+    compactInputButton: { minHeight: 40, paddingVertical: 4 },
+    summary: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    summaryHint: {
+      color: tvColors.secondary,
+      textAlign: "right",
+      flexShrink: 1,
+    },
+    viewport: { flex: 1, minWidth: 0, minHeight: 0 },
+    results: { flex: 1, minWidth: 0 },
+    empty: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      gap: 9,
+      paddingHorizontal: 6,
+    },
+    emptyTitle: { color: tvColors.text, textAlign: "center" },
+    emptyHint: { color: tvColors.secondary, textAlign: "center" },
+    row: { justifyContent: "center", paddingHorizontal: 8, borderRadius: 8 },
+    rowContent: { flexDirection: "row", alignItems: "center", gap: 10 },
+    labels: { flex: 1, minWidth: 0 },
+    channelName: {
+      color: tvColors.text,
+      fontWeight: "500",
+      textShadowColor: tvColors.textShadow,
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 2,
+    },
+    secondary: { color: tvColors.secondary },
+    focused: tvFocusSurface,
+    focusedText: { color: tvColors.ink, textShadowRadius: 0 },
+    favorite: { color: tvColors.accent, fontSize: 13 },
+    unavailable: { color: tvColors.warning },
+    playing: { color: tvColors.accent, flexShrink: 0 },
+  }),
+);

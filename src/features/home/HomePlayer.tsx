@@ -1,8 +1,9 @@
+import { createThemedStyles } from "../../theme";
 import React from "react";
-import { Animated, StyleSheet } from "react-native";
+import { Animated } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Channel } from "../../domain/types";
-import { colors } from "../../theme";
+
 import { PlayerScreen } from "../player/PlayerScreen";
 import type { ChannelSheetProps } from "../player/playerShared";
 import type { AppSettings } from "./useAppSettings";
@@ -40,6 +41,7 @@ export function HomePlayer({
   onRouteResult: (channel: Channel, playable: boolean) => void;
   onAvailability: (channel: Channel, ok: boolean) => void;
 }) {
+  const playerStyles = usePlayerStyles();
   const { playerMini } = playback;
   // 应用的安全区视图在底部有内边距，而绝对定位子元素会
   // 绝对定位子元素从内边距边缘开始放置，因此窗口也必须避开该安全区。
@@ -108,7 +110,7 @@ export function HomePlayer({
   );
 }
 
-const playerStyles = StyleSheet.create({
+const usePlayerStyles = createThemedStyles(({ colors }) => ({
   playerOverlay: {
     position: "absolute",
     top: 0,
@@ -128,4 +130,4 @@ const playerStyles = StyleSheet.create({
     // 使用 elevation，让 Android 上的小窗显示在列表行之上。
     elevation: 8,
   },
-});
+}));

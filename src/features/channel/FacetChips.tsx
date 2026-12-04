@@ -1,7 +1,7 @@
 import { t } from "../../i18n/core";
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { colors, controls, sizes } from "../../theme";
+import { Pressable, View } from "react-native";
+import { createThemedStyles, controls, sizes } from "../../theme";
 
 /** 在搜索行末放一个图标，替代常驻的“国家/地区 全部 ▾ 语言 全部 ▾”一整行；只有用户需要时才展开菜单。 */
 export function FacetToggle({
@@ -14,6 +14,7 @@ export function FacetToggle({
   active: boolean;
   onPress: () => void;
 }) {
+  const chipStyles = useChipStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -45,7 +46,7 @@ export function FacetToggle({
   );
 }
 
-const chipStyles = StyleSheet.create({
+const useChipStyles = createThemedStyles(({ colors }) => ({
   toggle: {
     width: sizes.field,
     height: sizes.field,
@@ -68,4 +69,4 @@ const chipStyles = StyleSheet.create({
     borderRadius: 2.5,
     backgroundColor: colors.accent,
   },
-});
+}));

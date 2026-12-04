@@ -1,6 +1,6 @@
 import { t } from "../../i18n/core";
 import React, { type ReactNode, useState, useMemo } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
 import { BackBar, ErrorNotice } from "../../components/ui";
@@ -9,7 +9,7 @@ import {
   subscriptionUrlKey,
 } from "../../domain/sourceSubscriptions";
 import type { Source, SourceKind } from "../../domain/types";
-import { colors, styles, type } from "../../theme";
+import { createThemedStyles, useTheme, type } from "../../theme";
 import { Chevron, SettingRow, SettingSection } from "../settings/SettingRows";
 import { sourceChoiceLabels } from "./sourceChoiceLabels";
 import { SourceCard } from "./SourceCard";
@@ -35,6 +35,8 @@ interface ManagerProps {
  * 随后每个来源各占一张卡片。
  */
 export function SourceManagerModal(props: ManagerProps) {
+  const { styles } = useTheme();
+  const managerStyles = useManagerStyles();
   const { sources } = props;
   const [groupOrder, setGroupOrder] = useState<ReadonlyMap<string, number>>();
   const subscriptions = useMemo(
@@ -140,7 +142,7 @@ export function SourceManagerModal(props: ManagerProps) {
   );
 }
 
-const managerStyles = StyleSheet.create({
+const useManagerStyles = createThemedStyles(({ colors }) => ({
   content: { gap: 16 },
   list: { gap: 10 },
   group: { gap: 2 },
@@ -164,4 +166,4 @@ const managerStyles = StyleSheet.create({
     backgroundColor: colors.raised,
   },
   emptyMarkText: { ...type.title, color: colors.accent },
-});
+}));

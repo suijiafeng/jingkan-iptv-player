@@ -7,7 +7,6 @@ import {
   ScrollView,
   Text,
   TextInput,
-  StyleSheet,
   View,
 } from "react-native";
 import { Button, Heading, Notice } from "../../components/ui";
@@ -20,7 +19,13 @@ import type {
   FacetKind,
 } from "../../domain/channelFacets";
 import type { Source } from "../../domain/types";
-import { colors, controls, sizes, styles, type } from "../../theme";
+import {
+  createThemedStyles,
+  useTheme,
+  controls,
+  sizes,
+  type,
+} from "../../theme";
 
 export type Tab = "all" | "favorites" | "recent" | "settings";
 export type ListTab = Exclude<Tab, "settings">;
@@ -45,6 +50,7 @@ export interface HeaderProps {
 
 /** 标题随列表滚走，下面的筛选栏固定在顶部。 */
 export function ChannelListTitle(props: HeaderProps) {
+  const partStyles = usePartStyles();
   const { tab } = props;
   return (
     <View style={partStyles.topRow}>
@@ -67,6 +73,8 @@ export function ChannelListTitle(props: HeaderProps) {
 export function ChannelSearchInput(
   props: Pick<HeaderProps, "search" | "onSearchChange" | "onClearSearch">,
 ) {
+  const { colors } = useTheme();
+  const partStyles = usePartStyles();
   return (
     <View style={[partStyles.searchRow, { flex: 1 }]}>
       <TextInput
@@ -105,6 +113,7 @@ export function ChannelCheckProgress({
 }: {
   progress: NonNullable<HeaderProps["autoCheck"]>;
 }) {
+  const partStyles = usePartStyles();
   return (
     <View
       accessible
@@ -127,6 +136,7 @@ export function ChannelCheckProgress({
 
 /** 搜索、来源选择、内容维度和范围标签始终固定在顶部，长列表滚动后也无需返回顶部才能筛选。 */
 export function ChannelFilterBar(props: HeaderProps) {
+  const partStyles = usePartStyles();
   const { tab } = props;
   const [sourceMenuKey, setSourceMenuKey] = useState<string | null>(null);
   const { sourceLabels } = props;
@@ -272,6 +282,7 @@ export function ChannelFilterBar(props: HeaderProps) {
 
 /** 把标题和筛选放在一起，供非固定布局和测试使用。 */
 export function ChannelListHeader(props: HeaderProps) {
+  const partStyles = usePartStyles();
   return (
     <View style={partStyles.header}>
       <ChannelListTitle {...props} />
@@ -295,6 +306,8 @@ interface EmptyProps {
 }
 
 export function ChannelListEmpty(props: EmptyProps) {
+  const { styles } = useTheme();
+  const partStyles = usePartStyles();
   if (props.loading)
     return (
       <View style={partStyles.loadingState}>
@@ -352,6 +365,7 @@ export function ChannelListEmpty(props: EmptyProps) {
 }
 
 function ChannelListSkeleton() {
+  const partStyles = usePartStyles();
   return (
     <View
       accessibilityLabel={t("正在加载频道列表")}
@@ -372,7 +386,7 @@ function ChannelListSkeleton() {
   );
 }
 
-const partStyles = StyleSheet.create({
+const usePartStyles = createThemedStyles(({ colors }) => ({
   header: { gap: 10, marginBottom: 12 },
   loadingState: { gap: 12 },
   skeletonList: { gap: 10 },
@@ -471,4 +485,4 @@ const partStyles = StyleSheet.create({
     backgroundColor: colors.raised,
   },
   checkFill: { height: 2, backgroundColor: colors.accent },
-});
+}));

@@ -1,7 +1,7 @@
 import { t } from "../../i18n/core";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { colors, type } from "../../theme";
+import { darkColors as colors, type } from "../../theme";
 import { MediaStatus, OverlayButton } from "./overlayWidgets";
 import { ChevronLeftIcon, ExitFullscreenIcon, MenuIcon } from "./playerIcons";
 import type { SessionProps } from "./ChannelSession";

@@ -1,8 +1,8 @@
+import { createThemedStyles, useTheme } from "../../theme";
 import { t } from "../../i18n/core";
 import React from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { Button } from "../../components/ui";
-import { colors, styles } from "../../theme";
 
 /** 频道页和播放器共享此提示，避免部分列表读取失败时悄无声息。 */
 export function ChannelLoadNotice({
@@ -14,6 +14,8 @@ export function ChannelLoadNotice({
   error?: string;
   onRetry?: () => void;
 }) {
+  const { colors, styles } = useTheme();
+  const noticeStyles = useNoticeStyles();
   if (!loading && !error) return null;
   return (
     <View style={noticeStyles.container}>
@@ -38,9 +40,9 @@ export function ChannelLoadNotice({
   );
 }
 
-const noticeStyles = StyleSheet.create({
+const useNoticeStyles = createThemedStyles(({ colors }) => ({
   container: { gap: 8, paddingVertical: 8 },
   message: { flexDirection: "row", alignItems: "center", gap: 8 },
   copy: { flex: 1 },
   error: { color: colors.bad },
-});
+}));

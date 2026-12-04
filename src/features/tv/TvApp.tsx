@@ -1,3 +1,4 @@
+import { createTvStyles, useTvTheme } from "./tvTheme";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -18,6 +19,8 @@ import { setLanguagePreference } from "../../i18n/core";
 import { sourceGroupKey } from "../player/sourceFailover";
 import { logDiagnostic } from "../settings/diagnostics";
 import { hideDiagnostics } from "../settings/diagnosticAccess";
+import { useThemePreference } from "../settings/ThemeRuntime";
+import { readThemePreference } from "../settings/themePreference";
 import { TvChannelChooser } from "./TvChannelChooser";
 import { TvChannelSearch, type TvChannelSearchHandle } from "./TvChannelSearch";
 import {
@@ -43,7 +46,6 @@ import {
   TvDialog,
   TvLayoutContext,
   TvTextScaleContext,
-  tvColors,
 } from "./TvUi";
 import { getTvLayout, getTvPanelFrame } from "./tvLayout";
 import { adjustTvVolume } from "./tvAudio";
@@ -52,7 +54,6 @@ import { nextTvChannel, unavailableLast } from "./tvChannelOrder";
 import {
   defaultTvPreferences,
   readTvPreferences,
-  tvPanelBackground,
   TV_CHOOSER_TIMEOUT_MS,
   TV_LAST_CHANNEL_KEY,
   TV_PREFERENCES_KEY,
@@ -61,6 +62,9 @@ import {
 
 type Layer = "closed" | "channels" | "search" | "settings" | "routes" | "exit";
 export default function TvApp() {
+  const { applyPreference } = useThemePreference();
+  const { tvColors, tvPanelBackground } = useTvTheme();
+  const styles = useStyles();
   const { width, height } = useWindowDimensions();
   const [repo, setRepo] = useState<Repository | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
@@ -216,17 +220,19 @@ export default function TvApp() {
         let nextPlayback: Channel | undefined;
         let message = "";
         if (initial) {
-          const [prefs, saved, recent] = await Promise.all([
+          const [prefs, saved, recent, theme] = await Promise.all([
             readTvPreferences(repo),
             repo.getSetting<{ id?: string; groupKey?: string }>(
               TV_LAST_CHANNEL_KEY,
               {},
             ),
             repo.listChannels({ mode: "recent", limit: 1 }),
+            readThemePreference(repo),
           ]);
           if (!current) return;
           preferencesRef.current = prefs;
           setPreferences(prefs);
+          applyPreference(theme);
           if (typeof saved.groupKey === "string" && saved.groupKey) {
             let variants = await repo.listChannelSources(
               saved.groupKey,
@@ -352,7 +358,7 @@ export default function TvApp() {
     return () => {
       current = false;
     };
-  }, [repo, revision, setChannel, setLayer]);
+  }, [repo, revision, setChannel, setLayer, applyPreference]);
 
   useEffect(() => {
     resetIdle();
@@ -880,7 +886,7 @@ export default function TvApp() {
     </TvLayoutContext.Provider>
   );
 }
-const styles = StyleSheet.create({
+const useStyles = createTvStyles(({ tvColors }) => ({
   root: { flex: 1, backgroundColor: tvColors.background },
   fullscreenTarget: {
     ...StyleSheet.absoluteFill,
@@ -940,7 +946,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 13,
     borderRadius: 7,
-    backgroundColor: "rgba(11,17,21,0.85)",
+    backgroundColor: tvColors.toast,
   },
   toastText: { color: tvColors.text, fontSize: 13 },
-});
+}));

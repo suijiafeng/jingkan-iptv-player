@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { showToast } from "../../components/Toast";
 import { PlayIcon } from "./playerIcons";
-import { colors, controls, sizes, type } from "../../theme";
+import { darkColors as colors, controls, sizes, type } from "../../theme";
 import type { PlaybackSnapshot } from "./playbackController";
 import { descriptions, SLOW_START_SECONDS } from "./playerShared";
 

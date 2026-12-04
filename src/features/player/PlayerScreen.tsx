@@ -23,7 +23,7 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { NavigationBar } from "expo-navigation-bar";
 import * as Orientation from "expo-screen-orientation";
-import { colors, controls, styles as theme } from "../../theme";
+import { createThemedStyles, useTheme, controls } from "../../theme";
 import {
   ChannelPanel,
   type ListPositionStore,
@@ -42,6 +42,8 @@ export type { ChannelSheetProps, PlayerScreenProps } from "./playerShared";
 
 /** 播放器外壳：控制当前布局（竖屏、全屏、停靠栏）、方向锁定、硬件返回键，以及全屏选台和竖屏线路两个覆盖面板。实际播放由按频道和流地址区分的 ChannelSession 负责。 */
 export function PlayerScreen(props: PlayerScreenProps) {
+  const { styles: theme, colors, mode } = useTheme();
+  const screenStyles = useScreenStyles();
   const [fullscreenWanted, setFullscreen] = useState(false);
   // 小条只用于竖屏：从竖屏收起，展开时也
   // 展开后也回到竖屏。
@@ -218,9 +220,19 @@ export function PlayerScreen(props: PlayerScreenProps) {
       // 视频本身。停靠栏已经位于外层的安全区内部。
       edges={fullscreen || mini ? [] : ["top", "left", "right", "bottom"]}
     >
-      <StatusBar style="light" hidden={fullscreen} />
-      {/* 沉浸模式：从屏幕边缘滑动时，系统栏会短暂出现。 */}
-      <NavigationBar hidden={fullscreen} />
+      {!mini && (
+        <>
+          <StatusBar
+            style={fullscreen || mode === "dark" ? "light" : "dark"}
+            hidden={fullscreen}
+          />
+          {/* 沉浸模式：从屏幕边缘滑动时，系统栏会短暂出现。 */}
+          <NavigationBar
+            style={fullscreen || mode === "dark" ? "light" : "dark"}
+            hidden={fullscreen}
+          />
+        </>
+      )}
       <ChannelSession
         key={`${props.channel.id}:${props.channel.streamUrl}`}
         {...props}
@@ -295,7 +307,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
                 accessibilityLabel={t("关闭线路")}
                 onPress={() => setSourcesOpen(false)}
               >
-                <CloseIcon />
+                <CloseIcon color={colors.text} />
               </Pressable>
             </View>
             <ScrollView
@@ -344,7 +356,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
   );
 }
 
-const screenStyles = StyleSheet.create({
+const useScreenStyles = createThemedStyles(({ colors }) => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   // 停靠窗口自行绘制边框，视频画面填满其内部。
   miniScreen: { flex: 1, backgroundColor: "transparent" },
@@ -368,7 +380,7 @@ const screenStyles = StyleSheet.create({
     gap: 6,
     borderLeftWidth: 1,
     borderColor: colors.line,
-    backgroundColor: "#0B1115F5",
+    backgroundColor: colors.panelOverlay,
   },
   sourceSheet: {
     width: "100%",
@@ -390,4 +402,4 @@ const screenStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

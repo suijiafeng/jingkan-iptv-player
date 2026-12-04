@@ -16,7 +16,7 @@ import {
   type ChannelFacetSelection,
   type FacetKind,
 } from "../domain/channelFacets";
-import { colors, controls, sizes, type } from "../theme";
+import { createThemedStyles, controls, sizes, type } from "../theme";
 import { UNGROUPED } from "../domain/channelLabels";
 import { GroupTabs } from "./GroupTabs";
 
@@ -51,6 +51,7 @@ export function FacetFilters({
   tabsOnly = false,
   testID = "facet-filters",
 }: FacetFiltersProps) {
+  const styles = useStyles();
   const [dropdown, setDropdown] = useState<{
     kind: FacetKind;
     left: number;
@@ -242,7 +243,7 @@ export function FacetFilters({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors }) => ({
   column: { gap: 8 },
   hidden: { display: "none" },
   bar: { flexDirection: "row", gap: 8 },
@@ -297,4 +298,4 @@ const styles = StyleSheet.create({
   chosenOption: { backgroundColor: colors.accentSoft },
   optionText: { ...type.body, flex: 1, color: colors.text },
   chosenText: { color: colors.accent, fontWeight: "600" },
-});
+}));

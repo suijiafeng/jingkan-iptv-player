@@ -13,6 +13,11 @@ import { networkConsentRequest } from "../common/NetworkConsentDialog";
 import { ARTWORK_CONSENT } from "../common/consents";
 import { isOffline, mightUseMobileData } from "../player/playbackController";
 import type { Tab } from "../channel/ChannelListParts";
+import { useThemePreference } from "../settings/ThemeRuntime";
+import {
+  DEFAULT_THEME_PREFERENCE,
+  readThemePreference,
+} from "../settings/themePreference";
 
 /** 布尔设置立即显示新值，保存失败时回退。 */
 export type SavedToggleKey = "miniPlayer" | "backgroundPlayback";
@@ -28,6 +33,7 @@ export function useAppSettings({
   setError: (message: string) => void;
   setTab: (tab: Tab) => void;
 }) {
+  const { applyPreference } = useThemePreference();
   const [repo, setRepo] = useState<Repository | null>(null),
     [startupAttempt, setStartupAttempt] = useState(0),
     [remoteAllowed, setRemoteAllowed] = useState(false),
@@ -53,6 +59,7 @@ export function useAppSettings({
     openRepository()
       .then(async (opened) => {
         const language = await opened.getSetting(LANGUAGE_SETTING, "system");
+        const theme = await readThemePreference(opened);
         const allowed = await opened.getSetting("remoteAllowed", false);
         const background = await opened.getSetting("backgroundPlayback", true);
         const docking = await opened.getSetting("miniPlayer", true);
@@ -64,6 +71,7 @@ export function useAppSettings({
         const guideSeen = await opened.getSetting("guideSeen", false);
         if (active) {
           setLanguagePreference(parseLanguagePreference(language));
+          applyPreference(theme);
           remoteRef.current = allowed;
           setRemoteAllowed(allowed);
           setBackgroundPlayback(background);
@@ -91,7 +99,7 @@ export function useAppSettings({
       active = false;
       mounted.current = false;
     };
-  }, [startupAttempt, setError, setTab]);
+  }, [startupAttempt, setError, setTab, applyPreference]);
 
   const guardRemote = async (signal?: AbortSignal) => {
     if (signal?.aborted) return false;
@@ -214,6 +222,7 @@ export function useAppSettings({
   /** 执行“清空全部”后，将所有设置恢复为首次运行的默认值。 */
   const resetToDefaults = () => {
     setLanguagePreference("system");
+    applyPreference(DEFAULT_THEME_PREFERENCE);
     setRevokePending(false);
     setBackgroundPlayback(true);
     setMiniPlayer(true);

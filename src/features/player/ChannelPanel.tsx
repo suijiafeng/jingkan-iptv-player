@@ -3,7 +3,6 @@ import React, { useEffect, useRef } from "react";
 import {
   FlatList,
   Pressable,
-  StyleSheet,
   Text,
   View,
   useWindowDimensions,
@@ -19,7 +18,13 @@ import {
   ChannelSearchInput,
 } from "../channel/ChannelListParts";
 import { Button, Notice } from "../../components/ui";
-import { colors, controls, sizes, type } from "../../theme";
+import {
+  createThemedStyles,
+  useTheme,
+  controls,
+  sizes,
+  type,
+} from "../../theme";
 import type { Channel } from "../../domain/types";
 import { filteredGroup } from "../../domain/channelLabels";
 import { sameChannel, type ChannelSheetProps } from "./playerShared";
@@ -60,6 +65,8 @@ interface ChannelPanelProps {
  * 或定位当前频道。
  */
 export function ChannelPanel(props: ChannelPanelProps) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { sheet, channel, savedPosition } = props;
   const scope = sheet.filters.tab;
   const shownChannels = sheet.channels;
@@ -127,7 +134,7 @@ export function ChannelPanel(props: ChannelPanelProps) {
             accessibilityLabel={t("关闭频道列表")}
             onPress={props.onClose}
           >
-            <CloseIcon />
+            <CloseIcon color={colors.text} />
           </Pressable>
         </View>
       )}
@@ -254,7 +261,7 @@ export function ChannelPanel(props: ChannelPanelProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ colors }) => ({
   flex: { flex: 1 },
   searchLine: { flexDirection: "row" },
   hidden: { display: "none" },
@@ -288,4 +295,4 @@ const styles = StyleSheet.create({
   },
   emptyLoading: { paddingVertical: 24 },
   emptyLoadingText: { ...type.body, color: colors.muted },
-});
+}));

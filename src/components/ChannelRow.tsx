@@ -6,12 +6,11 @@ import {
   Alert,
   Text,
   Pressable,
-  StyleSheet,
   useWindowDimensions,
 } from "react-native";
 import { Channel } from "../domain/types";
 import { channelTitle, displayGroups } from "../domain/channelLabels";
-import { colors, controls, sizes, styles, type } from "../theme";
+import { createThemedStyles, useTheme, controls, sizes, type } from "../theme";
 import { ChannelLogo } from "./ChannelLogo";
 import { isChannelUnavailable } from "../domain/channelAvailability";
 import { useAvailabilityNow } from "../lib/useAvailabilityNow";
@@ -67,6 +66,8 @@ export const ChannelRow = memo(function ChannelRow({
   /** 当前列表已按此分组筛选，说明文字中不再重复它。 */
   hiddenGroup?: string | null;
 }) {
+  const { styles, colors } = useTheme();
+  const rowStyles = useRowStyles();
   useLanguage();
   const pressCanceled = useRef(false);
   const pressOrigin = useRef({ x: 0, y: 0 });
@@ -225,7 +226,7 @@ export const ChannelRow = memo(function ChannelRow({
     </View>
   );
 });
-const rowStyles = StyleSheet.create({
+const useRowStyles = createThemedStyles(({ colors }) => ({
   // 不自带背景；行直接放在页面和播放器面板上。
   row: {
     flexDirection: "row",
@@ -256,4 +257,4 @@ const rowStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

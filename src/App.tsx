@@ -1,3 +1,4 @@
+import { useTheme } from "./theme";
 import { useLanguage } from "./i18n/react";
 import { t, subscribeLanguage } from "./i18n/core";
 import React, {
@@ -25,7 +26,7 @@ import {
 import { ErrorNotice } from "./components/ui";
 import { hideToast, ToastHost } from "./components/Toast";
 import { ConsentHost } from "./features/common/ConsentDialog";
-import { styles as theme } from "./theme";
+
 import { useAutoAvailabilityCheck } from "./features/channel/useAutoAvailabilityCheck";
 import { useChannelFilters } from "./features/channel/useChannelFilters";
 import { SettingsScreen } from "./features/settings/SettingsScreen";
@@ -56,6 +57,7 @@ import { FirstRunGuide } from "./features/guide/FirstRunGuide";
  * features/home 下的各个 hook 中。
  */
 export default function App() {
+  const { styles: theme } = useTheme();
   useLanguage();
   useEffect(() => hideDiagnostics, []);
   const [error, setError] = useState(""),

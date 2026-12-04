@@ -1,3 +1,4 @@
+import { createTvStyles, useTvTheme } from "./tvTheme";
 import {
   forwardRef,
   memo,
@@ -16,7 +17,6 @@ import {
   Keyboard,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   useTVEventHandler,
@@ -56,9 +56,6 @@ import {
   TvLayoutContext,
   TvNotice,
   TvTextScaleContext,
-  tvColors,
-  tvFocusOutline,
-  tvFocusSurface,
 } from "./TvUi";
 
 export interface TvSourceManagerHandle {
@@ -125,6 +122,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
     { repository, source, currentSourceId, onClose, onChanged, onModalChange },
     ref,
   ) {
+    const { tvColors } = useTvTheme();
+    const styles = useStyles();
     const textScale = useContext(TvTextScaleContext);
     const { compact } = useContext(TvLayoutContext);
     const sourceRepo = useMemo(
@@ -846,6 +845,7 @@ const FOOTER_BUTTON_WIDTH = 132;
 const FOOTER_ACTION_GAP = 10;
 
 function TvSourceFooter({ children }: { children: React.ReactNode }) {
+  const styles = useStyles();
   const { compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
   const actionsWidth =
@@ -890,6 +890,7 @@ const TvCategoryFilterBar = memo(function TvCategoryFilterBar({
     visible: boolean,
   ) => void;
 }) {
+  const styles = useStyles();
   if (categories.length <= 1) return null;
   const isAllSelected = selectedCategories.size === 0;
 
@@ -1001,6 +1002,7 @@ const TvChannelRow = memo(function TvChannelRow({
   onBlurChannel: (groupKey: string) => void;
   onToggleChannel: (rawKeys: string[], visible: boolean) => void;
 }) {
+  const styles = useStyles();
   const statusLabel = getTvStatusLabel(status);
   const checkboxSymbol = getCheckboxSymbol(checked);
   const isPartiallySelected = checked === "mixed";
@@ -1030,7 +1032,7 @@ const TvChannelRow = memo(function TvChannelRow({
       { height: rowHeight },
       focused && styles.focused,
     ],
-    [rowHeight],
+    [rowHeight, styles.channel, styles.focused],
   );
 
   return (
@@ -1132,6 +1134,7 @@ function TvSourceOptionsPanel({
   onToggleEnabled: () => void;
   onRemove: () => void;
 }) {
+  const styles = useStyles();
   const toggleEnabledTitle = sourceEnabled ? "停用播放源" : "启用播放源";
 
   return (
@@ -1246,6 +1249,8 @@ const TvSourceField = forwardRef<
   { label, value, onChange, disabled, url, compact, preferred, onFocus },
   ref,
 ) {
+  const { tvColors } = useTvTheme();
+  const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
   const { compact: compactFrame } = useContext(TvLayoutContext);
   const [editing, setEditing] = useState(false);
@@ -1341,87 +1346,98 @@ const TvSourceField = forwardRef<
   );
 });
 
-const styles = StyleSheet.create({
-  root: { flex: 1, minWidth: 0, minHeight: 0, gap: 5 },
-  denseRoot: { gap: 4 },
-  pageHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexShrink: 0,
-    marginBottom: 4,
-  },
-  pageTitle: { color: tvColors.text, fontWeight: "700" },
-  footerBar: {
-    flexDirection: "row",
-    flexShrink: 0,
-    justifyContent: "flex-end",
-    borderTopWidth: 1,
-    borderColor: tvColors.subtleBorder,
-    paddingTop: 10,
-  },
-  footerActions: {
-    flexDirection: "row",
-    alignSelf: "center",
-    gap: FOOTER_ACTION_GAP,
-    maxWidth: "100%",
-  },
-  footerButton: {
-    flex: 1,
-    minWidth: 0,
-    alignSelf: "stretch",
-    paddingHorizontal: 8,
-  },
-  quietButton: { paddingHorizontal: 12 },
-  toolbar: {
-    flexDirection: "row",
-    gap: 6,
-    alignItems: "center",
-    flexShrink: 0,
-  },
-  denseButton: { paddingHorizontal: 8, paddingVertical: 4, minHeight: 36 },
-  optionScroll: { flex: 1, minHeight: 0 },
-  optionsActionGroup: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  categoryFilterBar: { flexGrow: 0 },
-  categoryFilterContent: { flexDirection: "row", gap: 3, alignItems: "center" },
-  grow: { flex: 1, minWidth: 0 },
-  viewport: { flex: 1, minHeight: 0 },
-  message: { flex: 1, justifyContent: "center", alignItems: "center", gap: 8 },
-  progress: { flexDirection: "row", alignItems: "center", gap: 7 },
-  secondary: { color: tvColors.secondary },
-  channel: {
-    justifyContent: "center",
-    paddingHorizontal: 11,
-    borderRadius: 10,
-  },
-  channelContent: { flexDirection: "row", alignItems: "center", gap: 8 },
-  check: {
-    fontSize: 18,
-    width: 24,
-    textAlign: "center",
-    color: tvColors.secondary,
-  },
-  name: { color: tvColors.text, fontWeight: "500", flexShrink: 1 },
-  status: { fontWeight: "600" },
-  statusAvailable: { color: tvColors.accent },
-  statusUnavailable: { color: tvColors.warning },
-  focused: tvFocusSurface,
-  focusedText: { color: tvColors.ink, fontWeight: "600" },
-  focusedSecondary: { color: tvColors.focusSecondary },
-  optionContent: { gap: 10, paddingBottom: 10, width: "100%", maxWidth: 580 },
-  field: { gap: 4 },
-  inputButton: {
-    borderWidth: 1,
-    borderColor: tvColors.border,
-    minHeight: 34,
-  },
-  input: {
-    ...tvFocusOutline,
-    minHeight: 34,
-    borderRadius: 7,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: tvColors.accent,
-    color: tvColors.text,
-  },
-});
+const useStyles = createTvStyles(
+  ({ tvColors, tvFocusSurface, tvFocusOutline }) => ({
+    root: { flex: 1, minWidth: 0, minHeight: 0, gap: 5 },
+    denseRoot: { gap: 4 },
+    pageHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      flexShrink: 0,
+      marginBottom: 4,
+    },
+    pageTitle: { color: tvColors.text, fontWeight: "700" },
+    footerBar: {
+      flexDirection: "row",
+      flexShrink: 0,
+      justifyContent: "flex-end",
+      borderTopWidth: 1,
+      borderColor: tvColors.subtleBorder,
+      paddingTop: 10,
+    },
+    footerActions: {
+      flexDirection: "row",
+      alignSelf: "center",
+      gap: FOOTER_ACTION_GAP,
+      maxWidth: "100%",
+    },
+    footerButton: {
+      flex: 1,
+      minWidth: 0,
+      alignSelf: "stretch",
+      paddingHorizontal: 8,
+    },
+    quietButton: { paddingHorizontal: 12 },
+    toolbar: {
+      flexDirection: "row",
+      gap: 6,
+      alignItems: "center",
+      flexShrink: 0,
+    },
+    denseButton: { paddingHorizontal: 8, paddingVertical: 4, minHeight: 36 },
+    optionScroll: { flex: 1, minHeight: 0 },
+    optionsActionGroup: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    categoryFilterBar: { flexGrow: 0 },
+    categoryFilterContent: {
+      flexDirection: "row",
+      gap: 3,
+      alignItems: "center",
+    },
+    grow: { flex: 1, minWidth: 0 },
+    viewport: { flex: 1, minHeight: 0 },
+    message: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      gap: 8,
+    },
+    progress: { flexDirection: "row", alignItems: "center", gap: 7 },
+    secondary: { color: tvColors.secondary },
+    channel: {
+      justifyContent: "center",
+      paddingHorizontal: 11,
+      borderRadius: 10,
+    },
+    channelContent: { flexDirection: "row", alignItems: "center", gap: 8 },
+    check: {
+      fontSize: 18,
+      width: 24,
+      textAlign: "center",
+      color: tvColors.secondary,
+    },
+    name: { color: tvColors.text, fontWeight: "500", flexShrink: 1 },
+    status: { fontWeight: "600" },
+    statusAvailable: { color: tvColors.accent },
+    statusUnavailable: { color: tvColors.warning },
+    focused: tvFocusSurface,
+    focusedText: { color: tvColors.ink, fontWeight: "600" },
+    focusedSecondary: { color: tvColors.focusSecondary },
+    optionContent: { gap: 10, paddingBottom: 10, width: "100%", maxWidth: 580 },
+    field: { gap: 4 },
+    inputButton: {
+      borderWidth: 1,
+      borderColor: tvColors.border,
+      minHeight: 34,
+    },
+    input: {
+      ...tvFocusOutline,
+      minHeight: 34,
+      borderRadius: 7,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderWidth: 1,
+      borderColor: tvColors.accent,
+      color: tvColors.text,
+    },
+  }),
+);

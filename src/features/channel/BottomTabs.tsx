@@ -1,13 +1,19 @@
 import { t } from "../../i18n/core";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import {
   ClockIcon,
   SlidersIcon,
   StarIcon,
   TvIcon,
 } from "../../components/navIcons";
-import { colors, controls, sizes, type } from "../../theme";
+import {
+  createThemedStyles,
+  useTheme,
+  controls,
+  sizes,
+  type,
+} from "../../theme";
 import type { Tab } from "./ChannelListParts";
 
 const TABS = [
@@ -28,6 +34,8 @@ export function BottomTabs({
   tab: Tab;
   onChange: (tab: Tab) => void;
 }) {
+  const { colors } = useTheme();
+  const tabStyles = useTabStyles();
   return (
     <View accessibilityRole="tablist" style={tabStyles.bar}>
       {TABS.map(([key, label, Icon]) => {
@@ -71,7 +79,7 @@ export function BottomTabs({
   );
 }
 
-const tabStyles = StyleSheet.create({
+const useTabStyles = createThemedStyles(({ colors }) => ({
   bar: {
     flexDirection: "row",
     paddingHorizontal: 8,
@@ -101,4 +109,4 @@ const tabStyles = StyleSheet.create({
   },
   label: type.tabLabel,
   labelOn: { fontWeight: "600" },
-});
+}));

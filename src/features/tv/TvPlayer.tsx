@@ -39,7 +39,8 @@ import {
   type AttemptFailure,
   type FailoverRound,
 } from "../player/sourceFailover";
-import { TvLayoutContext, tvColors } from "./TvUi";
+import { TvLayoutContext } from "./TvUi";
+import { darkTvColors as tvColors } from "./tvTheme";
 import { applyTvPlaybackFailure } from "./tvPlaybackAvailability";
 import {
   findManualTvRoute,
@@ -221,7 +222,14 @@ function TvChannelPlayer({
           ? tvAlternateRoutes(source, sources)
           : [],
       ),
-    [channel, onRetryAvailable, source, sourceQuery, sourceQuerySettled, sources],
+    [
+      channel,
+      onRetryAvailable,
+      source,
+      sourceQuery,
+      sourceQuerySettled,
+      sources,
+    ],
   );
   const onStable = useCallback(() => {
     failoverRound.current = null;

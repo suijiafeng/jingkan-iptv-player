@@ -1,11 +1,19 @@
+import { useTheme } from "../../theme";
 import { LanguageSettings } from "./LanguageSettings";
+import { SettingChoice } from "./SettingChoice";
+import { useThemePreference } from "./ThemeRuntime";
+import {
+  themeLabels,
+  themeOptions,
+  type ThemePreference,
+} from "./themePreference";
 import { t } from "../../i18n/core";
 import React, { useRef, useState } from "react";
 import Constants from "expo-constants";
 import { ScrollView, Switch } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BackBar, Button, ErrorNotice, Heading } from "../../components/ui";
-import { colors, styles } from "../../theme";
+
 import { Chevron, SettingRow, SettingSection } from "./SettingRows";
 import type { Repository } from "../../data/repository";
 import { BackupControls } from "./BackupControls";
@@ -47,6 +55,9 @@ interface Props {
 }
 
 export function SettingsScreen(props: Props) {
+  const { preference, savePreference } = useThemePreference();
+  const { repo } = props;
+  const { styles, colors } = useTheme();
   const [dataOpen, setDataOpen] = useState(false);
   const [appInfoPage, setAppInfoPage] = useState<"about" | "update" | null>(
     null,
@@ -176,8 +187,21 @@ export function SettingsScreen(props: Props) {
           }
         />
       </SettingSection>
-      <SettingSection label={t("资料与应用")}>
+      <SettingSection label={t("外观与语言")}>
+        <SettingChoice<ThemePreference>
+          title={t("界面主题")}
+          icon={<SettingIcon name="theme" />}
+          preference={preference}
+          choices={themeOptions.map((value) => ({
+            value,
+            label: t(themeLabels[value]),
+          }))}
+          onSave={repo ? (value) => savePreference(repo, value) : undefined}
+          saveError={t("主题设置未保存，请重试")}
+        />
         <LanguageSettings repo={props.repo} />
+      </SettingSection>
+      <SettingSection label={t("资料与应用")}>
         <SettingRow
           title={t("数据管理")}
           icon={<SettingIcon name="backup" />}

@@ -29,7 +29,7 @@ import { BackBar, Button, ErrorNotice } from "../../components/ui";
 import { channelRowHeight } from "../../components/ChannelRow";
 import { displayGroups, groupLabel } from "../../domain/channelLabels";
 import type { Source } from "../../domain/types";
-import { colors, controls, styles, type } from "../../theme";
+import { createThemedStyles, useTheme, controls, type } from "../../theme";
 import type { Repository } from "../../data/repository";
 import {
   useSourceEdit,
@@ -122,6 +122,8 @@ function EditSourceScreen(
     requestCloseRef: MutableRefObject<() => void>;
   },
 ) {
+  const { styles, colors } = useTheme();
+  const editStyles = useEditStyles();
   const {
     source,
     close,
@@ -438,6 +440,7 @@ const SourceCategoryFilterBar = memo(function SourceCategoryFilterBar({
     visible: boolean,
   ) => void;
 }) {
+  const editStyles = useEditStyles();
   if (categories.length <= 1) return null;
   const isAllSelected = selectedCategories.size === 0;
 
@@ -491,6 +494,7 @@ const CategoryFilterChip = memo(function CategoryFilterChip({
     visible: boolean,
   ) => void;
 }) {
+  const editStyles = useEditStyles();
   const categoryTitle = groupLabel(category.name);
   const countLabel = `${selectionState.selected}/${selectionState.total}`;
   const isAnyChannelSelected = selectionState.checked !== false;
@@ -524,7 +528,7 @@ const CategoryFilterChip = memo(function CategoryFilterChip({
   const getSegmentStyle = useCallback(
     ({ pressed }: { pressed: boolean }) =>
       pressed ? editStyles.pressed : undefined,
-    [],
+    [editStyles.pressed],
   );
 
   return (
@@ -593,6 +597,8 @@ function SourceOptionsForm({
   onDone: () => void;
   onRemove: () => void;
 }) {
+  const { styles } = useTheme();
+  const editStyles = useEditStyles();
   const locationLabel = t(sourceKind === "file" ? "文件" : "链接");
   const replaceFileLabel = t("更换文件，当前 {value0}", { value0: fileName });
   const isEditable = !isLocked;
@@ -659,6 +665,8 @@ const SourceChannelRow = memo(function SourceChannelRow({
   height: number;
   onToggle: (groupKey: string) => void;
 }) {
+  const { styles } = useTheme();
+  const editStyles = useEditStyles();
   const statusText = getDetectionStatusText(status);
   const accessibilityLabel = statusText
     ? `${channel.name} · ${statusText}`
@@ -681,7 +689,7 @@ const SourceChannelRow = memo(function SourceChannelRow({
       editStyles.channelRow,
       { height, opacity: disabled ? 0.5 : pressed ? 0.7 : 1 },
     ],
-    [height, disabled],
+    [height, disabled, editStyles.channelRow],
   );
 
   return (
@@ -709,7 +717,7 @@ const SourceChannelRow = memo(function SourceChannelRow({
   );
 });
 
-const editStyles = StyleSheet.create({
+const useEditStyles = createThemedStyles(({ colors }) => ({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 16 },
   header: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 8 },
@@ -819,4 +827,4 @@ const editStyles = StyleSheet.create({
   },
   footerActions: { gap: 10 },
   footerAction: { flexBasis: 126, flexGrow: 1 },
-});
+}));

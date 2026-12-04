@@ -1,7 +1,7 @@
 import { t } from "../../i18n/core";
-import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, Switch, Text, View } from "react-native";
 import type { Source } from "../../domain/types";
-import { colors, styles, type } from "../../theme";
+import { createThemedStyles, useTheme, type } from "../../theme";
 
 export function SourceCard({
   source,
@@ -16,6 +16,8 @@ export function SourceCard({
   onOpen: () => void;
   onEnabledChange: (enabled: boolean) => void;
 }) {
+  const { styles, colors } = useTheme();
+  const cardStyles = useCardStyles();
   return (
     <View style={cardStyles.card}>
       <Pressable
@@ -52,7 +54,7 @@ export function SourceCard({
   );
 }
 
-const cardStyles = StyleSheet.create({
+const useCardStyles = createThemedStyles(({ colors }) => ({
   card: {
     flexDirection: "row",
     alignItems: "center",
@@ -70,4 +72,4 @@ const cardStyles = StyleSheet.create({
   },
   text: { flex: 1, gap: 4 },
   title: { ...type.rowTitle, color: colors.text },
-});
+}));

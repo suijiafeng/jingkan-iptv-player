@@ -1,15 +1,17 @@
+import { useTheme } from "../../theme";
 import { useRef, useState } from "react";
 import { ScrollView, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BackBar, ErrorNotice } from "../../components/ui";
 import { t } from "../../i18n/core";
-import { styles } from "../../theme";
+
 import { confirm } from "../common/confirm";
 import { ScreenModal } from "../common/ScreenModal";
 import { clearDiagnostics, exportDiagnostics } from "./diagnostics";
 import { SettingRow, SettingSection } from "./SettingRows";
 
 export function DiagnosticSettings({ onClose }: { onClose: () => void }) {
+  const { styles } = useTheme();
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);

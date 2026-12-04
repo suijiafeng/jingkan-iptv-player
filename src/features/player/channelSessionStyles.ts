@@ -1,17 +1,16 @@
-import { StyleSheet } from "react-native";
-import { colors, type } from "../../theme";
+import { createThemedStyles, darkColors, type } from "../../theme";
 
 /** ChannelSession 的样式：竖屏、全屏及停靠小窗布局。 */
-export const sessionStyles = StyleSheet.create({
+export const useSessionStyles = createThemedStyles(({ colors }) => ({
   flex: { flex: 1 },
   audioStage: {
-    backgroundColor: colors.surface,
+    backgroundColor: darkColors.surface,
     alignItems: "center",
     // 位于中央按钮上方；按钮本身在画面中心。
     paddingTop: 12,
     gap: 4,
   },
-  audioSymbol: { color: colors.accent, fontSize: 32 },
+  audioSymbol: { color: darkColors.accent, fontSize: 32 },
   // 停靠窗口不显示中央按钮，因此音符居中放置。
   miniAudioStage: { justifyContent: "center", paddingTop: 0 },
   miniTitleStrip: {
@@ -23,8 +22,8 @@ export const sessionStyles = StyleSheet.create({
     paddingVertical: 4,
     backgroundColor: "#0B1115B3",
   },
-  miniTitleText: { ...type.caption, color: colors.text },
-  audioCaption: { ...type.muted, color: colors.muted },
+  miniTitleText: { ...type.caption, color: darkColors.text },
+  audioCaption: { ...type.muted, color: darkColors.muted },
   fullscreenSources: {
     position: "absolute",
     top: 82,
@@ -33,7 +32,7 @@ export const sessionStyles = StyleSheet.create({
     maxHeight: "65%",
     borderRadius: 16,
     padding: 8,
-    backgroundColor: "#0A1214D9",
+    backgroundColor: colors.panelOverlay,
   },
   fullscreenVideo: {
     position: "absolute",
@@ -60,7 +59,7 @@ export const sessionStyles = StyleSheet.create({
   adjustOsd: { top: "45%" },
   osdText: {
     ...type.heading,
-    color: colors.text,
+    color: darkColors.text,
   },
   portraitInfo: {
     paddingHorizontal: 16,
@@ -128,4 +127,4 @@ export const sessionStyles = StyleSheet.create({
     overflow: "hidden",
   },
   warning: { ...type.muted, color: colors.warn },
-});
+}));

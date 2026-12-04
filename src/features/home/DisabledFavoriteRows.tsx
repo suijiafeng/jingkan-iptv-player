@@ -1,11 +1,11 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "../../components/ui";
 import { ChannelLogo } from "../../components/ChannelLogo";
 import { channelTitle } from "../../domain/channelLabels";
 import type { Channel } from "../../domain/types";
 import { t } from "../../i18n/core";
-import { colors, sizes, styles, type } from "../../theme";
+import { createThemedStyles, useTheme, sizes, type } from "../../theme";
 
 export function DisabledFavoriteRow({
   channel,
@@ -18,6 +18,8 @@ export function DisabledFavoriteRow({
   pendingSource: string | null;
   onEnable: (sourceId: string) => void;
 }) {
+  const { styles } = useTheme();
+  const rowStyles = useRowStyles();
   const { title } = channelTitle(channel.name);
   return (
     <View style={[rowStyles.channel, { height }]}>
@@ -47,7 +49,7 @@ export function DisabledFavoriteRow({
   );
 }
 
-const rowStyles = StyleSheet.create({
+const useRowStyles = createThemedStyles(({ colors }) => ({
   channel: {
     flexDirection: "row",
     alignItems: "center",
@@ -58,4 +60,4 @@ const rowStyles = StyleSheet.create({
   copy: { flex: 1, gap: 2 },
   name: { ...type.rowTitle, color: colors.text },
   enable: { minHeight: sizes.button, maxWidth: "45%" },
-});
+}));
