@@ -112,117 +112,117 @@ function fixture({ setupError } = {}) {
 }
 
 test("TV reuses its player while retrying the same address and rejects stale native events", async () => {
-  const f = fixture();
-  f.start("first");
+  const playbackFixture = fixture();
+  playbackFixture.start("first");
   await flush();
-  const first = f.loads[0];
-  await f.confirm(first);
-  f.surfaces[0].firstFrame();
+  const first = playbackFixture.loads[0];
+  await playbackFixture.confirm(first);
+  playbackFixture.surfaces[0].firstFrame();
 
-  f.start("retry");
+  playbackFixture.start("retry");
   await flush();
-  assert.equal(f.loads[1].source, null);
-  const retry = f.loads[2];
+  assert.equal(playbackFixture.loads[1].source, null);
+  const retry = playbackFixture.loads[2];
   assert.equal(retry.source.uri, first.source.uri);
   assert.notEqual(retry.source.metadata.artist, first.source.metadata.artist);
 
-  f.player.status = "error";
-  f.emit("sourceChange", { source: first.source });
-  f.emit("statusChange", { status: "error", error: { message: "Source error" } });
+  playbackFixture.player.status = "error";
+  playbackFixture.emit("sourceChange", { source: first.source });
+  playbackFixture.emit("statusChange", { status: "error", error: { message: "Source error" } });
   retry.finish();
   await flush();
-  assert.equal(f.surfaces.length, 1);
-  assert.deepEqual(f.failures, []);
+  assert.equal(playbackFixture.surfaces.length, 1);
+  assert.deepEqual(playbackFixture.failures, []);
 
-  f.player.status = "readyToPlay";
-  f.emit("sourceChange", { source: retry.source });
-  f.surfaces[0].firstFrame();
-  f.surfaces[1].firstFrame();
-  f.surfaces[1].firstFrame();
-  assert.deepEqual(f.frames, ["first", "retry"]);
-  assert.deepEqual(f.counts(), { created: 1, plays: 2, releaseCount: 0 });
-  f.playback.dispose();
-  assert.deepEqual(f.counts(), { created: 1, plays: 2, releaseCount: 1 });
+  playbackFixture.player.status = "readyToPlay";
+  playbackFixture.emit("sourceChange", { source: retry.source });
+  playbackFixture.surfaces[0].firstFrame();
+  playbackFixture.surfaces[1].firstFrame();
+  playbackFixture.surfaces[1].firstFrame();
+  assert.deepEqual(playbackFixture.frames, ["first", "retry"]);
+  assert.deepEqual(playbackFixture.counts(), { created: 1, plays: 2, releaseCount: 0 });
+  playbackFixture.playback.dispose();
+  assert.deepEqual(playbackFixture.counts(), { created: 1, plays: 2, releaseCount: 1 });
 });
 
 test("TV skips superseded source loads and recovers after replacement rejects", async () => {
-  const f = fixture();
-  f.start("first", "https://example.com/first");
+  const playbackFixture = fixture();
+  playbackFixture.start("first", "https://example.com/first");
   await flush();
-  const first = f.loads[0];
-  f.start("skipped", "https://example.com/skipped");
-  f.start("current", "https://example.com/current");
-  await f.confirm(first);
-  assert.deepEqual(f.loads.map(({ source }) => source?.uri), [
+  const first = playbackFixture.loads[0];
+  playbackFixture.start("skipped", "https://example.com/skipped");
+  playbackFixture.start("current", "https://example.com/current");
+  await playbackFixture.confirm(first);
+  assert.deepEqual(playbackFixture.loads.map(({ source }) => source?.uri), [
     "https://example.com/first",
     undefined,
     "https://example.com/current",
   ]);
-  f.loads[2].fail(new Error("UnrecognizedInputFormat"));
+  playbackFixture.loads[2].fail(new Error("UnrecognizedInputFormat"));
   await flush();
-  assert.deepEqual(f.failures, [["current", "media"]]);
-  assert.deepEqual(f.invalidated, ["https://example.com/current"]);
-  assert.equal(f.surfaces.length, 0);
+  assert.deepEqual(playbackFixture.failures, [["current", "media"]]);
+  assert.deepEqual(playbackFixture.invalidated, ["https://example.com/current"]);
+  assert.equal(playbackFixture.surfaces.length, 0);
 
-  f.start("backup", "https://example.com/backup");
+  playbackFixture.start("backup", "https://example.com/backup");
   await flush();
-  await f.confirm(f.loads.at(-1));
-  assert.deepEqual(f.counts(), { created: 1, plays: 1, releaseCount: 0 });
-  f.playback.dispose();
+  await playbackFixture.confirm(playbackFixture.loads.at(-1));
+  assert.deepEqual(playbackFixture.counts(), { created: 1, plays: 1, releaseCount: 0 });
+  playbackFixture.playback.dispose();
 });
 
 test("TV classifies an early HTTP error only after confirming the replacement", async () => {
-  const f = fixture();
-  f.start("current");
+  const playbackFixture = fixture();
+  playbackFixture.start("current");
   await flush();
-  const load = f.loads[0];
-  f.player.status = "error";
-  f.emit("statusChange", {
+  const load = playbackFixture.loads[0];
+  playbackFixture.player.status = "error";
+  playbackFixture.emit("statusChange", {
     status: "error",
     error: { message: "Response code: 503" },
   });
-  f.emit("sourceChange", { source: load.source });
-  assert.deepEqual(f.failures, []);
-  assert.ok(!f.diagnostics.some(([event]) => event === "player_http_error"));
+  playbackFixture.emit("sourceChange", { source: load.source });
+  assert.deepEqual(playbackFixture.failures, []);
+  assert.ok(!playbackFixture.diagnostics.some(([event]) => event === "player_http_error"));
 
   load.finish();
   await flush();
-  assert.deepEqual(f.failures, [["current", "network"]]);
+  assert.deepEqual(playbackFixture.failures, [["current", "network"]]);
   assert.deepEqual(
-    f.diagnostics.filter(([event]) => event === "player_http_error"),
+    playbackFixture.diagnostics.filter(([event]) => event === "player_http_error"),
     [["player_http_error", "503"]],
   );
-  f.playback.dispose();
+  playbackFixture.playback.dispose();
 });
 
 test("TV clears the early error if the native player transitions before confirming the replacement", async () => {
-  const f = fixture();
-  f.start("current");
+  const playbackFixture = fixture();
+  playbackFixture.start("current");
   await flush();
-  const load = f.loads[0];
-  f.player.status = "error";
-  f.emit("statusChange", {
+  const load = playbackFixture.loads[0];
+  playbackFixture.player.status = "error";
+  playbackFixture.emit("statusChange", {
     status: "error",
     error: { message: "Response code: 503" },
   });
-  f.player.status = "loading";
-  f.emit("statusChange", { status: "loading" });
-  f.player.status = "error";
-  await f.confirm(load);
-  assert.deepEqual(f.failures, [["current", "unknown"]]);
-  assert.ok(!f.diagnostics.some(([event]) => event === "player_http_error"));
-  f.playback.dispose();
+  playbackFixture.player.status = "loading";
+  playbackFixture.emit("statusChange", { status: "loading" });
+  playbackFixture.player.status = "error";
+  await playbackFixture.confirm(load);
+  assert.deepEqual(playbackFixture.failures, [["current", "unknown"]]);
+  assert.ok(!playbackFixture.diagnostics.some(([event]) => event === "player_http_error"));
+  playbackFixture.playback.dispose();
 });
 
 test("TV treats a player constructor failure as a local setup error", async () => {
-  const f = fixture({ setupError: new Error("Unable to connect to the video service") });
-  f.start("current");
+  const playbackFixture = fixture({ setupError: new Error("Unable to connect to the video service") });
+  playbackFixture.start("current");
   await flush();
-  assert.deepEqual(f.failures, [["current", "unknown"]]);
-  assert.deepEqual(f.loads, []);
-  assert.deepEqual(f.invalidated, []);
-  assert.ok(f.diagnostics.some(([event]) => event === "player_setup_failed"));
-  f.playback.dispose();
+  assert.deepEqual(playbackFixture.failures, [["current", "unknown"]]);
+  assert.deepEqual(playbackFixture.loads, []);
+  assert.deepEqual(playbackFixture.invalidated, []);
+  assert.ok(playbackFixture.diagnostics.some(([event]) => event === "player_setup_failed"));
+  playbackFixture.playback.dispose();
 });
 
 test("TV format cache keeps only confirmed results and expires or invalidates them", async () => {
