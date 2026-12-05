@@ -253,9 +253,12 @@ export class Repository {
   }
 
   /** 按 id 读取单个频道（任意状态），用于不加载整个目录就开始播放。 */
-  async getChannel(id: string): Promise<Channel | null> {
+  async getChannel(
+    id: string,
+    options: Pick<ChannelQuery, "rawGroups"> = {},
+  ): Promise<Channel | null> {
     const row = await this.db.getFirstAsync<RawChannel>(
-      `${channelSelect(this.now())} WHERE c.id = ?`,
+      `${channelSelect(this.now(), options.rawGroups)} WHERE c.id = ?`,
       [id],
     );
     return row ? mapChannel(row) : null;

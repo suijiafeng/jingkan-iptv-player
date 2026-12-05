@@ -8,6 +8,7 @@ import {
   shouldProxyStreamUrl,
 } from '../domain/streamProxy';
 import { clampVolume, isAutoplayBlockedError } from '../lib/audioPolicy';
+import { createMediaRecoveryBudget } from '../lib/mediaRecovery';
 import { IS_STATIC_PREVIEW } from '../previewMode';
 
 export type StreamPlaybackStatus = 'idle' | 'loading' | 'playing' | 'error';
@@ -102,6 +103,7 @@ export function useHlsPlayback({
     let connectionTimeoutId: number | null = null;
     let stallTimeoutId: number | null = null;
     let failoverTimeoutId: number | null = null;
+    const mediaRecovery = createMediaRecoveryBudget();
     const requiresProxy = shouldProxyStreamUrl(activeStreamUrl, IS_STATIC_PREVIEW ? 'https:' : undefined);
     let hasAttemptedProxy = IS_STATIC_PREVIEW || requiresProxy;
 
@@ -207,6 +209,7 @@ export function useHlsPlayback({
       clearConnectionTimeout();
       clearStallTimeout();
       hasPlayed = false;
+      mediaRecovery.reset();
       destroyHls();
       resetNativeVideoElement();
 
@@ -226,8 +229,6 @@ export function useHlsPlayback({
       }, timeoutMs);
 
       if (tryHlsEngine && Hls.isSupported()) {
-        let mediaRecoveryCount = 0;
-        let lastMediaRecoveryAt = 0;
         const hls = new Hls({
           enableWorker: true,
           lowLatencyMode: false,
@@ -248,17 +249,9 @@ export function useHlsPlayback({
 
           // Recover transient live PTS discontinuities and codec switches before failing
           if (errorData.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            const now = Date.now();
-            if (mediaRecoveryCount === 0) {
-              mediaRecoveryCount = 1;
-              lastMediaRecoveryAt = now;
-              hls.recoverMediaError();
-              return;
-            }
-            if (mediaRecoveryCount === 1 && now - lastMediaRecoveryAt > 1500) {
-              mediaRecoveryCount = 2;
-              lastMediaRecoveryAt = now;
-              hls.swapAudioCodec();
+            const recovery = mediaRecovery.recover(performance.now());
+            if (recovery) {
+              if (recovery === 'swap-audio-codec') hls.swapAudioCodec();
               hls.recoverMediaError();
               return;
             }
@@ -333,6 +326,7 @@ export function useHlsPlayback({
     };
     const onWaiting = () => {
       if (isDisposed || failureHandled || !playbackRequested) return;
+      mediaRecovery.interrupt();
       setIsBuffering(true);
       if (!hasPlayed || stallTimeoutId !== null || videoElement.seeking) return;
       stallTimeoutId = window.setTimeout(() => {
@@ -344,15 +338,23 @@ export function useHlsPlayback({
     };
     const onPause = () => {
       playbackRequested = false;
+      mediaRecovery.interrupt();
       clearStallTimeout();
       setIsPlaying(false);
       setIsBuffering(false);
+    };
+    const onSeeking = () => {
+      mediaRecovery.interrupt();
+      clearStallTimeout();
     };
     const onTimeUpdate = () => {
       const time = videoElement.currentTime;
       if (time !== lastMediaTime && !videoElement.seeking && stallTimeoutId !== null) {
         clearStallTimeout();
         setIsBuffering(false);
+      }
+      if (hlsInstanceRef.current && hasPlayed && !videoElement.paused && !videoElement.seeking) {
+        mediaRecovery.advance(time - lastMediaTime);
       }
       lastMediaTime = time;
       setCurrentTime(time);
@@ -380,7 +382,7 @@ export function useHlsPlayback({
     videoElement.addEventListener('waiting', onWaiting);
     videoElement.addEventListener('pause', onPause);
     videoElement.addEventListener('ended', onPause);
-    videoElement.addEventListener('seeking', clearStallTimeout);
+    videoElement.addEventListener('seeking', onSeeking);
     videoElement.addEventListener('timeupdate', onTimeUpdate);
     videoElement.addEventListener('durationchange', onDurationChange);
     videoElement.addEventListener('volumechange', onVolumeChange);
@@ -403,7 +405,7 @@ export function useHlsPlayback({
       videoElement.removeEventListener('waiting', onWaiting);
       videoElement.removeEventListener('pause', onPause);
       videoElement.removeEventListener('ended', onPause);
-      videoElement.removeEventListener('seeking', clearStallTimeout);
+      videoElement.removeEventListener('seeking', onSeeking);
       videoElement.removeEventListener('timeupdate', onTimeUpdate);
       videoElement.removeEventListener('durationchange', onDurationChange);
       videoElement.removeEventListener('volumechange', onVolumeChange);

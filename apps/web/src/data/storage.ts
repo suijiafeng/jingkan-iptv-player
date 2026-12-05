@@ -31,6 +31,7 @@ const KEYS = {
   preferences: 'jingkan_tv_prefs_v1',
   permissions: 'jingkan_tv_perms_v1',
   language: 'jingkan_tv_lang_v1',
+  activity: 'jingkan_tv_activity_v1',
 } as const;
 
 export interface AppStorageData {
@@ -43,7 +44,14 @@ export interface AppStorageData {
   language: LanguagePreference;
 }
 
-type StoredAppData = AppStorageData & { version: 2 };
+type StoredAppData = AppStorageData & { version: 2; activityVersion?: string };
+type StoredActivity = Pick<AppStorageData, 'favoriteIds' | 'recentEntries'> & {
+  activityVersion: string | null;
+};
+let parsedLibrary: {
+  serialized: string;
+  data: StoredAppData | ChannelRecord[] | null;
+} | undefined;
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -56,12 +64,29 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+function readStoredLibrary() {
+  try {
+    const serialized = globalThis.localStorage?.getItem(KEYS.channels);
+    if (!serialized) {
+      parsedLibrary = undefined;
+      return null;
+    }
+    if (parsedLibrary?.serialized === serialized) return parsedLibrary.data;
+    const data = JSON.parse(serialized) as StoredAppData | ChannelRecord[] | null;
+    parsedLibrary = { serialized, data };
+    return data;
+  } catch {
+    return null;
+  }
+}
+
 function readAppData() {
-  // Reuse the legacy channels key so migration does not need to store a
-  // second copy of the largest part of the library.
-  const stored = readJson<StoredAppData | ChannelRecord[] | null>(KEYS.channels, null);
+  const stored = readStoredLibrary();
   const snapshot = stored && typeof stored === 'object' && 'version' in stored &&
     stored.version === 2 ? stored : null;
+  const activityVersion = snapshot?.activityVersion ?? null;
+  const activity = snapshot ? readJson<StoredActivity | null>(KEYS.activity, null) : null;
+  const currentActivity = activity?.activityVersion === activityVersion ? activity : null;
   const sources = snapshot ? snapshot.sources : readJson<PlaylistSource[]>(KEYS.sources, []);
   const channels = snapshot ? snapshot.channels : stored;
   const favorites = snapshot ? snapshot.favoriteIds : readJson<string[]>(KEYS.favorites, []);
@@ -72,13 +97,17 @@ function readAppData() {
   const data: AppStorageData = {
     sources: Array.isArray(sources) ? sources : [],
     channels: Array.isArray(channels) ? channels : [],
-    favoriteIds: Array.isArray(favorites) ? favorites : [],
-    recentEntries: Array.isArray(recent) ? recent.slice(0, MAX_RECENT_CHANNELS) : [],
+    favoriteIds: Array.isArray(currentActivity?.favoriteIds)
+      ? currentActivity.favoriteIds
+      : Array.isArray(favorites) ? favorites : [],
+    recentEntries: (Array.isArray(currentActivity?.recentEntries)
+      ? currentActivity.recentEntries
+      : Array.isArray(recent) ? recent : []).slice(0, MAX_RECENT_CHANNELS),
     preferences: { ...DEFAULT_PLAYBACK_PREFERENCES, ...preferences },
     permissions: { ...DEFAULT_NETWORK_PERMISSIONS, ...permissions },
     language: language === 'zh-CN' || language === 'en' ? language : 'system',
   };
-  return { data, migrated: snapshot !== null };
+  return { data, migrated: snapshot !== null, activityVersion };
 }
 
 export function loadAppData(): AppStorageData {
@@ -88,19 +117,38 @@ export function loadAppData(): AppStorageData {
 export function updateAppData(
   update: (previous: AppStorageData) => Partial<AppStorageData> | null
 ): AppStorageData | null {
-  const { data, migrated } = readAppData();
+  const { data, migrated, activityVersion } = readAppData();
   const patch = update(data);
   if (!patch) return null;
   const next = { ...data, ...patch };
+  const activityOnly = migrated && Object.keys(patch).every(
+    (key) => key === 'favoriteIds' || key === 'recentEntries'
+  );
   try {
-    localStorage.setItem(KEYS.channels, JSON.stringify({ ...next, version: 2 }));
+    if (activityOnly) {
+      const activity: StoredActivity = {
+        activityVersion, favoriteIds: next.favoriteIds, recentEntries: next.recentEntries,
+      };
+      localStorage.setItem(KEYS.activity, JSON.stringify(activity));
+      return next;
+    }
+    // Full updates checkpoint the current activity. A stale sidecar cannot
+    // overwrite the favorites and history installed by an import or restore.
+    const snapshot: StoredAppData = {
+      ...next,
+      version: 2,
+      activityVersion: globalThis.crypto.getRandomValues(new Uint32Array(4)).join('-'),
+    };
+    const serialized = JSON.stringify(snapshot);
+    localStorage.setItem(KEYS.channels, serialized);
+    parsedLibrary = { serialized, data: snapshot };
   } catch {
     return null;
   }
 
   if (!migrated) {
     for (const key of Object.values(KEYS)) {
-      if (key === KEYS.channels) continue;
+      if (key === KEYS.channels || key === KEYS.activity) continue;
       try {
         localStorage.removeItem(key);
       } catch {
@@ -138,6 +186,7 @@ export function saveLanguagePreference(pref: LanguagePreference): boolean {
 }
 
 export function clearAllStoredData(): void {
+  parsedLibrary = undefined;
   if (typeof localStorage === 'undefined') return;
   for (const key of Object.values(KEYS)) {
     try {

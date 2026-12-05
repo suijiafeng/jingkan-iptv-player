@@ -11,7 +11,7 @@
     "preview": "npm start",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/domain/urlValidation.test.ts src/domain/playlistParser.test.ts src/domain/streamProxy.test.ts src/i18n/i18n.test.ts src/data/backup.test.ts src/lib/formatters.test.ts src/lib/gestureMath.test.ts src/lib/audioPolicy.test.ts src/lib/keyboardShortcuts.test.ts"
+    "test": "tsx --test serverUpstream.test.ts src/domain/urlValidation.test.ts src/domain/playlistParser.test.ts src/domain/streamProxy.test.ts src/i18n/i18n.test.ts src/data/backup.test.ts src/lib/formatters.test.ts src/lib/gestureMath.test.ts src/lib/audioPolicy.test.ts src/lib/keyboardShortcuts.test.ts src/lib/mediaRecovery.test.ts src/lib/channelWindow.test.ts"
   },
   "dependencies": {
     "express": "4.22.3",

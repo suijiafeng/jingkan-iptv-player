@@ -7,6 +7,7 @@ const { parseM3U } = require("../src/domain/m3u.ts");
 const {
   createTvRepository,
   getTvSourceRepository,
+  loadTvResumeChannel,
   rawTvGroupKey,
   TV_CCTV_STATE_KEY,
 } = require("../src/features/tv/tvRepository.ts");
@@ -131,6 +132,29 @@ test("TV别名合并列表和全部路线，原数据库身份与手机列表不
   );
   assert.equal(searchTvChannels(variants, "综合").length, 1);
   assert.equal(searchTvChannels(variants, "CCTV1").length, 1);
+});
+
+test("启动时按真实线路 ID 恢复，无需扫描频道库且会跳过停用来源", async (context) => {
+  const { raw, tv, custom, customRow, database } = await fixture(context);
+  const list = raw.listChannels.bind(raw);
+  let reads = 0;
+  raw.listChannels = (query) => {
+    reads++;
+    return list(query);
+  };
+  const saved = { id: customRow.id, groupKey: rawTvGroupKey(customRow) };
+  database.prepare(
+    "INSERT INTO mirror_groups(sourceId, rawKey, viewKey) VALUES (?, ?, ?)",
+  ).run(custom.id, saved.groupKey, "combined");
+  assert.equal((await raw.getChannel(customRow.id)).groupKey, "combined");
+  assert.equal((await loadTvResumeChannel(tv, saved))?.id, customRow.id);
+  assert.equal(reads, 0);
+  assert.equal(await loadTvResumeChannel(tv, { ...saved, groupKey: "stale" }), undefined);
+
+  await tv.setSourceEnabled(custom.id, false);
+  const readsAfterDisable = reads;
+  assert.equal(await loadTvResumeChannel(tv, saved), undefined);
+  assert.equal(reads, readsAfterDisable);
 });
 
 test("电视写入观看记录和线路状态后复用频道索引，并保留最新线路顺序", async (context) => {

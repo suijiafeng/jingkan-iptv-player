@@ -66,6 +66,43 @@ test('a failed snapshot write keeps the prior library and settings together', ()
   }
 });
 
+test('history and favorites preserve the channel snapshot and survive a new read', (context) => {
+  const values = new Map<string, string>();
+  const writes: string[] = [];
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        writes.push(key);
+        values.set(key, value);
+      },
+      removeItem: (key: string) => values.delete(key),
+    },
+  });
+  context.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+  const initial = updateAppData(() => ({ channels: [], favoriteIds: ['before'] }));
+  const libraryKey = writes[0];
+  const saved = updateAppData(() => ({
+    favoriteIds: ['after'],
+    recentEntries: [{ channelId: 'after', playedAt: 1 }],
+  }));
+  assert.notEqual(writes[1], libraryKey);
+  assert.equal(saved?.channels, initial?.channels);
+  assert.deepEqual(loadAppData().favoriteIds, ['after']);
+  assert.deepEqual(loadAppData().recentEntries, [{ channelId: 'after', playedAt: 1 }]);
+
+  // A new library snapshot invalidates activity saved against the old one.
+  updateAppData(() => ({ channels: [], favoriteIds: [], recentEntries: [] }));
+  assert.equal(writes[2], libraryKey);
+  assert.deepEqual(loadAppData().favoriteIds, []);
+  assert.deepEqual(loadAppData().recentEntries, []);
+});
+
 test('backup excludes recent history, permissions, and UI language, and sanitizes invalid logos', () => {
   const sources: PlaylistSource[] = [
     {

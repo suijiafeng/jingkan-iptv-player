@@ -45,6 +45,47 @@ export interface TvCatalog {
   groups: readonly TvGenre[];
 }
 
+/** Source edits often change check results without changing their classification. */
+export function createTvCatalogCache() {
+  let previous: {
+    variants: readonly ChannelCatalogMetadata[];
+    sources: readonly CatalogSource[];
+    catalog: TvCatalog;
+  } | undefined;
+  return (
+    variants: readonly ChannelCatalogMetadata[],
+    sources: readonly CatalogSource[],
+  ): TvCatalog => {
+    const old = previous;
+    if (
+      old &&
+      old.sources.length === sources.length &&
+      old.variants.length === variants.length &&
+      sources.every(({ id, kind, location }, index) => {
+        const prior = old.sources[index];
+        return id === prior.id && kind === prior.kind && location === prior.location;
+      }) &&
+      variants.every((row, index) => {
+        const prior = old.variants[index];
+        return row.groupKey === prior.groupKey &&
+          row.name === prior.name &&
+          row.sourceId === prior.sourceId &&
+          row.groupName === prior.groupName &&
+          row.tvgId === prior.tvgId &&
+          sameLabels(row.countries, prior.countries) &&
+          sameLabels(row.languages, prior.languages);
+      })
+    ) return old.catalog;
+    const catalog = buildTvCatalog(variants, sources);
+    previous = { variants, sources, catalog };
+    return catalog;
+  };
+}
+
+function sameLabels(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
 const groupAliases: Record<TvGenre, readonly string[]> = {
   央视: [
     "央视",

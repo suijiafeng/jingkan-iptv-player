@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { useChannelWindow } from '../hooks/useChannelWindow';
+import { CHANNEL_ROW_HEIGHT } from '../lib/channelWindow';
 import {
   Clock,
   PanelRightClose,
@@ -176,6 +178,14 @@ export function ChannelListView({
     languageFilter,
     locale,
   ]);
+  const { ref: listRef, virtual, start, end } = useChannelWindow(filteredChannels.length);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const focusedIndex = virtual && focusedId
+    ? filteredChannels.findIndex((channel) => channel.id === focusedId)
+    : -1;
+  const visibleIndices = Array.from({ length: end - start }, (_, index) => index + start);
+  if (focusedIndex >= 0 && focusedIndex < start) visibleIndices.unshift(focusedIndex);
+  if (focusedIndex >= end) visibleIndices.push(focusedIndex);
 
   const activeFacetCount =
     (sourceFilter !== 'all' ? 1 : 0) +
@@ -425,10 +435,17 @@ export function ChannelListView({
         </div>
       ) : (
         <div
-          className="rounded-xl bg-white/70 dark:bg-white/[0.02] border border-slate-200/80 dark:border-white/[0.06] divide-y divide-slate-200/60 dark:divide-white/[0.05] overflow-hidden"
+          ref={listRef}
+          role="list"
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setFocusedId(null);
+          }}
+          className="relative rounded-xl bg-white/70 dark:bg-white/[0.02] border border-slate-200/80 dark:border-white/[0.06] overflow-hidden"
+          style={virtual ? { height: filteredChannels.length * CHANNEL_ROW_HEIGHT + 2 } : undefined}
           data-testid="channel-list"
         >
-          {filteredChannels.map((ch) => {
+          {visibleIndices.map((index) => {
+            const ch = filteredChannels[index];
             const isPlayingThis = ch.id === activeChannelId;
             const isFav = favoriteIdSet.has(ch.id);
             const firstQuality = translateQuality(
@@ -451,7 +468,19 @@ export function ChannelListView({
             return (
               <div
                 key={ch.id}
+                role="listitem"
+                aria-posinset={index + 1}
+                aria-setsize={filteredChannels.length}
+                onFocusCapture={() => setFocusedId(ch.id)}
+                style={virtual ? {
+                  position: 'absolute', top: index * CHANNEL_ROW_HEIGHT,
+                  insetInline: 0, height: CHANNEL_ROW_HEIGHT,
+                } : undefined}
                 className={`group flex items-center justify-between gap-2 px-3 transition-colors ${
+                  index < filteredChannels.length - 1
+                    ? 'border-b border-slate-200/60 dark:border-white/[0.05]'
+                    : ''
+                } ${
                   isPlayingThis
                     ? 'bg-[#2E7D6B]/10 dark:bg-[#2E7D6B]/15'
                     : 'hover:bg-slate-100/70 dark:hover:bg-white/[0.03]'

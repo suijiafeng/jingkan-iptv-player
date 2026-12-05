@@ -28,6 +28,8 @@ npm start
 
 构建生成 `dist/` 和 `server.js`。在另一台机器上运行时，放在同一目录并带上 `package.json` 和 `package-lock.json`，执行 `npm ci --omit=dev` 和 `npm start`。用 `HOST` 和 `PORT` 设置监听地址与端口，默认值为 `127.0.0.1` 和 `3000`。
 
+监听非本机地址时，通过环境变量 `JINGKAN_WEB_PASSWORD` 配置访问密码，登录用户名为 `jingkan`。如果通过反向代理公开本机端口，也应设置密码，并在反向代理启用 HTTPS。开启认证时，服务端同时限制 API 并发及请求速率。GitHub Pages 静态预览无需此配置。
+
 节目来源、收藏和播放偏好保存在当前浏览器。换浏览器或端口后，可通过 Web 设置里的备份功能迁移数据。
 
 ## 检查

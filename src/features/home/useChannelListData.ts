@@ -26,6 +26,7 @@ import type { ChannelListItem } from "./channelListItems";
 // 先显示一屏；一万行列表的其余内容随后在第二次
 // 读取，让切换标签或筛选不必等待整张表。
 const FIRST_PAGE = 40;
+const SOURCE_SUMMARY_TTL_MS = 30_000;
 
 type RegionPreference = ReturnType<typeof useRegionPreference>;
 
@@ -77,6 +78,20 @@ export function useChannelListData({
   // 通过列表的原生滚动事件驱动顶部覆盖层。
   const [scrollY] = useState(() => new Animated.Value(0));
   const loadGeneration = useRef(0);
+  const metadataReads = useRef<{
+    repo: Repository;
+    revision: number;
+    locale: typeof locale;
+    sources?: { expiresAt: number; pending: Promise<Source[]> };
+    facets?: {
+      sourceId: string;
+      pending: Promise<{
+        rows: Awaited<ReturnType<Repository["listFacetRows"]>>;
+        options: ChannelFacetOptions;
+      }>;
+      contents?: { key: string; values: string[] };
+    };
+  } | null>(null);
   const restoreFrame = useRef<number | null>(null);
   const listRef = useRef<FlatList<ChannelListItem>>(null),
     tabOffsets = useRef<Partial<Record<Tab, number>>>({}),
@@ -188,11 +203,37 @@ export function useChannelListData({
     // 后续加载失败不能丢弃用户已经可以使用的页面。
     let publishedRows: Channel[] | null = null;
     const load = async () => {
-      const facetRows =
-        tab === "all" ? await repo.listFacetRows(sourceId || undefined) : [];
+      const old = metadataReads.current;
+      const reads =
+        old?.repo === repo && old.revision === revision && old.locale === locale
+          ? old
+          : { repo, revision, locale };
+      metadataReads.current = reads;
+      let sourceRead = reads.sources;
+      if (!sourceRead || sourceRead.expiresAt <= Date.now()) {
+        const pending = repo.listSources().catch((error: unknown) => {
+          if (reads.sources?.pending === pending) reads.sources = undefined;
+          throw error;
+        });
+        // The facet read can finish or be cancelled before we await the sources.
+        void pending.catch(() => {});
+        sourceRead = { pending, expiresAt: Date.now() + SOURCE_SUMMARY_TTL_MS };
+        reads.sources = sourceRead;
+      }
+      let facetRead = tab === "all" ? reads.facets : undefined;
+      if (tab === "all" && facetRead?.sourceId !== sourceId) {
+        const pending = repo.listFacetRows(sourceId || undefined)
+          .then((rows) => ({ rows, options: buildFacetOptions(rows) }))
+          .catch((error: unknown) => {
+            if (reads.facets?.pending === pending) reads.facets = undefined;
+            throw error;
+          });
+        facetRead = { sourceId, pending };
+        reads.facets = facetRead;
+      }
+      const facetData = await facetRead?.pending;
       if (!current()) return;
-      const baseFacets =
-        tab === "all" ? buildFacetOptions(facetRows) : EMPTY_FACET_OPTIONS;
+      const baseFacets = facetData?.options ?? EMPTY_FACET_OPTIONS;
       const selectedCountry = countryBypassed
         ? null
         : effectiveCountry(
@@ -200,17 +241,21 @@ export function useChannelListData({
             region.result,
             baseFacets.countries,
           );
-      const nextFacets =
-        tab === "all"
-          ? {
-              ...baseFacets,
-              contents: contentOptions(facetRows, {
-                country: selectedCountry,
-                language,
-                content: group,
-              }),
-            }
-          : EMPTY_FACET_OPTIONS;
+      let nextFacets = baseFacets;
+      if (facetRead && facetData) {
+        const key = JSON.stringify([selectedCountry, language, group]);
+        if (facetRead.contents?.key !== key) {
+          facetRead.contents = {
+            key,
+            values: contentOptions(facetData.rows, {
+              country: selectedCountry,
+              language,
+              content: group,
+            }),
+          };
+        }
+        nextFacets = { ...baseFacets, contents: facetRead.contents.values };
+      }
       const filter = {
         mode: tab === "settings" ? ("all" as const) : tab,
         sourceId: tab === "all" ? sourceId || undefined : undefined,
@@ -221,7 +266,7 @@ export function useChannelListData({
       };
       const [nextSources, firstRows, recentRows, disabledRows] =
         await Promise.all([
-          repo.listSources(),
+          sourceRead.pending,
           repo.listChannels(paged ? { ...filter, limit: FIRST_PAGE } : filter),
           repo.listChannels({ mode: "recent" }),
           tab === "favorites"
@@ -300,6 +345,7 @@ export function useChannelListData({
     countryBypassed,
     query,
     revision,
+    locale,
     loadRequest,
     region.ready,
     region.preference,

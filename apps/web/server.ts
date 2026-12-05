@@ -1,6 +1,8 @@
 import express, { type Request, type Response } from 'express';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import path from 'path';
 import { Readable } from 'stream';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'url';
 import { validateExternalHttpUrl } from './src/domain/urlValidation';
 import { decodePlaylistBytes, MAX_PLAYLIST_BYTES } from './src/domain/playlistParser';
@@ -8,20 +10,30 @@ import {
   isHlsManifestResponse,
   rewriteHlsManifestForProxy,
 } from './src/domain/streamProxy';
+import { fetchPublicUpstreamWithRedirects } from './serverUpstream';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const SERVER_HOST = process.env.HOST ?? '127.0.0.1';
 const SERVER_PORT = Number(process.env.PORT ?? 3000);
+const WEB_PASSWORD = process.env.JINGKAN_WEB_PASSWORD;
 const IS_PRODUCTION = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
 const PLAYLIST_FETCH_TIMEOUT_MS = 15_000;
 const STREAM_PROXY_TIMEOUT_MS = 15_000;
-const MAX_REDIRECT_HOPS = 5;
 const URL_PROBE_TIMEOUT_MS = 5_000;
 const MAX_PROBE_BATCH_SIZE = 25;
+const MAX_PARALLEL_PROBES = 4;
 const REQUEST_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+function abortOnClose(res: Response, controller: AbortController) {
+  const closed = () => {
+    if (!res.writableEnded) controller.abort();
+  };
+  res.once('close', closed);
+  return () => res.off('close', closed);
+}
 
 async function readRemainingBytesWithLimit(
   initialChunks: Uint8Array[],
@@ -102,6 +114,7 @@ async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
   }
 
   const abortController = new AbortController();
+  const stopWatchingClose = abortOnClose(res, abortController);
   const timeoutHandle = setTimeout(() => abortController.abort(), PLAYLIST_FETCH_TIMEOUT_MS);
 
   try {
@@ -111,10 +124,12 @@ async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
         'User-Agent': REQUEST_USER_AGENT,
         Accept: 'application/vnd.apple.mpegurl, audio/mpegurl, text/plain, */*',
       },
-      abortController.signal
+      abortController.signal,
+      { idleTimeoutMs: PLAYLIST_FETCH_TIMEOUT_MS }
     );
 
     if (!upstreamResponse.ok) {
+      await upstreamResponse.body?.cancel();
       res.status(502).json({
         error: 'UPSTREAM_ERROR',
         status: upstreamResponse.status,
@@ -125,6 +140,7 @@ async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
 
     const declaredLength = upstreamResponse.headers.get('content-length');
     if (declaredLength && Number(declaredLength) > MAX_PLAYLIST_BYTES) {
+      await upstreamResponse.body?.cancel();
       res.status(413).json({
         error: 'TOO_LARGE',
         message: '单份节目单不能超过 8 MiB。',
@@ -155,10 +171,14 @@ async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
       finalUrl,
     });
   } catch (error) {
-    if (error instanceof Error && error.message === 'INVALID_REDIRECT_URL') {
+    if (res.destroyed) return;
+    const rejectedTarget = rejectedUpstream(error);
+    if (rejectedTarget) {
       res.status(400).json({
-        error: 'INVALID_REDIRECT_URL',
-        message: '重定向目标地址不符合公网 HTTP / HTTPS 安全规则。',
+        error: rejectedTarget,
+        message: rejectedTarget === 'INVALID_UPSTREAM_ADDRESS'
+          ? '目标域名未解析至允许的公网地址。'
+          : '重定向目标地址不符合公网 HTTP / HTTPS 安全规则。',
       });
       return;
     }
@@ -171,10 +191,11 @@ async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
     });
   } finally {
     clearTimeout(timeoutHandle);
+    stopWatchingClose();
   }
 }
 
-async function probeSingleStreamUrl(rawCandidate: unknown) {
+async function probeSingleStreamUrl(rawCandidate: unknown, clientSignal: AbortSignal) {
   const candidateUrl = typeof rawCandidate === 'string' ? rawCandidate : '';
   const startedAt = Date.now();
   const validation = validateExternalHttpUrl(candidateUrl);
@@ -189,22 +210,21 @@ async function probeSingleStreamUrl(rawCandidate: unknown) {
   }
 
   const abortController = new AbortController();
+  const signal = AbortSignal.any([clientSignal, abortController.signal]);
   const timeoutHandle = setTimeout(() => abortController.abort(), URL_PROBE_TIMEOUT_MS);
 
   try {
-    let response = await fetch(validation.normalizedUrl, {
-      method: 'HEAD',
-      signal: abortController.signal,
-      redirect: 'follow',
-    });
+    let { response } = await fetchPublicUpstreamWithRedirects(
+      validation.normalizedUrl, {}, signal,
+      { method: 'HEAD', idleTimeoutMs: URL_PROBE_TIMEOUT_MS }
+    );
 
     if (response.status === 405 || response.status === 501) {
-      response = await fetch(validation.normalizedUrl, {
-        method: 'GET',
-        headers: { Range: 'bytes=0-0' },
-        signal: abortController.signal,
-        redirect: 'follow',
-      });
+      ({ response } = await fetchPublicUpstreamWithRedirects(
+        validation.normalizedUrl, { Range: 'bytes=0-0' }, signal,
+        { idleTimeoutMs: URL_PROBE_TIMEOUT_MS }
+      ));
+      await response.body?.cancel();
     }
 
     return {
@@ -220,7 +240,7 @@ async function probeSingleStreamUrl(rawCandidate: unknown) {
       url: validation.normalizedUrl,
       ok: false,
       latencyMs: Date.now() - startedAt,
-      error: isTimeout ? 'timeout' : 'network_error',
+      error: rejectedUpstream(error) ? 'invalid_url' : isTimeout ? 'timeout' : 'network_error',
       checkedAt: Date.now(),
     };
   } finally {
@@ -228,47 +248,26 @@ async function probeSingleStreamUrl(rawCandidate: unknown) {
   }
 }
 
-async function fetchPublicUpstreamWithRedirects(
-  initialUrl: string,
-  headers: Record<string, string>,
-  signal: AbortSignal
-): Promise<{ response: globalThis.Response; finalUrl: string }> {
-  let currentUrl = initialUrl;
+function rejectedUpstream(error: unknown): string | null {
+  if (!(error instanceof Error)) return null;
+  return ['INVALID_REDIRECT_URL', 'INVALID_UPSTREAM_ADDRESS'].includes(error.message)
+    ? error.message
+    : null;
+}
 
-  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
-    const check = validateExternalHttpUrl(currentUrl);
-    if (!check.valid || !check.normalizedUrl) {
-      throw new Error('INVALID_REDIRECT_URL');
-    }
-
-    const response = await fetch(check.normalizedUrl, {
-      method: 'GET',
-      headers,
-      redirect: 'manual',
-      signal,
-    });
-
-    if (
-      response.status >= 300 &&
-      response.status < 400 &&
-      response.headers.get('location')
-    ) {
-      const locationHeader = response.headers.get('location')!;
-      currentUrl = new URL(locationHeader, check.normalizedUrl).toString();
-      // Drain/cancel redirect body before following next hop
-      if (response.body) {
-        void response.body.cancel().catch(() => {});
-      }
-      continue;
-    }
-
-    return { response, finalUrl: check.normalizedUrl };
+function mediaContentType(contentType: string | null): string {
+  const type = contentType?.split(';', 1)[0].trim().toLowerCase() ?? '';
+  if (/^(audio|video)\/[a-z0-9.+-]+$/.test(type) ||
+      ['application/ogg', 'application/mp4', 'application/dash+xml', 'text/vtt'].includes(type)) {
+    return type;
   }
-
-  throw new Error('TOO_MANY_REDIRECTS');
+  if (type === 'multipart/byteranges' && contentType) return contentType;
+  return 'application/octet-stream';
 }
 
 async function handleStreamProxy(req: Request, res: Response): Promise<void> {
+  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
   const validation = validateExternalHttpUrl(rawUrl);
 
@@ -282,13 +281,7 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
 
   const abortController = new AbortController();
   const timeoutHandle = setTimeout(() => abortController.abort(), STREAM_PROXY_TIMEOUT_MS);
-
-  const onResponseClose = () => {
-    if (!res.writableEnded) {
-      abortController.abort();
-    }
-  };
-  res.on('close', onResponseClose);
+  const stopWatchingClose = abortOnClose(res, abortController);
 
   try {
     const upstreamHeaders: Record<string, string> = {
@@ -304,12 +297,12 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
       await fetchPublicUpstreamWithRedirects(
         validation.normalizedUrl,
         upstreamHeaders,
-        abortController.signal
+        abortController.signal,
+        { idleTimeoutMs: STREAM_PROXY_TIMEOUT_MS }
       );
 
-    clearTimeout(timeoutHandle);
-
     if (!upstreamResponse.ok && upstreamResponse.status !== 206) {
+      await upstreamResponse.body?.cancel();
       res.status(upstreamResponse.status >= 400 ? upstreamResponse.status : 502).end();
       return;
     }
@@ -372,6 +365,10 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
         return;
       }
       const { text } = decodePlaylistBytes(manifestBytes);
+      if (!text.replace(/^\uFEFF/, '').trimStart().startsWith('#EXTM3U')) {
+        res.status(502).end();
+        return;
+      }
       const rewritten = rewriteHlsManifestForProxy(text, finalUrl);
       res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
@@ -379,8 +376,8 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    // Stream binary media segments / keys / direct video streams cleanly
-    if (contentType) res.setHeader('Content-Type', contentType);
+    // Preserve binary segments and keys without letting upstream define a document type.
+    res.setHeader('Content-Type', mediaContentType(contentType));
     const contentLength = upstreamResponse.headers.get('content-length');
     if (contentLength) res.setHeader('Content-Length', contentLength);
     const contentRange = upstreamResponse.headers.get('content-range');
@@ -391,6 +388,8 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
 
     res.status(upstreamResponse.status);
 
+    // Keep the socket's idle timeout for live media after the initial response.
+    clearTimeout(timeoutHandle);
     const stream = Readable.from(
       (async function* () {
         for (const chunk of prefetchedChunks) {
@@ -407,38 +406,86 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
         }
       })()
     );
-    stream.on('error', () => {
-      if (!res.headersSent) {
-        res.status(502).end();
-      } else {
-        res.end();
-      }
-    });
-    stream.pipe(res);
+    await pipeline(stream, res);
   } catch (error) {
-    clearTimeout(timeoutHandle);
+    if (res.destroyed) return;
     if (res.headersSent) {
       res.end();
       return;
     }
-    if (error instanceof Error && error.message === 'INVALID_REDIRECT_URL') {
-      res.status(400).json({ error: 'INVALID_REDIRECT_URL' });
+    const rejectedTarget = rejectedUpstream(error);
+    if (rejectedTarget) {
+      res.status(400).json({ error: rejectedTarget });
       return;
     }
     const isTimeout = error instanceof Error && error.name === 'AbortError';
     res.status(isTimeout ? 504 : 502).end();
   } finally {
-    res.off('close', onResponseClose);
+    clearTimeout(timeoutHandle);
+    stopWatchingClose();
   }
 }
 
 async function handleProbeUrls(req: Request, res: Response): Promise<void> {
-  const candidateUrls = Array.isArray(req.body?.urls)
+  const candidateUrls: unknown[] = Array.isArray(req.body?.urls)
     ? req.body.urls.slice(0, MAX_PROBE_BATCH_SIZE)
     : [];
 
-  const results = await Promise.all(candidateUrls.map(probeSingleStreamUrl));
-  res.json({ results });
+  const client = new AbortController();
+  const stopWatchingClose = abortOnClose(res, client);
+  try {
+    const results = [];
+    for (let offset = 0; offset < candidateUrls.length; offset += MAX_PARALLEL_PROBES) {
+      if (client.signal.aborted) return;
+      results.push(...await Promise.all(
+        candidateUrls.slice(offset, offset + MAX_PARALLEL_PROBES).map(
+          (url) => probeSingleStreamUrl(url, client.signal)
+        )
+      ));
+    }
+    if (!client.signal.aborted) res.json({ results });
+  } finally {
+    stopWatchingClose();
+  }
+}
+
+function configurePublicAccess(app: ReturnType<typeof express>, password: string | undefined) {
+  const loopback = ['127.0.0.1', '::1', 'localhost'].includes(SERVER_HOST.toLowerCase());
+  if (!password) {
+    if (!loopback) throw new Error('JINGKAN_WEB_PASSWORD is required for non-loopback HOST');
+    return;
+  }
+  const authHash = (value: string) => createHash('sha256').update(value).digest();
+  const expected = authHash(Buffer.from(`jingkan:${password}`).toString('base64'));
+  app.use((req, res, next) => {
+    const credentials = /^Basic\s+([A-Za-z0-9+/=]+)$/i.exec(req.headers.authorization ?? '')?.[1];
+    if (!timingSafeEqual(authHash(credentials ?? ''), expected)) {
+      res.setHeader('WWW-Authenticate', 'Basic realm="Jingkan", charset="UTF-8"');
+      res.status(401).end();
+      return;
+    }
+    next();
+  });
+
+  let requests = 0;
+  let active = 0;
+  let resetAt = 0;
+  app.use('/api', (_req, res, next) => {
+    const now = Date.now();
+    if (now >= resetAt) {
+      resetAt = now + 60_000;
+      requests = 0;
+    }
+    if (requests >= 1200 || active >= 32) {
+      res.setHeader('Retry-After', '1');
+      res.status(429).json({ error: 'RATE_LIMITED' });
+      return;
+    }
+    requests++;
+    active++;
+    res.once('close', () => { active--; });
+    next();
+  });
 }
 
 async function startServer(): Promise<void> {
@@ -447,6 +494,7 @@ async function startServer(): Promise<void> {
   }
 
   const app = express();
+  configurePublicAccess(app, WEB_PASSWORD);
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {

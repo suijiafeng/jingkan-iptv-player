@@ -14,6 +14,16 @@ import type { ChannelRecord, PlaylistSource } from '../types';
 import { keepChannelReferences, projectRecentEntries } from '../data/channelReferences';
 import { DEFAULT_NETWORK_PERMISSIONS, DEFAULT_PLAYBACK_PREFERENCES } from '../data/storage';
 
+test('preserves commas in EXTINF attributes and the full channel name', () => {
+  const m3u = `#EXTM3U
+#EXTINF:-1 tvg-id=News.cn group-title='News, Local',News, Local Edition
+https://example.com/live/local.m3u8`;
+  const [channel] = parsePlaylistText(m3u).channels;
+  assert.equal(channel.name, 'News, Local Edition');
+  assert.equal(channel.group, 'News, Local');
+  assert.equal(channel.tvgId, 'News.cn');
+});
+
 test('merges M3U routes by verified iptv-org tvg-id or same-source station, never across dirty custom tvg-ids', () => {
   const m3u = `#EXTM3U
 #EXTINF:-1 tvg-id="Demo.cn@SD" tvg-quality="720p" group-title="综合",示例频道 SD

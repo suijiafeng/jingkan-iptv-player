@@ -53,6 +53,7 @@ export interface TvPlayerProps {
   overlayVisible: boolean;
   retryKey: number;
   manualRoute?: TvRouteChoice;
+  startImmediately?: boolean;
   contentFit: VideoContentFit;
   autoFallback: boolean;
   sourcesRevision?: number;
@@ -96,7 +97,6 @@ export function TvPlayer(props: TvPlayerProps) {
     <TvNativePlayer contentFit={props.contentFit}>
       <TvChannelPlayer
         key={JSON.stringify([
-          sourceGroupKey(channel),
           channel.id,
           channel.streamUrl,
           retryKey,
@@ -112,6 +112,7 @@ function TvChannelPlayer({
   repository,
   overlayVisible,
   manualRoute,
+  startImmediately = false,
   autoFallback,
   sourcesRevision,
   routeEvidence,
@@ -124,10 +125,12 @@ function TvChannelPlayer({
   const [sourceQuery, setSourceQuery] = useState<{
     repository: Repository;
     revision: number | undefined;
+    groupKey: string;
     rows?: Channel[];
     succeeded: boolean;
   }>();
   const [initialSourceId, setInitialSourceId] = useState<string>();
+  const [canStartWhileReading] = useState(startImmediately);
   const initialLookupDone = useRef(false);
   const [selectedSourceId, setSelectedSourceId] = useState<string>();
   const keepSourceId = useRef(manualRoute?.id ?? channel.id);
@@ -143,8 +146,15 @@ function TvChannelPlayer({
             initialLookupDone.current = true;
             logDiagnostic("tv_routes_ready", channel.id);
             const chosen = findManualTvRoute(rows, manualRoute);
+            const resumed = canStartWhileReading
+              ? rows.find(
+                  (row) =>
+                    row.id === channel.id && row.streamUrl === channel.streamUrl,
+                )
+              : undefined;
             const preferred =
               chosen ??
+              resumed ??
               rankedRoutes(
                 rows.map((row) => ({
                   ...row,
@@ -161,6 +171,7 @@ function TvChannelPlayer({
           setSourceQuery({
             repository,
             revision: sourcesRevision,
+            groupKey,
             rows,
             succeeded: true,
           });
@@ -174,6 +185,7 @@ function TvChannelPlayer({
           setSourceQuery((previous) => ({
             repository,
             revision: sourcesRevision,
+            groupKey,
             rows:
               previous?.repository === repository ? previous.rows : undefined,
             succeeded: false,
@@ -185,7 +197,9 @@ function TvChannelPlayer({
       active = false;
     };
   }, [
+    canStartWhileReading,
     channel.id,
+    channel.streamUrl,
     groupKey,
     manualRoute,
     repository,
@@ -214,7 +228,8 @@ function TvChannelPlayer({
     ) ?? sources[0];
   const sourceQuerySettled =
     sourceQuery?.repository === repository &&
-    sourceQuery.revision === sourcesRevision;
+    sourceQuery.revision === sourcesRevision &&
+    sourceQuery.groupKey === groupKey;
   useLayoutEffect(() => {
     if (!onRouteOptionsChange) return;
     if (!sourceQuerySettled) {
@@ -294,7 +309,7 @@ function TvChannelPlayer({
     ],
   );
 
-  if (!sourceQuery || !source) return null;
+  if ((!sourceQuery && !canStartWhileReading) || !source) return null;
 
   return (
     <TvPlaybackAttempt

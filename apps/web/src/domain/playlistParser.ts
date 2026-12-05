@@ -128,33 +128,40 @@ function parseExtinfHeader(headerContent: string): {
   attributes: Record<string, string>;
   channelTitle: string;
 } {
-  let insideQuotes = false;
-  let lastUnquotedCommaIndex = -1;
+  let quote = '';
+  let separator = -1;
 
   for (let index = 0; index < headerContent.length; index += 1) {
     const char = headerContent[index];
-    if (char === '"') {
-      insideQuotes = !insideQuotes;
-    } else if (char === ',' && !insideQuotes) {
-      lastUnquotedCommaIndex = index;
+    if (quote && char === '\\') {
+      index++;
+    } else if (char === '"' || char === "'") {
+      if (!quote) quote = char;
+      else if (quote === char) quote = '';
+    } else if (char === ',' && !quote) {
+      separator = index;
+      break;
     }
   }
 
   const attributeSection =
-    lastUnquotedCommaIndex >= 0
-      ? headerContent.slice(0, lastUnquotedCommaIndex)
+    separator >= 0
+      ? headerContent.slice(0, separator)
       : headerContent;
   const channelTitle =
-    lastUnquotedCommaIndex >= 0
-      ? headerContent.slice(lastUnquotedCommaIndex + 1).trim()
+    separator >= 0
+      ? headerContent.slice(separator + 1).trim()
       : '';
 
   const attributes: Record<string, string> = {};
-  const attributePattern = /([a-zA-Z0-9_-]+)\s*=\s*"([^"]*)"/g;
+  const attributePattern =
+    /([\w-]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s]+))/g;
   let match: RegExpExecArray | null;
 
   while ((match = attributePattern.exec(attributeSection)) !== null) {
-    attributes[match[1].toLowerCase()] = match[2].trim();
+    attributes[match[1].toLowerCase()] = (match[2] ?? match[3] ?? match[4] ?? '')
+      .replace(/\\(["'\\])/g, '$1')
+      .trim();
   }
 
   return { attributes, channelTitle };

@@ -12,7 +12,11 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { openRepository, type Repository } from "../../data/repository";
-import { createTvRepository, rawTvGroupKey } from "./tvRepository";
+import {
+  createTvRepository,
+  loadTvResumeChannel,
+  rawTvGroupKey,
+} from "./tvRepository";
 import type { Channel, Source } from "../../domain/types";
 import { setLanguagePreference } from "../../i18n/core";
 import { sourceGroupKey } from "../player/sourceFailover";
@@ -24,6 +28,7 @@ import { TvChannelChooser, type TvChooserFocus } from "./TvChannelChooser";
 import { TvChannelSearch, type TvChannelSearchHandle } from "./TvChannelSearch";
 import {
   buildTvCatalog,
+  createTvCatalogCache,
   channelsInCategory,
   browseCategory,
   channelsInScope,
@@ -85,6 +90,7 @@ export default function TvApp() {
   const [catalog, setCatalog] = useState<TvCatalog>(() =>
     buildTvCatalog([], []),
   );
+  const [readCatalog] = useState(createTvCatalogCache);
   const [playback, setPlayback] = useState<Channel>();
   const [retryKey, setRetryKey] = useState(0);
   const [retryAvailable, setRetryAvailable] = useState(false);
@@ -207,6 +213,28 @@ export default function TvApp() {
     const hadPlayback = !!playbackRef.current;
     void (async () => {
       try {
+        let saved: { id?: string; groupKey?: string } = {};
+        let resumed: Channel | undefined;
+        if (initial) {
+          const [prefs, lastChannel, theme] = await Promise.all([
+            readTvPreferences(repo),
+            repo.getSetting<{ id?: string; groupKey?: string }>(
+              TV_LAST_CHANNEL_KEY,
+              {},
+            ),
+            readThemePreference(repo),
+          ]);
+          if (!current) return;
+          saved = lastChannel;
+          preferencesRef.current = prefs;
+          setPreferences(prefs);
+          applyPreference(theme);
+          // The first frame can load while the full directory is being indexed.
+          resumed = await loadTvResumeChannel(repo, saved).catch(() => undefined);
+          if (!current) return;
+          if (resumed && !playbackRef.current) setChannel(resumed);
+        }
+
         const [nextSources, nextChannels, metadata, nextSearchChannels] =
           await Promise.all([
             repo.listSources(),
@@ -217,41 +245,37 @@ export default function TvApp() {
               : [],
           ]);
         if (!current) return;
-        const nextCatalog = buildTvCatalog(metadata, nextSources);
+        const nextCatalog = readCatalog(metadata, nextSources);
         let nextPlayback: Channel | undefined;
         let message = "";
         if (initial) {
-          const [prefs, saved, recent, theme] = await Promise.all([
-            readTvPreferences(repo),
-            repo.getSetting<{ id?: string; groupKey?: string }>(
-              TV_LAST_CHANNEL_KEY,
-              {},
-            ),
-            repo.listChannels({ mode: "recent", limit: 1 }),
-            readThemePreference(repo),
-          ]);
-          if (!current) return;
-          preferencesRef.current = prefs;
-          setPreferences(prefs);
-          applyPreference(theme);
+          if (resumed) {
+            const loaded = await repo.getChannel(resumed.id);
+            if (loaded?.active && loaded.streamUrl === resumed.streamUrl)
+              nextPlayback = loaded;
+          }
           if (typeof saved.groupKey === "string" && saved.groupKey) {
-            let variants = await repo.listChannelSources(
-              saved.groupKey,
-              saved.id,
-            );
-            if (!variants.length && typeof saved.id === "string") {
-              const previous = await repo.getChannel(saved.id);
-              if (previous?.active)
-                variants = await repo.listChannelSources(
-                  sourceGroupKey(previous),
-                  previous.id,
-                );
+            if (!nextPlayback) {
+              let variants = await repo.listChannelSources(
+                saved.groupKey,
+                saved.id,
+              );
+              if (!variants.length && typeof saved.id === "string") {
+                const previous = await repo.getChannel(saved.id);
+                if (previous?.active)
+                  variants = await repo.listChannelSources(
+                    sourceGroupKey(previous),
+                    previous.id,
+                  );
+              }
+              nextPlayback =
+                variants.find((item) => item.id === saved.id) ?? variants[0];
             }
-            nextPlayback =
-              variants.find((item) => item.id === saved.id) ?? variants[0];
             if (!nextPlayback && nextChannels.length)
               message = "上次观看的频道已失效，请重新选台。";
-          } else nextPlayback = recent[0];
+          } else {
+            [nextPlayback] = await repo.listChannels({ mode: "recent", limit: 1 });
+          }
         } else {
           const base = playbackRef.current;
           const actual = actualSource.current ?? base;
@@ -349,7 +373,15 @@ export default function TvApp() {
     return () => {
       current = false;
     };
-  }, [repo, revision, setChannel, setLayer, applyPreference, setSavedChannels]);
+  }, [
+    repo,
+    revision,
+    readCatalog,
+    setChannel,
+    setLayer,
+    applyPreference,
+    setSavedChannels,
+  ]);
 
   useEffect(() => {
     resetIdle();
@@ -681,6 +713,7 @@ export default function TvApp() {
             overlayVisible={layer !== "closed" || retryAvailable || !!notice}
             retryKey={retryKey}
             manualRoute={manualRoute}
+            startImmediately={!ready}
             sourcesRevision={revision}
             contentFit={preferences.contentFit}
             autoFallback={preferences.autoFallback}
@@ -691,7 +724,7 @@ export default function TvApp() {
             onRouteOptionsChange={onRouteOptionsChange}
           />
         )}
-        {(!ready || error) && layer !== "settings" && layer !== "exit" ? (
+        {((!ready && !playback) || error) && layer !== "settings" && layer !== "exit" ? (
           <View
             style={[
               styles.empty,

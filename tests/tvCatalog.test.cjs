@@ -3,6 +3,7 @@ const { test } = require("node:test");
 require("./register.cjs");
 const {
   buildTvCatalog,
+  createTvCatalogCache,
   channelsInCategory,
   channelsInScope,
   browseCategory,
@@ -19,6 +20,20 @@ const variant = (groupKey, metadata = {}) => ({
   countries: [],
   languages: [],
   ...metadata,
+});
+
+test("仅刷新播放检测或名称时可复用分类，标签变更时会重建", () => {
+  const readCatalog = createTvCatalogCache();
+  const channel = variant("station", { name: "CCTV-1" });
+  const source = { id: "public", kind: "file", location: "channels.m3u" };
+  const first = readCatalog([channel], [source]);
+  assert.equal(
+    readCatalog([{ ...channel, countries: [], languages: [] }], [
+      { ...source, name: "更新后的播放源" },
+    ]),
+    first,
+  );
+  assert.notEqual(readCatalog([{ ...channel, groupName: "上海频道" }], [source]), first);
 });
 
 test("TV genres fold source aliases and add known CCTV and satellite categories", () => {

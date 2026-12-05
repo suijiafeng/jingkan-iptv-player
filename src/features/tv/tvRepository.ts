@@ -34,6 +34,22 @@ export function getTvSourceRepository(repository: Repository): Repository {
   return sourceRepositories.get(repository) ?? repository;
 }
 
+/** Read only the explicitly saved route. The TV directory can be built afterward. */
+export async function loadTvResumeChannel(
+  repository: Repository,
+  saved: { id?: string; groupKey?: string },
+): Promise<Channel | undefined> {
+  if (typeof saved.id !== "string" || !saved.id || !saved.groupKey)
+    return undefined;
+  const row = await getTvSourceRepository(repository).getChannel(saved.id, {
+    rawGroups: true,
+  });
+  if (!row?.active || rawTvGroupKey(row) !== saved.groupKey) return undefined;
+  const supersededFailure =
+    row.checkedAt !== null && (row.lastPlayableAt ?? -1) >= row.checkedAt;
+  return isConfirmedUnavailable(row) && !supersededFailure ? undefined : row;
+}
+
 interface Snapshot {
   all: Channel[];
   current: Channel[];

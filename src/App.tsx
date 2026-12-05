@@ -183,12 +183,12 @@ export default function App() {
     setTab,
   });
 
-  // 离开应用会停止所有网络任务；播放器自行暂停。
+  // 进入后台时停止网络任务。iOS 的临时失焦不影响导入和检测。
   const { cancelTask, taskRunning } = importer;
   const { stopLanguageLookup } = sourceTasks;
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") return;
+      if (state !== "background") return;
       if (taskRunning()) cancelTask();
       stopLanguageLookup();
     });
