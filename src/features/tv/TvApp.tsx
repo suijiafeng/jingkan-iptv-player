@@ -1,5 +1,5 @@
 import { createTvStyles, useTvTheme } from "./tvTheme";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -21,14 +21,13 @@ import { logDiagnostic } from "../settings/diagnostics";
 import { hideDiagnostics } from "../settings/diagnosticAccess";
 import { useThemePreference } from "../settings/ThemeRuntime";
 import { readThemePreference } from "../settings/themePreference";
-import { TvChannelChooser } from "./TvChannelChooser";
+import { TvChannelChooser, type TvChooserFocus } from "./TvChannelChooser";
 import { TvChannelSearch, type TvChannelSearchHandle } from "./TvChannelSearch";
 import {
   buildTvCatalog,
   channelsInCategory,
   browseCategory,
   channelsInScope,
-  populatedTvCategories,
   type TvLanguageScope,
   type TvCategory,
   type TvCatalog,
@@ -45,6 +44,8 @@ import {
   TvButton,
   TvDialog,
   TvLayoutContext,
+  TvPanelBackgroundContext,
+  TvPlaybackNotice,
   TvTextScaleContext,
 } from "./TvUi";
 import { getTvLayout, getTvPanelFrame } from "./tvLayout";
@@ -61,6 +62,8 @@ import {
 } from "./tvPreferences";
 
 type Layer = "closed" | "channels" | "search" | "settings" | "routes" | "exit";
+const TV_CHANNEL_SEARCH_ENABLED = false;
+
 export default function TvApp() {
   const { applyPreference } = useThemePreference();
   const { tvColors, tvPanelBackground } = useTvTheme();
@@ -85,9 +88,9 @@ export default function TvApp() {
   const [manualRoute, setManualRoute] = useState<Channel>();
   const [layer, setLayerState] = useState<Layer>("closed");
   const [chooserSession, setChooserSession] = useState(0);
-  const [focusSearch, setFocusSearch] = useState(false);
+  const [chooserFocus, setChooserFocus] = useState<TvChooserFocus>("channel");
   const [searchScope, setSearchScope] = useState<TvLanguageScope>("chinese");
-  const [selectedCategory, setCategory] = useState<TvCategory | null>(null);
+  const [category, setCategory] = useState<TvCategory>("all");
   const [settingsPage, setSettingsPage] = useState<"sources" | "add">(
     "sources",
   );
@@ -109,19 +112,6 @@ export default function TvApp() {
   );
   const lastSaved = useRef("");
   const alive = useRef(true);
-  const categoryChoices = useMemo(
-    () => populatedTvCategories(channels, catalog),
-    [channels, catalog],
-  );
-  const category =
-    selectedCategory && categoryChoices.includes(selectedCategory)
-      ? selectedCategory
-      : browseCategory(channels, catalog, playback);
-  // Update the focus target after the selected category disappears.
-  if (selectedCategory && selectedCategory !== category) {
-    setCategory(category);
-    setChooserSession((value) => value + 1);
-  }
   const {
     unavailableKeys,
     reportPlayback,
@@ -199,7 +189,9 @@ export default function TvApp() {
             repo.listSources(),
             repo.listChannels(),
             repo.listChannelCatalogMetadata(),
-            repo.listChannels({ includeVariants: true }),
+            TV_CHANNEL_SEARCH_ENABLED
+              ? repo.listChannels({ includeVariants: true })
+              : [],
           ]);
         if (!current) return;
         const nextCatalog = buildTvCatalog(metadata, nextSources);
@@ -294,20 +286,9 @@ export default function TvApp() {
         setReady(true);
         const selectionUnchanged = generation === selectionGeneration.current;
         if (selectionUnchanged) setChannel(nextPlayback);
-        setCategory((old) => {
-          if (selectionUnchanged && (initial || (!hadPlayback && imported)))
-            return browseCategory(nextChannels, nextCatalog, nextPlayback);
-          if (
-            !old ||
-            !channelsInCategory(nextChannels, old, nextCatalog).length
-          )
-            return browseCategory(
-              nextChannels,
-              nextCatalog,
-              selectionUnchanged ? nextPlayback : playbackRef.current,
-            );
-          return old;
-        });
+        if (selectionUnchanged && (initial || (!hadPlayback && imported))) {
+          setCategory(browseCategory(nextChannels, nextCatalog, nextPlayback));
+        }
         if (message && selectionUnchanged) setNotice(message);
         if (imported) {
           pendingImport.current = undefined;
@@ -478,28 +459,30 @@ export default function TvApp() {
     [reportPlayback],
   );
 
+  const showChooser = useCallback(
+    (focus: TvChooserFocus) => {
+      setChooserFocus(focus);
+      setChooserSession((value) => value + 1);
+      setLayer("channels");
+    },
+    [setLayer],
+  );
   const openChannels = useCallback(() => {
-    setFocusSearch(false);
     const playing = playbackRef.current;
     setCategory(browseCategory(channels, catalog, playing, category));
-    setChooserSession((value) => value + 1);
-    setLayer("channels");
-  }, [category, channels, catalog, setLayer]);
+    showChooser("channel");
+  }, [category, channels, catalog, showChooser]);
   const openSearch = () => {
     setSearchScope(category === "international" ? "international" : "chinese");
     setLayer("search");
   };
-  const closeSearch = () => {
-    setFocusSearch(true);
-    setChooserSession((value) => value + 1);
-    setLayer("channels");
-  };
+  const closeSearch = () => showChooser("search");
   const openSettings = (page: "sources" | "add" = "sources") => {
     setSettingsPage(page);
     setLayer("settings");
   };
   const closeSettings = () => {
-    if (channels.length) openChannels();
+    if (channels.length) showChooser("settings");
     else setLayer("closed");
   };
   useEffect(() => {
@@ -617,6 +600,9 @@ export default function TvApp() {
     !!playback,
     layer === "settings",
   );
+  const panelBackground = playback
+    ? tvPanelBackground[preferences.background]
+    : undefined;
   const noChannels = ready && channels.length === 0;
   const noSources = sources.length === 0;
   const enabledSources = sources.filter((source) => source.enabled);
@@ -632,7 +618,7 @@ export default function TvApp() {
           <TvPlayer
             channel={playback}
             repository={repo}
-            overlayVisible={layer !== "closed" || retryAvailable}
+            overlayVisible={layer !== "closed" || retryAvailable || !!notice}
             retryKey={retryKey}
             manualRoute={manualRoute}
             sourcesRevision={revision}
@@ -750,11 +736,7 @@ export default function TvApp() {
                 styles.overlay,
                 {
                   ...panelFrame,
-                  backgroundColor: !playback
-                    ? tvColors.sidebar
-                    : layer === "channels"
-                      ? "transparent"
-                      : tvPanelBackground[preferences.background],
+                  backgroundColor: panelBackground ?? tvColors.sidebar,
                 },
               ]}
             >
@@ -763,10 +745,8 @@ export default function TvApp() {
                   key={chooserSession}
                   channels={channels}
                   catalog={catalog}
-                  background={preferences.background}
                   category={category}
-                  choices={categoryChoices}
-                  focusSearch={focusSearch}
+                  initialFocus={chooserFocus}
                   current={playback}
                   unavailableKeys={unavailableKeys}
                   hideUnavailable={preferences.hideUnavailable}
@@ -774,7 +754,7 @@ export default function TvApp() {
                   onPlay={play}
                   onFavorite={favorite}
                   onSettings={() => openSettings()}
-                  onSearch={openSearch}
+                  onSearch={TV_CHANNEL_SEARCH_ENABLED ? openSearch : undefined}
                   onActivity={resetIdle}
                 />
               ) : layer === "search" ? (
@@ -853,22 +833,15 @@ export default function TvApp() {
             }
           />
         )}
-        {!!notice && layer !== "exit" && (
-          <View
-            pointerEvents="none"
-            style={[styles.toast, { top: tvLayout.y, left: tvLayout.x }]}
-          >
-            <Text accessibilityLiveRegion="polite" style={styles.toastText}>
-              {notice}
-            </Text>
-          </View>
-        )}
+        {!!notice && layer !== "exit" && <TvPlaybackNotice message={notice} />}
       </View>
     </TvTextScaleContext.Provider>
   );
   return (
     <TvLayoutContext.Provider value={tvLayout}>
-      {screen}
+      <TvPanelBackgroundContext.Provider value={panelBackground}>
+        {screen}
+      </TvPanelBackgroundContext.Provider>
     </TvLayoutContext.Provider>
   );
 }
@@ -924,15 +897,4 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     alignSelf: "center",
     marginTop: 8,
   },
-  toast: {
-    position: "absolute",
-    top: 16,
-    left: 18,
-    maxWidth: "45%",
-    paddingVertical: 9,
-    paddingHorizontal: 13,
-    borderRadius: 7,
-    backgroundColor: tvColors.toast,
-  },
-  toastText: { color: tvColors.text, fontSize: 13 },
 }));

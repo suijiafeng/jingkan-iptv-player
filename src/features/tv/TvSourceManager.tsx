@@ -14,13 +14,13 @@ import {
 } from "react";
 import {
   ActivityIndicator,
+  findNodeHandle,
   FlatList,
   Keyboard,
   Pressable,
   ScrollView,
   Text,
   TextInput,
-  useTVEventHandler,
   View,
   type LayoutChangeEvent,
   type ListRenderItemInfo,
@@ -150,8 +150,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
 
     const [focusedKey, setFocusedKey] = useState("search");
     const [shouldRequestFocus, setShouldRequestFocus] = useState(true);
-    const focusFrameRef = useRef<number | null>(null);
-    const focusedChannelKeyRef = useRef<string | null>(null);
+    const [saveFocusTag, setSaveFocusTag] = useState<number>();
+    const [sourceTaskFocusTag, setSourceTaskFocusTag] = useState<number>();
     const focusBeforePromptRef = useRef("search");
     const previousPhaseRef = useRef<SourceEdit["phase"]>(null);
     const initialFocusPlacedRef = useRef(false);
@@ -202,8 +202,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       enteredAtRef.current = Date.now();
       return () => {
         mountedRef.current = false;
-        if (focusFrameRef.current !== null)
-          cancelAnimationFrame(focusFrameRef.current);
         confirmPromptRef.current?.resolve(false);
         confirmPromptRef.current = null;
       };
@@ -302,6 +300,18 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       },
       [],
     );
+    const setSaveButton = useCallback(
+      (button: ComponentRef<typeof View> | null) => {
+        setSaveFocusTag(findNodeHandle(button) ?? undefined);
+      },
+      [],
+    );
+    const setSourceTaskButton = useCallback(
+      (button: ComponentRef<typeof View> | null) => {
+        setSourceTaskFocusTag(findNodeHandle(button) ?? undefined);
+      },
+      [],
+    );
 
     useEffect(() => {
       if (sourceEdit.phase) previousPhaseRef.current = sourceEdit.phase;
@@ -333,26 +343,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       sourceEdit.busy,
       focusTarget,
     ]);
-
-    useTVEventHandler((event) => {
-      if (
-        event.eventType !== "right" ||
-        (event.eventKeyAction !== undefined &&
-          Number(event.eventKeyAction) !== 1) ||
-        isOptionsView ||
-        isInteractionDisabled ||
-        !sourceEdit.canSave ||
-        !focusedChannelKeyRef.current
-      )
-        return;
-      // Wait for Android's geometric focus move, then take the direct save path.
-      if (focusFrameRef.current !== null)
-        cancelAnimationFrame(focusFrameRef.current);
-      focusFrameRef.current = requestAnimationFrame(() => {
-        focusFrameRef.current = null;
-        if (mountedRef.current) focusTarget("save");
-      });
-    });
 
     const handleLeave = async (action: () => void) => {
       if (isSavingSourceAction || confirmPromptRef.current) return;
@@ -537,13 +527,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       [],
     );
     const handleChannelFocus = useCallback((groupKey: string) => {
-      focusedChannelKeyRef.current = groupKey;
       setFocusedKey(groupKey);
       setShouldRequestFocus(false);
-    }, []);
-    const handleChannelBlur = useCallback((groupKey: string) => {
-      if (focusedChannelKeyRef.current === groupKey)
-        focusedChannelKeyRef.current = null;
     }, []);
     const handleChannelToggle = useCallback(
       (rawKeys: string[], visible: boolean) => {
@@ -575,8 +560,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
           textScale={textScale}
           captionTextStyle={captionTextStyle}
           preferredFocus={shouldRequestFocus && focusedKey === item.groupKey}
+          nextFocusRight={channelRightFocusTag}
           onFocusChannel={handleChannelFocus}
-          onBlurChannel={handleChannelBlur}
           onToggleChannel={handleChannelToggle}
         />
       );
@@ -619,6 +604,15 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       isGroupingLoading ||
       (isOptionsView && sourceEdit.busy) ||
       !sourceEdit.canSave;
+    const updateFocusTag = isSourceTaskDisabled ? undefined : sourceTaskFocusTag;
+    const channelRightFocusTag = isSaveButtonDisabled
+      ? updateFocusTag
+      : saveFocusTag;
+    const showChannelFocusHint =
+      !isOptionsView &&
+      !isInteractionDisabled &&
+      filteredChoices.length > 0 &&
+      channelRightFocusTag !== undefined;
     const listExtraData = useMemo(
       () => ({
         hidden: sourceEdit.hiddenGroupKeys,
@@ -626,6 +620,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
         disabled: isInteractionDisabled,
         shouldRequestFocus,
         focusedKey,
+        channelRightFocusTag,
       }),
       [
         sourceEdit.hiddenGroupKeys,
@@ -633,6 +628,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
         isInteractionDisabled,
         shouldRequestFocus,
         focusedKey,
+        channelRightFocusTag,
       ],
     );
 
@@ -705,6 +701,14 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                 {source.name}
               </Text>
             </View>
+            {showChannelFocusHint && (
+              <Text
+                numberOfLines={1}
+                style={[styles.secondary, captionTextStyle, styles.focusHint]}
+              >
+                频道上按 → 跳到底部操作
+              </Text>
+            )}
           </View>
           {bannerErrorMessage ? (
             <TvNotice error>{bannerErrorMessage}</TvNotice>
@@ -739,19 +743,8 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
               onTrackFocus={trackFocusTarget}
               onChangeName={sourceEdit.setName}
               onChangeUrl={sourceEdit.setUrl}
-              availabilityAction={
-                <TvButton
-                  title="检测可用性"
-                  detail="进度和结果显示在频道管理"
-                  compactAction
-                  disabled={isInteractionDisabled || !sourceEdit.canDetect}
-                  preferred={
-                    shouldRequestFocus && focusedKey === "availability"
-                  }
-                  onFocus={trackFocusTarget("availability")}
-                  onPress={handleAvailabilityPress}
-                />
-              }
+              canDetect={sourceEdit.canDetect}
+              onDetect={handleAvailabilityPress}
               onToggleEnabled={handleOptionsToggleEnabled}
               onRemove={handleOptionsRemove}
             />
@@ -761,6 +754,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                 {searchControls}
                 <TvButton
                   title="来源选项"
+                  compactAction
                   style={compact ? styles.denseButton : styles.quietButton}
                   disabled={isInteractionDisabled}
                   preferred={shouldRequestFocus && focusedKey === "options"}
@@ -832,7 +826,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
           )}
           <TvSourceFooter>
             <TvButton
-              title={isOptionsView ? "返回频道管理" : "返回"}
+              title="返回"
               compactAction
               style={styles.footerButton}
               disabled={isOptionsView && isInteractionDisabled}
@@ -846,6 +840,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
                 compactAction
                 style={styles.footerButton}
                 disabled={isSourceTaskDisabled}
+                buttonRef={setSourceTaskButton}
                 preferred={shouldRequestFocus && focusedKey === "source-task"}
                 onFocus={trackFocusTarget("source-task")}
                 onPress={handleSourceTaskPress}
@@ -857,6 +852,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
               primaryAction
               style={styles.footerButton}
               disabled={isSaveButtonDisabled}
+              buttonRef={setSaveButton}
               preferred={shouldRequestFocus && focusedKey === "save"}
               onFocus={trackFocusTarget("save")}
               onPress={sourceEdit.save}
@@ -1022,8 +1018,8 @@ const TvChannelRow = memo(function TvChannelRow({
   textScale,
   captionTextStyle,
   preferredFocus,
+  nextFocusRight,
   onFocusChannel,
-  onBlurChannel,
   onToggleChannel,
 }: {
   choice: TvSourceChoice;
@@ -1034,8 +1030,8 @@ const TvChannelRow = memo(function TvChannelRow({
   textScale: number;
   captionTextStyle: TextStyle;
   preferredFocus: boolean;
+  nextFocusRight?: number;
   onFocusChannel: (groupKey: string) => void;
-  onBlurChannel: (groupKey: string) => void;
   onToggleChannel: (rawKeys: string[], visible: boolean) => void;
 }) {
   const styles = useStyles();
@@ -1054,9 +1050,6 @@ const TvChannelRow = memo(function TvChannelRow({
     onFocusChannel(choice.groupKey);
   }, [onFocusChannel, choice.groupKey]);
 
-  const handleBlur = useCallback(() => {
-    onBlurChannel(choice.groupKey);
-  }, [onBlurChannel, choice.groupKey]);
 
   const handlePress = useCallback(() => {
     onToggleChannel(choice.rawKeys, checked !== true);
@@ -1079,8 +1072,8 @@ const TvChannelRow = memo(function TvChannelRow({
       accessibilityState={{ checked, disabled }}
       accessibilityLabel={accessibilityLabel}
       hasTVPreferredFocus={preferredFocus}
+      nextFocusRight={nextFocusRight}
       onFocus={handleFocus}
-      onBlur={handleBlur}
       onPress={handlePress}
       style={getRowStyle}
     >
@@ -1148,7 +1141,8 @@ function TvSourceOptionsPanel({
   onTrackFocus,
   onChangeName,
   onChangeUrl,
-  availabilityAction,
+  canDetect,
+  onDetect,
   onToggleEnabled,
   onRemove,
 }: {
@@ -1166,12 +1160,22 @@ function TvSourceOptionsPanel({
   onTrackFocus: (target: string) => () => void;
   onChangeName: (value: string) => void;
   onChangeUrl: (value: string) => void;
-  availabilityAction: React.ReactNode;
+  canDetect: boolean;
+  onDetect: () => void;
   onToggleEnabled: () => void;
   onRemove: () => void;
 }) {
   const styles = useStyles();
   const toggleEnabledTitle = sourceEnabled ? "停用播放源" : "启用播放源";
+  const [detectFocusTag, setDetectFocusTag] = useState<number>();
+  const setDetectButton = useCallback(
+    (button: ComponentRef<typeof View> | null) => {
+      setDetectFocusTag(findNodeHandle(button) ?? undefined);
+    },
+    [],
+  );
+  const detectDisabled = disabled || !canDetect;
+  const nextFocusDown = detectDisabled ? undefined : detectFocusTag;
 
   return (
     <View style={styles.root} testID="tv-source-options">
@@ -1185,6 +1189,7 @@ function TvSourceOptionsPanel({
           value={name}
           onChange={onChangeName}
           disabled={disabled}
+          nextFocusDown={sourceKind === "url" ? undefined : nextFocusDown}
           preferred={shouldRequestFocus && focusedKey === "name"}
           onFocus={onTrackFocus("name")}
         />
@@ -1196,6 +1201,7 @@ function TvSourceOptionsPanel({
             onChange={onChangeUrl}
             url
             disabled={disabled}
+            nextFocusDown={nextFocusDown}
             preferred={shouldRequestFocus && focusedKey === "url"}
             onFocus={onTrackFocus("url")}
           />
@@ -1203,11 +1209,20 @@ function TvSourceOptionsPanel({
           <Text style={[styles.secondary, captionTextStyle]}>{fileName}</Text>
         )}
         <View style={styles.optionsActionGroup}>
-          {availabilityAction}
+          <TvButton
+            title="检测可用性"
+            compactAction
+            style={styles.optionsAction}
+            buttonRef={setDetectButton}
+            disabled={detectDisabled}
+            preferred={shouldRequestFocus && focusedKey === "availability"}
+            onFocus={onTrackFocus("availability")}
+            onPress={onDetect}
+          />
           <TvButton
             compactAction
             title={toggleEnabledTitle}
-            danger={sourceEnabled ? "subtle" : false}
+            style={styles.optionsAction}
             disabled={disabled}
             preferred={shouldRequestFocus && focusedKey === "source-enabled"}
             onFocus={onTrackFocus("source-enabled")}
@@ -1217,6 +1232,7 @@ function TvSourceOptionsPanel({
             compactAction
             danger="strong"
             title="移除播放源"
+            style={styles.optionsAction}
             disabled={disabled}
             preferred={shouldRequestFocus && focusedKey === "source-remove"}
             onFocus={onTrackFocus("source-remove")}
@@ -1279,10 +1295,21 @@ const TvSourceField = forwardRef<
     url?: boolean;
     compact?: boolean;
     preferred?: boolean;
+    nextFocusDown?: number;
     onFocus(): void;
   }
 >(function TvSourceField(
-  { label, value, onChange, disabled, url, compact, preferred, onFocus },
+  {
+    label,
+    value,
+    onChange,
+    disabled,
+    url,
+    compact,
+    preferred,
+    nextFocusDown,
+    onFocus,
+  },
   ref,
 ) {
   const { tvColors } = useTvTheme();
@@ -1367,6 +1394,7 @@ const TvSourceField = forwardRef<
           marquee
           style={[styles.inputButton, compactFrame && styles.denseButton]}
           disabled={disabled}
+          nextFocusDown={nextFocusDown}
           preferred={preferred || preferButton}
           onFocus={() => {
             setPreferButton(false);
@@ -1390,9 +1418,11 @@ const useStyles = createTvStyles(
       flexDirection: "row",
       alignItems: "center",
       flexShrink: 0,
+      gap: 12,
       marginBottom: 4,
     },
     pageTitle: { color: tvColors.text, fontWeight: "700" },
+    focusHint: { flexShrink: 1, textAlign: "right" },
     footerBar: {
       flexDirection: "row",
       flexShrink: 0,
@@ -1422,7 +1452,13 @@ const useStyles = createTvStyles(
     },
     denseButton: { paddingHorizontal: 8, paddingVertical: 4, minHeight: 36 },
     optionScroll: { flex: 1, minHeight: 0 },
-    optionsActionGroup: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    optionsActionGroup: { flexDirection: "row", gap: 8 },
+    optionsAction: {
+      flex: 1,
+      minWidth: 0,
+      alignSelf: "stretch",
+      paddingHorizontal: 8,
+    },
     categoryFilterBar: { flexGrow: 0 },
     categoryFilterContent: {
       flexDirection: "row",

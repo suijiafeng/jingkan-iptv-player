@@ -7,6 +7,7 @@ import {
   type Ref,
 } from "react";
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   TVFocusGuideView,
@@ -22,6 +23,50 @@ import { controls } from "../../theme";
 
 export const TvTextScaleContext = createContext(1);
 export const TvLayoutContext = createContext(getTvLayout(1280, 720));
+export const TvPanelBackgroundContext = createContext<string | undefined>(
+  undefined,
+);
+
+export function TvPlaybackNotice({
+  message,
+  detail,
+  loading = false,
+}: {
+  message: string;
+  detail?: string;
+  loading?: boolean;
+}) {
+  const styles = useStyles();
+  const { x, y } = useContext(TvLayoutContext);
+  const scale = useContext(TvTextScaleContext);
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.playbackNotice, { left: x, bottom: y }]}
+    >
+      <View style={styles.playbackNoticeLine}>
+        {loading && (
+          <ActivityIndicator
+            size="small"
+            color={styles.playbackNoticeText.color}
+          />
+        )}
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.playbackNoticeText, { fontSize: 14 * scale }]}
+        >
+          {message}
+        </Text>
+      </View>
+      {detail && (
+        <Text style={[styles.playbackNoticeText, { fontSize: 13 * scale }]}>
+          {detail}
+        </Text>
+      )}
+    </View>
+  );
+}
 
 export function TvPanelFooter({
   action = "上一级",
@@ -80,7 +125,9 @@ export function TvButton({
   active = false,
   disabled = false,
   buttonRef,
+  nextFocusDown,
   nextFocusLeft,
+  nextFocusRight,
   titleLines = 1,
   compactAction = false,
   primaryAction = false,
@@ -99,7 +146,9 @@ export function TvButton({
   active?: boolean;
   disabled?: boolean;
   buttonRef?: Ref<ComponentRef<typeof View>>;
+  nextFocusDown?: number;
   nextFocusLeft?: number;
+  nextFocusRight?: number;
   titleLines?: 1 | 2;
   compactAction?: boolean;
   primaryAction?: boolean;
@@ -118,7 +167,9 @@ export function TvButton({
       focusable={!disabled}
       disabled={disabled}
       hasTVPreferredFocus={preferred && !disabled}
+      nextFocusDown={nextFocusDown}
       nextFocusLeft={nextFocusLeft}
+      nextFocusRight={nextFocusRight}
       onPress={onPress}
       onLongPress={onLongPress}
       onFocus={onFocus}
@@ -219,6 +270,7 @@ export function TvDialog({
   const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
   const { x, y, compact } = useContext(TvLayoutContext);
+  const panelBackground = useContext(TvPanelBackgroundContext);
   return (
     <TVFocusGuideView
       autoFocus
@@ -235,7 +287,11 @@ export function TvDialog({
       ]}
     >
       <View
-        style={[styles.dialog, compact && styles.compactDialog]}
+        style={[
+          styles.dialog,
+          compact && styles.compactDialog,
+          panelBackground && { backgroundColor: panelBackground },
+        ]}
         accessibilityViewIsModal
         testID="tv-dialog"
       >
@@ -303,6 +359,17 @@ const useStyles = createTvStyles(
       columnGap: 18,
       rowGap: 3,
     },
+    playbackNotice: {
+      position: "absolute",
+      maxWidth: "45%",
+      gap: 4,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      borderRadius: 7,
+      backgroundColor: tvColors.toast,
+    },
+    playbackNoticeLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+    playbackNoticeText: { flexShrink: 1, color: tvColors.text },
     backHint: {
       flexShrink: 1,
       color: tvColors.secondary,
@@ -370,7 +437,7 @@ const useStyles = createTvStyles(
     dangerFocusedStrong: { backgroundColor: "#ff9598", borderColor: "#ff9598" },
     dangerFocused: {
       ...tvFocusOutline,
-      outlineColor: "#ffe5e1",
+      outlineColor: tvColors.dangerBorderStrong,
       backgroundColor: "#ffaaa9",
       borderColor: "#ffaaa9",
     },

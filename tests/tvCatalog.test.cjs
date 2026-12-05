@@ -6,7 +6,7 @@ const {
   channelsInCategory,
   channelsInScope,
   browseCategory,
-  populatedTvCategories,
+  TV_CHANNEL_GROUPS,
 } = require("../src/features/tv/tvCatalog.ts");
 
 const variant = (groupKey, metadata = {}) => ({
@@ -83,10 +83,10 @@ test("a logical channel combines alternate routes without depending on their ord
 
   const original = { id: "original", groupKey: "shared" };
   const alternate = { id: "alternate", groupKey: "shared" };
-  assert.deepEqual(channelsInCategory([original], "group:影视", catalog), [
+  assert.deepEqual(channelsInCategory([original], "movies", catalog), [
     original,
   ]);
-  assert.deepEqual(channelsInCategory([alternate], "group:影视", catalog), [
+  assert.deepEqual(channelsInCategory([alternate], "movies", catalog), [
     alternate,
   ]);
 });
@@ -197,8 +197,8 @@ test("Chinese and international categories partition all rows without filtering 
     chinese,
     english,
   ]);
-  assert.deepEqual(channelsInCategory(channels, "group:体育", catalog), []);
-  assert.equal(browseCategory(channels, catalog, chinese), "group:音乐");
+  assert.deepEqual(channelsInCategory(channels, "specialty", catalog), [chinese]);
+  assert.equal(browseCategory(channels, catalog, chinese), "specialty");
   assert.equal(
     browseCategory(channels, catalog, unclassified),
     "international",
@@ -271,7 +271,7 @@ test("explicit TVG-ID language variants and ABN China are classified before weak
   );
 });
 
-test("电视只展示有频道的分类，启动、续播、取消最后一个收藏时有合适的落点", () => {
+test("电视固定显示七个分组，初始展示全部，并按正在播放的频道保留或切换分组", () => {
   const metadata = [
     variant("intl", { name: "TVB Pearl", groupName: "港澳台" }),
     variant("jiangsu", { name: "苏州一套", groupName: "江苏频道" }),
@@ -280,6 +280,7 @@ test("电视只展示有频道的分类，启动、续播、取消最后一个�
     variant("taiwan", { name: "东森新闻", groupName: "港澳台" }),
     variant("fujian", { name: "海峡导视", groupName: "福建频道" }),
     variant("movie", { name: "木兰", groupName: "电影" }),
+    variant("kids", { name: "CCTV-14 少儿" }),
     variant("region", {
       name: "区域一台",
       countries: ["MO"],
@@ -299,36 +300,40 @@ test("电视只展示有频道的分类，启动、续播、取消最后一个�
     taiwan,
     fujian,
     movie,
+    kids,
     region,
   ] = channels;
-  assert.deepEqual(populatedTvCategories(channels, catalog), [
-    "favorites",
-    "group:央视",
-    "group:卫视",
-    "group:地方",
-    "group:港澳台",
-    "group:新闻",
-    "group:影视",
-    "group:体育",
-    "international",
+  assert.deepEqual(TV_CHANNEL_GROUPS.map(({ label }) => label), [
+    "全部",
+    "地方频道",
+    "电影剧场",
+    "港澳台",
+    "国际海外",
+    "少儿动画",
+    "特色频道",
   ]);
-  assert.equal(browseCategory(channels, catalog), "favorites");
-  assert.equal(browseCategory(channels, catalog, cctv), "group:央视");
-  assert.equal(
-    browseCategory(channels, catalog, cctv, "group:体育"),
-    "group:体育",
-  );
+  assert.deepEqual(channelsInCategory(channels, "all", catalog), channels);
+  assert.deepEqual(channelsInCategory(channels, "local", catalog), [
+    jiangsu,
+    satellite,
+    fujian,
+  ]);
+  assert.deepEqual(channelsInCategory(channels, "movies", catalog), [movie]);
+  assert.deepEqual(channelsInCategory(channels, "kids", catalog), [kids]);
+  assert.equal(browseCategory(channels, catalog), "all");
+  assert.equal(browseCategory(channels, catalog, cctv), "specialty");
+  assert.equal(browseCategory(channels, catalog, cctv, "all"), "all");
   assert.equal(
     browseCategory(channels, catalog, jiangsu, "favorites"),
     "favorites",
   );
   assert.equal(
     browseCategory(channels, catalog, fujian, "favorites"),
-    "group:地方",
+    "local",
   );
-  assert.equal(browseCategory(channels, catalog, taiwan), "group:港澳台");
-  assert.equal(browseCategory(channels, catalog, movie), "group:影视");
-  assert.deepEqual(channelsInCategory(channels, "group:港澳台", catalog), [
+  assert.equal(browseCategory(channels, catalog, taiwan), "hongKongMacaoTaiwan");
+  assert.equal(browseCategory(channels, catalog, movie), "movies");
+  assert.deepEqual(channelsInCategory(channels, "hongKongMacaoTaiwan", catalog), [
     taiwan,
     region,
   ]);
@@ -336,18 +341,21 @@ test("电视只展示有频道的分类，启动、续播、取消最后一个�
     international,
   ]);
   const unfavorited = channels.map((row) => ({ ...row, favorite: false }));
-  assert.ok(!populatedTvCategories(unfavorited, catalog).includes("favorites"));
-  assert.equal(browseCategory(unfavorited, catalog), "group:央视");
+  assert.deepEqual(channelsInCategory(unfavorited, "favorites", catalog), []);
+  assert.equal(browseCategory(unfavorited, catalog), "all");
   assert.equal(
     browseCategory(unfavorited, catalog, jiangsu, "favorites"),
-    "group:地方",
+    "local",
   );
   assert.equal(
     browseCategory([international, satellite, fujian], catalog),
-    "group:卫视",
+    "all",
   );
-  assert.equal(browseCategory([international], catalog), "international");
-  assert.equal(browseCategory([], catalog), null);
+  assert.equal(
+    browseCategory([international], catalog, international),
+    "international",
+  );
+  assert.equal(browseCategory([], catalog), "all");
 });
 
 test("中文歌单与解说节目可按分类浏览，明确外语的同分组节目仍在国际频道", () => {
@@ -360,7 +368,10 @@ test("中文歌单与解说节目可按分类浏览，明确外语的同分组�
   const catalog = buildTvCatalog(channels, []);
   const rows = channels.map(({ groupKey }) => ({ id: groupKey }));
   assert.deepEqual(channelsInScope(rows, "chinese", catalog), rows.slice(0, 3));
-  assert.deepEqual(channelsInCategory(rows, "group:音乐", catalog), [rows[0]]);
-  assert.deepEqual(channelsInCategory(rows, "group:影视", catalog), [rows[2]]);
+  assert.deepEqual(channelsInCategory(rows, "specialty", catalog), [
+    rows[0],
+    rows[1],
+  ]);
+  assert.deepEqual(channelsInCategory(rows, "movies", catalog), [rows[2]]);
   assert.deepEqual(channelsInScope(rows, "international", catalog), [rows[3]]);
 });

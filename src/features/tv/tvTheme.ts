@@ -6,7 +6,6 @@ import {
   type Theme,
   type ThemeMode,
 } from "../../theme";
-import { tvPanelBackground, type TvPreferences } from "./tvPreferences";
 
 export const darkTvColors = {
   background: "#080f18",
@@ -19,7 +18,7 @@ export const darkTvColors = {
   secondary: "#afc4d4",
   accent: "#82dfd3",
   focus: "#6bbdb3",
-  focusOutline: "#e0fff8",
+  focusOutline: "#388f85",
   focusSecondary: "#23444a",
   ink: "#091f27",
   warning: "#ffbcb1",
@@ -45,7 +44,7 @@ const lightTvColors: typeof darkTvColors = {
   secondary: "#405E6C",
   accent: "#00645D",
   focus: "#00645D",
-  focusOutline: "#A6F1E7",
+  focusOutline: "#1D8A80",
   focusSecondary: "#C9F3EF",
   ink: "#FFFFFF",
   warning: "#9E2E2D",
@@ -60,19 +59,10 @@ const lightTvColors: typeof darkTvColors = {
   dangerText: "#972C2B",
 };
 
-const lightPanelBackground: Record<TvPreferences["background"], string> = {
-  light: "rgba(248,251,252,0.93)",
-  medium: "rgba(238,246,249,0.97)",
-  dark: "#E2EDF2",
-};
-
-function buildTvTheme(
-  tvColors: typeof darkTvColors,
-  panelBackground: Record<TvPreferences["background"], string>,
-) {
+function buildTvTheme(tvColors: typeof darkTvColors, panelRgb: string) {
   const tvFocusOutline = {
-    outlineWidth: 3,
-    outlineOffset: -3,
+    outlineWidth: 1,
+    outlineOffset: -1,
     outlineColor: tvColors.focusOutline,
   } satisfies ViewStyle;
   const tvFocusSurface = {
@@ -83,13 +73,17 @@ function buildTvTheme(
     tvColors,
     tvFocusOutline,
     tvFocusSurface,
-    tvPanelBackground: panelBackground,
+    tvPanelBackground: {
+      light: `rgba(${panelRgb}, 0.86)`,
+      medium: `rgba(${panelRgb}, 0.91)`,
+      dark: `rgba(${panelRgb}, 0.96)`,
+    },
   };
 }
 
 const tvThemes = {
-  dark: buildTvTheme(darkTvColors, tvPanelBackground),
-  light: buildTvTheme(lightTvColors, lightPanelBackground),
+  dark: buildTvTheme(darkTvColors, "14, 26, 39"),
+  light: buildTvTheme(lightTvColors, "248, 251, 252"),
 };
 
 export function useTvTheme(override?: ThemeMode) {

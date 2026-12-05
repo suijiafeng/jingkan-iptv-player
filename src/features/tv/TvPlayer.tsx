@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -10,12 +9,9 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  ActivityIndicator,
   AppState,
   StyleSheet,
-  Text,
   TVFocusGuideView,
-  View,
 } from "react-native";
 import * as Network from "expo-network";
 import type { VideoContentFit } from "expo-video";
@@ -39,8 +35,7 @@ import {
   type AttemptFailure,
   type FailoverRound,
 } from "../player/sourceFailover";
-import { TvLayoutContext } from "./TvUi";
-import { darkTvColors as tvColors } from "./tvTheme";
+import { TvPlaybackNotice } from "./TvUi";
 import { applyTvPlaybackFailure } from "./tvPlaybackAvailability";
 import {
   findManualTvRoute,
@@ -491,7 +486,6 @@ function TvPlaybackAttempt({
     onFailure(failure, !!state.played);
   }, [controller, onAvailability, onRetryChange, onFailure, state]);
 
-  const { x, y } = useContext(TvLayoutContext);
   const { attemptId, phase } = state;
   const status = overlayVisible
     ? undefined
@@ -500,9 +494,10 @@ function TvPlaybackAttempt({
       : tryingBackup && (phase === "checking" || phase === "connecting")
         ? "正在尝试备用线路…"
         : playbackMessages[phase];
-  const buffering = phase === "buffering";
-  const loading = phase === "checking" || phase === "connecting" || buffering;
-  const hint = phase === "offline" ? "请检查网络连接，恢复后会自动重试" : null;
+  const loading =
+    phase === "checking" || phase === "connecting" || phase === "buffering";
+  const hint =
+    phase === "offline" ? "请检查网络连接，恢复后会自动重试" : undefined;
   return (
     <TVFocusGuideView
       focusable={false}
@@ -520,87 +515,15 @@ function TvPlaybackAttempt({
           contentFit={contentFit}
         />
       )}
-      {status && (
-        <View
-          style={
-            buffering
-              ? [styles.bufferingLayer, { left: x, right: x, bottom: y }]
-              : [
-                  styles.statusLayer,
-                  { paddingHorizontal: x, paddingVertical: y },
-                ]
-          }
-        >
-          <View style={[styles.statusPill, buffering && styles.bufferingPill]}>
-            <View style={styles.statusLine}>
-              {loading && (
-                <ActivityIndicator
-                  size={buffering ? 12 : "small"}
-                  color="#89ebe0"
-                />
-              )}
-              <Text
-                accessibilityLiveRegion="polite"
-                style={[styles.statusText, buffering && styles.bufferingText]}
-              >
-                {status}
-              </Text>
-            </View>
-            {hint && <Text style={styles.hint}>{hint}</Text>}
-          </View>
-        </View>
-      )}
-      {recentSaveFailed && !overlayVisible && (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[styles.recentNotice, { bottom: y, marginHorizontal: x }]}
-        >
-          未能保存本次观看记录
-        </Text>
-      )}
+      {status ? (
+        <TvPlaybackNotice message={status} loading={loading} detail={hint} />
+      ) : recentSaveFailed && !overlayVisible ? (
+        <TvPlaybackNotice message="未能保存本次观看记录" />
+      ) : null}
     </TVFocusGuideView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { ...StyleSheet.absoluteFill, backgroundColor: "#05090c" },
-  statusLayer: {
-    ...StyleSheet.absoluteFill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  bufferingLayer: { position: "absolute", alignItems: "flex-start" },
-  statusPill: {
-    maxWidth: "100%",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: "#354d61",
-    backgroundColor: "rgba(16, 28, 42, 0.92)",
-  },
-  bufferingPill: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 7 },
-  statusLine: { flexDirection: "row", alignItems: "center", gap: 10 },
-  statusText: {
-    color: tvColors.text,
-    fontSize: 19,
-    fontWeight: "600",
-    flexShrink: 1,
-    textAlign: "center",
-  },
-  bufferingText: { fontSize: 14 },
-  hint: { color: tvColors.secondary, fontSize: 15, textAlign: "center" },
-  recentNotice: {
-    position: "absolute",
-    bottom: 28,
-    alignSelf: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: "rgba(9, 18, 23, 0.9)",
-    color: "#b0c4cb",
-    fontSize: 14,
-  },
 });

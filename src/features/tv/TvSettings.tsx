@@ -526,15 +526,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     );
 
     return (
-      <View
-        style={[
-          styles.root,
-          section === "about" && styles.aboutBackground,
-          section === "sources" &&
-            page === "channels" &&
-            styles.sourceManagementBackground,
-        ]}
-      >
+      <View style={styles.root}>
         <View
           style={[
             styles.layout,
@@ -1127,8 +1119,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
 const useStyles = createTvStyles(({ tvColors, tvFocusOutline }) => ({
   otherSources: { marginLeft: 14, gap: 4 },
   root: { flex: 1 },
-  aboutBackground: { backgroundColor: tvColors.sidebar },
-  sourceManagementBackground: { backgroundColor: tvColors.sidebar },
   layout: { flex: 1, minHeight: 0, flexDirection: "row" },
   compactSidebar: { width: 104, paddingRight: 7 },
   compactMain: { paddingLeft: 12 },

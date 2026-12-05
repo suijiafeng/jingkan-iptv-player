@@ -21,7 +21,16 @@ export const TV_GENRES = [
   "其他",
 ] as const;
 export type TvGenre = (typeof TV_GENRES)[number];
-export type TvCategory = "favorites" | "international" | `group:${TvGenre}`;
+export const TV_CHANNEL_GROUPS = [
+  { id: "all", label: "全部" },
+  { id: "local", label: "地方频道" },
+  { id: "movies", label: "电影剧场" },
+  { id: "hongKongMacaoTaiwan", label: "港澳台" },
+  { id: "international", label: "国际海外" },
+  { id: "kids", label: "少儿动画" },
+  { id: "specialty", label: "特色频道" },
+] as const;
+export type TvCategory = (typeof TV_CHANNEL_GROUPS)[number]["id"] | "favorites";
 export type TvLanguageScope = "chinese" | "international";
 type CatalogSource = Pick<Source, "id" | "location" | "kind">;
 type ClassifiedChannel = { chinese: boolean; categories: readonly TvGenre[] };
@@ -31,7 +40,7 @@ export interface TvCatalog {
   groups: readonly TvGenre[];
 }
 
-const groupAliases: Record<Exclude<TvGenre, "其他">, readonly string[]> = {
+const groupAliases: Record<TvGenre, readonly string[]> = {
   央视: ["央视", "央視", "央视频道", "央視頻道", "cctv"],
   卫视: ["卫视", "衛視", "卫视频道", "衛視頻道"],
   地方: [
@@ -76,6 +85,8 @@ const groupAliases: Record<Exclude<TvGenre, "其他">, readonly string[]> = {
     "電影",
     "电影频道",
     "電影頻道",
+    "电影剧场",
+    "電影劇場",
     "剧集",
     "劇集",
     "电视剧",
@@ -103,6 +114,8 @@ const groupAliases: Record<Exclude<TvGenre, "其他">, readonly string[]> = {
     "兒童頻道",
     "动画",
     "動畫",
+    "少儿动画",
+    "少兒動畫",
     "kids",
   ],
   纪录: [
@@ -131,6 +144,7 @@ const groupAliases: Record<Exclude<TvGenre, "其他">, readonly string[]> = {
     "entertainment",
   ],
   音乐: ["音乐", "音樂", "音乐频道", "音樂頻道", "mtv", "music"],
+  其他: ["特色频道", "特色頻道"],
 };
 const genreByGroup = new Map<string, TvGenre>(
   Object.entries(groupAliases).flatMap(([genre, aliases]) =>
@@ -385,7 +399,7 @@ function addNameGenres(name: string, genres: Set<TvGenre>) {
   if (/(?:体育|體育|体育赛事|體育賽事)|\b(?:sports?|espn|dazn)\b/i.test(name))
     genres.add("体育");
   if (
-    /(?:少儿|少兒|卡通|儿童|兒童)|\b(?:cartoon network|cbeebies|disney xd|nick(?:elodeon| jr))\b/i.test(
+    /(?:少儿|少兒|卡通|儿童|兒童|动画|動畫)|\b(?:cartoon network|cbeebies|disney xd|nick(?:elodeon| jr))\b/i.test(
       name,
     )
   )
@@ -466,16 +480,29 @@ export function channelsInScope(
   );
 }
 
+const browseGenres: Record<
+  Exclude<TvCategory, "all" | "favorites" | "international">,
+  readonly TvGenre[]
+> = {
+  local: ["卫视", "地方"],
+  movies: ["影视"],
+  hongKongMacaoTaiwan: ["港澳台"],
+  kids: ["少儿"],
+  specialty: ["新闻", "体育", "纪录", "综艺", "音乐", "其他"],
+};
+
 function belongsToCategory(
   channel: Channel,
   category: TvCategory,
   catalog: TvCatalog,
 ): boolean {
   if (category === "favorites") return channel.favorite;
+  if (category === "all") return true;
   const entry = catalog.byGroupKey.get(sourceGroupKey(channel));
   if (category === "international") return !entry?.chinese;
   return Boolean(
-    entry?.chinese && entry.categories.includes(category.slice(6) as TvGenre),
+    entry?.chinese &&
+      entry.categories.some((genre) => browseGenres[category].includes(genre)),
   );
 }
 
@@ -491,43 +518,24 @@ export function channelsInCategory(
     : [];
 }
 
-export function populatedTvCategories(
-  channels: readonly Channel[],
-  catalog: TvCatalog,
-): TvCategory[] {
-  const present = new Set<TvCategory>();
-  for (const channel of channels) {
-    if (channel.favorite) present.add("favorites");
-    const entry = catalog.byGroupKey.get(sourceGroupKey(channel));
-    if (entry?.chinese) {
-      for (const genre of entry.categories) present.add(`group:${genre}`);
-    } else present.add("international");
-  }
-  const ordered: TvCategory[] = [
-    "favorites",
-    ...TV_GENRES.map((genre) => `group:${genre}` as const),
-    "international",
-  ];
-  return ordered.filter((category) => present.has(category));
-}
-
 /** Use the actual airing group, preserving an already-selected matching category. */
 export function browseCategory(
   channels: readonly Channel[],
   catalog: TvCatalog,
   playing?: Channel,
   selected?: TvCategory | null,
-): TvCategory | null {
+): TvCategory {
   const current =
     playing &&
     channels.find(
       (channel) => sourceGroupKey(channel) === sourceGroupKey(playing),
     );
-  if (!current) return populatedTvCategories(channels, catalog)[0] ?? null;
+  if (!current) return selected ?? "all";
   if (selected && belongsToCategory(current, selected, catalog))
     return selected;
-  const entry = catalog.byGroupKey.get(sourceGroupKey(current));
-  if (!entry?.chinese) return "international";
-  const primary = entry.categories.find((genre) => genre !== "地方") ?? "地方";
-  return `group:${primary}`;
+  return (
+    TV_CHANNEL_GROUPS.find(
+      ({ id }) => id !== "all" && belongsToCategory(current, id, catalog),
+    )?.id ?? "all"
+  );
 }

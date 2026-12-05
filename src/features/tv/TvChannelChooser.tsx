@@ -1,4 +1,4 @@
-import { createTvStyles, useTvTheme } from "./tvTheme";
+import { createTvStyles } from "./tvTheme";
 import {
   useCallback,
   useContext,
@@ -27,37 +27,36 @@ import {
   TvTextScaleContext,
 } from "./TvUi";
 import { visibleTvChannels } from "./tvChannelOrder";
-import { type TvPreferences } from "./tvPreferences";
 
 import {
   channelsInCategory,
+  TV_CHANNEL_GROUPS,
   type TvCatalog,
   type TvCategory,
 } from "./tvCatalog";
-type ChooserBackground = TvPreferences["background"];
 
 const TOP_OFFSET = { x: 0, y: 0 };
+
+export type TvChooserFocus = "channel" | "settings" | "search";
 
 interface Props {
   channels: Channel[];
   catalog: TvCatalog;
-  category: TvCategory | null;
+  category: TvCategory;
   current?: Channel;
   unavailableKeys?: ReadonlySet<string>;
   hideUnavailable?: boolean;
-  background?: ChooserBackground;
-  focusSearch?: boolean;
-  choices: readonly TvCategory[];
+  initialFocus: TvChooserFocus;
   onCategory: (category: TvCategory) => void;
   onPlay: (channel: Channel) => void;
   onFavorite: (channel: Channel) => void;
   onSettings: () => void;
-  onSearch: () => void;
+  onSearch?: () => void;
   onActivity: () => void;
 }
 
 type OrderSnapshot = {
-  category: TvCategory | null;
+  category: TvCategory;
   unavailableKeys?: ReadonlySet<string>;
 };
 
@@ -65,12 +64,10 @@ export function TvChannelChooser({
   channels,
   catalog,
   category,
-  choices,
   current,
   unavailableKeys,
   hideUnavailable = true,
-  background = "light",
-  focusSearch = false,
+  initialFocus,
   onCategory,
   onPlay,
   onFavorite,
@@ -78,7 +75,6 @@ export function TvChannelChooser({
   onSearch,
   onActivity,
 }: Props) {
-  const { tvPanelBackground } = useTvTheme();
   const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
   const { compact } = useContext(TvLayoutContext);
@@ -111,10 +107,12 @@ export function TvChannelChooser({
       id: row ? sourceGroupKey(row) : undefined,
     };
   });
-  const [entryFocus, setEntryFocus] = useState(!focusSearch);
-  const [searchPreferred, setSearchPreferred] = useState(focusSearch);
+  const [preferredEntry, setPreferredEntry] = useState<TvChooserFocus | null>(
+    initialFocus,
+  );
   const [channelListHeight, setChannelListHeight] = useState(0);
   const [settingsFocusTag, setSettingsFocusTag] = useState<number>();
+  const [favoritesFocusTag, setFavoritesFocusTag] = useState<number>();
   const setSettingsButton = useCallback(
     (button: ComponentRef<typeof View> | null) => {
       setSettingsFocusTag(
@@ -123,9 +121,31 @@ export function TvChannelChooser({
     },
     [],
   );
+  const setFavoritesButton = useCallback(
+    (button: ComponentRef<typeof View> | null) => {
+      setFavoritesFocusTag(findNodeHandle(button) ?? undefined);
+    },
+    [],
+  );
   const rowHeight = Math.round((compact ? 45 : 52) * scale);
+  const categoryButtonStyle = [
+    styles.categoryButton,
+    { minHeight: Math.round(35 * scale) },
+  ];
+  const focusEntry = () => {
+    setPreferredEntry(null);
+    onActivity();
+  };
+  const selectCategory = (choice: TvCategory) => {
+    focusEntry();
+    onCategory(choice);
+  };
+  const preferCategory = (choice: TvCategory) =>
+    preferredEntry === "channel" && !entry.id && entry.category === choice;
   const entryKey =
-    entryFocus && entry.category === category ? entry.id : undefined;
+    preferredEntry === "channel" && entry.category === category
+      ? entry.id
+      : undefined;
   return (
     <TVFocusGuideView
       autoFocus
@@ -133,7 +153,7 @@ export function TvChannelChooser({
       trapFocusDown
       trapFocusLeft
       trapFocusRight
-      style={[styles.panel, { backgroundColor: tvPanelBackground[background] }]}
+      style={styles.panel}
     >
       <View style={[styles.header, compact && styles.compactHeader]}>
         <View style={styles.headerIdentity}>
@@ -168,7 +188,7 @@ export function TvChannelChooser({
               onFocusEnter={() => setOrderSnapshot(null)}
               style={[
                 styles.categories,
-                { width: Math.round((compact ? 105 : 120) * scale) },
+                { width: Math.round((compact ? 128 : 144) * scale) },
               ]}
             >
               <TvTextScaleContext.Provider value={scale}>
@@ -177,64 +197,56 @@ export function TvChannelChooser({
                   showsVerticalScrollIndicator={false}
                   contentContainerStyle={styles.categoryList}
                 >
-                  {choices.map((choice) => (
+                  {TV_CHANNEL_GROUPS.map(({ id, label }, index) => (
                     <TvButton
-                      key={choice}
-                      title={
-                        choice === "favorites"
-                          ? "收藏"
-                          : choice === "international"
-                            ? "国际频道"
-                            : choice.slice(6)
-                      }
-                      active={category === choice}
+                      key={id}
+                      title={label}
+                      active={category === id}
                       nextFocusLeft={settingsFocusTag}
-                      preferred={
-                        entryFocus && !entry.id && entry.category === choice
+                      nextFocusDown={
+                        index === TV_CHANNEL_GROUPS.length - 1 && !onSearch
+                          ? settingsFocusTag
+                          : undefined
                       }
-                      onFocus={() => {
-                        setEntryFocus(false);
-                        onActivity();
-                        onCategory(choice);
-                      }}
-                      onPress={() => {
-                        setEntryFocus(false);
-                        onActivity();
-                        onCategory(choice);
-                      }}
-                      style={[
-                        styles.categoryButton,
-                        { minHeight: Math.round(35 * scale) },
-                      ]}
+                      preferred={preferCategory(id)}
+                      onFocus={() => selectCategory(id)}
+                      onPress={() => selectCategory(id)}
+                      style={categoryButtonStyle}
                     />
                   ))}
                 </ScrollView>
-                <View style={styles.settingsEntry}>
-                  <TvButton
-                    title="搜索"
-                    nextFocusLeft={settingsFocusTag}
-                    preferred={searchPreferred}
-                    onFocus={() => {
-                      setSearchPreferred(false);
-                      setEntryFocus(false);
-                      onActivity();
-                    }}
-                    onPress={onSearch}
-                    style={[
-                      styles.categoryButton,
-                      { minHeight: Math.round(35 * scale) },
-                    ]}
-                  />
-                  <TvButton
-                    title="设置"
-                    buttonRef={setSettingsButton}
-                    onFocus={onActivity}
-                    onPress={onSettings}
-                    style={[
-                      styles.categoryButton,
-                      { minHeight: Math.round(35 * scale) },
-                    ]}
-                  />
+                <View style={styles.shortcuts}>
+                  {onSearch && (
+                    <TvButton
+                      title="搜索"
+                      nextFocusLeft={settingsFocusTag}
+                      preferred={preferredEntry === "search"}
+                      onFocus={focusEntry}
+                      onPress={onSearch}
+                      style={categoryButtonStyle}
+                    />
+                  )}
+                  <View style={styles.shortcutRow}>
+                    <TvButton
+                      title="设置"
+                      buttonRef={setSettingsButton}
+                      nextFocusRight={favoritesFocusTag}
+                      preferred={preferredEntry === "settings"}
+                      onFocus={focusEntry}
+                      onPress={onSettings}
+                      style={[...categoryButtonStyle, styles.shortcutButton]}
+                    />
+                    <TvButton
+                      title="收藏"
+                      buttonRef={setFavoritesButton}
+                      active={category === "favorites"}
+                      nextFocusLeft={settingsFocusTag}
+                      preferred={preferCategory("favorites")}
+                      onFocus={() => selectCategory("favorites")}
+                      onPress={() => selectCategory("favorites")}
+                      style={[...categoryButtonStyle, styles.shortcutButton]}
+                    />
+                  </View>
                 </View>
               </TvTextScaleContext.Provider>
             </TVFocusGuideView>
@@ -279,10 +291,7 @@ export function TvChannelChooser({
                         preferred={key === entryKey}
                         playing={key === currentKey}
                         unavailable={unavailableKeys?.has(key) ?? false}
-                        onFocus={() => {
-                          setEntryFocus(false);
-                          onActivity();
-                        }}
+                        onFocus={focusEntry}
                         onPress={() => onPlay(item)}
                         onLongPress={() => onFavorite(item)}
                       />
@@ -294,7 +303,9 @@ export function TvChannelChooser({
                   <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
                     {hideUnavailable && categoryRows.length > 0
                       ? "本分类频道暂不可用"
-                      : "暂无频道"}
+                      : category === "favorites"
+                        ? "暂无收藏频道"
+                        : "暂无频道"}
                   </Text>
                 </View>
               )}
@@ -465,13 +476,15 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   },
   categoryList: { gap: 1 },
   categoryButton: { paddingHorizontal: 7, paddingVertical: 4 },
-  settingsEntry: {
+  shortcuts: {
     flexShrink: 0,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: tvColors.subtleBorder,
     paddingTop: 4,
     marginTop: 4,
   },
+  shortcutRow: { flexDirection: "row", gap: 4 },
+  shortcutButton: { flex: 1, minWidth: 0 },
   channelColumn: {
     flex: 1,
     minWidth: 0,
