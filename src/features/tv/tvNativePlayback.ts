@@ -73,9 +73,19 @@ export class TvNativePlayback {
     const cancelStop = () => clearTimeout(stopTimer);
     const reportError = (message?: string) => {
       if (!current()) return;
+      const httpStatus = /\bResponse code:\s*([45]\d{2})\b/i.exec(
+        message ?? "",
+      )?.[1];
+      if (httpStatus)
+        controller.diagnostic("player_http_error", attemptId, httpStatus);
       const kind = classifyPlayerError(message);
       if (kind === "media") this.formats.invalidate(uri);
       controller.nativeStatus(attemptId, "error", kind);
+    };
+    const reportSetupError = () => {
+      if (!current()) return;
+      controller.diagnostic("player_setup_failed", attemptId);
+      reportError();
     };
 
     const stop = () => {
@@ -152,7 +162,7 @@ export class TvNativePlayback {
                 try {
                   native.play();
                 } catch {
-                  reportError();
+                  reportSetupError();
                 }
               },
               firstFrame: () => {
@@ -175,17 +185,21 @@ export class TvNativePlayback {
               try {
                 begin();
               } catch {
-                reportError();
+                reportSetupError();
               }
             }
           });
           listen("statusChange", ({ status, error }) => {
-            if (!sourceMatches || !current() || status !== native.status)
-              return;
+            if (!current() || status !== native.status) return;
             if (status === "error") {
+              // Expo can emit this before sourceChange. Hold it until the
+              // replacement and its matching source are both confirmed.
               earlyError = error?.message;
-              if (replaced) reportError(earlyError);
-            } else if (acceptsEvents()) {
+              if (sourceMatches && replaced) reportError(earlyError);
+              return;
+            }
+            earlyError = undefined;
+            if (acceptsEvents()) {
               if (status !== "readyToPlay") cancelStop();
               controller.nativeStatus(attemptId, status);
             }
@@ -221,14 +235,17 @@ export class TvNativePlayback {
             ...(contentType === "auto" ? {} : { contentType }),
           };
           controller.diagnostic("player_load_begin", attemptId, contentType);
-          await native.replaceAsync(source);
+          try {
+            await native.replaceAsync(source);
+          } catch (reason: unknown) {
+            reportError(reason instanceof Error ? reason.message : undefined);
+            return;
+          }
           replaced = true;
           begin();
         }),
       )
-      .catch((reason: unknown) => {
-        reportError(reason instanceof Error ? reason.message : undefined);
-      });
+      .catch(reportSetupError);
     return stop;
   }
 }

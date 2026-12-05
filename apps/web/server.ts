@@ -494,12 +494,14 @@ async function startServer(): Promise<void> {
   }
 
   const app = express();
-  configurePublicAccess(app, WEB_PASSWORD);
-  app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true });
   });
+
+  configurePublicAccess(app, WEB_PASSWORD);
+  app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/stream-proxy', (req, res) => {
     void handleStreamProxy(req, res);

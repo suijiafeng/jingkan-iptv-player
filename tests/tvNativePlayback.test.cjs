@@ -20,13 +20,14 @@ function loadFormatCache() {
   }
 }
 
-function fixture() {
+function fixture({ setupError } = {}) {
   const listeners = new Map();
   const loads = [];
   const surfaces = [];
   const failures = [];
   const frames = [];
   const invalidated = [];
+  const diagnostics = [];
   let created = 0;
   let plays = 0;
   let releaseCount = 0;
@@ -58,6 +59,7 @@ function fixture() {
   const playback = new TvNativePlayback(
     () => {
       created++;
+      if (setupError) throw setupError;
       return player;
     },
     {
@@ -79,7 +81,7 @@ function fixture() {
       attemptId: 1,
       controller: {
         isCurrentAttempt: () => true,
-        diagnostic() {},
+        diagnostic: (event, _attempt, detail) => diagnostics.push([event, detail]),
         nativeFirstFrame: () => frames.push(channelId),
         nativeStatus: (_attempt, status, failure) => {
           if (status === "error") failures.push([channelId, failure]);
@@ -104,6 +106,7 @@ function fixture() {
     frames,
     failures,
     invalidated,
+    diagnostics,
     counts: () => ({ created, plays, releaseCount }),
   };
 }
@@ -165,6 +168,60 @@ test("TV skips superseded source loads and recovers after replacement rejects", 
   await flush();
   await f.confirm(f.loads.at(-1));
   assert.deepEqual(f.counts(), { created: 1, plays: 1, releaseCount: 0 });
+  f.playback.dispose();
+});
+
+test("TV classifies an early HTTP error only after confirming the replacement", async () => {
+  const f = fixture();
+  f.start("current");
+  await flush();
+  const load = f.loads[0];
+  f.player.status = "error";
+  f.emit("statusChange", {
+    status: "error",
+    error: { message: "Response code: 503" },
+  });
+  f.emit("sourceChange", { source: load.source });
+  assert.deepEqual(f.failures, []);
+  assert.ok(!f.diagnostics.some(([event]) => event === "player_http_error"));
+
+  load.finish();
+  await flush();
+  assert.deepEqual(f.failures, [["current", "network"]]);
+  assert.deepEqual(
+    f.diagnostics.filter(([event]) => event === "player_http_error"),
+    [["player_http_error", "503"]],
+  );
+  f.playback.dispose();
+});
+
+test("TV clears the early error if the native player transitions before confirming the replacement", async () => {
+  const f = fixture();
+  f.start("current");
+  await flush();
+  const load = f.loads[0];
+  f.player.status = "error";
+  f.emit("statusChange", {
+    status: "error",
+    error: { message: "Response code: 503" },
+  });
+  f.player.status = "loading";
+  f.emit("statusChange", { status: "loading" });
+  f.player.status = "error";
+  await f.confirm(load);
+  assert.deepEqual(f.failures, [["current", "unknown"]]);
+  assert.ok(!f.diagnostics.some(([event]) => event === "player_http_error"));
+  f.playback.dispose();
+});
+
+test("TV treats a player constructor failure as a local setup error", async () => {
+  const f = fixture({ setupError: new Error("Unable to connect to the video service") });
+  f.start("current");
+  await flush();
+  assert.deepEqual(f.failures, [["current", "unknown"]]);
+  assert.deepEqual(f.loads, []);
+  assert.deepEqual(f.invalidated, []);
+  assert.ok(f.diagnostics.some(([event]) => event === "player_setup_failed"));
   f.playback.dispose();
 });
 
