@@ -19,7 +19,6 @@ import type { Repository } from "../../data/channelRepository";
 import { channelTitle } from "../../domain/channelLabels";
 import { uniqueStreams } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
-import { NativeAttempt } from "../player/NativeAttempt";
 import { logDiagnostic } from "../settings/diagnostics";
 import {
   PlaybackController,
@@ -36,6 +35,7 @@ import {
   type FailoverRound,
 } from "../player/sourceFailover";
 import { TvPlaybackNotice } from "./TvUi";
+import { TvNativeAttempt, TvNativePlayer } from "./TvNativePlayer";
 import { applyTvPlaybackFailure } from "./tvPlaybackAvailability";
 import {
   findManualTvRoute,
@@ -93,15 +93,17 @@ const playbackMessages: Partial<Record<PlaybackPhase, string>> = {
 export function TvPlayer(props: TvPlayerProps) {
   const { channel, retryKey } = props;
   return (
-    <TvChannelPlayer
-      key={JSON.stringify([
-        sourceGroupKey(channel),
-        channel.id,
-        channel.streamUrl,
-        retryKey,
-      ])}
-      {...props}
-    />
+    <TvNativePlayer contentFit={props.contentFit}>
+      <TvChannelPlayer
+        key={JSON.stringify([
+          sourceGroupKey(channel),
+          channel.id,
+          channel.streamUrl,
+          retryKey,
+        ])}
+        {...props}
+      />
+    </TvNativePlayer>
   );
 }
 
@@ -110,7 +112,6 @@ function TvChannelPlayer({
   repository,
   overlayVisible,
   manualRoute,
-  contentFit,
   autoFallback,
   sourcesRevision,
   routeEvidence,
@@ -140,6 +141,7 @@ function TvChannelPlayer({
         if (active) {
           if (!initialLookupDone.current) {
             initialLookupDone.current = true;
+            logDiagnostic("tv_routes_ready", channel.id);
             const chosen = findManualTvRoute(rows, manualRoute);
             const preferred =
               chosen ??
@@ -166,6 +168,8 @@ function TvChannelPlayer({
       },
       () => {
         if (active) {
+          if (!initialLookupDone.current)
+            logDiagnostic("tv_routes_read_failed", channel.id);
           initialLookupDone.current = true;
           setSourceQuery((previous) => ({
             repository,
@@ -180,7 +184,14 @@ function TvChannelPlayer({
     return () => {
       active = false;
     };
-  }, [groupKey, manualRoute, repository, routeEvidence, sourcesRevision]);
+  }, [
+    channel.id,
+    groupKey,
+    manualRoute,
+    repository,
+    routeEvidence,
+    sourcesRevision,
+  ]);
 
   const sources = useMemo(() => {
     // A failed lookup still leaves the selected URL playable. A successful
@@ -291,7 +302,6 @@ function TvChannelPlayer({
       source={source}
       repository={repository}
       overlayVisible={overlayVisible}
-      contentFit={contentFit}
       onFailure={sourceQuerySettled ? handleFailure : undefined}
       onAvailability={reportAvailability}
       onRetryChange={reportRetry}
@@ -309,7 +319,6 @@ interface TvPlaybackAttemptProps {
   source: Channel;
   repository: Repository;
   overlayVisible: boolean;
-  contentFit: VideoContentFit;
   onFailure?: (
     failure: Exclude<AttemptFailure, "unknown">,
     played?: boolean,
@@ -326,7 +335,6 @@ function TvPlaybackAttempt({
   source,
   repository,
   overlayVisible,
-  contentFit,
   onFailure,
   onAvailability,
   onRetryChange,
@@ -516,14 +524,13 @@ function TvPlaybackAttempt({
       style={styles.screen}
     >
       {attemptId !== null && (
-        <NativeAttempt
+        <TvNativeAttempt
           key={attemptId}
           uri={source.streamUrl}
           channelId={source.id}
           attemptId={attemptId}
           controller={controller}
           title={title}
-          contentFit={contentFit}
         />
       )}
       {status ? (
@@ -536,5 +543,5 @@ function TvPlaybackAttempt({
 }
 
 const styles = StyleSheet.create({
-  screen: { ...StyleSheet.absoluteFill, backgroundColor: "#05090c" },
+  screen: { ...StyleSheet.absoluteFill },
 });

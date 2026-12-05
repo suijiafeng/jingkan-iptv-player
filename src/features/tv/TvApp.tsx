@@ -1,5 +1,5 @@
 import { createTvStyles, useTvTheme } from "./tvTheme";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -27,6 +27,7 @@ import {
   channelsInCategory,
   browseCategory,
   channelsInScope,
+  groupTvChannels,
   type TvLanguageScope,
   type TvCategory,
   type TvCatalog,
@@ -50,7 +51,11 @@ import {
 import { getTvLayout, getTvPanelFrame } from "./tvLayout";
 import { adjustTvVolume } from "./tvAudio";
 import { useTvAvailability } from "./useTvAvailability";
-import { nextTvChannel, unavailableLast } from "./tvChannelOrder";
+import {
+  indexTvChannelOrder,
+  nextTvChannel,
+  unavailableLast,
+} from "./tvChannelOrder";
 import {
   defaultTvPreferences,
   readTvPreferences,
@@ -115,6 +120,7 @@ export default function TvApp() {
   const alive = useRef(true);
   const {
     unavailableKeys,
+    setSavedChannels,
     reportPlayback,
     recordPlaybackSuccess,
     routeEvidence,
@@ -122,6 +128,22 @@ export default function TvApp() {
     repo,
     sourceRevision: revision,
   });
+  const channelGroups = useMemo(
+    () => groupTvChannels(channels, catalog),
+    [channels, catalog],
+  );
+  const hideUnavailable = preferences.hideUnavailable;
+  const orderUnavailable = hideUnavailable ? undefined : unavailableKeys;
+  const channelOrders = useMemo(
+    () =>
+      new Map(
+        [...channelGroups].map(([group, rows]) => [
+          group,
+          indexTvChannelOrder(unavailableLast(rows, orderUnavailable)),
+        ]),
+      ),
+    [channelGroups, orderUnavailable],
+  );
 
   const setLayer = useCallback((next: Layer) => {
     layerRef.current = next;
@@ -281,6 +303,7 @@ export default function TvApp() {
         loadedRepository.current = repo;
         setSources(nextSources);
         setChannels(nextChannels);
+        setSavedChannels(nextChannels);
         setSearchChannels(nextSearchChannels);
         setCatalog(nextCatalog);
         setError("");
@@ -326,7 +349,7 @@ export default function TvApp() {
     return () => {
       current = false;
     };
-  }, [repo, revision, setChannel, setLayer, applyPreference]);
+  }, [repo, revision, setChannel, setLayer, applyPreference, setSavedChannels]);
 
   useEffect(() => {
     resetIdle();
@@ -423,31 +446,24 @@ export default function TvApp() {
       if (now - lastChannelStep.current < 280) return;
       lastChannelStep.current = now;
       const playing = playbackRef.current;
-      let choices = channelsInCategory(channels, category, catalog);
+      let order = channelOrders.get(category);
       if (
-        !choices.length ||
-        (playing &&
-          !choices.some(
-            (row) => sourceGroupKey(row) === sourceGroupKey(playing),
-          ))
+        !order?.channels.length ||
+        (playing && !order.positions.has(sourceGroupKey(playing)))
       )
-        choices = channelsInCategory(
-          channels,
+        order = channelOrders.get(
           browseCategory(channels, catalog, playing, category),
-          catalog,
         );
-      if (!choices.length) return;
+      if (!order?.channels.length) return;
       const next = nextTvChannel(
-        preferences.hideUnavailable
-          ? choices
-          : unavailableLast(choices, unavailableKeys),
+        order,
         playing,
         ["down", "longDown"].includes(event.eventType) ? 1 : -1,
-        preferences.hideUnavailable ? unavailableKeys : undefined,
+        hideUnavailable ? unavailableKeys : undefined,
       );
       if (!next) {
         if (
-          choices.length > 1 ||
+          order.channels.length > 1 ||
           (playing && unavailableKeys.has(sourceGroupKey(playing)))
         )
           setNotice("暂时没有其他可切换频道，按 OK 选台");
@@ -796,13 +812,12 @@ export default function TvApp() {
               {layer === "channels" ? (
                 <TvChannelChooser
                   key={chooserSession}
-                  channels={channels}
-                  catalog={catalog}
+                  categoryRows={channelGroups.get(category) ?? []}
                   category={category}
                   initialFocus={chooserFocus}
                   current={playback}
                   unavailableKeys={unavailableKeys}
-                  hideUnavailable={preferences.hideUnavailable}
+                  hideUnavailable={hideUnavailable}
                   onCategory={setCategory}
                   onPlay={play}
                   onFavorite={favorite}

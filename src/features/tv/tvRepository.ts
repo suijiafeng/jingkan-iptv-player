@@ -145,15 +145,22 @@ function listRows(snapshot: Snapshot, query: ChannelQuery = {}): TvChannel[] {
     return {
       ...channel,
       groupUnavailable: isConfirmedUnavailable(row, now)
-        ? logicalUnavailableWindow(
-            (snapshot.routes.get(channel.groupKey!) ?? []).filter(
-              (route) => route.active,
-            ),
+        ? savedUnavailableWindow(
+            snapshot.routes.get(channel.groupKey!) ?? [],
             now,
           )
         : null,
     };
   });
+}
+
+function savedUnavailableWindow(routes: readonly Channel[], now: number) {
+  const activeRoutes = routes.filter((route) => route.active);
+  const recovered = activeRoutes.some(
+    ({ lastPlayableAt, checkedAt }) =>
+      lastPlayableAt != null && checkedAt != null && lastPlayableAt >= checkedAt,
+  );
+  return recovered ? null : logicalUnavailableWindow(activeRoutes, now);
 }
 
 /** TV-only aliases and conservative same-name groups. Raw library identities stay intact. */

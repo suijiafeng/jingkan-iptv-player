@@ -1,4 +1,5 @@
 import type { Channel } from "../../domain/types";
+import { isChannelUnavailable } from "../../domain/channelAvailability";
 import { sourceGroupKey } from "../player/sourceFailover";
 
 export const TV_AVAILABILITY_TTL_MS = 5 * 60_000;
@@ -30,6 +31,7 @@ interface ScanOptions {
 export class TvAvailability {
   private readonly urls = new Map<string, UrlEntry>();
   private readonly groups = new Map<string, GroupEntry>();
+  private readonly savedFailures = new Map<string, number>();
   private readonly playbackEvidence = new Map<string, number>();
   private readonly urlEvidence = new Map<string, number>();
   private readonly sources = new Map<string, string[]>();
@@ -46,6 +48,7 @@ export class TvAvailability {
     ++this.generation;
     this.urls.clear();
     this.groups.clear();
+    this.savedFailures.clear();
     this.playbackEvidence.clear();
     this.urlEvidence.clear();
     this.sources.clear();
@@ -63,6 +66,17 @@ export class TvAvailability {
   };
 
   getUnavailableKeys = () => this.unavailableKeys;
+
+  setSavedChannels = (channels: readonly Channel[]) => {
+    this.savedFailures.clear();
+    const now = this.now();
+    for (const channel of channels) {
+      const window = channel.groupUnavailable;
+      if (window && isChannelUnavailable(channel, now))
+        this.savedFailures.set(sourceGroupKey(channel), window.expiresAt);
+    }
+    this.publishUnavailable();
+  };
 
   routeEvidence = (url: string): Partial<Channel> | undefined => {
     const result = this.getFreshUrl(url);
@@ -100,9 +114,17 @@ export class TvAvailability {
   unavailable(): Map<string, number> {
     const unavailable = new Map<string, number>();
     const now = this.now();
+    for (const [key, expiresAt] of this.savedFailures) {
+      if (expiresAt <= now) this.savedFailures.delete(key);
+      else unavailable.set(key, expiresAt);
+    }
     for (const [key, result] of this.groups) {
       if (result.expiresAt <= now) this.groups.delete(key);
-      else unavailable.set(key, result.expiresAt);
+      else
+        unavailable.set(
+          key,
+          Math.max(result.expiresAt, unavailable.get(key) ?? 0),
+        );
     }
     return unavailable;
   }
@@ -141,6 +163,7 @@ export class TvAvailability {
       expiresAt,
     });
     const key = sourceGroupKey(channel);
+    this.savedFailures.delete(key);
     const known = this.sources.get(key);
     if (known && !known.includes(channel.streamUrl)) this.sources.delete(key);
     for (const [affectedGroup, urls] of this.sources) {

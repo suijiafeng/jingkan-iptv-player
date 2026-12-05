@@ -38,6 +38,41 @@ test("分类测速继续检测同频道的备用线路并复用计时缓存", as
 });
 const channel = (groupKey, streamUrl) => ({ groupKey, streamUrl });
 
+test("频道列表只采用有效的整台检测结果，起播或到期后恢复", (context) => {
+  context.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 100 });
+  const availability = new TvAvailability();
+  const recovered = {
+    ...channel("recovered", "recovered-url"),
+    groupUnavailable: { observedAt: 95, expiresAt: 201 },
+  };
+  const unsubscribe = availability.subscribe(() => {});
+  context.after(unsubscribe);
+  availability.setSavedChannels([
+    recovered,
+    {
+      ...channel("expiring", "expiring-url"),
+      groupUnavailable: { observedAt: 99, expiresAt: 110 },
+    },
+    {
+      ...channel("untested-backup", "bad-primary"),
+      checkStatus: "unreachable",
+      checkFailureKind: "definite",
+      checkedAt: 99,
+      groupUnavailable: null,
+    },
+  ]);
+  assert.deepEqual([...availability.getUnavailableKeys()], [
+    "recovered",
+    "expiring",
+  ]);
+  availability.reportPlayback(recovered, false);
+  assert.equal(availability.getUnavailableKeys().has("recovered"), true);
+  availability.recordPlaybackSuccess(recovered);
+  assert.deepEqual([...availability.getUnavailableKeys()], ["expiring"]);
+  context.mock.timers.tick(11);
+  assert.equal(availability.getUnavailableKeys().size, 0);
+});
+
 test("按 URL 跨分类复用，只有所有线路明确失败才标记频道", async () => {
   let now = 0;
   const availability = new TvAvailability(() => now);

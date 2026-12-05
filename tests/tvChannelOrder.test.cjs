@@ -4,6 +4,7 @@ require("./register.cjs");
 const {
   unavailableLast,
   visibleTvChannels,
+  indexTvChannelOrder,
   nextTvChannel,
 } = require("../src/features/tv/tvChannelOrder.ts");
 
@@ -80,7 +81,7 @@ test("channel stepping skips confirmed failures in both directions and wraps wit
   const [first, second, third, fourth] = ["a", "b", "c", "d"].map((id) => ({
     id,
   }));
-  const channels = [first, second, third, fourth];
+  const channels = indexTvChannelOrder([first, second, third, fourth]);
   assert.equal(nextTvChannel(channels, first, 1, new Set(["b"])), third);
   assert.equal(nextTvChannel(channels, first, -1, new Set(["d"])), third);
   assert.equal(nextTvChannel(channels, fourth, 1, new Set(["a", "b"])), third);
@@ -96,7 +97,19 @@ test("channel stepping skips confirmed failures in both directions and wraps wit
     nextTvChannel(channels, first, 1, new Set(["a", "b", "c", "d"])),
     undefined,
   );
-  assert.equal(nextTvChannel([first], first, 1), undefined);
-  assert.equal(nextTvChannel([], undefined, -1), undefined);
+  assert.equal(nextTvChannel(indexTvChannelOrder([first]), first, 1), undefined);
+  assert.equal(nextTvChannel(indexTvChannelOrder([]), undefined, -1), undefined);
   assert.equal(nextTvChannel(channels, undefined, 1, new Set(["a"])), second);
+});
+
+test("换台索引按逻辑频道定位当前线路，并沿用已分配的顺序", () => {
+  const first = { id: "one", groupKey: "shared" };
+  const second = { id: "two" };
+  const failed = { id: "bad" };
+  const order = indexTvChannelOrder(
+    unavailableLast([first, failed, second], new Set(["bad"])),
+  );
+  const alternate = { id: "backup", groupKey: "shared" };
+  assert.equal(nextTvChannel(order, alternate, 1), second);
+  assert.equal(nextTvChannel(order, alternate, -1), failed);
 });

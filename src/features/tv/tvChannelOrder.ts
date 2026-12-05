@@ -31,17 +31,24 @@ export function visibleTvChannels(
     : unavailableLast(channels, unavailableKeys);
 }
 
+export function indexTvChannelOrder(channels: readonly Channel[]) {
+  const positions = new Map<string, number>();
+  channels.forEach((channel, index) => {
+    const key = sourceGroupKey(channel);
+    if (!positions.has(key)) positions.set(key, index);
+  });
+  return { channels, positions };
+}
+
 /** Walk the original order once, including when the current channel just failed. */
 export function nextTvChannel(
-  channels: readonly Channel[],
+  { channels, positions }: ReturnType<typeof indexTvChannelOrder>,
   current: Channel | undefined,
   direction: 1 | -1,
   unavailableKeys?: ReadonlySet<string>,
 ): Channel | undefined {
   const currentKey = current ? sourceGroupKey(current) : undefined;
-  const index = channels.findIndex(
-    (channel) => sourceGroupKey(channel) === currentKey,
-  );
+  const index = currentKey === undefined ? -1 : (positions.get(currentKey) ?? -1);
   for (let step = 1; step <= channels.length; step++) {
     const position =
       index < 0

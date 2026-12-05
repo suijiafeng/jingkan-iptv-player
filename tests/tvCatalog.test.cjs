@@ -6,6 +6,7 @@ const {
   channelsInCategory,
   channelsInScope,
   browseCategory,
+  groupTvChannels,
   TV_CHANNEL_GROUPS,
 } = require("../src/features/tv/tvCatalog.ts");
 
@@ -421,4 +422,19 @@ test("电影剧场保留合集和剧集，排除被混标为电影的电视台",
     channels.slice(-2),
   );
   assert.deepEqual(channelsInCategory(channels, "all", catalog), channels);
+});
+
+test("选台与遥控换台复用同一分类结果，频道快照变化时重新计算", () => {
+  const catalog = buildTvCatalog([variant("station", { name: "CCTV-1" })], []);
+  const rows = [{ id: "station", favorite: false }];
+  const groups = groupTvChannels(rows, catalog);
+  assert.equal(groups.get("all"), rows);
+  for (const [category, members] of groups)
+    assert.deepEqual(members, channelsInCategory(rows, category, catalog));
+
+  const updatedRows = [{ ...rows[0], favorite: true }];
+  assert.deepEqual(
+    groupTvChannels(updatedRows, catalog).get("favorites"),
+    updatedRows,
+  );
 });

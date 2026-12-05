@@ -58,3 +58,35 @@ export async function resolveContentType(
     deadline.close();
   }
 }
+
+/** Small, session-local cache for confirmed formats of extensionless streams. */
+export function createStreamFormatCache(
+  resolve = resolveContentType,
+  now = Date.now,
+) {
+  const limit = 64;
+  const ttl = 10 * 60_000;
+  const entries = new Map<string, { type: ContentType; expiresAt: number }>();
+  return {
+    async resolve(uri: string, signal: AbortSignal): Promise<ContentType> {
+      const known = contentTypeFromPath(uri);
+      if (known) return known;
+      if (signal.aborted) return "auto";
+      const cached = entries.get(uri);
+      entries.delete(uri);
+      if (cached && cached.expiresAt > now()) {
+        entries.set(uri, cached);
+        return cached.type;
+      }
+      const type = await resolve(uri, signal);
+      if (!signal.aborted && (type === "hls" || type === "dash")) {
+        entries.set(uri, { type, expiresAt: now() + ttl });
+        if (entries.size > limit) entries.delete(entries.keys().next().value!);
+      }
+      return type;
+    },
+    invalidate(uri: string) {
+      entries.delete(uri);
+    },
+  };
+}

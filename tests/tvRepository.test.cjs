@@ -33,7 +33,7 @@ https://example.com/${tag}.m3u8`),
   };
 }
 
-async function fixture(context) {
+async function fixture(context, now) {
   const database = new DatabaseSync(":memory:");
   context.after(() => database.close());
   const sql = {
@@ -63,7 +63,7 @@ async function fixture(context) {
   let sequence = 0;
   const raw = new Repository(sql, {
     makeId: () => String(++sequence),
-    now: () => ++sequence,
+    now: now ?? (() => ++sequence),
   });
   await raw.initialize();
   const standard = await raw.importSource({
@@ -177,6 +177,34 @@ test("记录观看时清理掉失效频道会更新电视索引", async (context
   await tv.recordRecent(standardRow.id);
 
   assert.equal(await tv.getChannel(customRow.id), null);
+});
+
+test("已保存检测只有全部线路失败才隐藏，实际起播优先于较早的检测", async (context) => {
+  let now = Date.now() - 1000;
+  const { raw, tv } = await fixture(context, () => now);
+  const routes = await tv.listChannelSources("tv:cctv:1");
+  const bad = routes.map(({ id, streamUrl }) => ({
+    channelId: id,
+    streamUrl,
+    ok: false,
+    failureKind: "definite",
+  }));
+  await tv.saveCheckResults(bad.slice(1));
+  assert.equal((await tv.listChannels())[0].groupUnavailable, null);
+  await tv.saveCheckResults(bad.slice(0, 1));
+  assert.ok((await tv.listChannels())[0].groupUnavailable);
+
+  now++;
+  await tv.rememberPlayableStream(routes[0].id, routes[0].streamUrl);
+  assert.equal((await tv.listChannels())[0].groupUnavailable, null);
+  assert.equal(
+    (await createTvRepository(raw).listChannels())[0].groupUnavailable,
+    null,
+  );
+
+  now++;
+  await tv.saveCheckResults(bad.slice(0, 1));
+  assert.ok((await tv.listChannels())[0].groupUnavailable);
 });
 
 test("只有16个已核实服务可聚合，地区、语言、时移和5/5+均不混并", () => {

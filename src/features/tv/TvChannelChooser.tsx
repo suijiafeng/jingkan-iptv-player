@@ -28,20 +28,14 @@ import {
 } from "./TvUi";
 import { visibleTvChannels } from "./tvChannelOrder";
 
-import {
-  channelsInCategory,
-  TV_CHANNEL_GROUPS,
-  type TvCatalog,
-  type TvCategory,
-} from "./tvCatalog";
+import { TV_CHANNEL_GROUPS, type TvCategory } from "./tvCatalog";
 
 const TOP_OFFSET = { x: 0, y: 0 };
 
 export type TvChooserFocus = "channel" | "settings" | "search";
 
 interface Props {
-  channels: Channel[];
-  catalog: TvCatalog;
+  categoryRows: Channel[];
   category: TvCategory;
   current?: Channel;
   unavailableKeys?: ReadonlySet<string>;
@@ -61,8 +55,7 @@ type OrderSnapshot = {
 };
 
 export function TvChannelChooser({
-  channels,
-  catalog,
+  categoryRows,
   category,
   current,
   unavailableKeys,
@@ -78,10 +71,6 @@ export function TvChannelChooser({
   const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
   const { compact } = useContext(TvLayoutContext);
-  const categoryRows = useMemo(
-    () => channelsInCategory(channels, category, catalog),
-    [channels, category, catalog],
-  );
   // Keep the initial order until focus first enters the category column.
   const [orderSnapshot, setOrderSnapshot] = useState<OrderSnapshot | null>(
     () => ({ category, unavailableKeys }),

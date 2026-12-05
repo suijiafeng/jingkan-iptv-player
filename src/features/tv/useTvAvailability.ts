@@ -39,6 +39,7 @@ export function useTvAvailability({ repo, sourceRevision }: Options) {
   );
   return {
     unavailableKeys,
+    setSavedChannels: availability.setSavedChannels,
     reportPlayback,
     recordPlaybackSuccess,
     routeEvidence: availability.routeEvidence,

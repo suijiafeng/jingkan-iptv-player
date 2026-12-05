@@ -554,11 +554,10 @@ const browseGenres: Record<
 function belongsToCategory(
   channel: Channel,
   category: TvCategory,
-  catalog: TvCatalog,
+  entry: ClassifiedChannel | undefined,
 ): boolean {
   if (category === "favorites") return channel.favorite;
   if (category === "all") return true;
-  const entry = catalog.byGroupKey.get(sourceGroupKey(channel));
   if (category === "international") return !entry?.chinese;
   if (category === "movies") return Boolean(entry?.chinese && entry.movieTheater);
   return Boolean(
@@ -574,9 +573,29 @@ export function channelsInCategory(
 ): Channel[] {
   return category
     ? channels.filter((channel) =>
-        belongsToCategory(channel, category, catalog),
+        belongsToCategory(
+          channel,
+          category,
+          catalog.byGroupKey.get(sourceGroupKey(channel)),
+        ),
       )
     : [];
+}
+
+/** Share the ordered groups derived from one channel snapshot. */
+export function groupTvChannels(channels: Channel[], catalog: TvCatalog) {
+  const groups = new Map<TvCategory, Channel[]>(
+    TV_CHANNEL_GROUPS.filter(({ id }) => id !== "all").map(({ id }) => [id, []]),
+  );
+  groups.set("favorites", []);
+  for (const channel of channels) {
+    const entry = catalog.byGroupKey.get(sourceGroupKey(channel));
+    for (const [category, rows] of groups) {
+      if (belongsToCategory(channel, category, entry)) rows.push(channel);
+    }
+  }
+  groups.set("all", channels);
+  return groups;
 }
 
 /** Use the actual airing group, preserving an already-selected matching category. */
@@ -592,11 +611,12 @@ export function browseCategory(
       (channel) => sourceGroupKey(channel) === sourceGroupKey(playing),
     );
   if (!current) return selected ?? "all";
-  if (selected && belongsToCategory(current, selected, catalog))
+  const entry = catalog.byGroupKey.get(sourceGroupKey(current));
+  if (selected && belongsToCategory(current, selected, entry))
     return selected;
   return (
     TV_CHANNEL_GROUPS.find(
-      ({ id }) => id !== "all" && belongsToCategory(current, id, catalog),
+      ({ id }) => id !== "all" && belongsToCategory(current, id, entry),
     )?.id ?? "all"
   );
 }
