@@ -68,7 +68,16 @@ export interface UpdatePanelHandle {
   back(): boolean;
 }
 
-export type UpdatePanelBackMode = "navigate" | "cancel" | "blocked";
+const cancelLabels = {
+  checking: "取消检查",
+  downloading: "取消下载",
+  verifying: "取消更新",
+} as const;
+
+export type UpdatePanelBackMode =
+  | "navigate"
+  | "blocked"
+  | (typeof cancelLabels)[keyof typeof cancelLabels];
 
 interface UpdatePanelProps {
   tv?: boolean;
@@ -118,21 +127,20 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
         controller.dispose();
       };
     }, [android, controller]);
-    const cancellable = ["checking", "downloading", "verifying"].includes(
-      state.phase,
-    );
-    const backMode: UpdatePanelBackMode = cancellable
-      ? "cancel"
-      : state.phase === "installing"
-        ? "blocked"
-        : "navigate";
+    const phase = state.phase;
+    const cancelLabel =
+      phase === "checking" || phase === "downloading" || phase === "verifying"
+        ? cancelLabels[phase]
+        : undefined;
+    const backMode: UpdatePanelBackMode =
+      cancelLabel ?? (phase === "installing" ? "blocked" : "navigate");
     useEffect(() => {
       onBackModeChange?.(backMode);
       return () => onBackModeChange?.("navigate");
     }, [backMode, onBackModeChange]);
     useImperativeHandle(ref, () => ({
       back: () => {
-        if (backMode === "cancel") {
+        if (cancelLabel) {
           controller.cancel();
           return true;
         }
@@ -152,14 +160,14 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
       : appStyles.muted;
     const release = state.release;
     let title = "检查更新";
-    let action = () => {
-      void controller.check();
-    };
-    let label = "重新检查";
+    let action = cancelLabel
+      ? controller.cancel
+      : () => {
+          void controller.check();
+        };
+    let label: string = cancelLabel ?? "重新检查";
     if (state.phase === "checking") {
       title = "正在检查更新…";
-      label = "取消检查";
-      action = controller.cancel;
     } else if (state.phase === "current") title = "已是最新版本";
     else if (state.phase === "available") {
       title = "发现新版本";
@@ -169,12 +177,8 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
       };
     } else if (state.phase === "downloading") {
       title = "正在下载更新…";
-      label = "取消下载";
-      action = controller.cancel;
     } else if (state.phase === "verifying") {
       title = "正在校验安装包…";
-      label = "取消更新";
-      action = controller.cancel;
     } else if (state.phase === "ready") {
       title = "更新已准备好";
       label = "安装更新";
@@ -258,7 +262,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 style={styles.compactStatus}
                 accessibilityLiveRegion="polite"
               >
-                {(cancellable || state.phase === "installing") && (
+                {(cancelLabel || state.phase === "installing") && (
                   <ActivityIndicator size="small" color={tvColors.accent} />
                 )}
                 <Text
@@ -330,7 +334,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
           <>
             {(tv || state.phase !== "idle") && (
               <View style={styles.status} accessibilityLiveRegion="polite">
-                {(cancellable || state.phase === "installing") && (
+                {(cancelLabel || state.phase === "installing") && (
                   <ActivityIndicator
                     color={tv ? tvColors.accent : colors.accent}
                   />

@@ -15,6 +15,7 @@ import {
   Text,
   View,
   type StyleProp,
+  type TextStyle,
   type ViewStyle,
 } from "react-native";
 import { getTvLayout } from "./tvLayout";
@@ -43,7 +44,7 @@ export function TvPlaybackNotice({
   return (
     <View
       pointerEvents="none"
-      style={[styles.playbackNotice, { left: x, bottom: y }]}
+      style={[styles.playbackNotice, { left: x, top: y }]}
     >
       <View style={styles.playbackNoticeLine}>
         {loading && (
@@ -115,6 +116,9 @@ export function TvButton({
   title,
   subtitle,
   detail,
+  detailStyle,
+  accessibilityLabel,
+  accessibilityHint,
   onPress,
   onLongPress,
   onFocus,
@@ -136,6 +140,9 @@ export function TvButton({
   title: string;
   subtitle?: string;
   detail?: string;
+  detailStyle?: StyleProp<TextStyle>;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
   onPress: () => void;
   onLongPress?: () => void;
   onFocus?: () => void;
@@ -162,7 +169,10 @@ export function TvButton({
     <Pressable
       ref={buttonRef}
       accessibilityRole="button"
-      accessibilityLabel={[title, subtitle, detail].filter(Boolean).join("，")}
+      accessibilityLabel={
+        accessibilityLabel ?? [title, subtitle, detail].filter(Boolean).join("，")
+      }
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled, selected: active }}
       focusable={!disabled}
       disabled={disabled}
@@ -244,6 +254,7 @@ export function TvButton({
                 style={[
                   subtitleStyle,
                   compactAction ? styles.actionDetail : styles.buttonDetail,
+                  detailStyle,
                 ]}
               >
                 {detail}

@@ -47,7 +47,7 @@ export async function recordRecent(
   tx: SqlExecutor,
   channelId: string,
   now: number,
-): Promise<void> {
+): Promise<boolean> {
   const channel = await tx.getFirstAsync<{
     id: string;
     groupKey: string;
@@ -56,7 +56,7 @@ export async function recordRecent(
      WHERE c.id = ? AND c.active = 1 AND s.enabled = 1 AND ${VISIBLE_CHANNEL}`,
     [channelId],
   );
-  if (!channel) return;
+  if (!channel) return false;
   await tx.runAsync(
     `INSERT INTO recent_groups(groupKey,preferredChannelId,lastPlayedAt)
      SELECT rawKey,?,? FROM (${MIRROR_MEMBER_KEYS}) WHERE 1 ON CONFLICT(groupKey) DO UPDATE SET
@@ -70,7 +70,7 @@ export async function recordRecent(
      kept AS (SELECT viewKey FROM viewed GROUP BY viewKey ORDER BY MAX(lastPlayedAt) DESC,viewKey LIMIT 100)
      DELETE FROM recent_groups WHERE groupKey IN (SELECT groupKey FROM viewed WHERE viewKey NOT IN (SELECT viewKey FROM kept))`,
   );
-  await cleanUnreferenced(tx);
+  return cleanUnreferenced(tx);
 }
 
 export async function removeRecent(

@@ -641,7 +641,12 @@ export class Repository {
   }
 
   /** 仅在当前会话真正开始播放后调用。 */
-  recordRecent(channelId: string): Promise<void> {
+  async recordRecent(channelId: string): Promise<void> {
+    await this.recordRecentWithCleanup(channelId);
+  }
+
+  /** Returns whether trimming playback history removed any library rows or references. */
+  recordRecentWithCleanup(channelId: string): Promise<boolean> {
     return this.transaction((tx) => recordRecent(tx, channelId, this.now()));
   }
 

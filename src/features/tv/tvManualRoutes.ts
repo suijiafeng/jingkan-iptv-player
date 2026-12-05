@@ -1,4 +1,8 @@
-import { streamAddressKey, uniqueStreams } from "../../domain/channelSources";
+import {
+  compareChannelSources,
+  streamAddressKey,
+  uniqueStreams,
+} from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
 import { sourceGroupKey } from "../player/sourceFailover";
 
@@ -17,6 +21,15 @@ export function tvAlternateRoutes(
         sourceGroupKey(source) === group &&
         streamAddressKey(source.streamUrl) !== currentAddress,
     ),
+  );
+}
+
+export function tvPlaybackRoutes(
+  current: Channel,
+  sources: readonly Channel[],
+): Channel[] {
+  return [current, ...tvAlternateRoutes(current, sources)].sort(
+    compareChannelSources,
   );
 }
 

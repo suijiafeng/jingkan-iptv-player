@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   AppState,
   BackHandler,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -32,7 +31,7 @@ import {
   type TvCategory,
   type TvCatalog,
 } from "./tvCatalog";
-import { TvPlayer } from "./TvPlayer";
+import { TvPlayer, type TvRouteOptions } from "./TvPlayer";
 import {
   TvPlaybackFailure,
   TvRoutePicker,
@@ -84,7 +83,9 @@ export default function TvApp() {
   const [playback, setPlayback] = useState<Channel>();
   const [retryKey, setRetryKey] = useState(0);
   const [retryAvailable, setRetryAvailable] = useState(false);
-  const [routeAlternatives, setRouteAlternatives] = useState<Channel[]>([]);
+  const [routeOptions, setRouteOptions] = useState<TvRouteOptions>({
+    status: "loading",
+  });
   const [manualRoute, setManualRoute] = useState<Channel>();
   const [layer, setLayerState] = useState<Layer>("closed");
   const [chooserSession, setChooserSession] = useState(0);
@@ -135,7 +136,7 @@ export default function TvApp() {
       ) {
         actualSource.current = undefined;
         setRetryAvailable(false);
-        setRouteAlternatives([]);
+        setRouteOptions({ status: "loading" });
         setManualRoute(undefined);
         setActualSourceId(next?.sourceId);
         if (layerRef.current === "routes") setLayer("closed");
@@ -340,7 +341,54 @@ export default function TvApp() {
     });
     return () => subscription.remove();
   }, [resetIdle]);
+  const showChooser = useCallback(
+    (focus: TvChooserFocus) => {
+      setChooserFocus(focus);
+      setChooserSession((value) => value + 1);
+      setLayer("channels");
+    },
+    [setLayer],
+  );
+  const openChannels = useCallback(() => {
+    const playing = playbackRef.current;
+    setCategory(browseCategory(channels, catalog, playing, category));
+    showChooser("channel");
+  }, [category, channels, catalog, showChooser]);
+  const selectableRoutes =
+    routeOptions.status === "ready" && routeOptions.routes.length > 1
+      ? routeOptions
+      : undefined;
+  const routeOptionsMessage =
+    routeOptions.status === "loading"
+      ? "正在读取线路…"
+      : routeOptions.status === "error"
+        ? "无法读取线路，请重试。"
+        : "当前频道没有其他可切换线路。";
+  const openRoutes = () => {
+    if (layerRef.current !== "closed" || !playbackRef.current) return;
+    if (selectableRoutes || routeOptions.status === "loading") {
+      setNotice("");
+      setLayer("routes");
+      return;
+    }
+    setNotice(routeOptionsMessage);
+  };
+
   useTVEventHandler((event) => {
+    // Use the native key classification even while the player is starting.
+    if (
+      layerRef.current === "closed" &&
+      ready &&
+      !error &&
+      !retryAvailable &&
+      channels.length > 0 &&
+      (event.eventType === "select" || event.eventType === "longSelect") &&
+      (event.eventKeyAction === undefined || Number(event.eventKeyAction) === 1)
+    ) {
+      if (event.eventType === "longSelect") openRoutes();
+      else openChannels();
+      return;
+    }
     if (
       layerRef.current === "closed" &&
       ready &&
@@ -434,20 +482,29 @@ export default function TvApp() {
     return () => clearTimeout(timer);
   }, [notice]);
   const onRetryAvailable = useCallback(
-    (channel: Channel, available: boolean, alternatives: Channel[]) => {
+    (channel: Channel, available: boolean) => {
       const current = playbackRef.current;
       if (
         alive.current &&
         current &&
         sourceGroupKey(current) === sourceGroupKey(channel)
-      ) {
+      )
         setRetryAvailable(available);
-        setRouteAlternatives(alternatives);
-        if (!alternatives.length && layerRef.current === "routes")
-          setLayer("closed");
-      }
     },
-    [setLayer],
+    [],
+  );
+  const onRouteOptionsChange = useCallback(
+    (channel: Channel, options: TvRouteOptions) => {
+      const current = playbackRef.current;
+      if (
+        !alive.current ||
+        current?.id !== channel.id ||
+        current.streamUrl !== channel.streamUrl
+      )
+        return;
+      setRouteOptions(options);
+    },
+    [],
   );
   const onAvailability = useCallback(
     (channel: Channel, unavailable: boolean) => {
@@ -459,19 +516,6 @@ export default function TvApp() {
     [reportPlayback],
   );
 
-  const showChooser = useCallback(
-    (focus: TvChooserFocus) => {
-      setChooserFocus(focus);
-      setChooserSession((value) => value + 1);
-      setLayer("channels");
-    },
-    [setLayer],
-  );
-  const openChannels = useCallback(() => {
-    const playing = playbackRef.current;
-    setCategory(browseCategory(channels, catalog, playing, category));
-    showChooser("channel");
-  }, [category, channels, catalog, showChooser]);
   const openSearch = () => {
     setSearchScope(category === "international" ? "international" : "chinese");
     setLayer("search");
@@ -628,6 +672,7 @@ export default function TvApp() {
             onStarted={onStarted}
             onAvailability={onAvailability}
             onRetryAvailable={onRetryAvailable}
+            onRouteOptionsChange={onRouteOptionsChange}
           />
         )}
         {(!ready || error) && layer !== "settings" && layer !== "exit" ? (
@@ -705,17 +750,25 @@ export default function TvApp() {
               setRetryKey((value) => value + 1);
             }}
             onChoose={openChannels}
-            onSwitchRoute={
-              routeAlternatives.length ? () => setLayer("routes") : undefined
-            }
+            onSwitchRoute={selectableRoutes ? openRoutes : undefined}
           />
         ) : ready && layer === "closed" ? (
-          <Pressable
+          <View
+            accessible
             accessibilityRole="button"
             accessibilityLabel="打开频道列表"
+            accessibilityHint={playback ? "长按确定键换线路" : undefined}
+            accessibilityActions={[
+              { name: "activate", label: "打开频道列表" },
+              ...(playback ? [{ name: "longpress", label: "换线路" }] : []),
+            ]}
+            onAccessibilityAction={(event) => {
+              if (layerRef.current !== "closed") return;
+              if (event.nativeEvent.actionName === "longpress") openRoutes();
+              else if (event.nativeEvent.actionName === "activate") openChannels();
+            }}
             focusable
             hasTVPreferredFocus
-            onPress={openChannels}
             style={styles.fullscreenTarget}
           >
             {!playback && (
@@ -723,7 +776,7 @@ export default function TvApp() {
                 按 OK 选择频道
               </Text>
             )}
-          </Pressable>
+          </View>
         ) : null}
         {ready &&
           repo &&
@@ -793,18 +846,22 @@ export default function TvApp() {
               )}
             </View>
           )}
-        {layer === "routes" && retryAvailable && playback && (
+        {layer === "routes" && playback && (
           <TvRoutePicker
             channel={channelTitle(playback.name).title}
-            routes={routeAlternatives}
+            routes={selectableRoutes?.routes ?? []}
+            currentRouteId={selectableRoutes?.current.id}
+            status={selectableRoutes ? undefined : routeOptionsMessage}
             onCancel={() => setLayer("closed")}
             onSelect={(route) => {
-              if (layerRef.current !== "routes") return;
+              if (layerRef.current !== "routes" || !selectableRoutes) return;
+              setLayer("closed");
+              if (!retryAvailable && route.id === selectableRoutes.current.id)
+                return;
+              selectionGeneration.current++;
               logDiagnostic("manual_stream_selected", route.id);
               setManualRoute(route);
               setRetryAvailable(false);
-              setRouteAlternatives([]);
-              setLayer("closed");
               setRetryKey((value) => value + 1);
             }}
           />
@@ -869,8 +926,8 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     width: 540,
     maxWidth: "86%",
     alignItems: "center",
-    gap: 13,
-    paddingHorizontal: 26,
+    gap: 12,
+    paddingHorizontal: 24,
     paddingVertical: 32,
     borderRadius: 16,
     borderWidth: 1,
@@ -879,16 +936,9 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   },
   compactWelcome: { paddingVertical: 20, paddingHorizontal: 18 },
   welcomeBrand: {
-    color: tvColors.accent,
-    fontSize: 17,
-    fontWeight: "700",
-    letterSpacing: 2,
-    backgroundColor: tvColors.selected,
-    overflow: "hidden",
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 13,
-    marginBottom: 4,
+    color: tvColors.secondary,
+    fontSize: 18,
+    fontWeight: "600",
   },
   emptyTitle: { color: tvColors.text, fontWeight: "700", textAlign: "center" },
   emptyHint: { color: tvColors.secondary, textAlign: "center" },

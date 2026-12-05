@@ -156,18 +156,15 @@ export function TvChannelChooser({
       style={styles.panel}
     >
       <View style={[styles.header, compact && styles.compactHeader]}>
-        <View style={styles.headerIdentity}>
-          <Text style={[styles.brand, { fontSize: 12 * scale }]}>静看 TV</Text>
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.headerTitle,
-              { fontSize: (compact ? 21 : 25) * scale },
-            ]}
-          >
-            电视频道
-          </Text>
-        </View>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.headerTitle,
+            { fontSize: (compact ? 21 : 25) * scale },
+          ]}
+        >
+          电视频道
+        </Text>
         <Text
           numberOfLines={1}
           style={[styles.headerHint, { fontSize: 12 * scale }]}
@@ -450,8 +447,6 @@ function ChannelRow({
 }
 const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   panel: { flex: 1 },
-  headerIdentity: { gap: 4 },
-  brand: { color: tvColors.secondary, fontWeight: "500" },
   footerText: { color: tvColors.secondary, fontSize: 12 },
   header: {
     flexDirection: "row",

@@ -39,9 +39,13 @@ import { TvPlaybackNotice } from "./TvUi";
 import { applyTvPlaybackFailure } from "./tvPlaybackAvailability";
 import {
   findManualTvRoute,
-  tvAlternateRoutes,
+  tvPlaybackRoutes,
   type TvRouteChoice,
 } from "./tvManualRoutes";
+
+export type TvRouteOptions =
+  | { status: "loading" | "error" | "empty" }
+  | { status: "ready"; current: Channel; routes: Channel[] };
 
 export interface TvPlayerProps {
   channel: Channel;
@@ -55,11 +59,8 @@ export interface TvPlayerProps {
   routeEvidence?: (url: string) => Partial<Channel> | undefined;
   onStarted?: (actualChannel: Channel) => void;
   onAvailability?: (channel: Channel, unavailable: boolean) => void;
-  onRetryAvailable?: (
-    channel: Channel,
-    available: boolean,
-    alternatives: Channel[],
-  ) => void;
+  onRetryAvailable?: (channel: Channel, available: boolean) => void;
+  onRouteOptionsChange?: (channel: Channel, options: TvRouteOptions) => void;
 }
 
 function normalizeNetwork(network: Network.NetworkState): ConnectionState {
@@ -116,6 +117,7 @@ function TvChannelPlayer({
   onStarted,
   onAvailability,
   onRetryAvailable,
+  onRouteOptionsChange,
 }: TvPlayerProps) {
   const groupKey = sourceGroupKey(channel);
   const [sourceQuery, setSourceQuery] = useState<{
@@ -202,6 +204,29 @@ function TvChannelPlayer({
   const sourceQuerySettled =
     sourceQuery?.repository === repository &&
     sourceQuery.revision === sourcesRevision;
+  useLayoutEffect(() => {
+    if (!onRouteOptionsChange) return;
+    if (!sourceQuerySettled) {
+      onRouteOptionsChange(channel, { status: "loading" });
+    } else if (!sourceQuery.succeeded) {
+      onRouteOptionsChange(channel, { status: "error" });
+    } else if (!source) {
+      onRouteOptionsChange(channel, { status: "empty" });
+    } else {
+      onRouteOptionsChange(channel, {
+        status: "ready",
+        current: source,
+        routes: tvPlaybackRoutes(source, sources),
+      });
+    }
+  }, [
+    channel,
+    onRouteOptionsChange,
+    source,
+    sourceQuery,
+    sourceQuerySettled,
+    sources,
+  ]);
   const reportAvailability = useCallback(
     (unavailable: boolean) => {
       onAvailability?.(channel, unavailable);
@@ -209,22 +234,8 @@ function TvChannelPlayer({
     [channel, onAvailability],
   );
   const reportRetry = useCallback(
-    (available: boolean) =>
-      onRetryAvailable?.(
-        channel,
-        available,
-        available && source && sourceQuerySettled && sourceQuery.succeeded
-          ? tvAlternateRoutes(source, sources)
-          : [],
-      ),
-    [
-      channel,
-      onRetryAvailable,
-      source,
-      sourceQuery,
-      sourceQuerySettled,
-      sources,
-    ],
+    (available: boolean) => onRetryAvailable?.(channel, available),
+    [channel, onRetryAvailable],
   );
   const onStable = useCallback(() => {
     failoverRound.current = null;

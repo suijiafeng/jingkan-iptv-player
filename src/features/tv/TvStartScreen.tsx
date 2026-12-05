@@ -93,6 +93,7 @@ export function TvPlaybackFailure({
   const styles = useStyles();
   const { x, y, compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
+  const actionSize = { minWidth: 102 * scale };
   return (
     <View
       style={[
@@ -101,39 +102,48 @@ export function TvPlaybackFailure({
       ]}
       testID="tv-playback-failure"
     >
-      <View style={[styles.failureContent, { gap: compact ? 10 : 15 }]}>
-        <View style={styles.brandLine}>
-          <View style={styles.failureMark} />
-          <Text
-            numberOfLines={1}
-            style={[styles.channelName, { fontSize: 15 * scale }]}
-          >
-            {channel}
-          </Text>
-        </View>
+      <View style={[styles.failureContent, { gap: compact ? 6 : 8 }]}>
         <Text
           accessibilityRole="header"
-          accessibilityLiveRegion="polite"
-          style={[styles.heading, { fontSize: (compact ? 27 : 36) * scale }]}
+          numberOfLines={2}
+          style={[
+            styles.failureTitle,
+            { fontSize: (compact ? 25 : 32) * scale },
+          ]}
         >
-          当前频道暂时无法播放
+          {channel || "当前频道"}
         </Text>
-        <View style={[styles.failureActions, { marginTop: compact ? 5 : 11 }]}>
-          <TvButton
-            title="重试播放"
-            preferred={!onSwitchRoute}
-            compactAction
-            onPress={onRetry}
-          />
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[
+            styles.failureMessage,
+            { fontSize: (compact ? 15 : 17) * scale },
+          ]}
+        >
+          暂时无法播放
+        </Text>
+        <View style={[styles.failureActions, { marginTop: compact ? 16 : 24 }]}>
           {onSwitchRoute && (
             <TvButton
               title="换线路"
-              preferred
               compactAction
+              style={actionSize}
               onPress={onSwitchRoute}
             />
           )}
-          <TvButton title="选择其他频道" compactAction onPress={onChoose} />
+          <TvButton
+            title="重试播放"
+            preferred
+            compactAction
+            style={actionSize}
+            onPress={onRetry}
+          />
+          <TvButton
+            title="频道列表"
+            compactAction
+            style={actionSize}
+            onPress={onChoose}
+          />
         </View>
       </View>
     </View>
@@ -143,20 +153,33 @@ export function TvPlaybackFailure({
 export function TvRoutePicker({
   channel,
   routes,
+  currentRouteId,
+  status,
   onSelect,
   onCancel,
 }: {
   channel: string;
   routes: Channel[];
+  currentRouteId?: string;
+  status?: string;
   onSelect: (route: Channel) => void;
   onCancel: () => void;
 }) {
   const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
+  const firstSource = routes[0]?.sourceName;
+  const showSourceNames = routes.some((route) => route.sourceName !== firstSource);
   return (
     <TvDialog
-      title="选择备用线路"
-      actions={<TvButton compactAction title="返回" onPress={onCancel} />}
+      title="换线路"
+      actions={
+        <TvButton
+          compactAction
+          title="返回"
+          preferred={routes.length === 0}
+          onPress={onCancel}
+        />
+      }
     >
       <View testID="tv-route-picker" style={styles.routeList}>
         <Text
@@ -165,25 +188,36 @@ export function TvRoutePicker({
         >
           {channel}
         </Text>
-        {routes.map((route, index) => (
-          <TvButton
-            key={route.id}
-            preferred={index === 0}
-            title={`备用线路 ${index + 1}`}
-            subtitle={route.sourceName || undefined}
-            detail={qualityName(route)}
-            style={styles.routeButton}
-            onPress={() => onSelect(route)}
-          />
-        ))}
+        {status && (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[styles.channelName, { fontSize: 15 * scale }]}
+          >
+            {status}
+          </Text>
+        )}
+        {routes.map((route, index) => {
+          const current = route.id === currentRouteId;
+          const quality = route.qualityLabel ? qualityName(route) : undefined;
+          return (
+            <TvButton
+              key={route.id}
+              preferred={current}
+              active={current}
+              title={`线路 ${index + 1}`}
+              subtitle={showSourceNames ? route.sourceName : undefined}
+              detail={current ? "当前线路" : quality}
+              onPress={() => onSelect(route)}
+            />
+          );
+        })}
       </View>
     </TvDialog>
   );
 }
 
 const useStyles = createTvStyles(({ tvColors }) => ({
-  routeList: { gap: 5 },
-  routeButton: { backgroundColor: tvColors.sidebar },
+  routeList: { gap: 4 },
   screen: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",
@@ -248,15 +282,20 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     alignItems: "center",
     backgroundColor: tvColors.background,
   },
-  failureContent: { width: "100%", maxWidth: 518 },
-  failureMark: { width: 18, height: 3, backgroundColor: tvColors.warning },
+  failureContent: { width: "100%", maxWidth: 560, alignItems: "center" },
+  failureTitle: {
+    alignSelf: "stretch",
+    color: tvColors.text,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  failureMessage: { color: tvColors.secondary, textAlign: "center" },
   channelName: { color: tvColors.secondary, flexShrink: 1 },
   failureActions: {
+    width: "100%",
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 10,
-    borderTopWidth: 1,
-    borderTopColor: tvColors.subtleBorder,
-    paddingTop: 16,
+    justifyContent: "center",
+    gap: 8,
   },
 }));

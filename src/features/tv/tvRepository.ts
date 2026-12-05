@@ -43,6 +43,7 @@ interface Snapshot {
   keys: Map<string, string>;
   routes: Map<string, Channel[]>;
   favorites: Map<string, boolean>;
+  savedRecents: Map<string, Recent>;
   recents: Map<string, Recent>;
   order: Map<string, number>;
   state: TvState;
@@ -57,7 +58,7 @@ function project(snapshot: Snapshot, row: Channel): TvChannel {
     rawGroupKey: rawTvGroupKey(row),
     groupKey: key,
     favorite: snapshot.favorites.get(key) ?? row.favorite,
-    lastPlayedAt: snapshot.recents.get(key)?.at ?? row.lastPlayedAt,
+    lastPlayedAt: snapshot.recents.get(key)?.at ?? null,
   };
 }
 
@@ -164,6 +165,26 @@ export function createTvRepository(raw: Repository): Repository {
     generation++;
     pending = undefined;
   };
+  const readRecentRows = () =>
+    raw.listChannels({
+      rawGroups: true,
+      mode: "recent",
+      includeInactive: true,
+      includeHidden: true,
+    });
+
+  const updateRecents = (snapshot: Snapshot, rows: readonly Channel[]) => {
+    const recents = new Map(snapshot.savedRecents);
+    for (const row of rows) {
+      const key = keyOf(snapshot, row);
+      if (
+        row.lastPlayedAt !== null &&
+        row.lastPlayedAt >= (recents.get(key)?.at ?? -1)
+      )
+        recents.set(key, { id: row.id, at: row.lastPlayedAt });
+    }
+    snapshot.recents = recents;
+  };
 
   const load = async (): Promise<Snapshot> => {
     if (!pending) {
@@ -181,12 +202,7 @@ export function createTvRepository(raw: Repository): Repository {
           includeDisabled: true,
           includeHidden: true,
         }),
-        raw.listChannels({
-          rawGroups: true,
-          mode: "recent",
-          includeInactive: true,
-          includeHidden: true,
-        }),
+        readRecentRows(),
         raw.getSetting<unknown>(TV_CCTV_STATE_KEY, emptyState()),
       ]).then(([all, current, recentRows, saved]) => {
         const state = readState(saved);
@@ -209,7 +225,8 @@ export function createTvRepository(raw: Repository): Repository {
           rawKeys: new Set(rawGroups.keys()),
           rawGroups,
           favorites: new Map(),
-          recents: new Map(Object.entries(state.recents)),
+          savedRecents: new Map(Object.entries(state.recents)),
+          recents: new Map(),
           order: new Map(all.map((row, index) => [row.id, index])),
         };
         for (const row of all) {
@@ -227,9 +244,9 @@ export function createTvRepository(raw: Repository): Repository {
             );
           if (
             member?.recent &&
-            member.recent.at > (snapshot.recents.get(key)?.at ?? -1)
+            member.recent.at > (snapshot.savedRecents.get(key)?.at ?? -1)
           )
-            snapshot.recents.set(key, member.recent);
+            snapshot.savedRecents.set(key, member.recent);
         }
         for (const row of current) {
           const key = keyOf(snapshot, row);
@@ -241,15 +258,7 @@ export function createTvRepository(raw: Repository): Repository {
           snapshot.favorites.set(key, favorite);
         for (const [key, favorite] of Object.entries(state.favorites))
           if (!memberFavorites.has(key)) snapshot.favorites.set(key, favorite);
-        for (const row of recentRows) {
-          const key = keyOf(snapshot, row);
-          const before = snapshot.recents.get(key);
-          if (
-            row.lastPlayedAt !== null &&
-            (!before || row.lastPlayedAt >= before.at)
-          )
-            snapshot.recents.set(key, { id: row.id, at: row.lastPlayedAt });
-        }
+        updateRecents(snapshot, recentRows);
         return snapshot;
       });
       pending = request;
@@ -272,8 +281,16 @@ export function createTvRepository(raw: Repository): Repository {
     const snapshot = await load();
     return before === mutations ? snapshot : read();
   };
+  function queueMutation<T>(task: () => Promise<T>): Promise<T> {
+    const result = mutations.then(task);
+    mutations = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
   function mutate<T>(task: () => Promise<T>): Promise<T> {
-    const result = mutations.then(async () => {
+    return queueMutation(async () => {
       invalidate();
       try {
         return await task();
@@ -281,11 +298,23 @@ export function createTvRepository(raw: Repository): Repository {
         invalidate();
       }
     });
-    mutations = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
+  }
+  function updatePlaybackState<T>(
+    write: () => Promise<T>,
+    update: (snapshot: Snapshot, result: T) => Promise<void>,
+  ): Promise<T> {
+    return queueMutation(async () => {
+      const result = await write();
+      if (pending) {
+        try {
+          await update(await pending, result);
+        } catch {
+          // The write succeeded. Rebuild on the next read if the cache could not be updated.
+          invalidate();
+        }
+      }
+      return result;
+    });
   }
   const preserve = async () => {
     const snapshot = await load();
@@ -346,6 +375,37 @@ export function createTvRepository(raw: Repository): Repository {
         .length,
     listFavorites: () => listChannels({ mode: "favorites" }),
     listRecent: () => listChannels({ mode: "recent" }),
+    recordRecent: async (id) => {
+      await updatePlaybackState(
+        () => raw.recordRecentWithCleanup(id),
+        async (snapshot, removed) => {
+          if (removed) invalidate();
+          else updateRecents(snapshot, await readRecentRows());
+        },
+      );
+    },
+    rememberPlayableStream: (id, url, playable) =>
+      updatePlaybackState(
+        () => raw.rememberPlayableStream(id, url, playable),
+        async (snapshot, changed) => {
+          if (!changed) return;
+          const row = snapshot.byId.get(id);
+          const fresh = await raw.getChannel(id);
+          if (!row || !fresh || row.streamUrl !== fresh.streamUrl) {
+            invalidate();
+            return;
+          }
+          const route = snapshot.routes
+            .get(keyOf(snapshot, row))
+            ?.find((candidate) => candidate.id === id);
+          const playback = {
+            lastPlayableAt: fresh.lastPlayableAt,
+            lastPlaybackFailureAt: fresh.lastPlaybackFailureAt,
+          };
+          Object.assign(row, playback);
+          if (route) Object.assign(route, playback);
+        },
+      ),
     getChannel: async (id) => {
       const snapshot = await read();
       const row = snapshot.byId.get(id);
@@ -454,6 +514,7 @@ export function createTvRepository(raw: Repository): Repository {
     "saveLookedUpLanguages",
     "saveCheckResults",
     "recordRecent",
+    "recordRecentWithCleanup",
     "rememberPlayableStream",
     "removeRecent",
     "clearRecent",

@@ -182,8 +182,13 @@ const CLEAN_UNREFERENCED = [
 ] as const;
 
 /** 删除没有任何有效频道引用的行及收藏、最近观看状态。 */
-export async function cleanUnreferenced(tx: SqlExecutor): Promise<void> {
-  for (const statement of CLEAN_UNREFERENCED) await tx.runAsync(statement);
+export async function cleanUnreferenced(tx: SqlExecutor): Promise<boolean> {
+  let removed = false;
+  for (const statement of CLEAN_UNREFERENCED) {
+    const { changes } = await tx.runAsync(statement);
+    removed ||= changes > 0;
+  }
+  return removed;
 }
 
 export function channelFilter(query: ChannelQuery): {

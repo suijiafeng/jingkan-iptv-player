@@ -74,9 +74,9 @@ function buildTvTheme(tvColors: typeof darkTvColors, panelRgb: string) {
     tvFocusOutline,
     tvFocusSurface,
     tvPanelBackground: {
-      light: `rgba(${panelRgb}, 0.86)`,
-      medium: `rgba(${panelRgb}, 0.91)`,
-      dark: `rgba(${panelRgb}, 0.96)`,
+      light: `rgba(${panelRgb}, 0.93)`,
+      medium: `rgba(${panelRgb}, 0.96)`,
+      dark: `rgba(${panelRgb}, 0.98)`,
     },
   };
 }

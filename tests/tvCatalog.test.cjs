@@ -79,16 +79,17 @@ test("a logical channel combines alternate routes without depending on their ord
   assert.deepEqual(catalog.byGroupKey.get("shared"), {
     chinese: true,
     categories: ["港澳台", "新闻", "影视", "体育"],
+    movieTheater: false,
   });
 
   const original = { id: "original", groupKey: "shared" };
   const alternate = { id: "alternate", groupKey: "shared" };
-  assert.deepEqual(channelsInCategory([original], "movies", catalog), [
-    original,
-  ]);
-  assert.deepEqual(channelsInCategory([alternate], "movies", catalog), [
-    alternate,
-  ]);
+  const channels = [original, alternate];
+  assert.deepEqual(channelsInCategory(channels, "movies", catalog), []);
+  assert.deepEqual(
+    channelsInCategory(channels, "hongKongMacaoTaiwan", catalog),
+    channels,
+  );
 });
 
 test("confirmed non-Chinese languages or names override country and broad source hints", () => {
@@ -197,8 +198,7 @@ test("Chinese and international categories partition all rows without filtering 
     chinese,
     english,
   ]);
-  assert.deepEqual(channelsInCategory(channels, "specialty", catalog), [chinese]);
-  assert.equal(browseCategory(channels, catalog, chinese), "specialty");
+  assert.equal(browseCategory(channels, catalog, chinese), "all");
   assert.equal(
     browseCategory(channels, catalog, unclassified),
     "international",
@@ -281,6 +281,8 @@ test("电视固定显示七个分组，初始展示全部，并按正在播放�
     variant("fujian", { name: "海峡导视", groupName: "福建频道" }),
     variant("movie", { name: "木兰", groupName: "电影" }),
     variant("kids", { name: "CCTV-14 少儿" }),
+    variant("cartoon", { name: "金鹰卡通" }),
+    variant("cctvMovie", { name: "CCTV-6" }),
     variant("region", {
       name: "区域一台",
       countries: ["MO"],
@@ -301,27 +303,39 @@ test("电视固定显示七个分组，初始展示全部，并按正在播放�
     fujian,
     movie,
     kids,
+    cartoon,
+    cctvMovie,
     region,
   ] = channels;
   assert.deepEqual(TV_CHANNEL_GROUPS.map(({ label }) => label), [
     "全部",
+    "央视频道",
+    "卫视频道",
     "地方频道",
-    "电影剧场",
+    "国际频道",
     "港澳台",
-    "国际海外",
-    "少儿动画",
-    "特色频道",
+    "电影剧场",
   ]);
   assert.deepEqual(channelsInCategory(channels, "all", catalog), channels);
+  assert.deepEqual(channelsInCategory(channels, "cctv", catalog), [
+    cctv,
+    kids,
+    cctvMovie,
+  ]);
+  assert.deepEqual(channelsInCategory(channels, "satellite", catalog), [
+    satellite,
+  ]);
   assert.deepEqual(channelsInCategory(channels, "local", catalog), [
     jiangsu,
-    satellite,
     fujian,
   ]);
   assert.deepEqual(channelsInCategory(channels, "movies", catalog), [movie]);
-  assert.deepEqual(channelsInCategory(channels, "kids", catalog), [kids]);
+  assert.equal(browseCategory(channels, catalog, cctvMovie, "movies"), "cctv");
   assert.equal(browseCategory(channels, catalog), "all");
-  assert.equal(browseCategory(channels, catalog, cctv), "specialty");
+  assert.equal(browseCategory(channels, catalog, cctv), "cctv");
+  assert.equal(browseCategory(channels, catalog, kids), "cctv");
+  assert.equal(browseCategory(channels, catalog, cartoon), "all");
+  assert.equal(browseCategory(channels, catalog, satellite), "satellite");
   assert.equal(browseCategory(channels, catalog, cctv, "all"), "all");
   assert.equal(
     browseCategory(channels, catalog, jiangsu, "favorites"),
@@ -358,7 +372,7 @@ test("电视固定显示七个分组，初始展示全部，并按正在播放�
   assert.equal(browseCategory([], catalog), "all");
 });
 
-test("中文歌单与解说节目可按分类浏览，明确外语的同分组节目仍在国际频道", () => {
+test("中文歌单和游戏赛事可从全部浏览，电影解说仍归入电影剧场", () => {
   const channels = [
     variant("songs", { name: "经典老歌", groupName: "MTV" }),
     variant("game", { name: "「斗鱼」王者荣耀", groupName: "游戏频道" }),
@@ -368,10 +382,43 @@ test("中文歌单与解说节目可按分类浏览，明确外语的同分组�
   const catalog = buildTvCatalog(channels, []);
   const rows = channels.map(({ groupKey }) => ({ id: groupKey }));
   assert.deepEqual(channelsInScope(rows, "chinese", catalog), rows.slice(0, 3));
-  assert.deepEqual(channelsInCategory(rows, "specialty", catalog), [
-    rows[0],
-    rows[1],
-  ]);
+  assert.equal(browseCategory(rows, catalog, rows[0]), "all");
+  assert.equal(browseCategory(rows, catalog, rows[1]), "all");
   assert.deepEqual(channelsInCategory(rows, "movies", catalog), [rows[2]]);
   assert.deepEqual(channelsInScope(rows, "international", catalog), [rows[3]]);
+});
+
+test("电影剧场保留合集和剧集，排除被混标为电影的电视台", () => {
+  const rows = [
+    variant("paid", { name: "风云剧场", groupName: "💰央视付费频道" }),
+    variant("local", { name: "东阳影视生活", groupName: "🎬电影频道" }),
+    variant("city", { name: "都市风采", groupName: "☘️上海频道;电影" }),
+    variant("chc", { name: "CHC动作电影", groupName: "电影" }),
+    variant("mei-ah", { name: "美亚电影", groupName: "电影频道" }),
+    variant("hbo", { name: "HBO", groupName: "电影", languages: ["zh"] }),
+    variant("paid-movie", { name: "IPTV经典电影", groupName: "电影频道" }),
+    variant("alias", {
+      name: "电影经典",
+      tvgId: "经典电影台",
+      groupName: "电影",
+    }),
+    variant("registered", {
+      name: "周末电影",
+      tvgId: "WeekendMovies.hk@HD",
+      groupName: "电影",
+    }),
+    variant("collection", { name: "宇宙科幻合集", groupName: "🎬电影频道" }),
+    variant("series", {
+      name: "倚天屠龙记",
+      groupName: "电视剧",
+      countries: ["TW"],
+    }),
+  ];
+  const catalog = buildTvCatalog(rows, []);
+  const channels = rows.map(({ groupKey }) => ({ id: groupKey }));
+  assert.deepEqual(
+    channelsInCategory(channels, "movies", catalog),
+    channels.slice(-2),
+  );
+  assert.deepEqual(channelsInCategory(channels, "all", catalog), channels);
 });

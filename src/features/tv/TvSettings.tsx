@@ -499,8 +499,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       ? "收起键盘"
       : busy
         ? "取消操作"
-        : section === "about" && updateBackMode === "cancel"
-          ? "取消更新"
+        : section === "about" &&
+            updateBackMode !== "navigate" &&
+            updateBackMode !== "blocked"
+          ? updateBackMode
           : undefined;
     const hideBackHint =
       dialogOpen ||
@@ -546,14 +548,9 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               trapFocusUp
               trapFocusDown
             >
-              <View style={styles.sidebarHeading}>
-                <Text style={[styles.brand, { fontSize: 12 * scale }]}>
-                  静看 TV
-                </Text>
-                <Text style={[styles.settingsLabel, { fontSize: 21 * scale }]}>
-                  设置
-                </Text>
-              </View>
+              <Text style={[styles.settingsLabel, { fontSize: 21 * scale }]}>
+                设置
+              </Text>
               {sections
                 .filter(
                   (item) => item.id !== "diagnostics" || diagnosticsVisible,
@@ -964,6 +961,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       {[
                         ["上下键", "换台"],
                         ["左右键", "调音量"],
+                        ["短按 OK", "打开频道列表"],
+                        ["长按 OK", "换线路"],
                       ].map(([key, description]) => (
                         <View key={key} style={styles.guideRow}>
                           <Text
@@ -1133,9 +1132,12 @@ const useStyles = createTvStyles(({ tvColors, tvFocusOutline }) => ({
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: tvColors.subtleBorder,
   },
-  sidebarHeading: { paddingHorizontal: 11, gap: 4, paddingBottom: 13 },
-  brand: { color: tvColors.secondary, fontWeight: "500" },
-  settingsLabel: { color: tvColors.text, fontWeight: "600" },
+  settingsLabel: {
+    paddingHorizontal: 11,
+    paddingBottom: 13,
+    color: tvColors.text,
+    fontWeight: "600",
+  },
   main: { flex: 1, minWidth: 0, minHeight: 0, paddingLeft: 18 },
   title: { color: tvColors.text, fontWeight: "600", marginBottom: 16 },
   scroll: { flex: 1, minHeight: 0 },

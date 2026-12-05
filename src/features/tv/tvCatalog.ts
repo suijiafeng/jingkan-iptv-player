@@ -1,4 +1,5 @@
 import { splitGroups } from "../../domain/channelLabels";
+import { isIptvOrgId } from "../../domain/channelSources";
 import type {
   Channel,
   ChannelCatalogMetadata,
@@ -23,17 +24,21 @@ export const TV_GENRES = [
 export type TvGenre = (typeof TV_GENRES)[number];
 export const TV_CHANNEL_GROUPS = [
   { id: "all", label: "全部" },
+  { id: "cctv", label: "央视频道" },
+  { id: "satellite", label: "卫视频道" },
   { id: "local", label: "地方频道" },
-  { id: "movies", label: "电影剧场" },
+  { id: "international", label: "国际频道" },
   { id: "hongKongMacaoTaiwan", label: "港澳台" },
-  { id: "international", label: "国际海外" },
-  { id: "kids", label: "少儿动画" },
-  { id: "specialty", label: "特色频道" },
+  { id: "movies", label: "电影剧场" },
 ] as const;
 export type TvCategory = (typeof TV_CHANNEL_GROUPS)[number]["id"] | "favorites";
 export type TvLanguageScope = "chinese" | "international";
 type CatalogSource = Pick<Source, "id" | "location" | "kind">;
-type ClassifiedChannel = { chinese: boolean; categories: readonly TvGenre[] };
+type ClassifiedChannel = {
+  chinese: boolean;
+  categories: readonly TvGenre[];
+  movieTheater: boolean;
+};
 
 export interface TvCatalog {
   byGroupKey: ReadonlyMap<string, ClassifiedChannel>;
@@ -41,7 +46,16 @@ export interface TvCatalog {
 }
 
 const groupAliases: Record<TvGenre, readonly string[]> = {
-  央视: ["央视", "央視", "央视频道", "央視頻道", "cctv"],
+  央视: [
+    "央视",
+    "央視",
+    "央视频道",
+    "央視頻道",
+    "央视高清",
+    "央视付费频道",
+    "咪咕央视",
+    "cctv",
+  ],
   卫视: ["卫视", "衛視", "卫视频道", "衛視頻道"],
   地方: [
     "地方",
@@ -58,6 +72,10 @@ const groupAliases: Record<TvGenre, readonly string[]> = {
   港澳台: [
     "港澳台",
     "港澳臺",
+    "港·澳·台",
+    "港澳台频道",
+    "港澳台頻道",
+    "港澳代理",
     "港澳台「p」",
     "香港",
     "澳门",
@@ -151,9 +169,19 @@ const genreByGroup = new Map<string, TvGenre>(
     aliases.map((alias) => [alias, genre as TvGenre]),
   ),
 );
+const regionalStationGenres = new Set<TvGenre>([
+  "央视",
+  "卫视",
+  "地方",
+  "港澳台",
+]);
 
-const mainlandRegionGroup =
-  /^(?:北京|天津|河北|山西|内蒙(?:古)?|內蒙(?:古)?|辽宁|遼寧|吉林|黑龙江|黑龍江|上海|江苏|江蘇|浙江|安徽|福建|江西|山东|山東|河南|湖北|湖南|广东|廣東|广西|廣西|海南|重庆|重慶|四川|贵州|貴州|云南|雲南|西藏|陕西|陝西|甘肃|甘肅|青海|宁夏|寧夏|新疆|深圳|厦门|廈門|广州|廣州|杭州|苏州|蘇州|南京|武汉|武漢|成都)(?:省|市)?(?:频道|頻道)$/u;
+const mainlandRegion =
+  "北京|天津|河北|山西|内蒙(?:古)?|內蒙(?:古)?|辽宁|遼寧|吉林|黑龙江|黑龍江|上海|江苏|江蘇|浙江|安徽|福建|江西|山东|山東|河南|湖北|湖南|广东|廣東|广西|廣西|海南|重庆|重慶|四川|贵州|貴州|云南|雲南|西藏|陕西|陝西|甘肃|甘肅|青海|宁夏|寧夏|新疆|深圳|厦门|廈門|广州|廣州|杭州|苏州|蘇州|南京|武汉|武漢|成都";
+const mainlandRegionGroup = new RegExp(
+  `^(?:${mainlandRegion})(?:省|市)?(?:频道|頻道)$`,
+  "u",
+);
 
 function genreForGroup(group: string): TvGenre | undefined {
   return (
@@ -234,6 +262,8 @@ const cctvGenres: Readonly<Partial<Record<string, TvGenre>>> = {
 const cctvName =
   /^(?:cctv|央视|央視|中央(?:电视台|電視[台臺])?)\s*[-_ ]*0?(\d{1,2})(?![\dk])/i;
 const cctvUltraHd = /^cctv[\s_-]*[48]k(?=$|[\s\u3400-\u9fff])/i;
+const cctvNetwork =
+  /^(?:cctv(?=$|[-_\s\u3400-\u9fff])|cgtn(?=$|[-_\s\u3400-\u9fff])|央视|央視|中央(?:电视台|電視[台臺]))/i;
 const mainlandSatellite =
   /^(?:安徽|北京|兵团|兵團|东方|東方|东南|東南|甘肃|甘肅|广东|廣東|广西|廣西|贵州|貴州|海南|河北|河南|黑龙江|黑龍江|湖北|湖南|吉林|江苏|江蘇|江西|辽宁|遼寧|内蒙古|內蒙古|宁夏|寧夏|青海|山东|山東|山西|陕西|陝西|上海|深圳|四川|三沙|天津|西藏|新疆|延边|延邊|云南|雲南|浙江|重庆|重慶|安多|康巴)(?:卫视|衛視)/;
 const chineseStation =
@@ -244,13 +274,34 @@ const chineseProgramName =
   /^[\u3400-\u9fff]{1,12}(?:[电電]影|[纪紀记記][录錄]|科[学學]|生活)(?:[频頻]道|[台臺])?$/u;
 const foreignStation =
   /^(?:cgtn(?:[\s_-]*(?:english|french|spanish|russian|arabic|fran[cç]ais|espa[nñ]ol|pусский|русский|العربية|e\b|f\b|英语|英語|法语|法語|西语|西語|俄语|俄語|阿语|阿語)|[\s_-]*(?:documentary|news)\b|(?:\s+(?:[sf]?hd|uhd|[48]k|\d+p))*$)|cctv[\s_-]*news\b|(?:tvb\s*)?pearl\b|tvb\s*明珠|明珠台|viu\s*tv\s*six\b|澳[视視]葡文|葡文台|canal\s+macau\b|rthk\s*tv\s*3[67]\b|中国国际电视台英语|中國國際電視台英語|半[岛島][\s_-]*(?:英[语語]|英文)|viju(?:\s+plus)?\b)/i;
+const filmStationBrand =
+  /^(?:chc\b|hbo\b|cinemax\b|(?:amc\s*|美[亚亞]|[纬緯][来來]|靖天|[龙龍][华華祥]|凤凰|鳳凰|影迷[数數]位)(?:[电電]影|映画|[戏戲][剧劇])|(?:第一|[风風][云雲]|[怀懷][旧舊]|[欢歡]笑|都市|淘)[剧劇][场場]|淘[电電]影|[无無][线綫線]星河|中[国國][电電]影[频頻]道|iptv\s*[经經]典[电電]影)/i;
+const regionalFilmStation = new RegExp(
+  `^(?:${mainlandRegion}|哈尔滨|哈爾濱|南宁|南寧|东阳|東陽|绍兴|紹興|嘉兴|嘉興|佛山|东方|東方)(?:[电電]影|[电電][视視][剧劇]|(?:教科|文化)?影[视視])(?:[剧劇]|[娱娛][乐樂]|文[艺藝]|生活|[频頻]道)?(?:\\s*(?:hd|[48]k))?$`,
+  "iu",
+);
+const stationNameSuffix =
+  /(?:[卫衛][视視]|[电電][视視][台臺]|[电電]影[台臺]|影[视視][频頻]道|[电電][视視][剧劇][频頻]道)(?:\s*(?:hd|[48]k))?$/i;
 
 function groupToken(group: string): string {
   return group
     .normalize("NFKC")
     .trim()
-    .replace(/^[•·●]+\s*/, "")
+    .replace(/^[•·●☘️📺💰🌊🎬]+\s*/u, "")
     .toLowerCase();
+}
+
+function isBroadcastStationName(name: string): boolean {
+  return (
+    cctvName.test(name) ||
+    cctvUltraHd.test(name) ||
+    cctvNetwork.test(name) ||
+    chineseStation.test(name) ||
+    foreignStation.test(name) ||
+    filmStationBrand.test(name) ||
+    regionalFilmStation.test(name) ||
+    stationNameSuffix.test(name)
+  );
 }
 
 function stationName(name: string): string {
@@ -341,11 +392,13 @@ function languageEvidence(
   const hanName =
     /[\u3400-\u9fff]/u.test(name) &&
     !/[\u3040-\u30ff\uac00-\ud7af]/u.test(name);
-  const regionalGroup = groupTokens.some(
-    (group) =>
+  const regionalGroup = groupTokens.some((group) => {
+    const genre = genreForGroup(group);
+    return (
       chineseAreaGroups.has(group) ||
-      ["央视", "卫视", "地方", "港澳台"].includes(genreForGroup(group) ?? ""),
-  );
+      (genre !== undefined && regionalStationGenres.has(genre))
+    );
+  });
   const chineseTheme = groupTokens.some(
     (group) =>
       chineseProgramGroups.has(group) ||
@@ -372,13 +425,7 @@ function languageEvidence(
 
 function addNameGenres(name: string, genres: Set<TvGenre>) {
   const cctv = cctvName.exec(name);
-  if (
-    cctv ||
-    cctvUltraHd.test(name) ||
-    /^(?:cctv(?=$|[-_\s\u3400-\u9fff])|cgtn(?=$|[-_\s\u3400-\u9fff])|央视|央視|中央(?:电视台|電視[台臺]))/i.test(
-      name,
-    )
-  ) {
+  if (cctv || cctvUltraHd.test(name) || cctvNetwork.test(name)) {
     genres.add("央视");
     const genre = cctv ? cctvGenres[cctv[1]] : undefined;
     if (genre) genres.add(genre);
@@ -423,12 +470,12 @@ export function buildTvCatalog(
   );
   const evidenceByGroup = new Map<
     string,
-    { languages: Set<LanguageEvidence>; genres: Set<TvGenre> }
+    { languages: Set<LanguageEvidence>; genres: Set<TvGenre>; station: boolean }
   >();
   for (const variant of variants) {
     let evidence = evidenceByGroup.get(variant.groupKey);
     if (!evidence) {
-      evidence = { languages: new Set(), genres: new Set() };
+      evidence = { languages: new Set(), genres: new Set(), station: false };
       evidenceByGroup.set(variant.groupKey, evidence);
     }
     const name = stationName(variant.name);
@@ -443,7 +490,17 @@ export function buildTvCatalog(
     );
     for (const group of groups) {
       const genre = genreForGroup(group);
-      if (genre) evidence.genres.add(genre);
+      if (!genre) continue;
+      evidence.genres.add(genre);
+      if (regionalStationGenres.has(genre)) evidence.station = true;
+    }
+    // 任一备用线路的电视台信息都适用于整个逻辑频道。
+    if (!evidence.station) {
+      const { tvgId } = variant;
+      evidence.station =
+        isBroadcastStationName(name) ||
+        isIptvOrgId(tvgId) ||
+        (!!tvgId && isBroadcastStationName(stationName(tvgId)));
     }
     if (variant.countries.some((country) => /^(?:HK|MO|TW)$/i.test(country)))
       evidence.genres.add("港澳台");
@@ -452,14 +509,18 @@ export function buildTvCatalog(
 
   const byGroupKey = new Map<string, ClassifiedChannel>();
   const populated = new Set<TvGenre>();
-  for (const [key, { languages, genres }] of evidenceByGroup) {
+  for (const [key, { languages, genres, station }] of evidenceByGroup) {
     const chinese =
       languages.has("chinese") ||
       (languages.has("likely") && !languages.has("foreign"));
     const categories: readonly TvGenre[] = genres.size
       ? TV_GENRES.filter((genre) => genres.has(genre))
       : ["其他"];
-    byGroupKey.set(key, { chinese, categories });
+    byGroupKey.set(key, {
+      chinese,
+      categories,
+      movieTheater: genres.has("影视") && !station,
+    });
     if (chinese) categories.forEach((genre) => populated.add(genre));
   }
   return {
@@ -481,14 +542,13 @@ export function channelsInScope(
 }
 
 const browseGenres: Record<
-  Exclude<TvCategory, "all" | "favorites" | "international">,
+  Exclude<TvCategory, "all" | "favorites" | "international" | "movies">,
   readonly TvGenre[]
 > = {
-  local: ["卫视", "地方"],
-  movies: ["影视"],
+  cctv: ["央视"],
+  satellite: ["卫视"],
+  local: ["地方"],
   hongKongMacaoTaiwan: ["港澳台"],
-  kids: ["少儿"],
-  specialty: ["新闻", "体育", "纪录", "综艺", "音乐", "其他"],
 };
 
 function belongsToCategory(
@@ -500,6 +560,7 @@ function belongsToCategory(
   if (category === "all") return true;
   const entry = catalog.byGroupKey.get(sourceGroupKey(channel));
   if (category === "international") return !entry?.chinese;
+  if (category === "movies") return Boolean(entry?.chinese && entry.movieTheater);
   return Boolean(
     entry?.chinese &&
       entry.categories.some((genre) => browseGenres[category].includes(genre)),

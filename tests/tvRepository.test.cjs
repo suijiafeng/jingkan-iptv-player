@@ -133,6 +133,52 @@ test("TV别名合并列表和全部路线，原数据库身份与手机列表不
   assert.equal(searchTvChannels(variants, "CCTV1").length, 1);
 });
 
+test("电视写入观看记录和线路状态后复用频道索引，并保留最新线路顺序", async (context) => {
+  const { raw, tv, custom, customRow, standardRow } = await fixture(context);
+  const listChannels = raw.listChannels.bind(raw);
+  let directoryReads = 0;
+  raw.listChannels = (query) => {
+    if (query?.mode !== "recent") directoryReads++;
+    return listChannels(query);
+  };
+
+  const key = "tv:cctv:1";
+  await tv.listChannelSources(key);
+  const initialReads = directoryReads;
+  assert.ok(initialReads > 0);
+
+  const [, recentRoutes] = await Promise.all([
+    tv.recordRecent(customRow.id),
+    tv.listChannelSources(key),
+  ]);
+  assert.equal(recentRoutes[0].id, customRow.id);
+  assert.equal((await tv.listRecent())[0].id, customRow.id);
+  assert.equal(directoryReads, initialReads);
+
+  await tv.rememberPlayableStream(standardRow.id, standardRow.streamUrl);
+  const [preferred] = await tv.listChannelSources(key);
+  assert.equal(preferred.id, standardRow.id);
+  assert.ok(preferred.lastPlayableAt > 0);
+  await tv.rememberPlayableStream(standardRow.id, standardRow.streamUrl, false);
+  assert.ok((await tv.getChannel(standardRow.id)).lastPlaybackFailureAt > 0);
+  assert.equal(directoryReads, initialReads);
+
+  await tv.setSourceEnabled(custom.id, false);
+  const enabledRoutes = await tv.listChannelSources(key);
+  assert.ok(enabledRoutes.every((row) => row.sourceId !== custom.id));
+  assert.ok(directoryReads > initialReads);
+});
+
+test("记录观看时清理掉失效频道会更新电视索引", async (context) => {
+  const { tv, database, customRow, standardRow } = await fixture(context);
+  database.prepare("UPDATE channels SET active = 0 WHERE id = ?").run(customRow.id);
+  assert.equal((await tv.getChannel(customRow.id)).active, false);
+
+  await tv.recordRecent(standardRow.id);
+
+  assert.equal(await tv.getChannel(customRow.id), null);
+});
+
 test("只有16个已核实服务可聚合，地区、语言、时移和5/5+均不混并", () => {
   const row = {
     tvgId: "CCTV1",

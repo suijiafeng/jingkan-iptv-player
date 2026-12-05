@@ -5,6 +5,7 @@ require("./register.cjs");
 const {
   findManualTvRoute,
   tvAlternateRoutes,
+  tvPlaybackRoutes,
 } = require("../src/features/tv/tvManualRoutes.ts");
 
 const current = {
@@ -56,4 +57,23 @@ test("用户指定有效线路时精确匹配，刷新后的旧地址不再优�
     ),
     undefined,
   );
+});
+
+test("电视手动换线路保留实际当前线路，顺序不受自动切换或地址去重影响", () => {
+  const first = { ...current, sortIndex: 0 };
+  const second = { ...alternative, sortIndex: 1 };
+  const duplicate = { ...second, id: "duplicate" };
+  const disabled = {
+    ...second,
+    id: "disabled",
+    streamUrl: "https://example.test/off",
+    active: false,
+  };
+  const other = { ...second, id: "other", groupKey: "CCTV2" };
+
+  assert.deepEqual(
+    tvPlaybackRoutes(second, [duplicate, first, second, disabled, other]),
+    [first, second],
+  );
+  assert.deepEqual(tvPlaybackRoutes(first, [second, first]), [first, second]);
 });
