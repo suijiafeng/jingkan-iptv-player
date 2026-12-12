@@ -144,6 +144,18 @@ export function NativeAttempt({
       instance = createVideoPlayer(null);
       controller.diagnostic("player_created", attemptId);
       const ownedPlayer = instance;
+      const confirmStopped = () => {
+        cancelStop();
+        stopTimer = setTimeout(() => {
+          stopTimer = undefined;
+          if (
+            current() &&
+            !ownedPlayer.playing &&
+            ownedPlayer.status === "readyToPlay"
+          )
+            controller.nativeStopped(attemptId);
+        }, STOP_CONFIRM_MS);
+      };
       currentInstance.current = instance;
       ownedPlayer.audioMixingMode = "doNotMix";
       ownedPlayer.muted = mutePolicy.current;
@@ -236,15 +248,7 @@ export function NativeAttempt({
             // 卡顿可能先报告未播放，随后才报告加载中
             // 状态；只有就绪时持续发生的暂停才算播放被中断
             // 否则会被误认为“音频被其它应用占用”。
-            stopTimer = setTimeout(() => {
-              stopTimer = undefined;
-              if (
-                current() &&
-                !ownedPlayer.playing &&
-                ownedPlayer.status === "readyToPlay"
-              )
-                controller.nativeStopped(attemptId);
-            }, STOP_CONFIRM_MS);
+            confirmStopped();
         }),
         ownedPlayer.addListener("playToEnd", () => {
           if (!current()) return;
@@ -253,7 +257,22 @@ export function NativeAttempt({
         }),
         AppState.addEventListener("change", (state) => {
           if (!live) return;
-          if (state === "active" && exitTimer !== undefined) settleExit?.();
+          if (state === "active") {
+            if (exitTimer !== undefined) settleExit?.();
+            controller.appStateChanged(state);
+            if (!current() || controller.getSnapshot().phase === "paused")
+              return;
+            // JS 恢复时原生播放器可能已停下，期间的状态事件不一定会重发。
+            const status = ownedPlayer.status;
+            if (status === "readyToPlay") {
+              if (ownedPlayer.playing) controller.nativeStarted(attemptId);
+              else confirmStopped();
+            } else if (status === "idle") {
+              controller.nativeStopped(attemptId);
+            } else {
+              controller.nativeStatus(attemptId, status);
+            }
+          }
           if (state !== "active" && !controller.canContinueOutsideApp()) {
             // 在 React 提交控制器卸载之前，先同步暂停。
             ownedPlayer.pause();

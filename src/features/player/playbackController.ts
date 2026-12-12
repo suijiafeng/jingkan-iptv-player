@@ -69,7 +69,6 @@ const activePhases: PlaybackPhase[] = [
   "buffering",
 ];
 const retainedAttemptPhases: PlaybackPhase[] = [...activePhases, "paused"];
-const terminalPlaybackPhases: PlaybackPhase[] = ["error", "timeout", "ended"];
 /**
  * 只有缺少网络连接才算离线。isInternetReachable 反映 Android 自身的
  * 联通性探测结果（Google connectivitycheck）；在阻止该探测的网络中
@@ -233,7 +232,10 @@ export class PlaybackController {
       this.stop("cellular");
     }
   }
-  async requestPlay(allowMobileForThisAttempt = false): Promise<void> {
+  async requestPlay(
+    allowMobileForThisAttempt = false,
+    observedNetwork?: ConnectionState,
+  ): Promise<void> {
     if (this.disposed) return;
     if (!this.options.remoteAllowed) {
       this.stop("blocked");
@@ -250,7 +252,7 @@ export class PlaybackController {
     this.publish({ phase: "checking", attemptId: null });
     let network: ConnectionState;
     try {
-      network = await this.options.checkNetwork();
+      network = observedNetwork ?? (await this.options.checkNetwork());
     } catch {
       // 不属于媒体流故障，因此不会尝试其他地址。
       if (token === this.generation && !this.disposed) this.fail("unknown");
@@ -320,7 +322,9 @@ export class PlaybackController {
     if (state !== "active") {
       if (!this.outsideForeground) {
         this.outsideForeground = true;
-        this.restoreOnForeground = activePhases.includes(this.snapshot.phase);
+        this.restoreOnForeground =
+          activePhases.includes(this.snapshot.phase) ||
+          this.snapshot.pauseReason === "interrupted";
         this.foregroundStopAttempt = null;
       }
       if (
@@ -334,12 +338,30 @@ export class PlaybackController {
     this.outsideForeground = false;
     const shouldRestore = this.restoreOnForeground;
     this.restoreOnForeground = false;
-    if (!shouldRestore || !this.options.remoteAllowed) return;
+    if (!this.options.remoteAllowed) return;
+    if (!shouldRestore && this.snapshot.phase !== "offline") return;
     if (this.retryAfterInterruption()) return;
     const { attemptId } = this.snapshot;
     if (attemptId !== null && activePhases.includes(this.snapshot.phase)) {
       // 原生暂停可能在前台事件后才由适配层确认（400ms 去抖）。
       this.foregroundStopAttempt = { id: attemptId, until: Date.now() + 1000 };
+      void this.refreshForegroundNetwork(attemptId);
+    }
+  }
+
+  private async refreshForegroundNetwork(attemptId: number) {
+    const version = this.networkVersion;
+    try {
+      const network = await this.options.checkNetwork();
+      if (
+        !this.outsideForeground &&
+        this.isCurrentAttempt(attemptId) &&
+        this.networkVersion === version
+      )
+        this.networkChanged(network);
+    } catch {
+      // 查询失败不能证明已断网，后续仍接收系统连接事件。
+      this.diagnostic("foreground_network_check_failed", attemptId);
     }
   }
 
@@ -365,13 +387,33 @@ export class PlaybackController {
     const hasActiveAttempt =
       activePhases.includes(this.snapshot.phase) ||
       this.snapshot.attemptId !== null;
+    if (this.snapshot.pauseReason === "manual") {
+      if (isOffline(network) && this.snapshot.attemptId !== null)
+        this.stop("paused", "manual");
+      return;
+    }
     if (isOffline(network)) {
       // A media error can reach JS before Android confirms the disconnect.
       if (
         hasActiveAttempt ||
-        terminalPlaybackPhases.includes(this.snapshot.phase)
+        (this.snapshot.pauseReason === "background" &&
+          this.restoreOnForeground) ||
+        this.snapshot.phase === "error" ||
+        this.snapshot.phase === "timeout" ||
+        (this.snapshot.phase === "ended" && !this.options.recoverOnForeground)
       )
         this.stop("offline");
+      return;
+    }
+    if (
+      this.options.recoverOnForeground &&
+      this.snapshot.phase === "offline" &&
+      !this.outsideForeground &&
+      this.options.isAppActive() &&
+      (network.isConnected === true ||
+        (network.type && network.type !== "UNKNOWN"))
+    ) {
+      void this.requestPlay(false, network);
       return;
     }
     if (!hasActiveAttempt) return;

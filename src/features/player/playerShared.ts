@@ -78,7 +78,7 @@ export const descriptions: Record<
     body: "本次不再提醒，连回 Wi-Fi 后重置",
   },
   blocked: { title: "还没允许联网", body: "去设置里允许后再播放" },
-  offline: { title: "没有网络", body: "连上后再试" },
+  offline: { title: "没有网络", body: "等待网络恢复后重新连接" },
   timeout: { title: "连接超时，可重试", body: "" },
   error: { title: "当前线路暂时无法播放", body: "" },
   ended: { title: "直播已结束", body: "" },

@@ -157,7 +157,7 @@ export function ChannelSession(props: SessionProps) {
             testID="audio-stage"
           >
             <Text style={sessionStyles.audioSymbol}>♫</Text>
-            {!props.mini && (
+            {!props.mini && state.phase === "playing" && (
               <Text style={sessionStyles.audioCaption}>{t("正在听音频")}</Text>
             )}
           </View>

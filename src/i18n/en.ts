@@ -383,7 +383,7 @@ export const en = {
   还没允许联网: "Network access is not allowed",
   去设置里允许后再播放: "Allow network access in Settings to play",
   没有网络: "No network connection",
-  连上后再试: "Connect and try again",
+  等待网络恢复后重新连接: "Waiting for a network connection to reconnect",
   "连接超时，可重试": "Connection timed out. Try again.",
   当前线路暂时无法播放: "This stream is temporarily unavailable",
   直播已结束: "The stream has ended",
@@ -398,8 +398,7 @@ export const en = {
   暂停: "Pause",
   重试: "Retry",
   切到后台时暂停: "Paused when app moved to background",
-  "音频被其他应用占用，已暂停":
-    "Another app interrupted audio. Playback paused.",
+  播放已中断: "Playback was interrupted",
   切换线路: "Switch stream",
   "线路：{value0} · {value1}，共 {value2} 个，点击切换":
     "Stream: {value0} · {value1}, {value2} available. Tap to switch.",

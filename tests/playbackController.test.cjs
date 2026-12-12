@@ -248,6 +248,7 @@ function createMobileLifecycle(
   context,
   backgroundAllowed,
   recoverOnForeground = true,
+  options = {},
 ) {
   let active = true;
   const controller = new PlaybackController({
@@ -258,6 +259,7 @@ function createMobileLifecycle(
     checkNetwork: async () => connected,
     isAppActive: () => active,
     onStarted: () => {},
+    ...options,
   });
   context.after(() => controller.dispose());
   return {
@@ -309,6 +311,94 @@ test("开启后台播放时保留健康的实例，系统中断时才重连", as
   await Promise.resolve();
   assert.equal(controller.getSnapshot().phase, "connecting");
   assert.notEqual(controller.getSnapshot().attemptId, old);
+});
+
+test("手机息屏断网，回前台仍离线；网络恢复后自动连接一次", async (context) => {
+  for (const backgroundAllowed of [false, true]) {
+    let network = connected;
+    const { controller, appState, start } = createMobileLifecycle(
+      context,
+      backgroundAllowed,
+      true,
+      {
+        checkNetwork: async () => network,
+      },
+    );
+    const old = await start();
+    appState("background");
+    network = disconnected;
+    controller.networkChanged(network);
+    appState("active");
+    await Promise.resolve();
+    assert.equal(controller.getSnapshot().phase, "offline");
+    network = connected;
+    controller.networkChanged(network);
+    const next = controller.getSnapshot();
+    assert.equal(next.phase, "connecting");
+    assert.notEqual(next.attemptId, old);
+    controller.networkChanged(network);
+    controller.nativeFirstFrame(old);
+    assert.equal(controller.getSnapshot(), next);
+    controller.nativeFirstFrame(next.attemptId);
+    assert.equal(controller.getSnapshot().phase, "playing");
+  }
+});
+
+test("前台重新查询漏报的断网，后台恢复网络后在下次打开时检查流量策略", async (context) => {
+  let network = connected;
+  const { controller, appState, start } = createMobileLifecycle(
+    context,
+    true,
+    true,
+    {
+      mobileWarning: true,
+      checkNetwork: async () => network,
+    },
+  );
+  await start();
+  appState("background");
+  network = disconnected;
+  appState("active");
+  await Promise.resolve();
+  assert.equal(controller.getSnapshot().phase, "offline");
+  appState("background");
+  network = { type: "CELLULAR", isConnected: true };
+  controller.networkChanged(network);
+  assert.equal(controller.getSnapshot().phase, "offline");
+  appState("active");
+  await Promise.resolve();
+  assert.equal(controller.getSnapshot().phase, "cellular");
+});
+
+test("前台迟到的网络查询不会覆盖新事件，手动暂停和撤销权限不会被唤醒", async (context) => {
+  let finish;
+  const { controller, appState } = createMobileLifecycle(context, true, true, {
+    checkNetwork: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  const play = controller.requestPlay();
+  finish(connected);
+  await play;
+  const id = controller.getSnapshot().attemptId;
+  controller.nativeStarted(id);
+  appState("background");
+  appState("active");
+  controller.networkChanged(connected);
+  finish(disconnected);
+  await Promise.resolve();
+  assert.equal(controller.getSnapshot().phase, "playing");
+  controller.userPaused(id);
+  controller.networkChanged(disconnected);
+  appState("background");
+  controller.networkChanged(connected);
+  appState("active");
+  assert.equal(controller.getSnapshot().pauseReason, "manual");
+  controller.setPolicy(false, false);
+  controller.networkChanged(disconnected);
+  controller.networkChanged(connected);
+  assert.equal(controller.getSnapshot().phase, "blocked");
 });
 
 test("原生停止事件晚于前台事件仍恢复，之后不会反复重连", async (context) => {
