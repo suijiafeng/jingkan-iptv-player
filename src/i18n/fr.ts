@@ -593,8 +593,6 @@ export const fr = {
     "L’enregistrement masquera toutes les chaînes de cette source.",
   "favorite.updatedCountDelayed":
     "Favoris mis à jour. Le total sera actualisé plus tard.",
-  "history.recordedRefreshFailed":
-    "Lecture enregistrée. La liste des chaînes récentes n’a pas pu être actualisée.",
   "playlist.check.stop": "Arrêter la vérification",
   "playlist.check.resume": "Poursuivre la vérification",
   "playlist.check.stopAndSave": "Arrêter et enregistrer",

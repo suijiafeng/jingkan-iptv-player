@@ -36,7 +36,6 @@ export function useChannelActions({
           ? { ...channel, favorite: favorited }
           : channel;
       playback.patchChannels(patch);
-      list.setRecent((items) => items.map(patch));
       list.setChannels((items) => items.map(patch));
       // 对于保留该行的列表，局部更新已经足够；只需重新读取
       // 收藏列表（成员已变化），或读取可能早于
@@ -63,9 +62,6 @@ export function useChannelActions({
       !channelId || channel.id === channelId
         ? { ...channel, lastPlayedAt: null }
         : channel;
-    list.setRecent((items) =>
-      channelId ? items.filter((item) => item.id !== channelId) : [],
-    );
     list.setChannels((items) => items.map(patch));
     playback.patchChannels(patch, { includeSources: false });
     list.changed();
@@ -116,7 +112,6 @@ export function useChannelActions({
       };
       playback.patchChannels(patch);
       list.setChannels((items) => items.map(patch));
-      list.setRecent((items) => items.map(patch));
     } catch {
       if (mounted.current) setError(t("playlist.check.saveFailed"));
     }
@@ -125,21 +120,10 @@ export function useChannelActions({
   /** 播放器报告已开始播放，只有最近观看列表需要重新读取。 */
   const recordStarted = (channel: Channel) => {
     if (!repo) return;
-    // 此时重新读取一万行的频道标签页，会与媒体流
-    // 应用启动时，因此其它标签只更新各自的最近观看行。
     void repo
       .recordRecent(channel.id)
-      .then(async () => {
-        if (!mounted.current) return;
-        if (list.tabRef.current === "recent") list.changed();
-        else {
-          try {
-            const recent = await repo.listChannels({ mode: "recent" });
-            if (mounted.current) list.setRecent(recent);
-          } catch {
-            if (mounted.current) setError(t("history.recordedRefreshFailed"));
-          }
-        }
+      .then(() => {
+        if (mounted.current && list.tabRef.current === "recent") list.changed();
       })
       .catch(() => {
         if (mounted.current) setError(t("history.recordFailed"));

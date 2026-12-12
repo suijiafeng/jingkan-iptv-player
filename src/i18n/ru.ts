@@ -579,8 +579,6 @@ export const ru = {
     "После сохранения все каналы этого источника будут скрыты.",
   "favorite.updatedCountDelayed":
     "Избранное обновлено. Количество обновится позже.",
-  "history.recordedRefreshFailed":
-    "Просмотр записан. Не удалось обновить список недавних каналов.",
   "playlist.check.stop": "Остановить проверку",
   "playlist.check.resume": "Продолжить проверку",
   "playlist.check.stopAndSave": "Остановить и сохранить",

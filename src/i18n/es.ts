@@ -593,8 +593,6 @@ export const es = {
     "Al guardar, se ocultarán todos los canales de esta fuente.",
   "favorite.updatedCountDelayed":
     "Favoritos actualizados. El total se actualizará más tarde.",
-  "history.recordedRefreshFailed":
-    "Reproducción registrada. No se pudo actualizar la lista de recientes.",
   "playlist.check.stop": "Detener comprobación",
   "playlist.check.resume": "Continuar comprobación",
   "playlist.check.stopAndSave": "Detener y guardar",

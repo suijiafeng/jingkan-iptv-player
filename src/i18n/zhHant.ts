@@ -504,7 +504,6 @@ export const zhHant = {
   "playlist.check.stopped": "檢測已停止",
   "playlist.check.hideAllWarning": "儲存後，此來源的頻道將全部隱藏。",
   "favorite.updatedCountDelayed": "收藏已更新，數量稍後重新整理",
-  "history.recordedRefreshFailed": "已記錄本次觀看，最近觀看清單更新失敗",
   "playlist.check.stop": "停止檢測",
   "playlist.check.resume": "繼續檢測",
   "playlist.check.stopAndSave": "停止並儲存",

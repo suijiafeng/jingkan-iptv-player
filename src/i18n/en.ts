@@ -571,8 +571,6 @@ export const en = {
     "Saving will hide all channels from this source.",
   "favorite.updatedCountDelayed":
     "Favorites updated. The count will refresh later.",
-  "history.recordedRefreshFailed":
-    "Playback recorded. The history list could not be refreshed.",
   "playlist.check.stop": "Stop check",
   "playlist.check.resume": "Keep checking",
   "playlist.check.stopAndSave": "Stop and save",

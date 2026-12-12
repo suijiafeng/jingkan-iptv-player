@@ -498,7 +498,6 @@ export const zhHans = {
   "playlist.check.stopped": "检测已停止",
   "playlist.check.hideAllWarning": "保存后，此来源的频道将全部隐藏。",
   "favorite.updatedCountDelayed": "收藏已更新，数量稍后刷新",
-  "history.recordedRefreshFailed": "已记录观看，最近观看列表未能刷新",
   "playlist.check.stop": "停止检测",
   "playlist.check.resume": "继续检测",
   "playlist.check.stopAndSave": "停止并保存",
