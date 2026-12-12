@@ -18,6 +18,11 @@ export interface UpdateNative {
     sizeBytes: number;
     versionCode: number;
     packageName: string;
+    patchUrl?: string;
+    patchSizeBytes?: number;
+    patchSha256?: string;
+    baseSha256?: string;
+    baseVersionCode?: number;
     title?: string;
     description?: string;
   }): Promise<string>;
@@ -80,6 +85,7 @@ export class AppUpdateController {
   private downloadId?: string;
   private disposed = false;
   private installerLaunched = false;
+  private failedDelta?: string;
 
   constructor(
     private readonly options: {
@@ -163,6 +169,10 @@ export class AppUpdateController {
       this.set({
         phase: newer ? "available" : "current",
         release: newer ? release : undefined,
+        downloadedBytes: 0,
+        totalBytes: newer
+          ? (this.deltaFor(release, installed)?.sizeBytes ?? release.sizeBytes)
+          : 0,
         publishedNotes:
           release.versionCode >= installed.versionCode
             ? { version: release.version, releaseNotes: release.releaseNotes }
@@ -173,6 +183,22 @@ export class AppUpdateController {
         this.set({ phase: "error", error: errorCode(error), retry: "check" });
     }
   };
+
+  private deltaFor(release: AppRelease, installed: InstalledApp) {
+    if (
+      installed.supportsDelta &&
+      this.failedDelta !== release.sha256 &&
+      release.delta?.baseVersionCode === installed.versionCode
+    )
+      return release.delta;
+  }
+
+  private plannedSize(release: AppRelease, installed?: InstalledApp) {
+    return (
+      (installed ? this.deltaFor(release, installed)?.sizeBytes : undefined) ??
+      release.sizeBytes
+    );
+  }
 
   download = async () => {
     const release = this.state.release;
@@ -186,10 +212,11 @@ export class AppUpdateController {
     this.set({
       phase: "downloading",
       downloadedBytes: 0,
-      totalBytes: release.sizeBytes,
+      totalBytes: this.plannedSize(release, this.state.installed),
       error: undefined,
       retry: undefined,
     });
+    let attemptingDelta = false;
     try {
       await this.removeDownload();
       if (!task.current()) return;
@@ -199,12 +226,26 @@ export class AppUpdateController {
         this.set({ phase: "current", installed, release: undefined });
         return;
       }
+      const delta = this.deltaFor(release, installed);
+      attemptingDelta = !!delta;
+      const transferSize = delta?.sizeBytes ?? release.sizeBytes;
+      this.set({ totalBytes: transferSize });
+      if (!task.current()) return;
       const id = await this.options.native.startDownload({
         apkUrl: release.apkUrl,
         sha256: release.sha256,
         sizeBytes: release.sizeBytes,
         versionCode: release.versionCode,
         packageName: release.package,
+        ...(delta
+          ? {
+              patchUrl: delta.url,
+              patchSizeBytes: delta.sizeBytes,
+              patchSha256: delta.sha256,
+              baseSha256: delta.baseSha256,
+              baseVersionCode: delta.baseVersionCode,
+            }
+          : {}),
         title:
           this.options.target === "tv"
             ? zhHans["update.notificationTitle"]
@@ -228,7 +269,7 @@ export class AppUpdateController {
         const progress = await this.options.native.getDownload(id);
         if (!task.current()) return;
         if (progress.status === "failed") throw new AppUpdateError("download");
-        if (progress.downloadedBytes > release.sizeBytes)
+        if (progress.downloadedBytes > transferSize)
           throw new AppUpdateError("E_UPDATE_SIZE");
         if (progress.downloadedBytes > bytes) lastProgress = now();
         bytes = Math.max(bytes, progress.downloadedBytes);
@@ -242,13 +283,25 @@ export class AppUpdateController {
       this.set({ phase: "verifying" });
       await this.options.native.verifyDownload(id);
       if (task.current())
-        this.set({ phase: "ready", downloadedBytes: release.sizeBytes });
+        this.set({ phase: "ready", downloadedBytes: transferSize });
     } catch (error) {
       if (!task.current()) return;
-      const failure = errorCode(error);
+      const code = errorCode(error);
+      const transientTransferError =
+        code === "download" || code === "download_timeout";
+      const fallBackToFull = attemptingDelta && !transientTransferError;
+      if (fallBackToFull) this.failedDelta = release.sha256;
+      const failure = fallBackToFull ? "delta" : code;
       await this.removeDownload().catch(() => {});
       if (task.current())
-        this.set({ phase: "error", error: failure, retry: "download" });
+        this.set({
+          phase: "error",
+          error: failure,
+          retry: "download",
+          ...(fallBackToFull
+            ? { totalBytes: release.sizeBytes, downloadedBytes: 0 }
+            : {}),
+        });
     }
   };
 
@@ -256,11 +309,15 @@ export class AppUpdateController {
     if (this.disposed || this.state.phase === "installing") return;
     this.operation?.abort();
     this.operation = undefined;
+    const release = this.state.release;
     this.set({
-      phase: this.state.release ? "available" : "idle",
+      phase: release ? "available" : "idle",
       error: undefined,
       retry: undefined,
       downloadedBytes: 0,
+      ...(release
+        ? { totalBytes: this.plannedSize(release, this.state.installed) }
+        : {}),
     });
     void this.removeDownload().catch(() => {
       if (!this.operation)

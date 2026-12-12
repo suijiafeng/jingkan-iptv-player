@@ -2,6 +2,8 @@ import type { MessageKey } from "./zhHans";
 
 export const fr = {
   "update.packageSize": "{size} Mio",
+  "update.error.delta": "La mise à jour différentielle a échoué. Téléchargez le paquet complet pour continuer.",
+  "update.downloadFull": "Télécharger le paquet complet",
   "update.check": "Rechercher une mise à jour",
   "update.currentVersion": "Version actuelle",
   "update.title": "Mise à jour de l’application",

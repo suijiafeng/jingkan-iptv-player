@@ -39,6 +39,7 @@ const MESSAGES: Record<string, MessageKey> = {
   android_version: "update.error.androidVersion",
   abi: "update.error.architecture",
   download: "update.error.download",
+  delta: "update.error.delta",
   download_timeout: "update.error.downloadTimeout",
   cancel: "update.error.cancel",
   permission_status: "update.error.permissionStatus",
@@ -203,7 +204,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     } else if (state.phase === "error") {
       title = "update.incomplete";
       if (state.retry === "download") {
-        label = "update.redownload";
+        label = state.error === "delta" ? "update.downloadFull" : "update.redownload";
         action = () => {
           void controller.download();
         };
@@ -249,7 +250,9 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     ) : (
       <Text style={versionStyle}>{versionLabel}</Text>
     );
-    const releaseSizeLabel = release ? formatUpdateSize(release.sizeBytes) : null;
+    const releaseSizeLabel = release
+      ? formatUpdateSize(state.totalBytes || release.sizeBytes)
+      : null;
     const downloadProgress = state.phase === "downloading"
       ? formatDownloadProgress(progress, state.downloadedBytes, state.totalBytes)
       : null;

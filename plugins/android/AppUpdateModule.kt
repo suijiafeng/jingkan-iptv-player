@@ -44,13 +44,17 @@ class JingkanUpdateFileProvider : FileProvider()
 class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
   ReactContextBaseJavaModule(reactContext) {
 
+  private data class Patch(val url: String, val size: Long, val sha256: String, val baseSha256: String)
+
   private class Download(
     val token: String,
     val systemId: Long,
     val source: File,
     val verifiedFile: File,
     val spec: AppUpdateSpec,
+    val patch: Patch?,
   ) {
+    val transferSize = patch?.size ?: spec.sizeBytes
     val cancelled = AtomicBoolean(false)
     val stateLock = Any()
     val verificationLock = Any()
@@ -130,7 +134,7 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
   }
 
   private fun cleanOldFiles(directory: File, maxAge: Long) {
-    val name = Regex("[a-f0-9-]{36}\\.apk(?:\\.partial)?")
+    val name = Regex("[a-f0-9-]{36}\\.(?:apk(?:\\.partial)?|jkd)")
     for (file in directory.listFiles().orEmpty()) {
       if (file.isFile && name.matches(file.name) &&
           System.currentTimeMillis() - file.lastModified() >= maxAge) {
@@ -165,23 +169,46 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
       putInt("sdkInt", Build.VERSION.SDK_INT)
       putArray("supportedAbis", Arguments.fromArray(Build.SUPPORTED_ABIS))
       putBoolean("canInstall", canInstall())
+      putBoolean("supportsDelta", true)
     })
   }
 
   @ReactMethod
   fun startDownload(options: ReadableMap, promise: Promise) {
     // ReadableMap belongs to the bridge call. Copy its fields before dispatching.
-    val spec = try {
-      AppUpdatePolicy.spec(
+    val (spec, patch) = try {
+      val release = AppUpdatePolicy.spec(
         options.getString("apkUrl").orEmpty(), options.getString("sha256").orEmpty(),
         options.getDouble("sizeBytes"), options.getDouble("versionCode"),
         options.getString("packageName").orEmpty(), reactApplicationContext.packageName,
         version(packageInfo()),
       )
+      val delta = if (options.hasKey("patchUrl") && !options.isNull("patchUrl")) {
+        requireUpdate(
+          options.hasKey("patchSizeBytes") && !options.isNull("patchSizeBytes") &&
+            options.hasKey("baseVersionCode") && !options.isNull("baseVersionCode"),
+          "E_UPDATE_SIZE", "Missing patch metadata",
+        )
+        val size = options.getDouble("patchSizeBytes")
+        val digest = options.getString("patchSha256").orEmpty()
+        val baseDigest = options.getString("baseSha256").orEmpty()
+        val baseVersion = options.getDouble("baseVersionCode")
+        requireUpdate(size.isFinite() && size >= 1 && size < release.sizeBytes && size % 1.0 == 0.0,
+          "E_UPDATE_SIZE", "Invalid patch size")
+        requireUpdate(AppUpdatePolicy.validHash(digest) && AppUpdatePolicy.validHash(baseDigest),
+          "E_UPDATE_HASH", "Invalid patch checksum")
+        requireUpdate(baseVersion.isFinite() && baseVersion == version(packageInfo()).toDouble(),
+          "E_UPDATE_VERSION", "The installed version does not match the patch")
+        Patch(AppUpdatePolicy.patchUrl(release.apkUrl, options.getString("patchUrl").orEmpty()),
+          size.toLong(), digest, baseDigest)
+      } else null
+      release to delta
     } catch (error: Exception) {
       reject(promise, error, "E_UPDATE_UNAVAILABLE")
       return
     }
+    val title = options.getString("title")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Jingkan update"
+    val description = options.getString("description")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Downloading app installation package"
     async(promise, "E_UPDATE_UNAVAILABLE") {
       // Starting a replacement is explicit user action. A launched installer keeps
       // its private APK; all other downloads from this module can be cancelled.
@@ -189,26 +216,25 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
       val token = UUID.randomUUID().toString()
       val external = reactApplicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
         ?: throw AppUpdateFailure("E_UPDATE_UNAVAILABLE", "Application download storage is unavailable")
-      val source = File(external, "app-updates/$token.apk")
+      val destination = "app-updates/$token." + if (patch == null) "apk" else "jkd"
+      val source = File(external, destination)
       val verified = File(reactApplicationContext.filesDir, "app-updates/$token.apk")
       requireUpdate(source.parentFile?.let { it.mkdirs() || it.isDirectory } == true,
         "E_UPDATE_UNAVAILABLE", "Unable to create application download storage")
-      val title = options.getString("title")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Jingkan update"
-      val description = options.getString("description")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Downloading app installation package"
-      val request = DownloadManager.Request(Uri.parse(spec.apkUrl))
-        .setMimeType("application/vnd.android.package-archive")
+      val request = DownloadManager.Request(Uri.parse(patch?.url ?: spec.apkUrl))
+        .setMimeType(if (patch == null) "application/vnd.android.package-archive" else "application/octet-stream")
         .setTitle(title)
         .setDescription(description)
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
         .setAllowedOverMetered(true)
         .setAllowedOverRoaming(false)
-        .setDestinationInExternalFilesDir(reactApplicationContext, Environment.DIRECTORY_DOWNLOADS, "app-updates/$token.apk")
+        .setDestinationInExternalFilesDir(reactApplicationContext, Environment.DIRECTORY_DOWNLOADS, destination)
       val id = manager().enqueue(request)
       try {
         rememberId(id, true)
         synchronized(lifecycleLock) {
           requireUpdate(!invalidated, "E_UPDATE_CANCELLED", "The update session has ended")
-          downloads[token] = Download(token, id, source, verified, spec)
+          downloads[token] = Download(token, id, source, verified, spec, patch)
         }
         promise.resolve(token)
       } catch (error: Exception) {
@@ -231,7 +257,7 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
 
   private fun progress(download: Download): Progress {
     ensureCurrent(download)
-    if (download.verified) return Progress("complete", download.spec.sizeBytes, download.spec.sizeBytes)
+    if (download.verified) return Progress("complete", download.transferSize, download.transferSize)
     val query = manager().query(DownloadManager.Query().setFilterById(download.systemId))
       ?: throw AppUpdateFailure("E_UPDATE_UNAVAILABLE", "The Android download query is unavailable")
     query.use { cursor ->
@@ -239,7 +265,7 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
       val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
       val bytes = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0)
       val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-      if (bytes > download.spec.sizeBytes || total > 0 && total != download.spec.sizeBytes) {
+      if (bytes > download.transferSize || total > 0 && total != download.transferSize) {
         cancel(download)
         throw AppUpdateFailure("E_UPDATE_SIZE", "Downloaded APK size does not match the release")
       }
@@ -253,7 +279,7 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
       }
       val reason = if (state == "failed" || state == "paused")
         cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)).toString() else null
-      return Progress(state, bytes, if (total > 0) total else download.spec.sizeBytes, reason)
+      return Progress(state, bytes, if (total > 0) total else download.transferSize, reason)
     }
   }
 
@@ -268,8 +294,9 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
     })
   }
 
-  private fun checksum(file: File, download: Download, destination: File? = null): String {
-    requireUpdate(file.isFile && file.length() == download.spec.sizeBytes,
+  private fun checksum(file: File, download: Download, destination: File? = null,
+    expectedSize: Long = download.spec.sizeBytes): String {
+    requireUpdate(file.isFile && file.length() == expectedSize,
       "E_UPDATE_SIZE", "Downloaded APK length does not match the release")
     val digest = MessageDigest.getInstance("SHA-256")
     var bytes = 0L
@@ -282,13 +309,13 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
           val count = input.read(buffer)
           if (count < 0) break
           bytes += count
-          requireUpdate(bytes <= download.spec.sizeBytes, "E_UPDATE_SIZE", "Downloaded APK is larger than the release")
+          requireUpdate(bytes <= expectedSize, "E_UPDATE_SIZE", "Downloaded APK is larger than the release")
           digest.update(buffer, 0, count)
           output?.write(buffer, 0, count)
         }
       } finally { output?.close() }
     }
-    requireUpdate(bytes == download.spec.sizeBytes, "E_UPDATE_SIZE", "Downloaded APK ended before the expected length")
+    requireUpdate(bytes == expectedSize, "E_UPDATE_SIZE", "Downloaded APK ended before the expected length")
     return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
   }
 
@@ -347,7 +374,18 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
       requireUpdate(partial.parentFile?.let { it.mkdirs() || it.isDirectory } == true,
         "E_UPDATE_UNAVAILABLE", "Unable to create private update storage")
       try {
-        requireUpdate(checksum(download.source, download, partial) == download.spec.sha256,
+        val patch = download.patch
+        val digest = if (patch == null) checksum(download.source, download, partial) else {
+          val base = File(reactApplicationContext.applicationInfo.sourceDir)
+          requireUpdate(base.length() in 1..AppUpdatePolicy.MAX_BYTES &&
+            checksum(base, download, expectedSize = base.length()) == patch.baseSha256,
+            "E_UPDATE_HASH", "Installed APK does not match the patch")
+          requireUpdate(checksum(download.source, download, expectedSize = patch.size) == patch.sha256,
+            "E_UPDATE_HASH", "Downloaded patch checksum does not match the release")
+          AppUpdateDelta.apply(base, download.source, partial, download.spec.sizeBytes) { ensureCurrent(download) }
+          checksum(partial, download)
+        }
+        requireUpdate(digest == download.spec.sha256,
           "E_UPDATE_HASH", "Downloaded APK checksum does not match the release")
         validateApk(partial, download)
         synchronized(download.stateLock) {

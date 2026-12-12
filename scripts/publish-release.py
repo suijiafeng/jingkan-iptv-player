@@ -13,6 +13,7 @@ import json
 import os
 import re
 import stat
+import struct
 import sys
 import time
 import urllib.error
@@ -617,7 +618,13 @@ def publish(api, bundle, dry_run=False, source_api=None):
                 and release.get("target_commitish") == target_commit,
                 "GitHub returned an unexpected draft release.")
     actual, _ = repair_draft_starters(api, release, bundle.assets)
-    for name, payload in sorted(bundle.assets.items()):
+    upload_names = sorted(bundle.assets)
+    if any(name.endswith(".jkd") for name in upload_names):
+        # Save the selected base before any other assets, while the release is a draft.
+        upload_names.remove("update-manifest.json")
+        upload_names.insert(0, "update-manifest.json")
+    for name in upload_names:
+        payload = bundle.assets[name]
         if name not in actual:
             print(f"Uploading {name} ({len(payload)} bytes)", flush=True)
             uploaded = api.upload(release["id"], name, payload)
@@ -647,6 +654,118 @@ def publish(api, bundle, dry_run=False, source_api=None):
     return f"Published verified phone APK, TV APK{suffix}."
 
 
+def update_manifest_asset(api, assets):
+    asset = assets.get("update-manifest.json")
+    if not asset or asset.get("state") != "uploaded":
+        return None
+    data = api.download(f"releases/assets/{asset['id']}")
+    verify_asset(api, asset, "update-manifest.json", data)
+    return parse_json(data, "Android update manifest")
+
+
+def add_apk_deltas(api, bundle):
+    from apk_delta import make_delta
+
+    update = parse_json(bundle.assets["update-manifest.json"], "Android update manifest")
+    current = find_release(api, "builds-" + bundle.commit)
+    current_assets = listed_assets(api, current["id"]) if current else {}
+    existing = update_manifest_asset(api, current_assets)
+    if existing is None and any(name != "update-manifest.json" for name in current_assets):
+        # Preserve drafts started before this publisher supported deltas.
+        return
+    if existing is not None:
+        # Retrying an upload must use the originally selected base, even after newer publications.
+        base_tag = existing.get("deltaBaseTag")
+        if base_tag is None:
+            return
+        require(isinstance(base_tag, str) and re.fullmatch(r"builds-[a-f0-9]{40}", base_tag),
+                "Invalid archived patch base tag.")
+        previous = find_release(api, base_tag)
+        require(previous and not previous.get("draft"), "Archived patch base release is unavailable.")
+    else:
+        candidates = [row for row in api.pages("releases")
+                      if not row.get("draft") and not row.get("prerelease")
+                      and re.fullmatch(r"builds-[a-f0-9]{40}", row.get("tag_name") or "")
+                      and row["tag_name"] != "builds-" + bundle.commit
+                      and isinstance(row.get("published_at"), str)
+                      and row["published_at"] < update["publishedAt"]]
+        if not candidates:
+            return
+        previous = max(candidates, key=lambda row: (row["published_at"], row["id"]))
+        base_tag = previous["tag_name"]
+
+    try:
+        prior_assets = listed_assets(api, previous["id"])
+        prior = update_manifest_asset(api, prior_assets)
+    except ReleaseError:
+        if existing is not None:
+            raise
+        print("Previous release metadata unavailable; publishing full APKs.")
+        return
+    if not prior or prior.get("schemaVersion") != 1 or not isinstance(prior.get("targets"), dict):
+        return
+
+    patches = {}
+    for target, row in update["targets"].items():
+        if existing is not None and "delta" not in existing.get("targets", {}).get(target, {}):
+            continue
+        base = prior["targets"].get(target)
+        if not isinstance(base, dict) or base.get("package") != row["package"]:
+            continue
+        version, digest, size = base.get("versionCode"), base.get("sha256"), base.get("sizeBytes")
+        if (type(version) is not int or not 0 < version < row["versionCode"]
+                or not isinstance(digest, str) or not HASH.fullmatch(digest)
+                or type(size) is not int or not 0 < size <= MAX_ARCHIVE):
+            continue
+        prefix = f"https://github.com/{api.repository}/releases/download/{base_tag}/"
+        url = base.get("apkUrl")
+        if not isinstance(url, str) or not url.startswith(prefix):
+            continue
+        name = urllib.parse.unquote(url[len(prefix):])
+        asset = prior_assets.get(name)
+        if not SAFE_NAME.fullmatch(name) or not name.endswith(".apk") or not asset or asset.get("size") != size:
+            continue
+        try:
+            base_apk = api.download(f"releases/assets/{asset['id']}")
+        except ReleaseError:
+            if existing is not None:
+                raise
+            print(f"{target}: previous APK unavailable; publishing the full APK.")
+            continue
+        if len(base_apk) != size or sha256(base_apk) != digest:
+            continue
+
+        target_name = bundle.infos[target]["filename"]
+        patch_name = target_name.removesuffix(".apk") + ".jkd"
+        try:
+            patch = make_delta(base_apk, bundle.assets[target_name])
+        except (zipfile.BadZipFile, struct.error, ValueError):
+            continue
+        if len(patch) * 5 > row["sizeBytes"] * 4:
+            continue
+        patches[patch_name] = patch
+        row["delta"] = {
+            "baseVersionCode": version, "baseSha256": digest,
+            "sizeBytes": len(patch), "sha256": sha256(patch),
+            "url": row["apkUrl"].removesuffix(".apk") + ".jkd",
+        }
+    if patches:
+        update["deltaBaseTag"] = base_tag
+    if existing is not None:
+        require(update == existing, "Rebuilt patch manifest differs from the existing release.")
+    if not patches:
+        return
+    patches["update-manifest.json"] = json_bytes(update)
+    bundle.assets.update(patches)
+    bundle.manifest["assets"].update({
+        name: {"sha256": sha256(data), "size": len(data)} for name, data in patches.items()
+    })
+    bundle.assets["RELEASE_INFO.json"] = json_bytes(bundle.manifest)
+    bundle.assets["SHA256SUMS"] = "".join(
+        f"{sha256(data)}  {name}\n" for name, data in sorted(bundle.assets.items()) if name != "SHA256SUMS"
+    ).encode()
+
+
 def run(api, commit, dry_run=False, release_api=None, *, include_ios=False):
     require(isinstance(commit, str) and SHA.fullmatch(commit), "--commit requires a full lowercase 40-character SHA.")
     if release_api:
@@ -657,6 +776,8 @@ def run(api, commit, dry_run=False, release_api=None, *, include_ios=False):
     runs = select_runs(api, commit, repository_id, include_ios=include_ios)
     bundle = collect_bundle(api, commit, repository_id, runs,
                             release_api.repository if release_api else None)
+    if release_api and release_api.repository == "suijiafeng/jingkan-releases":
+        add_apk_deltas(release_api, bundle)
     return publish(release_api or api, bundle, dry_run, source_api=api)
 
 

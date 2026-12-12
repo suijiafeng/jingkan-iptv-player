@@ -2,6 +2,8 @@ import type { MessageKey } from "./zhHans";
 
 export const zhHant = {
   "update.packageSize": "{size} MiB",
+  "update.error.delta": "差分更新未能完成。可下載完整安裝套件繼續更新。",
+  "update.downloadFull": "下載完整安裝套件",
   "update.check": "檢查更新",
   "update.currentVersion": "目前版本",
   "update.title": "版本更新",

@@ -11,6 +11,7 @@ const {
 const FILES = [
   "AppUpdateModule.kt",
   "AppUpdatePolicy.kt",
+  "AppUpdateDelta.kt",
   "DiagnosticsModule.kt",
 ];
 const PATHS = `<?xml version="1.0" encoding="utf-8"?>

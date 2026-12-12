@@ -7,6 +7,15 @@ export interface InstalledApp {
   sdkInt: number;
   supportedAbis: string[];
   canInstall: boolean;
+  supportsDelta?: boolean;
+}
+
+export interface ApkDelta {
+  baseVersionCode: number;
+  baseSha256: string;
+  url: string;
+  sha256: string;
+  sizeBytes: number;
 }
 
 export interface AppRelease {
@@ -20,6 +29,7 @@ export interface AppRelease {
   sizeBytes: number;
   releaseNotes: string;
   publishedAt: string;
+  delta?: ApkDelta;
 }
 
 export class AppUpdateError extends Error {
@@ -92,17 +102,47 @@ export function parseAppRelease(
     !Number.isFinite(Date.parse(value.publishedAt))
   )
     throw new AppUpdateError("manifest");
+  const apkUrl = updateHttpsUrl(row.apkUrl);
+  const delta = parseDelta(row.delta, apkUrl, row.versionCode, row.sizeBytes);
   return {
+    ...(delta ? { delta } : {}),
     package: row.package,
     version: row.version,
     versionCode: row.versionCode,
     minSdkVersion: row.minSdkVersion,
     abis: row.abis,
-    apkUrl: updateHttpsUrl(row.apkUrl),
+    apkUrl,
     sha256: row.sha256.toLowerCase(),
     sizeBytes: row.sizeBytes,
     releaseNotes: value.releaseNotes.trim(),
     publishedAt: value.publishedAt,
+  };
+}
+
+function parseDelta(
+  value: unknown,
+  apkUrl: string,
+  versionCode: number,
+  size: number,
+): ApkDelta | undefined {
+  if (
+    !record(value) ||
+    !integer(value.baseVersionCode, 1, versionCode - 1) ||
+    !integer(value.sizeBytes, 1, Math.floor(size * 0.8)) ||
+    typeof value.baseSha256 !== "string" ||
+    !/^[a-f0-9]{64}$/i.test(value.baseSha256) ||
+    typeof value.sha256 !== "string" ||
+    !/^[a-f0-9]{64}$/i.test(value.sha256) ||
+    !apkUrl.endsWith(".apk") ||
+    value.url !== apkUrl.slice(0, -4) + ".jkd"
+  )
+    return;
+  return {
+    baseVersionCode: value.baseVersionCode,
+    baseSha256: value.baseSha256.toLowerCase(),
+    url: value.url,
+    sha256: value.sha256.toLowerCase(),
+    sizeBytes: value.sizeBytes,
   };
 }
 

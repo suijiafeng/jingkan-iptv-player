@@ -2,6 +2,8 @@ import type { MessageKey } from "./zhHans";
 
 export const ru = {
   "update.packageSize": "{size} МиБ",
+  "update.error.delta": "Не удалось выполнить обновление с помощью патча. Скачайте полный пакет.",
+  "update.downloadFull": "Скачать полный пакет",
   "update.check": "Проверить обновления",
   "update.currentVersion": "Текущая версия",
   "update.title": "Обновление приложения",

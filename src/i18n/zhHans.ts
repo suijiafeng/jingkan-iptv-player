@@ -1,5 +1,7 @@
 export const zhHans = {
   "update.packageSize": "{size} MiB",
+  "update.error.delta": "差分更新未能完成。可下载完整安装包继续更新。",
+  "update.downloadFull": "下载完整安装包",
   "update.check": "检查更新",
   "update.currentVersion": "当前版本",
   "update.title": "版本更新",

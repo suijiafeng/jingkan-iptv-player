@@ -1,6 +1,9 @@
 """Release boundary tests: entirely fake API and bytes, never GitHub writes."""
 
 import copy
+import gzip
+import random
+import struct
 import importlib.util
 import io
 import json
@@ -15,6 +18,7 @@ import zipfile
 SPEC = importlib.util.spec_from_file_location(
     "publish_release", Path(__file__).parents[1] / "scripts" / "publish-release.py"
 )
+sys.path.insert(0, str(Path(SPEC.origin).parent))
 release = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = release
 SPEC.loader.exec_module(release)
@@ -729,6 +733,80 @@ class ReleaseBoundaryTests(unittest.TestCase):
             with self.assertRaisesRegex(release.ReleaseError, "HTTP 503"):
                 api.request("releases", "POST", {"draft": True})
             self.assertEqual(4, api.opener.count)
+
+
+class ApkDeltaTests(unittest.TestCase):
+    def test_patch_reuses_shifted_zip_entries_and_rebuilds_exact_apk(self):
+        from apk_delta import make_delta
+        unchanged = random.Random(42).randbytes(65536)
+        base = archive({"manifest": b"old", "libs": unchanged})
+        target = archive({"manifest": b"new asset", "libs": unchanged, "classes": b"updated"})
+        patch = make_delta(base, target)
+        self.assertEqual(patch, make_delta(base, target))
+        self.assertLess(len(patch), len(target) // 10)
+        data = io.BytesIO(gzip.decompress(patch))
+        self.assertEqual(data.read(4), b"JKD1")
+        rebuilt = bytearray()
+        for opcode in iter(lambda: data.read(1), b"\0"):
+            length, = struct.unpack(">I", data.read(4))
+            if opcode == b"\1":
+                rebuilt.extend(data.read(length))
+            else:
+                self.assertEqual(opcode, b"\2")
+                offset, = struct.unpack(">I", data.read(4))
+                rebuilt.extend(base[offset:offset + length])
+        self.assertEqual(data.read(), b"")
+        self.assertEqual(bytes(rebuilt), target)
+
+    def test_publisher_keeps_full_apk_and_uses_previous_published_base(self):
+        repository = "suijiafeng/jingkan-releases"
+        base_tag = "builds-" + "b" * 40
+        prefix = f"https://github.com/{repository}/releases/download/"
+        name = "phone.apk"
+        package = "com.jingkan.personal"
+        unchanged = random.Random(10).randbytes(32768)
+        base = archive({"manifest": b"old", "lib": unchanged})
+        target = archive({"manifest": b"new", "lib": unchanged})
+        prior_info = {"package": package, "versionCode": 7, "sha256": release.sha256(base),
+                      "sizeBytes": len(base), "apkUrl": f"{prefix}{base_tag}/{name}"}
+        prior_manifest = release.json_bytes({"schemaVersion": 1, "targets": {"phone": prior_info}})
+        update = {"schemaVersion": 1, "publishedAt": "2026-12-12T15:00:00Z",
+                  "targets": {"phone": {**prior_info, "versionCode": 8, "sizeBytes": len(target),
+                    "sha256": release.sha256(target), "apkUrl": f"{prefix}builds-{COMMIT}/{name}"}}}
+        previous = {"id": 1, "tag_name": base_tag, "published_at": "2026-12-12T14:00:00Z"}
+        newer = {"id": 2, "tag_name": "builds-" + "c" * 40, "published_at": "2026-12-12T16:00:00Z"}
+
+        class Destination:
+            def __init__(self):
+                self.repository = repository
+
+            def request(self, path, **kwargs):
+                return None
+
+            def pages(self, path):
+                if path == "releases":
+                    return [newer, previous]
+                assert path == "releases/1/assets"
+                return [{"id": asset_id, "name": asset_name, "size": len(content), "state": "uploaded",
+                         "digest": "sha256:" + release.sha256(content)}
+                        for asset_id, asset_name, content in
+                        [(10, "update-manifest.json", prior_manifest), (11, name, base)]]
+
+            def download(self, path):
+                return {"releases/assets/10": prior_manifest, "releases/assets/11": base}[path]
+
+        bundle = release.Bundle(COMMIT, 1, {}, {"phone": {"filename": name}},
+                                {name: target, "update-manifest.json": release.json_bytes(update)},
+                                {"assets": {}})
+        release.add_apk_deltas(Destination(), bundle)
+        self.assertEqual(bundle.assets[name], target)
+        patched_update = json.loads(bundle.assets["update-manifest.json"])
+        self.assertEqual(patched_update["deltaBaseTag"], base_tag)
+        delta = patched_update["targets"]["phone"]["delta"]
+        self.assertEqual(delta["baseVersionCode"], 7)
+        self.assertEqual(delta["sha256"], release.sha256(bundle.assets["phone.jkd"]))
+        self.assertIn("phone.jkd", bundle.manifest["assets"])
+        self.assertIn(b"phone.jkd", bundle.assets["SHA256SUMS"])
 
 
 if __name__ == "__main__":

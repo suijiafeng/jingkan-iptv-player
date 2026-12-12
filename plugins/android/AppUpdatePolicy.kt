@@ -57,6 +57,16 @@ internal object AppUpdatePolicy {
     return AppUpdateSpec(apkUrl, sha256.lowercase(), sizeBytes.toLong(), versionCode.toLong(), packageName)
   }
 
+  fun patchUrl(apkUrl: String, url: String): String {
+    requireUpdate(
+      url == apkUrl.removeSuffix(".apk") + ".jkd",
+      "E_UPDATE_URL", "Only the matching official release patch is allowed",
+    )
+    return url
+  }
+
+  fun validHash(value: String) = hash.matches(value)
+
   fun validatePackage(
     spec: AppUpdateSpec,
     actualPackage: String,

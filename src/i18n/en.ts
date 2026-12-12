@@ -2,6 +2,8 @@ import type { MessageKey } from "./zhHans";
 
 export const en = {
   "update.packageSize": "{size} MiB",
+  "update.error.delta": "The incremental update failed. Download the full package to continue.",
+  "update.downloadFull": "Download full package",
   "update.check": "Check for updates",
   "update.currentVersion": "Current version",
   "update.title": "App updates",

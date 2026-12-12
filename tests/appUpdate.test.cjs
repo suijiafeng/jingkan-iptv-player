@@ -47,7 +47,7 @@ const manifest = () => ({
   },
 });
 
-function fixture(overrides = {}) {
+function fixture(overrides = {}, manifestSource = manifest) {
   const calls = [];
   let info = { ...installed };
   const native = {
@@ -78,7 +78,7 @@ function fixture(overrides = {}) {
   const controller = new AppUpdateController({
     target: "phone",
     native,
-    fetchManifest: async () => manifest(),
+    fetchManifest: async () => manifestSource(),
   });
   return {
     controller,
@@ -312,4 +312,119 @@ test("取消下载失败后重试仍清理旧任务；安装前校验失败回�
   assert.equal(controller.getSnapshot().phase, "error");
   assert.equal(controller.getSnapshot().retry, "download");
   assert.equal(cancelAttempts, 3);
+});
+
+function deltaManifest() {
+  const value = manifest();
+  value.targets.phone.delta = {
+    baseVersionCode: 7,
+    baseSha256: "b".repeat(64),
+    sha256: "c".repeat(64),
+    sizeBytes: 512,
+    url: value.targets.phone.apkUrl.replace(/\.apk$/, ".jkd"),
+  };
+  return value;
+}
+
+test("invalid optional patches leave the full APK available", () => {
+  for (const invalid of [
+    { baseVersionCode: 8 },
+    { baseSha256: "invalid" },
+    { sizeBytes: 4090 },
+    { url: "https://example.com/phone.jkd" },
+  ]) {
+    const value = deltaManifest();
+    Object.assign(value.targets.phone.delta, invalid);
+    assert.equal(parseAppRelease(value, "phone").delta, undefined);
+    assert.equal(parseAppRelease(value, "phone").sizeBytes, 4096);
+  }
+});
+
+test("matching version downloads a patch and a failed patch waits for explicit full APK retry", async () => {
+  let options;
+  const { controller, calls } = fixture(
+    {
+      getInstalledInfo: async () => ({ ...installed, supportsDelta: true }),
+      async startDownload(next) {
+        options = next;
+        return options.patchUrl ? "patch" : "full";
+      },
+      async getDownload() {
+        const size = options.patchSizeBytes ?? options.sizeBytes;
+        return { status: "complete", downloadedBytes: size, totalBytes: size };
+      },
+      async verifyDownload(id) {
+        if (id === "patch") throw new Error("invalid patch");
+      },
+    },
+    deltaManifest,
+  );
+  await controller.check();
+  assert.equal(controller.getSnapshot().totalBytes, 512);
+  await controller.download();
+  assert.ok(options.patchUrl.endsWith(".jkd"));
+  assert.equal(controller.getSnapshot().totalBytes, 4096);
+  assert.equal(controller.getSnapshot().error, "delta");
+  assert.deepEqual(calls, [["cancel", "patch"]]);
+
+  await controller.download();
+  assert.equal(options.patchUrl, undefined);
+  assert.equal(controller.getSnapshot().phase, "ready");
+  assert.equal(controller.getSnapshot().totalBytes, 4096);
+});
+
+test("transient patch download failure keeps patch retryable without flashing full APK size", async () => {
+  let failTransfer = true;
+  const observedTotals = [];
+  let lastOptions;
+  const { controller } = fixture(
+    {
+      getInstalledInfo: async () => ({ ...installed, supportsDelta: true }),
+      async startDownload(next) {
+        lastOptions = next;
+        return "patch";
+      },
+      async getDownload() {
+        if (failTransfer)
+          return { status: "failed", downloadedBytes: 0, totalBytes: 512 };
+        return { status: "complete", downloadedBytes: 512, totalBytes: 512 };
+      },
+    },
+    deltaManifest,
+  );
+  controller.subscribe(() => {
+    const snap = controller.getSnapshot();
+    if (snap.phase === "downloading") observedTotals.push(snap.totalBytes);
+  });
+  await controller.check();
+  await controller.download();
+  assert.equal(controller.getSnapshot().phase, "error");
+  assert.equal(controller.getSnapshot().error, "download");
+  assert.equal(controller.getSnapshot().totalBytes, 512);
+  assert.ok(observedTotals.every((size) => size === 512));
+
+  failTransfer = false;
+  await controller.download();
+  assert.ok(lastOptions.patchUrl.endsWith(".jkd"));
+  assert.equal(controller.getSnapshot().phase, "ready");
+  assert.equal(controller.getSnapshot().totalBytes, 512);
+});
+
+test("skipped versions and older clients download only the full APK", async () => {
+  for (const info of [
+    installed,
+    { ...installed, supportsDelta: true, versionCode: 6 },
+  ]) {
+    const { controller, calls } = fixture(
+      { getInstalledInfo: async () => info },
+      deltaManifest,
+    );
+    await controller.check();
+    await controller.download();
+    assert.equal(
+      calls.find(([kind]) => kind === "download")[1].patchUrl,
+      undefined,
+    );
+    assert.equal(controller.getSnapshot().phase, "ready");
+  }
 });
