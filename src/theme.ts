@@ -14,10 +14,11 @@ export const darkColors = {
   /** 行旁未选中的星标或图标：使用次要色的 60% 不透明度。 */
   mutedFaint: "#A6B6BD99",
   accent: "#8CE7D4",
+  accentBorder: "#8CE7D480",
   /** 选中筛选标签的底色：强调色的 16% 不透明度。 */
   accentSoft: "#8CE7D429",
   ink: "#092B26",
-  line: "#293B43",
+  line: "#22323A",
   warn: "#F3C58B",
   bad: "#FFB4AC",
 };
@@ -31,9 +32,10 @@ const lightColors: typeof darkColors = {
   muted: "#4C6265",
   mutedFaint: "#4C6265B3",
   accent: "#00695C",
+  accentBorder: "#00695C80",
   accentSoft: "#00695C17",
   ink: "#FFFFFF",
-  line: "#CEDAD9",
+  line: "#DEE6E5",
   warn: "#855015",
   bad: "#A42624",
 };

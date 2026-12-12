@@ -269,7 +269,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
   return (
     <div className="isolate min-h-screen flex flex-col bg-[#F6F7F9] dark:bg-[#0B0E14] text-slate-900 dark:text-slate-100">
       {/* Quiet Slim Top Bar */}
-      <header className="sticky top-0 z-30 h-[52px] sm:h-14 bg-white/85 dark:bg-[#0B0E14]/88 backdrop-blur-md border-b border-slate-200/80 dark:border-white/[0.06]">
+      <header className="sticky top-0 z-30 h-[52px] sm:h-14 bg-white/85 dark:bg-[#0B0E14]/88 backdrop-blur-md border-b border-ui-line/80 dark:border-white/[0.06]">
         <div className="max-w-[1600px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6 md:grid md:grid-cols-[1fr_auto_1fr]">
           <button
             type="button"
@@ -290,7 +290,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
                   aria-current={isCurrent ? 'page' : undefined}
                   className={`py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 ${
                     isCurrent
-                      ? 'text-slate-900 dark:text-slate-100 border-[#2E7D6B] dark:border-[#4DB6A0]'
+                      ? 'text-slate-900 dark:text-slate-100 border-[#2E7D6B]/55 dark:border-[#4DB6A0]/55'
                       : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -456,7 +456,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
 
       {/* Mobile Bottom Tab Bar */}
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-[#0B0E14]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/10 grid grid-cols-4 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-[#0B0E14]/95 backdrop-blur-md border-t border-ui-line dark:border-white/7 grid grid-cols-4 items-center"
         aria-label="Mobile Navigation"
       >
         {navigationItems.map((item) => {

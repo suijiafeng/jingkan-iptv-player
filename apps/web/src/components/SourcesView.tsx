@@ -58,13 +58,13 @@ export function SourcesView({
       </div>
 
       {sources.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/8 p-5">
+        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 p-5">
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {t(locale, '暂无节目来源')}
           </p>
         </div>
       ) : (
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/8 divide-y divide-slate-100 dark:divide-white/8 overflow-hidden">
+        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 divide-y divide-slate-100 dark:divide-white/5 overflow-hidden">
           {sources.map((src) => {
             const isProbing = probingSourceId === src.id;
             const isConfirmingDelete = confirmDeleteId === src.id;

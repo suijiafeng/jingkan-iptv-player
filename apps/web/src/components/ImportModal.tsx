@@ -260,9 +260,9 @@ export function ImportModal({
       onDismiss={onClose}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm sm:p-4"
     >
-      <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-white/8">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-ui-line dark:border-white/6">
           <h2
             id="import-modal-title"
             className="text-base font-semibold text-slate-900 dark:text-slate-100"
@@ -352,7 +352,7 @@ export function ImportModal({
                   value={sourceName}
                   onChange={(e) => setSourceName(e.target.value)}
                   placeholder={t(locale, '例如：家庭高清源')}
-                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
                 />
               </div>
 
@@ -374,7 +374,7 @@ export function ImportModal({
                       setErrorMsg(null);
                     }}
                     placeholder="https://example.com/playlist.m3u"
-                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-slate-200 dark:border-white/10 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
                   />
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {t(
@@ -404,7 +404,7 @@ export function ImportModal({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full min-h-[120px] px-4 py-6 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0C1018] hover:border-[#2E7D6B] dark:hover:border-[#4DB6A0] transition-colors flex flex-col items-center justify-center gap-2 text-center"
+                    className="w-full min-h-[120px] px-4 py-6 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0C1018] hover:border-[#2E7D6B]/55 dark:hover:border-[#4DB6A0]/55 transition-colors flex flex-col items-center justify-center gap-2 text-center"
                   >
                     <Upload className="w-6 h-6 text-slate-400 dark:text-slate-500" aria-hidden="true" />
                     <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
@@ -465,7 +465,7 @@ export function ImportModal({
                       setErrorMsg(null);
                     }}
                     placeholder={`#EXTM3U\n#EXTINF:-1 tvg-id="Demo.cn" tvg-quality="1080p" group-title="综合",示例频道\nhttps://example.com/live/demo-hd.m3u8`}
-                    className="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-slate-200 dark:border-white/10 text-xs font-mono leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                    className="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-xs font-mono leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
                   />
                 </div>
               )}
@@ -489,7 +489,7 @@ export function ImportModal({
               <div className="space-y-4">
                 {/* Summary metrics row */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/8 px-3.5 py-3">
+                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-ui-line dark:border-white/6 px-3.5 py-3">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
                       {t(locale, '合并后频道')}
                     </div>
@@ -497,7 +497,7 @@ export function ImportModal({
                       {formatNumber(locale, preview.channels.length)}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/8 px-3.5 py-3">
+                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-ui-line dark:border-white/6 px-3.5 py-3">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
                       {t(locale, '线路总数')}
                     </div>
@@ -505,7 +505,7 @@ export function ImportModal({
                       {formatNumber(locale, preview.totalRoutes)}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/8 px-3.5 py-3">
+                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-ui-line dark:border-white/6 px-3.5 py-3">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
                       {t(locale, '分组数')}
                     </div>
@@ -513,7 +513,7 @@ export function ImportModal({
                       {formatNumber(locale, preview.groups.length)}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/8 px-3.5 py-3">
+                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-ui-line dark:border-white/6 px-3.5 py-3">
                     <div className="text-xs text-slate-500 dark:text-slate-400">
                       {t(locale, '格式')} / {t(locale, '编码')}
                     </div>
@@ -545,7 +545,7 @@ export function ImportModal({
                   onChange={(e) => setPreviewSearch(e.target.value)}
                   placeholder={t(locale, '搜索频道名称或分组…')}
                   aria-label={t(locale, '搜索频道名称或分组…')}
-                  className="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                  className="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
                 />
 
                 {filteredPreviewChannels.length > 120 && (
@@ -554,7 +554,7 @@ export function ImportModal({
                   </p>
                 )}
                 {/* Preview channel list */}
-                <div className="rounded-xl border border-slate-200 dark:border-white/8 divide-y divide-slate-100 dark:divide-white/6 max-h-[260px] overflow-y-auto">
+                <div className="rounded-xl border border-ui-line dark:border-white/6 divide-y divide-slate-100 dark:divide-white/4 max-h-[260px] overflow-y-auto">
                   {filteredPreviewChannels.slice(0, 120).map((ch, idx) => (
                     <div
                       key={`${ch.identityKey}-${idx}`}
@@ -592,7 +592,7 @@ export function ImportModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 px-6 py-4 border-t border-slate-200 dark:border-white/8 bg-slate-50/70 dark:bg-white/[0.02]">
+        <div className="flex items-center justify-between gap-3 px-6 py-4 border-t border-ui-line dark:border-white/6 bg-slate-50/70 dark:bg-white/[0.02]">
           {step === 'input' ? (
             <>
               <button

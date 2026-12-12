@@ -236,7 +236,7 @@ const useFormStyles = createThemedStyles(({ colors }) => ({
   selectedMethod: {
     flex: 1,
     borderWidth: 1,
-    borderColor: colors.accent,
+    borderColor: colors.accentBorder,
     backgroundColor: colors.accentSoft,
   },
   fileBox: {

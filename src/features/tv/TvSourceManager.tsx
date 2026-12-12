@@ -1562,7 +1562,7 @@ const useStyles = createTvStyles(
       paddingHorizontal: 10,
       paddingVertical: 5,
       borderWidth: 1,
-      borderColor: tvColors.accent,
+      borderColor: tvColors.focusOutline,
       color: tvColors.text,
     },
   }),

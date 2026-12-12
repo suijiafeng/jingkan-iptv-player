@@ -57,7 +57,7 @@ const useChipStyles = createThemedStyles(({ colors }) => ({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  toggleOn: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+  toggleOn: { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
   glyph: { gap: 3, alignItems: "center" },
   bar: { height: 2, borderRadius: 1, backgroundColor: colors.accent },
   activeDot: {

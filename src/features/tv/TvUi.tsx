@@ -408,7 +408,7 @@ const useStyles = createTvStyles(
     },
     primaryAction: {
       backgroundColor: tvColors.selected,
-      borderColor: tvColors.accent,
+      borderColor: tvColors.focusOutline,
     },
     // A compact action sizes to its label. A flex basis of 0 makes the label
     // collapse inside the intrinsic-width button on Android TV.
@@ -430,7 +430,7 @@ const useStyles = createTvStyles(
       backgroundColor: tvColors.accent,
     },
     disabled: { opacity: 0.6 },
-    focused: { ...tvFocusSurface, borderColor: tvColors.focus },
+    focused: { ...tvFocusSurface, borderColor: tvColors.focusOutline },
     pressed: { opacity: controls.pressedOpacity },
     dangerButton: {
       backgroundColor: tvColors.dangerSurface,

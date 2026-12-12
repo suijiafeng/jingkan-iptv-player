@@ -535,7 +535,7 @@ export function VideoPlayer({
     ? 'fixed inset-0 z-50 w-screen h-screen bg-black rounded-none border-0'
     : isMiniMode
       ? 'fixed bottom-20 lg:bottom-5 right-4 z-40 w-72 sm:w-80 rounded-2xl bg-[#0A0D13] border border-white/15 shadow-2xl'
-      : 'relative w-full bg-black rounded-none border-b border-slate-200 dark:border-white/10 shadow-md shadow-black/25 lg:shadow-none lg:rounded-2xl lg:border';
+      : 'relative w-full bg-black rounded-none border-b border-ui-line dark:border-white/7 shadow-md shadow-black/25 lg:shadow-none lg:rounded-2xl lg:border';
 
   const stageClipRoundedClass = isMiniMode
     ? 'rounded-2xl'

@@ -27,8 +27,8 @@ export function NetworkAuthModal({
       dismissOnBackdrop={false}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
     >
-      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-white/8">
+      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-ui-line dark:border-white/6">
           <div className="flex items-center gap-2.5">
             <Globe className="w-5 h-5 text-[#2E7D6B] dark:text-[#4DB6A0]" aria-hidden="true" />
             <h2
@@ -67,7 +67,7 @@ export function NetworkAuthModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-200 dark:border-white/8">
+        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-ui-line dark:border-white/6">
           <button
             type="button"
             onClick={onCancel}

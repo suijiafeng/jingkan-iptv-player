@@ -53,7 +53,7 @@ function ChannelLogoAvatar({
   if (failed) return null;
 
   return (
-    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/8 flex items-center justify-center overflow-hidden shrink-0">
+    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/[0.05] border border-ui-line/80 dark:border-white/6 flex items-center justify-center overflow-hidden shrink-0">
       <img
         src={logo}
         alt={name}
@@ -267,7 +267,7 @@ export function ChannelListView({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(locale, '搜索频道名称或分组…')}
                 aria-label={t(locale, '搜索频道名称或分组…')}
-                className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/80 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/60"
+                className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/80 dark:bg-white/[0.03] border border-ui-line/80 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
               />
             </div>
 
@@ -279,7 +279,7 @@ export function ChannelListView({
                 className={`h-10 px-3 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition-colors shrink-0 ${
                   isFilterPanelOpen || activeFacetCount > 0
                     ? 'bg-[#2E7D6B]/12 border-[#2E7D6B]/30 text-[#2E7D6B] dark:text-[#4DB6A0]'
-                    : 'bg-white/80 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    : 'bg-white/80 dark:bg-white/[0.03] border-ui-line/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
@@ -295,7 +295,7 @@ export function ChannelListView({
 
           {/* On-Demand Filter Panel (hidden by default to minimize visual noise) */}
           {hasFilterFacets && isFilterPanelOpen && (
-            <div className="p-3 rounded-xl bg-white/70 dark:bg-white/[0.025] border border-slate-200/80 dark:border-white/[0.07] space-y-2.5">
+            <div className="p-3 rounded-xl bg-white/70 dark:bg-white/[0.025] border border-ui-line/80 dark:border-white/[0.07] space-y-2.5">
               {(facets.sources.length > 1 ||
                 facets.countries.length > 0 ||
                 facets.languages.length > 0) && (
@@ -305,7 +305,7 @@ export function ChannelListView({
                       value={sourceFilter}
                       onChange={(e) => setSourceFilter(e.target.value)}
                       aria-label={t(locale, '全部来源')}
-                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/10 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
                     >
                       <option value="all">{t(locale, '全部来源')}</option>
                       {facets.sources.map((src) => (
@@ -321,7 +321,7 @@ export function ChannelListView({
                       value={countryFilter}
                       onChange={(e) => setCountryFilter(e.target.value)}
                       aria-label={t(locale, '全部地区')}
-                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/10 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
                     >
                       <option value="all">{t(locale, '全部地区')}</option>
                       {facets.countries.map((cc) => (
@@ -337,7 +337,7 @@ export function ChannelListView({
                       value={languageFilter}
                       onChange={(e) => setLanguageFilter(e.target.value)}
                       aria-label={t(locale, '全部语言')}
-                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/10 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
+                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
                     >
                       <option value="all">{t(locale, '全部语言')}</option>
                       {facets.languages.map((lang) => (
@@ -399,7 +399,7 @@ export function ChannelListView({
 
       {/* Channel List or Empty State */}
       {filteredChannels.length === 0 ? (
-        <div className="rounded-xl bg-white/70 dark:bg-white/[0.02] border border-slate-200/80 dark:border-white/[0.06] px-6 py-10 text-center space-y-2">
+        <div className="rounded-xl bg-white/70 dark:bg-white/[0.02] border border-ui-line/80 dark:border-white/[0.06] px-6 py-10 text-center space-y-2">
           <div className="mx-auto w-9 h-9 rounded-lg bg-slate-100 dark:bg-white/[0.04] flex items-center justify-center text-slate-400">
             {mode === 'favorites' ? (
               <Star className="w-4 h-4" aria-hidden="true" />
@@ -444,7 +444,7 @@ export function ChannelListView({
           onBlurCapture={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setFocusedId(null);
           }}
-          className="relative rounded-xl bg-white/70 dark:bg-white/[0.02] border border-slate-200/80 dark:border-white/[0.06] overflow-hidden"
+          className="relative rounded-xl bg-white/70 dark:bg-white/[0.02] border border-ui-line/80 dark:border-white/[0.06] overflow-hidden"
           style={virtual ? { height: filteredChannels.length * CHANNEL_ROW_HEIGHT + 2 } : undefined}
           data-testid="channel-list"
         >
@@ -482,7 +482,7 @@ export function ChannelListView({
                 } : undefined}
                 className={`group flex items-center justify-between gap-2 px-3 transition-colors ${
                   index < filteredChannels.length - 1
-                    ? 'border-b border-slate-200/60 dark:border-white/[0.05]'
+                    ? 'border-b border-ui-line/60 dark:border-white/[0.05]'
                     : ''
                 } ${
                   isPlayingThis

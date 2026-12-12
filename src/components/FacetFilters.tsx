@@ -267,7 +267,7 @@ const useStyles = createThemedStyles(({ colors }) => ({
     borderColor: colors.line,
   },
   selectedTrigger: {
-    borderColor: colors.accent,
+    borderColor: colors.accentBorder,
     backgroundColor: colors.accentSoft,
   },
   triggerText: { flex: 1, minWidth: 0 },

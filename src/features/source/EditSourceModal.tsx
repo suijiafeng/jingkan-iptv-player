@@ -843,7 +843,7 @@ const useEditStyles = createThemedStyles(({ colors }) => ({
   },
   categoryChipActive: {
     backgroundColor: colors.accentSoft,
-    borderColor: colors.accent,
+    borderColor: colors.accentBorder,
   },
   categoryChipDimmed: { opacity: 0.65 },
   categoryChipDisabled: { opacity: 0.45 },
@@ -865,7 +865,7 @@ const useEditStyles = createThemedStyles(({ colors }) => ({
   },
   chipCheckboxSelected: {
     backgroundColor: colors.accent,
-    borderColor: colors.accent,
+    borderColor: colors.accentBorder,
   },
   chipCheckmark: {
     fontSize: 12,
@@ -913,7 +913,7 @@ const useEditStyles = createThemedStyles(({ colors }) => ({
   },
   checkboxSelected: {
     backgroundColor: colors.accent,
-    borderColor: colors.accent,
+    borderColor: colors.accentBorder,
   },
   checkboxDisabled: { opacity: 0.5 },
   checkmark: {

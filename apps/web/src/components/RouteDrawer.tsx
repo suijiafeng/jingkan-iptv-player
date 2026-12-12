@@ -31,12 +31,12 @@ export function RouteDrawer({
       onDismiss={onClose}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4"
     >
-      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden max-h-[82vh] flex flex-col">
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 shadow-2xl overflow-hidden max-h-[82vh] flex flex-col">
         <div className="sm:hidden flex justify-center pt-2.5 pb-1">
           <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-white/20" />
         </div>
 
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-white/8">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-ui-line dark:border-white/6">
           <div className="min-w-0">
             <h2
               id="route-drawer-title"
@@ -58,7 +58,7 @@ export function RouteDrawer({
           </button>
         </div>
 
-        <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-white/6">
+        <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-white/4">
           {channel.routes.map((route, idx) => {
             const isSelected = idx === activeRouteIndex;
             const sourceName = sourcesById.get(route.sourceId)?.name;

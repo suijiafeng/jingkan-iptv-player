@@ -30,7 +30,7 @@ export function PlayerChannelBar({
   return (
     <div
       data-testid="player-channel-bar"
-      className="px-3.5 sm:px-6 lg:px-0.5 py-2.5 lg:py-3 bg-[#F6F7F9]/95 dark:bg-[#0B0E14]/95 lg:bg-transparent lg:dark:bg-transparent border-b border-slate-200/80 dark:border-white/[0.06] lg:border-b-0 flex items-center justify-between gap-2.5"
+      className="px-3.5 sm:px-6 lg:px-0.5 py-2.5 lg:py-3 bg-[#F6F7F9]/95 dark:bg-[#0B0E14]/95 lg:bg-transparent lg:dark:bg-transparent border-b border-ui-line/80 dark:border-white/[0.06] lg:border-b-0 flex items-center justify-between gap-2.5"
     >
       {/* Channel Title + Subtle Metadata */}
       <div className="min-w-0 flex-1">
@@ -53,7 +53,7 @@ export function PlayerChannelBar({
         <button
           type="button"
           onClick={onOpenRouteDrawer}
-          className="min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-white/[0.05] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/[0.08] flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          className="min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-white/[0.05] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-ui-line/80 dark:border-white/[0.08] flex items-center gap-1.5 transition-colors whitespace-nowrap"
         >
           <Radio className="w-3.5 h-3.5 text-[#2E7D6B] dark:text-[#4DB6A0]" aria-hidden="true" />
           <span>{t(locale, '线路')}</span>
@@ -70,7 +70,7 @@ export function PlayerChannelBar({
           className={`min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition-colors whitespace-nowrap ${
             isFavorite
               ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/25'
-              : 'text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-white/[0.05] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border-slate-200/80 dark:border-white/[0.08]'
+              : 'text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-white/[0.05] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border-ui-line/80 dark:border-white/[0.08]'
           }`}
         >
           <Star
@@ -90,7 +90,7 @@ export function PlayerChannelBar({
           className={`hidden lg:flex min-h-[36px] px-3 rounded-lg text-xs font-medium border items-center gap-1.5 transition-colors whitespace-nowrap ${
             isChannelSidebarOpen
               ? 'text-[#2E7D6B] dark:text-[#4DB6A0] bg-[#2E7D6B]/10 border-[#2E7D6B]/25'
-              : 'text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-white/[0.05] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border-slate-200/80 dark:border-white/[0.08]'
+              : 'text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-white/[0.05] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border-ui-line/80 dark:border-white/[0.08]'
           }`}
         >
           <ListVideo className="w-3.5 h-3.5" aria-hidden="true" />

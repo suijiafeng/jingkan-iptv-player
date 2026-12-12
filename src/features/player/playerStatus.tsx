@@ -292,7 +292,7 @@ const statusStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  checked: { backgroundColor: colors.accent, borderColor: colors.accent },
+  checked: { backgroundColor: colors.accent, borderColor: colors.accentBorder },
   // 勾选标记：小方框的两条边，旋转 45°。
   checkMark: {
     width: 5,

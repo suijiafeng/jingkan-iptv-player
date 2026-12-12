@@ -43,7 +43,7 @@ function ToggleSwitch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E7D6B] ${
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E7D6B]/55 ${
         checked ? 'bg-[#2E7D6B]' : 'bg-slate-300 dark:bg-white/15'
       }`}
     >
@@ -108,7 +108,7 @@ export function SettingsView({
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
           {t(locale, '通用与界面')}
         </h2>
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/8 divide-y divide-slate-100 dark:divide-white/8">
+        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 divide-y divide-slate-100 dark:divide-white/5">
           <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1 max-w-md">
               <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -194,7 +194,7 @@ export function SettingsView({
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
           {t(locale, '联网与隐私授权')}
         </h2>
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/8 divide-y divide-slate-100 dark:divide-white/8">
+        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 divide-y divide-slate-100 dark:divide-white/5">
           {!IS_STATIC_PREVIEW && (
             <div className="p-5 flex items-center justify-between gap-4">
               <div className="space-y-0.5">
@@ -284,7 +284,7 @@ export function SettingsView({
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
           {t(locale, '播放偏好')}
         </h2>
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/8 divide-y divide-slate-100 dark:divide-white/8">
+        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 divide-y divide-slate-100 dark:divide-white/5">
           <div className="p-5 flex items-center justify-between gap-4">
             <div className="space-y-0.5">
               <label
@@ -366,7 +366,7 @@ export function SettingsView({
                   failoverTimeoutSec: Number(e.target.value),
                 })
               }
-              className="h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#0C1018] border border-slate-200 dark:border-white/10 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+              className="h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
             >
               {[5, 8, 12, 15, 20].map((sec) => (
                 <option key={sec} value={sec}>
@@ -383,7 +383,7 @@ export function SettingsView({
         <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
           {t(locale, '本地备份与数据')}
         </h2>
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/8 p-5 space-y-4">
+        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 p-5 space-y-4">
           <div className="space-y-1.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             <p>
               {t(
