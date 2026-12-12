@@ -439,6 +439,10 @@ export default function App() {
                 onManageSources={openSources}
                 onRevoke={() => void controls.revoke()}
                 onAllowRemote={() => void settings.guardRemote()}
+                backgroundPlayback={settings.backgroundPlayback}
+                onBackgroundPlaybackChange={(value) =>
+                  settings.saveToggle("backgroundPlayback", value)
+                }
                 miniPlayer={settings.miniPlayer}
                 onMiniPlayerChange={(value) =>
                   settings.saveToggle("miniPlayer", value)

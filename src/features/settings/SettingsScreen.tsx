@@ -51,6 +51,8 @@ interface Props {
   onManageSources: () => void;
   onRevoke: () => void;
   onAllowRemote: () => void;
+  backgroundPlayback: boolean;
+  onBackgroundPlaybackChange: (value: boolean) => void;
   miniPlayer: boolean;
   onMiniPlayerChange: (value: boolean) => void;
   onClearAll: () => Promise<void>;
@@ -193,6 +195,18 @@ export function SettingsScreen(props: Props) {
             }
           />
         )}
+        <SettingRow
+          title={t("about.backgroundPlayback")}
+          icon={<SettingIcon name="background" />}
+          trailing={
+            <MobileSwitch
+              accessibilityLabel={t("about.backgroundPlayback")}
+              accessibilityHint={t("settings.network.backgroundHint")}
+              value={props.backgroundPlayback}
+              onValueChange={props.onBackgroundPlaybackChange}
+            />
+          }
+        />
         <SettingRow
           title={t("settings.network.miniPlayer")}
           icon={<SettingIcon name="floating" />}
