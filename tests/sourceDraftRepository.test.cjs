@@ -5,6 +5,8 @@ require("./register.cjs");
 const { Repository } = require("../src/data/channelRepository.ts");
 const { SCHEMA_VERSION } = require("../src/data/schema.ts");
 const { parseM3U } = require("../src/domain/m3u.ts");
+const { sourceDraftChannels } = require("../src/features/source/sourceChannelSelection.ts");
+const { checkSourceDraft } = require("../src/features/source/sourceDraftCheck.ts");
 
 const firstUrl = "https://example.com/a.m3u8";
 const secondUrl = "https://example.com/a-hd.m3u8";
@@ -185,6 +187,35 @@ test("selection, name and definite URL observations save atomically while untest
     "definite",
   );
   assert.deepEqual((await repository.getChannel(rows[1].id)).languages, ["zh"]);
+});
+
+test("stopping a check still saves every replacement route when old routes merge into one channel", async (context) => {
+  const { repository, source } = await fixture(context);
+  const preview = await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-country="CN",Alpha
+https://example.com/new-sd
+#EXTINF:-1 tvg-country="CN",Alpha
+https://example.com/new-hd`);
+  const controller = new AbortController();
+  const partial = await checkSourceDraft(sourceDraftChannels(source.id, preview.channels), {
+    signal: controller.signal,
+    concurrency: 1,
+    now: () => 990,
+    check: async () => true,
+    onObservation: () => controller.abort(),
+  });
+  assert.equal(partial.stopped, true);
+  assert.equal(partial.results.length, 1);
+
+  await repository.refreshSource(source.id, source.revision, preview, {
+    checkResults: partial.results,
+  });
+  const snapshot = await repository.getSourceDraftSnapshot(source.id);
+  assert.equal(snapshot.source.channelCount, 1);
+  assert.deepEqual(
+    snapshot.channels.map(({ streamUrl, checkStatus }) => [streamUrl, checkStatus]),
+    [["https://example.com/new-sd", "ok"], ["https://example.com/new-hd", null]],
+  );
 });
 
 test("file replacement commits content, raw identity, visibility and new URL results together", async (context) => {

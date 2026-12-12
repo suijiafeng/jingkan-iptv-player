@@ -584,7 +584,7 @@ export function useSourceEdit({
                 (failure.code === "duplicate_source_url" ||
                   failure.code === "empty_import")
               ? failure.message
-              : t("保存未完成，请重试"),
+              : t("节目单保存失败。修改仍在本页，可再次点「保存」。"),
         );
     } finally {
       saving.current = false;
@@ -629,15 +629,15 @@ export function useSourceEdit({
       try {
         const ask = deps.confirmSaveWhileChecking ?? confirm;
         const accepted = await ask(
-          t("检测还在进行，是否保存？"),
-          t("保存会停止本次检测，并保留已完成的检测结果。"),
-          t("保存并停止检测"),
+          t("停止检测并保存节目单？"),
+          t("所有频道都会保留，已完成的检测结果会一并保存。"),
+          t("停止并保存"),
           t("继续检测"),
         );
         if (!accepted || !alive.current) return;
         stopTask();
       } catch {
-        if (alive.current) setError(t("保存未完成，请重试"));
+        if (alive.current) setError(t("节目单保存失败。修改仍在本页，可再次点「保存」。"));
         return;
       } finally {
         confirming.current = false;

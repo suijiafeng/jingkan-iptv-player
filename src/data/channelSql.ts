@@ -377,7 +377,7 @@ export async function upsertChannels(
           retiredByStation.delete(groupKey);
           for (const old of retired) {
             existingGroups.push({
-              id: rowId,
+              id: old.id,
               oldKey: old.groupKey,
               newKey: groupKey,
             });

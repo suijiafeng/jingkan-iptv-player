@@ -531,10 +531,10 @@ export const en = {
   检测进度和结果会显示在频道管理: "See progress and results in Manage channels",
   停止检测: "Stop check",
   继续检测: "Keep checking",
-  保存并停止检测: "Save and stop checking",
-  "检测还在进行，是否保存？": "Save while the check is running?",
-  "保存会停止本次检测，并保留已完成的检测结果。":
-    "Saving stops the check and keeps the results collected so far.",
+  停止并保存: "Stop and save",
+  "停止检测并保存节目单？": "Stop checking and save the playlist?",
+  "所有频道都会保留，已完成的检测结果会一并保存。":
+    "All channels in this playlist will be kept, along with the results of completed checks.",
   "正在更新直播源…": "Refreshing source…",
   "直播源未能更新，请重试": "Could not refresh the source. Please try again.",
   频道检测已完成: "Availability check complete",
@@ -659,7 +659,8 @@ export const en = {
     "New channels are shown by default after replacing the playlist.",
   "尚未保存的修改和频道选择会被丢弃，正在读取的任务会停止。":
     "Unsaved edits and channel selections will be discarded, and any ongoing loading will stop.",
-  "保存未完成，请重试": "Could not save. Please try again.",
+  "节目单保存失败。修改仍在本页，可再次点「保存」。":
+    "Couldn’t save the playlist. Your edits are still here. Tap Save to try again.",
   未标注: "Unspecified",
   未分组: "Ungrouped",
   动画: "Animation",

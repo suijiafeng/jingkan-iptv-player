@@ -25,7 +25,7 @@ import {
   type ListRenderItemInfo,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { confirm } from "../common/confirm";
+import { ConsentDialog, type ConsentRequest } from "../common/ConsentDialog";
 import { ScreenModal } from "../common/ScreenModal";
 import { BackBar, Button, ErrorNotice } from "../../components/ui";
 import { channelRowHeight } from "../../components/ChannelRow";
@@ -103,7 +103,7 @@ function EditSourceScreen(
     requestCloseRef: MutableRefObject<() => void>;
   },
 ) {
-  const { styles, colors, mode } = useTheme();
+  const { styles, colors } = useTheme();
   const editStyles = useEditStyles();
   const {
     source,
@@ -113,12 +113,30 @@ function EditSourceScreen(
     dismissOperationError,
     requestCloseRef,
   } = props;
+  const [savePrompt, setSavePrompt] = useState<{
+    request: ConsentRequest;
+    resolve: (save: boolean) => void;
+  } | null>(null);
+  useEffect(() => () => savePrompt?.resolve(false), [savePrompt]);
   const sourceEdit = useSourceEdit({
     ...props,
     deps: {
       ...props.deps,
       confirmSaveWhileChecking: (title, message, action, cancel) =>
-        confirm(title, message, action, cancel, mode),
+        new Promise<boolean>((resolve) => {
+          setSavePrompt({
+            request: {
+              title,
+              points: [message],
+              actions: [
+                { label: cancel, value: "continue" },
+                { label: action, value: "save" },
+              ],
+              dismissValue: "continue",
+            },
+            resolve,
+          });
+        }),
     },
   });
   const { fontScale } = useWindowDimensions();
@@ -303,7 +321,6 @@ function EditSourceScreen(
           onPress={handleOpenOptions}
         />
       </View>
-      <ErrorNotice message={displayError} onDismiss={dismissError} />
       {showMissingNameHint && (
         <Text style={styles.caption}>{t("请填写名称")}</Text>
       )}
@@ -390,6 +407,28 @@ function EditSourceScreen(
               ListEmptyComponent={emptyListElement}
             />
             <View style={editStyles.footer}>
+              {Boolean(displayError) && (
+                <View style={editStyles.errorBanner}>
+                  <Text
+                    accessibilityRole="alert"
+                    accessibilityLiveRegion="polite"
+                    style={editStyles.errorMessage}
+                  >
+                    {displayError}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t("关闭提示")}
+                    onPress={dismissError}
+                    style={({ pressed }) => [
+                      editStyles.dismissError,
+                      pressed && editStyles.pressed,
+                    ]}
+                  >
+                    <Text style={editStyles.dismissMark}>×</Text>
+                  </Pressable>
+                </View>
+              )}
               {Boolean(sourceEdit.statusMessage) && (
                 <Text style={styles.caption} accessibilityLiveRegion="polite">
                   {sourceEdit.statusMessage}
@@ -421,6 +460,16 @@ function EditSourceScreen(
           </>
         )}
       </KeyboardAvoidingView>
+      {savePrompt && (
+        <ConsentDialog
+          visible
+          request={savePrompt.request}
+          onAnswer={(value) => {
+            savePrompt.resolve(value === "save");
+            setSavePrompt(null);
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -869,5 +918,17 @@ const useEditStyles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.bg,
   },
   footerActions: { gap: 10 },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: 12,
+    borderLeftWidth: 3,
+    borderColor: colors.bad,
+    borderRadius: controls.radius,
+    backgroundColor: colors.surface,
+  },
+  errorMessage: { ...type.muted, flex: 1, paddingVertical: 8, color: colors.text },
+  dismissError: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
+  dismissMark: { ...type.heading, color: colors.muted },
   footerAction: { flexBasis: 126, flexGrow: 1 },
 }));

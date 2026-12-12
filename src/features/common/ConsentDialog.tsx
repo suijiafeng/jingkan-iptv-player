@@ -22,7 +22,7 @@ export interface ConsentRequest<Value extends string = string> {
   /** 两到四行简短文字，覆盖关键事项。 */
   points: readonly string[];
   /** 完整的知情许可说明；可以折叠，但绝不删减。 */
-  details: string;
+  details?: string;
   /** 从左到右排列，最后一项为主要操作。 */
   actions: readonly ConsentAction<Value>[];
   /** 按返回、系统关闭或其它关闭方式时使用的回答值。 */
@@ -66,23 +66,25 @@ export function ConsentDialog({
           <ScrollView contentContainerStyle={dialogStyles.body}>
             {request.points.map((point) => (
               <View key={t(point)} style={dialogStyles.point}>
-                <View style={dialogStyles.bullet} />
+                {request.points.length > 1 && <View style={dialogStyles.bullet} />}
                 <Text style={[styles.body, dialogStyles.pointText]}>
                   {t(point)}
                 </Text>
               </View>
             ))}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: detailsOpen }}
-              onPress={() => setDetailsOpen((open) => !open)}
-              style={dialogStyles.detailsToggle}
-            >
-              <Text style={dialogStyles.detailsToggleText}>
-                {detailsOpen ? t("收起说明") : t("完整说明 ›")}
-              </Text>
-            </Pressable>
-            {detailsOpen && (
+            {request.details && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: detailsOpen }}
+                onPress={() => setDetailsOpen((open) => !open)}
+                style={dialogStyles.detailsToggle}
+              >
+                <Text style={dialogStyles.detailsToggleText}>
+                  {detailsOpen ? t("收起说明") : t("完整说明 ›")}
+                </Text>
+              </Pressable>
+            )}
+            {request.details && detailsOpen && (
               <Text style={[styles.muted, dialogStyles.details]}>
                 {t(request.details)}
               </Text>
