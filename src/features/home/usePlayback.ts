@@ -183,7 +183,7 @@ export function usePlayback({
     { includeSources = true } = {},
   ) => {
     if (currentPlaying.current) updatePlaying(patch(currentPlaying.current));
-    if (includeSources) setPlayingSources((items) => items.map(patch));
+    if (includeSources) setPlayingSources((items) => rankedRoutes(items.map(patch)));
     setPlayQueue((items) => items.map(patch));
   };
 

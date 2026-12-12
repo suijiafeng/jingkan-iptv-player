@@ -109,7 +109,7 @@ test("手机和电视优先加载已验证的线路，且不受清除观看记�
   );
 });
 
-test("检测后按最快线路起播和切线，过期后回到已验证线路", async (context) => {
+test("优先起播最近成功的线路，其余按测速排序，失败后降级", async (context) => {
   let now = Date.now();
   context.mock.method(Date, "now", () => now);
   const { repo, main } = await fixture(context, () => now);
@@ -139,16 +139,19 @@ test("检测后按最快线路起播和切线，过期后回到已验证线路",
   );
   assert.deepEqual(
     (await read()).sources.map((row) => row.id),
-    [fast.id, medium.id, slow.id],
+    [slow.id, fast.id, medium.id],
   );
   assert.equal(
     advanceRound(null, fast, (await read()).sources, "network").next.id,
     medium.id,
   );
-  await repo.rememberPlayableStream(fast.id, fast.streamUrl, false);
+  now += 1000;
+  await repo.rememberPlayableStream(medium.id, medium.streamUrl);
   assert.equal((await read()).sources[0].id, medium.id);
-  now += STREAM_RESPONSE_TTL_MS;
+  await repo.rememberPlayableStream(medium.id, medium.streamUrl, false);
   assert.equal((await read()).sources[0].id, slow.id);
+  now += STREAM_RESPONSE_TTL_MS;
+  assert.equal((await read()).sources[0].id, medium.id);
 });
 
 test("批量读取多频道线路与逐台读取结果完全一致", async (context) => {

@@ -50,9 +50,9 @@ interface ControllerOptions {
   onVerified?: () => void;
   onAvailability?: (ok: boolean) => void;
 }
-export const INITIAL_PLAY_TIMEOUT_MS = 30_000;
+export const INITIAL_PLAY_TIMEOUT_MS = 45_000;
 export const FALLBACK_CONNECT_TIMEOUT_MS = 15_000;
-export const STALLED_PLAY_TIMEOUT_MS = 20_000;
+export const STALLED_PLAY_TIMEOUT_MS = 30_000;
 export const STABLE_PLAYBACK_MS = 60_000;
 /**
  * 已经播放过的直播再报告来源错误或到达末尾时，通常是落后于节目单窗口
@@ -435,7 +435,8 @@ export class PlaybackController {
   nativeStarted(id: number) {
     if (!this.isCurrentAttempt(id)) return;
     if (this.snapshot.phase === "playing") return;
-    this.clearTimer();
+    // 首帧之后可能直接冻结，未必会收到缓冲事件或第二次进度更新。
+    this.watchForStall(id);
     this.publish({ phase: "playing", attemptId: id });
     if (this.startedAttempt !== id) {
       this.startedAttempt = id;
@@ -460,7 +461,7 @@ export class PlaybackController {
     this.diagnostic("stream_verified", id);
     this.options.onVerified?.();
   }
-  /** 原生播放器报告缓冲，或曾经前进的播放时钟停止更新时，给当前线路恢复的时间。 */
+  /** 起播、进入缓冲或进度推进时，重新计算当前线路的卡顿超时。 */
   private watchForStall(id: number) {
     this.clearTimer();
     this.timeout = setTimeout(() => {

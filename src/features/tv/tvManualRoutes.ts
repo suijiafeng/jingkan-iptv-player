@@ -1,10 +1,9 @@
 import {
-  compareChannelSources,
   streamAddressKey,
   uniqueStreams,
 } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
-import { sourceGroupKey } from "../player/sourceFailover";
+import { orderedSources, sourceGroupKey } from "../player/sourceFailover";
 
 export type TvRouteChoice = Pick<Channel, "id" | "streamUrl">;
 
@@ -28,9 +27,7 @@ export function tvPlaybackRoutes(
   current: Channel,
   sources: readonly Channel[],
 ): Channel[] {
-  return [current, ...tvAlternateRoutes(current, sources)].sort(
-    compareChannelSources,
-  );
+  return orderedSources([current, ...tvAlternateRoutes(current, sources)]);
 }
 
 export function findManualTvRoute(

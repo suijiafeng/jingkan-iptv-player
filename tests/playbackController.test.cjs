@@ -99,14 +99,31 @@ test("播放后持续缓冲会超时，正常进度、用户暂停或换台会�
   controller.userPaused(second);
   context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS);
   assert.equal(controller.getSnapshot().phase, "paused");
-  const third = await begin();
+  await controller.requestPlay();
+  const third = controller.getSnapshot().attemptId;
   controller.nativeStatus(second, "loading");
   controller.nativeProgress(second, 4);
   context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS);
   assert.equal(controller.getSnapshot().attemptId, third);
+  controller.nativeStarted(third);
   controller.nativeProgress(third, 1);
   controller.nativeProgress(third, 2);
   context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS);
+  assert.equal(controller.getSnapshot().phase, "timeout");
+});
+
+test("首帧后进度始终为零且没有缓冲事件时，满 30 秒才超时", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const controller = createController(context);
+  controller.setHasFallback(true);
+  await controller.requestPlay();
+  const id = controller.getSnapshot().attemptId;
+  controller.nativeFirstFrame(id);
+  controller.nativeProgress(id, 0);
+  context.mock.timers.tick(29_999);
+  controller.nativeProgress(id, 0);
+  assert.equal(controller.getSnapshot().phase, "playing");
+  context.mock.timers.tick(1);
   assert.equal(controller.getSnapshot().phase, "timeout");
 });
 
@@ -460,13 +477,19 @@ test("直播流周期性触发结束事件时自动重连，短时高频结束�
   });
   context.after(() => controller.dispose());
 
+  const playFor = (attemptId, durationMs) => {
+    controller.nativeFirstFrame(attemptId);
+    for (let elapsed = 2_000; elapsed <= durationMs; elapsed += 2_000) {
+      context.mock.timers.tick(2_000);
+      controller.nativeProgress(attemptId, elapsed / 1_000);
+    }
+  };
   // 用户首次确认使用移动网络播放后，每隔三四分钟遇到流末尾（EOF/#EXT-X-ENDLIST）可持续自动重连
   await controller.requestPlay(true);
   for (let cycle = 0; cycle < 5; cycle += 1) {
     const attemptId = controller.getSnapshot().attemptId;
     assert.notEqual(attemptId, null);
-    controller.nativeFirstFrame(attemptId);
-    context.mock.timers.tick(180_000);
+    playFor(attemptId, 180_000);
     controller.nativeEnded(attemptId);
     await Promise.resolve();
     assert.equal(controller.getSnapshot().phase, "connecting");
@@ -498,8 +521,7 @@ test("直播流周期性触发结束事件时自动重连，短时高频结束�
 
   // 短时间内连续结束超过配额时有界进入 ended，避免短视频垫片死循环
   const activeAttempt = controller.getSnapshot().attemptId;
-  controller.nativeFirstFrame(activeAttempt);
-  context.mock.timers.tick(LIVE_RECONNECT_WINDOW_MS);
+  playFor(activeAttempt, LIVE_RECONNECT_WINDOW_MS);
   controller.nativeEnded(activeAttempt);
   await Promise.resolve();
   for (let count = 1; count <= LIVE_RECONNECT_LIMIT; count += 1) {

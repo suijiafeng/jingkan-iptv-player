@@ -133,6 +133,7 @@ function TvChannelPlayer({
     rows?: Channel[];
     succeeded: boolean;
   }>();
+  const [verifiedRoute, setVerifiedRoute] = useState<TvRouteChoice & { at: number }>();
   const [initialSourceId, setInitialSourceId] = useState<string>();
   const [canStartWhileReading] = useState(startImmediately);
   const initialLookupDone = useRef(false);
@@ -216,16 +217,22 @@ function TvChannelPlayer({
     // lookup is authoritative about which lines are still enabled.
     if (!sourceQuery?.rows || sourceQuery.repository !== repository)
       return [channel];
-    const rows = sourceQuery.rows.map((row) =>
-      row.id === channel.id && row.streamUrl === channel.streamUrl
-        ? channel
-        : row,
-    );
+    const rows = sourceQuery.rows.map((row) => {
+      const route = row.id === channel.id && row.streamUrl === channel.streamUrl
+        ? { ...channel, lastPlayableAt: row.lastPlayableAt, lastPlaybackFailureAt: row.lastPlaybackFailureAt }
+        : row;
+      if (verifiedRoute?.id === row.id && verifiedRoute.streamUrl === row.streamUrl &&
+          verifiedRoute.at > (row.lastPlayableAt ?? -1) &&
+          verifiedRoute.at > (row.lastPlaybackFailureAt ?? -1)) {
+        return { ...route, lastPlayableAt: verifiedRoute.at, lastPlaybackFailureAt: null };
+      }
+      return route;
+    });
     return uniqueStreams(
       rows,
       selectedSourceId ?? initialSourceId ?? channel.id,
     );
-  }, [channel, repository, selectedSourceId, initialSourceId, sourceQuery]);
+  }, [channel, repository, selectedSourceId, initialSourceId, sourceQuery, verifiedRoute]);
   const source =
     sources.find(
       ({ id }) => id === (selectedSourceId ?? initialSourceId ?? channel.id),
@@ -324,6 +331,7 @@ function TvChannelPlayer({
       onFailure={sourceQuerySettled ? handleFailure : undefined}
       onAvailability={reportAvailability}
       onRetryChange={reportRetry}
+      onVerified={setVerifiedRoute}
       onStable={onStable}
       hasFallback={
         autoFallback && hasUntriedFallback(sources, source, currentRound)
@@ -335,6 +343,7 @@ function TvChannelPlayer({
 }
 
 interface TvPlaybackAttemptProps {
+  onVerified: (route: TvRouteChoice & { at: number }) => void;
   source: Channel;
   repository: Repository;
   overlayVisible: boolean;
@@ -351,6 +360,7 @@ interface TvPlaybackAttemptProps {
 }
 
 function TvPlaybackAttempt({
+  onVerified,
   source,
   repository,
   overlayVisible,
@@ -384,6 +394,7 @@ function TvPlaybackAttempt({
         isAppActive,
         onStarted: () => {},
         onVerified: () => {
+          onVerified({ id: source.id, streamUrl: source.streamUrl, at: Date.now() });
           void repository
             .rememberPlayableStream(source.id, source.streamUrl)
             .catch(() => logDiagnostic("remember_stream_failed", source.id));

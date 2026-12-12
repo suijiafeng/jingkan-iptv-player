@@ -49,13 +49,16 @@ export function rankedRoutes(
   const recentlyFailed = (source: Channel) => {
     const at = source.lastPlaybackFailureAt;
     return (
-      isConfirmedUnavailable(source, now) ||
+      (isConfirmedUnavailable(source, now) &&
+        (source.lastPlayableAt ?? -1) < (source.checkedAt ?? 0)) ||
       (at != null && now >= at && now - at < AVAILABILITY_FAILURE_TTL_MS)
     );
   };
   return [...sources].sort((left, right) => {
     const failed = Number(recentlyFailed(left)) - Number(recentlyFailed(right));
     if (failed) return failed;
+    const recentSuccess = (right.lastPlayableAt ?? -1) - (left.lastPlayableAt ?? -1);
+    if (recentSuccess) return recentSuccess;
     const leftSpeed = freshResponseMs(left, now);
     const rightSpeed = freshResponseMs(right, now);
     if (leftSpeed !== rightSpeed)
@@ -63,7 +66,7 @@ export function rankedRoutes(
         (leftSpeed ?? Number.POSITIVE_INFINITY) -
         (rightSpeed ?? Number.POSITIVE_INFINITY)
       );
-    return (right.lastPlayableAt ?? -1) - (left.lastPlayableAt ?? -1);
+    return 0;
   });
 }
 
