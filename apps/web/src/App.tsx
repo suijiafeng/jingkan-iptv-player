@@ -6,10 +6,10 @@ import {
   Tv,
 } from 'lucide-react';
 import type { ActiveTab, ChannelRecord, PlaylistSource } from './types';
-import { useAppLibrary, type ImportCommitPayload } from './hooks/useAppLibrary';
+import { useAppLibrary, type CommitData, type ImportCommitPayload } from './hooks/useAppLibrary';
 import { useAppSettings } from './hooks/useAppSettings';
 import { useSourceProber } from './hooks/useSourceProber';
-import { clearAllStoredData } from './data/storage';
+import { clearAllStoredData, loadAppData, updateAppData, type AppStorageData } from './data/storage';
 import { createBackupPayload, parseAndValidateBackupJson } from './data/backup';
 import { downloadJsonFile } from './lib/formatters';
 import { resolveLocale, t } from './i18n/core';
@@ -25,11 +25,58 @@ import { IS_STATIC_PREVIEW } from './previewMode';
 
 const DEFAULT_IMPORT_MODE = IS_STATIC_PREVIEW ? 'file' : 'url';
 
+function readLibrary() {
+  try {
+    return loadAppData();
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
-  const library = useAppLibrary();
-  const settings = useAppSettings();
-  const { failedProbeSourceId, probingSourceId, probeSourceRoutes } = useSourceProber(
+  const [data, setData] = useState(readLibrary);
+  const [writeFailed, setWriteFailed] = useState(false);
+  const reload = useCallback(() => setData(readLibrary()), []);
+  useEffect(() => {
+    window.addEventListener('storage', reload);
+    return () => window.removeEventListener('storage', reload);
+  }, [reload]);
+
+  const commit = useCallback<CommitData>((update) => {
+    let skipped = false;
+    const saved = updateAppData((previous) => {
+      const patch = update(previous);
+      skipped = patch === null;
+      return patch;
+    });
+    if (saved) setData(saved);
+    setWriteFailed(!saved && !skipped);
+    return Boolean(saved);
+  }, []);
+
+  if (!data) {
+    const locale = resolveLocale('system');
+    return <main className="mx-auto max-w-lg space-y-4 p-6">
+      <p role="alert">{t(locale, '未能读取本机资料，请检查浏览器存储后重试。')}</p>
+      <button type="button" onClick={reload}>{t(locale, '重试')}</button>
+    </main>;
+  }
+
+  return <Workspace data={data} commit={commit} reload={reload} writeFailed={writeFailed} />;
+}
+
+function Workspace({ data, commit, reload, writeFailed }: {
+  data: AppStorageData;
+  commit: CommitData;
+  reload: () => void;
+  writeFailed: boolean;
+}) {
+  const library = useAppLibrary(data, commit);
+  const settings = useAppSettings(data, commit);
+  const { failedProbeSourceId, probingSourceId, probeSourceRoutes, stopProbe } = useSourceProber(
     library.rawChannels,
+    library.sources,
+    settings.permissions.allowPlaylistNetwork,
     library.applyProbeResults
   );
 
@@ -80,11 +127,11 @@ export default function App() {
   }, [activeChannel, activeMemberIds, activeRouteIndex]);
 
   const handleSelectChannel = useCallback(
-    (channel: ChannelRecord) => {
+    (channel: ChannelRecord, preferredRoute?: string) => {
       const selected = library.visibleByMember.get(channel.id);
       if (!selected) return;
       setActiveMemberIds(selected.memberIds);
-      setActiveRouteId(selected.routes[0]?.id);
+      setActiveRouteId(selected.routes.find((route) => route.id === preferredRoute)?.id ?? selected.routes[0]?.id);
       setIsManualMiniMode(false);
     },
     [library.visibleByMember]
@@ -108,7 +155,7 @@ export default function App() {
   );
 
   const handleApproveNetworkAuth = useCallback(() => {
-    settings.grantPlaylistNetworkAccess();
+    if (!settings.grantPlaylistNetworkAccess()) return;
     setIsNetworkAuthOpen(false);
     const queuedAction = pendingAuthorizedAction;
     setPendingAuthorizedAction(null);
@@ -117,10 +164,11 @@ export default function App() {
 
   const handleConfirmImport = useCallback(
     (payload: ImportCommitPayload) => {
-      if (!library.commitImportedSource(payload)) return false;
+      const result = library.commitImportedSource(payload);
+      if (result !== 'saved') return result;
       setEditingSource(null);
       setActiveTab((tab) => (tab === 'settings' ? tab : 'channels'));
-      return true;
+      return result;
     },
     [library.commitImportedSource]
   );
@@ -135,36 +183,25 @@ export default function App() {
   );
 
   const handleExportBackup = useCallback(() => {
-    const backupPayload = createBackupPayload({
-      sources: library.sources,
-      channels: library.rawChannels,
-      favoriteIds: library.favoriteIds,
-      preferences: settings.preferences,
-    });
+    const backupPayload = createBackupPayload(loadAppData());
     const dateStamp = new Date().toISOString().slice(0, 10);
     downloadJsonFile(`jingkan-tv-backup-${dateStamp}.json`, backupPayload);
-  }, [
-    library.sources,
-    library.rawChannels,
-    library.favoriteIds,
-    settings.preferences,
-  ]);
+  }, []);
 
   const handleImportBackupText = useCallback(
     (jsonText: string): { ok: boolean; message: string } => {
       try {
         const restored = parseAndValidateBackupJson(jsonText);
+        if (!window.confirm(t(settings.locale, '用备份中的 {sources} 个来源、{channels} 个频道替换当前资料并清空最近播放？', {
+          sources: restored.sources.length, channels: restored.channels.length,
+        }))) return { ok: true, message: t(settings.locale, '已取消恢复') };
         if (!library.replaceLibraryFromBackup(restored)) {
           return {
             ok: false,
             message: t(settings.locale, '浏览器存储空间不足或无法写入，请释放空间后重试。'),
           };
         }
-        settings.applyRestoredSettings(
-          restored.preferences,
-          restored.permissions,
-          restored.language
-        );
+        stopProbe();
         setActiveMemberIds([]);
 
         const nextLocale = resolveLocale(restored.language, settings.systemLanguage);
@@ -189,20 +226,21 @@ export default function App() {
     },
     [
       library.replaceLibraryFromBackup,
-      settings.applyRestoredSettings,
+      stopProbe,
       settings.systemLanguage,
       settings.locale,
     ]
   );
 
   const handleClearAllData = useCallback(() => {
-    clearAllStoredData();
-    library.resetLibrary();
-    settings.resetSettings();
+    if (!clearAllStoredData()) return false;
+    stopProbe();
+    reload();
     setActiveMemberIds([]);
     setIsManualMiniMode(false);
     setActiveTab('channels');
-  }, [library.resetLibrary, settings.resetSettings]);
+    return true;
+  }, [reload, stopProbe]);
 
   const openImportDialog = useCallback(
     (mode: ImportMode, sourceToEdit?: PlaylistSource) => {
@@ -264,6 +302,11 @@ export default function App() {
         </div>
       </header>
 
+      {writeFailed && !isNetworkAuthOpen && !isImportModalOpen && (
+        <p role="alert" className="sticky top-14 z-40 bg-rose-100 px-4 py-3 text-center text-sm text-rose-900">
+          {t(settings.locale, '浏览器存储空间不足或无法写入，请释放空间后重试。')}
+        </p>
+      )}
       {/* Main Content Workspace */}
       <main
         className={`flex-1 w-full max-w-[1600px] mx-auto pb-24 md:pb-10 ${
@@ -355,6 +398,7 @@ export default function App() {
             >
               {isPlayerTab && (
                 <ChannelListView
+                  key={activeTab}
                   mode={activeTab}
                   locale={settings.locale}
                   channels={library.mergedChannels}
@@ -390,6 +434,7 @@ export default function App() {
                       }
                       onToggleSourceEnabled={library.toggleSourceEnabled}
                       onDeleteSource={library.removeSource}
+                      onStopProbe={stopProbe}
                       onProbeSource={IS_STATIC_PREVIEW ? undefined : handleProbeSource}
                     />
                   }
@@ -437,8 +482,7 @@ export default function App() {
       </nav>
 
       {/* Modals & Drawers */}
-      <ImportModal
-        open={isImportModalOpen}
+      {isImportModalOpen && <ImportModal
         initialMode={importInitialMode}
         editingSource={editingSource}
         locale={settings.locale}
@@ -450,7 +494,7 @@ export default function App() {
           setIsImportModalOpen(false);
           setEditingSource(null);
         }}
-      />
+      />}
 
       <RouteDrawer
         open={isRouteDrawerOpen}
@@ -465,6 +509,7 @@ export default function App() {
       <NetworkAuthModal
         open={isNetworkAuthOpen}
         locale={settings.locale}
+        writeFailed={writeFailed}
         onAllow={handleApproveNetworkAuth}
         onCancel={() => {
           setIsNetworkAuthOpen(false);

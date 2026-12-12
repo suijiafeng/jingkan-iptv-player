@@ -1,3 +1,4 @@
+import { ModalSurface } from './ModalSurface';
 import { Check, Radio, X } from 'lucide-react';
 import type { ChannelRecord, PlaylistSource, ResolvedLocale } from '../types';
 import { extractUrlHost } from '../domain/urlValidation';
@@ -25,14 +26,10 @@ export function RouteDrawer({
   if (!open || !channel) return null;
 
   return (
-    <div
+    <ModalSurface
+      titleId="route-drawer-title"
+      onDismiss={onClose}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="route-drawer-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden max-h-[82vh] flex flex-col">
         <div className="sm:hidden flex justify-center pt-2.5 pb-1">
@@ -144,6 +141,6 @@ export function RouteDrawer({
           })}
         </div>
       </div>
-    </div>
+    </ModalSurface>
   );
 }

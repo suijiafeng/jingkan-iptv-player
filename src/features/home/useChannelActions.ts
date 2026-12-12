@@ -50,7 +50,7 @@ export function useChannelActions({
             if (mounted.current) list.setSources(sources);
           })
           .catch(() => {
-            if (mounted.current) setError(t("已收藏，数量稍后更新"));
+            if (mounted.current) setError(t("收藏已更新，数量稍后刷新"));
           });
     } catch {
       setError(t("收藏未保存，请重试"));
@@ -130,10 +130,18 @@ export function useChannelActions({
     void repo
       .recordRecent(channel.id)
       .then(async () => {
+        if (!mounted.current) return;
         if (list.tabRef.current === "recent") list.changed();
-        else list.setRecent(await repo.listChannels({ mode: "recent" }));
+        else {
+          try {
+            const recent = await repo.listChannels({ mode: "recent" });
+            if (mounted.current) list.setRecent(recent);
+          } catch {
+            if (mounted.current) setError(t("已记录观看，最近观看列表未能刷新"));
+          }
+        }
       })
-      .catch(() => setError(t("本次观看未计入最近观看")));
+      .catch(() => { if (mounted.current) setError(t("本次观看未计入最近观看")); });
   };
 
   const rememberStream = (channel: Channel, playable: boolean) => {

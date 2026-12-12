@@ -1,17 +1,36 @@
-import { useCallback, useState } from 'react';
-import type { ChannelRecord, ProbeResult } from '../types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ChannelRecord, PlaylistSource, ProbeResult } from '../types';
 
-const MAX_URLS_PER_SOURCE_PROBE = 20;
+export const MAX_URLS_PER_SOURCE_PROBE = 20;
 
 export function useSourceProber(
   rawChannels: ChannelRecord[],
-  onApplyProbeResults: (sourceId: string, results: ProbeResult[]) => void
+  sources: PlaylistSource[],
+  allowed: boolean,
+  onApplyProbeResults: (source: PlaylistSource, results: ProbeResult[]) => void
 ) {
   const [probingSourceId, setProbingSourceId] = useState<string | null>(null);
   const [failedProbeSourceId, setFailedProbeSourceId] = useState<string | null>(null);
 
+  const active = useRef<{ source: PlaylistSource; controller: AbortController } | null>(null);
+
+  const stopProbe = useCallback(() => {
+    active.current?.controller.abort();
+    active.current = null;
+    setProbingSourceId(null);
+  }, []);
+
+  useEffect(() => () => active.current?.controller.abort(), []);
+  useEffect(() => {
+    const task = active.current;
+    if (task && (!allowed || !sources.some((source) =>
+      source.id === task.source.id && source.updatedAt === task.source.updatedAt))) stopProbe();
+  }, [sources, allowed, stopProbe]);
+
   const probeSourceRoutes = useCallback(
     async (sourceId: string) => {
+      const source = sources.find((item) => item.id === sourceId);
+      if (!source || active.current) return;
       const candidateUrls = Array.from(
         new Set(
           rawChannels
@@ -23,10 +42,13 @@ export function useSourceProber(
 
       if (candidateUrls.length === 0) return;
 
+      const controller = new AbortController();
+      active.current = { source, controller };
       setFailedProbeSourceId(null);
       setProbingSourceId(sourceId);
       try {
         const response = await fetch('/api/probe-urls', {
+          signal: controller.signal,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ urls: candidateUrls }),
@@ -34,20 +56,28 @@ export function useSourceProber(
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
         const { results } = (await response.json()) as { results?: ProbeResult[] };
-        if (!Array.isArray(results)) throw new Error('Missing probe results');
-        onApplyProbeResults(sourceId, results);
+        const expected = new Set(candidateUrls);
+        if (!Array.isArray(results) || results.length !== expected.size ||
+            results.some((row) => !row || typeof row.ok !== 'boolean' || !expected.delete(row.url))) {
+          throw new Error('Invalid probe results');
+        }
+        if (!controller.signal.aborted) onApplyProbeResults(source, results);
       } catch {
-        setFailedProbeSourceId(sourceId);
+        if (!controller.signal.aborted) setFailedProbeSourceId(sourceId);
       } finally {
-        setProbingSourceId(null);
+        if (active.current?.controller === controller) {
+          active.current = null;
+          setProbingSourceId(null);
+        }
       }
     },
-    [rawChannels, onApplyProbeResults]
+    [rawChannels, sources, onApplyProbeResults]
   );
 
   return {
     failedProbeSourceId,
     probingSourceId,
     probeSourceRoutes,
+    stopProbe,
   };
 }

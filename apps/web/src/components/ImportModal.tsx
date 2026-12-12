@@ -1,3 +1,4 @@
+import { ModalSurface } from './ModalSurface';
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -15,6 +16,7 @@ import type {
 } from '../types';
 import type { ImportCommitPayload } from '../hooks/useAppLibrary';
 import {
+  MAX_PLAYLIST_BYTES,
   PlaylistParseError,
   decodePlaylistBytes,
   parsePlaylistText,
@@ -33,19 +35,17 @@ import { IS_STATIC_PREVIEW } from '../previewMode';
 export type ImportMode = 'url' | 'file' | 'paste';
 
 interface ImportModalProps {
-  open: boolean;
   initialMode: ImportMode;
   editingSource?: PlaylistSource | null;
   locale: ResolvedLocale;
   allowPlaylistNetwork: boolean;
   defaultAutoCompleteLanguage: boolean;
   onRequestNetworkAuth: (onAuthorized: () => void) => void;
-  onConfirmImport: (payload: ImportCommitPayload) => boolean;
+  onConfirmImport: (payload: ImportCommitPayload) => 'saved' | 'stale' | 'failed';
   onClose: () => void;
 }
 
 export function ImportModal({
-  open,
   initialMode,
   editingSource,
   locale,
@@ -55,9 +55,9 @@ export function ImportModal({
   onConfirmImport,
   onClose,
 }: ImportModalProps) {
-  const [mode, setMode] = useState<ImportMode>(initialMode);
-  const [sourceName, setSourceName] = useState('');
-  const [urlInput, setUrlInput] = useState('');
+  const [mode, setMode] = useState<ImportMode>(editingSource && IS_STATIC_PREVIEW && initialMode === 'url' ? 'file' : initialMode);
+  const [sourceName, setSourceName] = useState(editingSource?.name ?? '');
+  const [urlInput, setUrlInput] = useState(editingSource?.url ?? '');
   const [pasteText, setPasteText] = useState('');
   const [selectedFileName, setSelectedFileName] = useState('');
   const [fileDecodedText, setFileDecodedText] = useState('');
@@ -73,59 +73,45 @@ export function ImportModal({
   const [previewSearch, setPreviewSearch] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fileSequence = useRef(0);
+  const [readingFile, setReadingFile] = useState(false);
   const previewRequest = useRef<AbortController | null>(null);
 
+  useEffect(() => () => {
+    fileSequence.current++;
+    previewRequest.current?.abort();
+    previewRequest.current = null;
+  }, []);
+
   useEffect(() => {
-    if (!open) return;
-    setStep('input');
-    setLoading(false);
-    setErrorMsg(null);
-    setPreparedImport(null);
-    setPreviewSearch('');
-    setAutoCompleteLanguage(defaultAutoCompleteLanguage);
-
-    if (editingSource) {
-      setMode(!IS_STATIC_PREVIEW && editingSource.kind === 'url' ? 'url' : 'file');
-      setSourceName(editingSource.name);
-      setUrlInput(editingSource.url ?? '');
-      setSelectedFileName(editingSource.fileName ?? '');
-      setFileDecodedText('');
-      setPasteText('');
-    } else {
-      setMode(initialMode);
-      setSourceName('');
-      setUrlInput('');
-      setPasteText('');
-      setSelectedFileName('');
-      setFileDecodedText('');
-      setFileByteLength(0);
-      setFileEncoding('UTF-8');
+    if (!allowPlaylistNetwork && previewRequest.current) {
+      previewRequest.current.abort();
+      setErrorMsg(t(locale, '联网许可已撤回，已取消获取节目单。'));
     }
-    return () => {
-      previewRequest.current?.abort();
-      previewRequest.current = null;
-    };
-  }, [open, initialMode, editingSource, defaultAutoCompleteLanguage]);
-
-  if (!open) return null;
+  }, [allowPlaylistNetwork, locale]);
 
   const handleFileChange = async (file: File | null) => {
     setErrorMsg(null);
     if (!file) return;
 
+    const sequence = ++fileSequence.current;
+    setFileDecodedText('');
+    setSelectedFileName('');
+    setReadingFile(true);
     try {
+      if (file.size > MAX_PLAYLIST_BYTES) throw new Error(t(locale, '节目单文件超过 8 MiB。'));
       const buffer = await file.arrayBuffer();
+      if (sequence !== fileSequence.current) return;
       const bytes = new Uint8Array(buffer);
       const decoded = decodePlaylistBytes(bytes);
       setSelectedFileName(file.name);
       setFileDecodedText(decoded.text);
       setFileEncoding(decoded.encoding);
       setFileByteLength(bytes.byteLength);
-      if (!sourceName.trim()) {
-        setSourceName(file.name.replace(/\.(m3u8?|txt)$/i, ''));
-      }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '读取文件失败');
+      if (sequence === fileSequence.current) setErrorMsg(err instanceof Error ? err.message : t(locale, '读取文件失败'));
+    } finally {
+      if (sequence === fileSequence.current) setReadingFile(false);
     }
   };
 
@@ -133,8 +119,7 @@ export function ImportModal({
     parsed: ParsedPlaylistPreview,
     details: Omit<ImportCommitPayload, 'editingSourceId' | 'preview'>
   ) => {
-    setSourceName(details.name);
-    setPreparedImport({ ...details, editingSourceId: editingSource?.id, preview: parsed });
+    setPreparedImport({ ...details, editingSourceId: editingSource?.id, expectedUpdatedAt: editingSource?.updatedAt, preview: parsed });
     setPreviewSearch('');
     setStep('preview');
   };
@@ -234,7 +219,7 @@ export function ImportModal({
       });
 
       const name = sourceName.trim() || (
-        selectedFileName
+        mode === 'file' && selectedFileName
           ? selectedFileName.replace(/\.(m3u8?|txt)$/i, '')
           : locale === 'en' ? 'Local Playlist' : '本地节目单'
       );
@@ -247,8 +232,9 @@ export function ImportModal({
 
   const handleConfirm = () => {
     if (!preparedImport) return;
-    if (!onConfirmImport(preparedImport)) {
-      setErrorMsg(t(locale, '浏览器存储空间不足或无法写入，请释放空间后重试。'));
+    const result = onConfirmImport(preparedImport);
+    if (result !== 'saved') {
+      setErrorMsg(t(locale, result === 'stale' ? '来源已更改或删除，请重新打开编辑页。' : '浏览器存储空间不足或无法写入，请释放空间后重试。'));
       return;
     }
     onClose();
@@ -267,14 +253,10 @@ export function ImportModal({
     : [];
 
   return (
-    <div
+    <ModalSurface
+      titleId="import-modal-title"
+      onDismiss={onClose}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="import-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !loading) onClose();
-      }}
     >
       <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
         {/* Header */}
@@ -292,7 +274,6 @@ export function ImportModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={loading}
             aria-label={t(locale, '取消')}
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
           >
@@ -335,6 +316,10 @@ export function ImportModal({
                       role="tab"
                       aria-selected={active}
                       onClick={() => {
+                        if (mode !== item.id && readingFile) {
+                          fileSequence.current++;
+                          setReadingFile(false);
+                        }
                         setMode(item.id);
                         setErrorMsg(null);
                       }}
@@ -407,7 +392,10 @@ export function ImportModal({
                     ref={fileInputRef}
                     type="file"
                     accept=".m3u,.m3u8,.txt,text/plain,audio/mpegurl,application/vnd.apple.mpegurl"
-                    onChange={(e) => void handleFileChange(e.target.files?.[0] ?? null)}
+                    onChange={(e) => {
+                      void handleFileChange(e.target.files?.[0] ?? null);
+                      e.target.value = '';
+                    }}
                     className="hidden"
                     id="playlist-file-upload"
                   />
@@ -418,7 +406,7 @@ export function ImportModal({
                   >
                     <Upload className="w-6 h-6 text-slate-400 dark:text-slate-500" aria-hidden="true" />
                     <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                      {selectedFileName || t(locale, '选择 M3U / TXT 文件')}
+                      {readingFile ? t(locale, '正在读取文件…') : selectedFileName || t(locale, editingSource ? '选择替换文件' : '选择 M3U / TXT 文件')}
                     </span>
                     <span className="text-xs text-slate-500 dark:text-slate-400">
                       {selectedFileName
@@ -544,7 +532,7 @@ export function ImportModal({
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {t(
                     locale,
-                    '多线路合并规则：仅按 tvg-id 或完全相同的地址合并，不会仅凭同名合并。'
+                    '相同地址或已识别的 tvg-id 会合并。同一来源内，名称、分组和标注属性相符的线路也可能合并。'
                   )}
                 </p>
 
@@ -558,6 +546,11 @@ export function ImportModal({
                   className="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]"
                 />
 
+                {filteredPreviewChannels.length > 120 && (
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {t(locale, '显示前 120 个匹配频道，可搜索全部 {count} 个频道。', { count: preview.channels.length })}
+                  </p>
+                )}
                 {/* Preview channel list */}
                 <div className="rounded-xl border border-slate-200 dark:border-white/8 divide-y divide-slate-100 dark:divide-white/6 max-h-[260px] overflow-y-auto">
                   {filteredPreviewChannels.slice(0, 120).map((ch, idx) => (
@@ -603,7 +596,6 @@ export function ImportModal({
               <button
                 type="button"
                 onClick={onClose}
-                disabled={loading}
                 className="min-h-[42px] px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
               >
                 {t(locale, '取消')}
@@ -611,7 +603,7 @@ export function ImportModal({
               <button
                 type="button"
                 onClick={() => void handlePreviewClick()}
-                disabled={loading}
+                disabled={loading || (mode === 'file' && readingFile)}
                 className="min-h-[42px] px-5 py-2 rounded-lg text-sm font-medium text-white bg-[#2E7D6B] hover:bg-[#256657] disabled:opacity-60 transition-colors flex items-center gap-2 whitespace-nowrap"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
@@ -644,6 +636,6 @@ export function ImportModal({
           )}
         </div>
       </div>
-    </div>
+    </ModalSurface>
   );
 }

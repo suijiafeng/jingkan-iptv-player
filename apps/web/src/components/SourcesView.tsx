@@ -1,3 +1,4 @@
+import { MAX_URLS_PER_SOURCE_PROBE } from '../hooks/useSourceProber';
 import { useState } from 'react';
 import {
   Activity,
@@ -17,6 +18,7 @@ interface SourcesViewProps {
   sources: PlaylistSource[];
   failedProbeSourceId: string | null;
   probingSourceId: string | null;
+  onStopProbe: () => void;
   onAddSource: () => void;
   onEditSource: (source: PlaylistSource) => void;
   onToggleSourceEnabled: (sourceId: string) => void;
@@ -29,6 +31,7 @@ export function SourcesView({
   sources,
   failedProbeSourceId,
   probingSourceId,
+  onStopProbe,
   onAddSource,
   onEditSource,
   onToggleSourceEnabled,
@@ -134,8 +137,8 @@ export function SourcesView({
                     {onProbeSource && (
                       <button
                         type="button"
-                        onClick={() => onProbeSource(src.id)}
-                        disabled={probingSourceId !== null}
+                        onClick={() => isProbing ? onStopProbe() : onProbeSource(src.id)}
+                        disabled={probingSourceId !== null && !isProbing}
                         className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/80 dark:hover:bg-white/10 disabled:opacity-60 transition-colors flex items-center gap-1.5 whitespace-nowrap"
                       >
                         {isProbing ? (
@@ -144,7 +147,9 @@ export function SourcesView({
                           <Activity className="w-3.5 h-3.5" aria-hidden="true" />
                         )}
                         <span>
-                          {isProbing ? t(locale, '检测中…') : t(locale, '检测可用性')}
+                          {isProbing ? t(locale, '停止检测') : src.routeCount > MAX_URLS_PER_SOURCE_PROBE
+                            ? t(locale, '抽检前 {count} 个地址', { count: MAX_URLS_PER_SOURCE_PROBE })
+                            : t(locale, '检测可用性')}
                         </span>
                       </button>
                     )}

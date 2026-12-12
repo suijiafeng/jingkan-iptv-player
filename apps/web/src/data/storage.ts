@@ -54,30 +54,22 @@ let parsedLibrary: {
 } | undefined;
 
 function readJson<T>(key: string, fallback: T): T {
-  try {
-    if (typeof localStorage === 'undefined') return fallback;
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
+  const raw = localStorage.getItem(key);
+  return raw === null ? fallback : JSON.parse(raw) as T;
 }
 
 function readStoredLibrary() {
-  try {
-    const serialized = globalThis.localStorage?.getItem(KEYS.channels);
-    if (!serialized) {
-      parsedLibrary = undefined;
-      return null;
-    }
-    if (parsedLibrary?.serialized === serialized) return parsedLibrary.data;
-    const data = JSON.parse(serialized) as StoredAppData | ChannelRecord[] | null;
-    parsedLibrary = { serialized, data };
-    return data;
-  } catch {
-    return null;
+  const serialized = localStorage.getItem(KEYS.channels);
+  if (serialized === null) return null;
+  if (parsedLibrary?.serialized === serialized) return parsedLibrary.data;
+  const data = JSON.parse(serialized);
+  if (!Array.isArray(data) && !(data?.version === 2 &&
+    Array.isArray(data.sources) && Array.isArray(data.channels) &&
+    Array.isArray(data.favoriteIds) && Array.isArray(data.recentEntries))) {
+    throw new Error('Invalid stored library');
   }
+  parsedLibrary = { serialized, data };
+  return data as StoredAppData | ChannelRecord[];
 }
 
 function readAppData() {
@@ -88,21 +80,22 @@ function readAppData() {
   const activity = snapshot ? readJson<StoredActivity | null>(KEYS.activity, null) : null;
   const currentActivity = activity?.activityVersion === activityVersion ? activity : null;
   const sources = snapshot ? snapshot.sources : readJson<PlaylistSource[]>(KEYS.sources, []);
-  const channels = snapshot ? snapshot.channels : stored;
+  const channels = snapshot ? snapshot.channels : Array.isArray(stored) ? stored : [];
   const favorites = snapshot ? snapshot.favoriteIds : readJson<string[]>(KEYS.favorites, []);
   const recent = snapshot ? snapshot.recentEntries : readJson<RecentEntry[]>(KEYS.recent, []);
   const preferences = snapshot ? snapshot.preferences : readJson<Partial<PlaybackPreferences>>(KEYS.preferences, {});
   const permissions = snapshot ? snapshot.permissions : readJson<Partial<NetworkPermissions>>(KEYS.permissions, {});
   const language = snapshot ? snapshot.language : readJson<string>(KEYS.language, 'system');
+  if (!Array.isArray(sources) || (channels !== null && !Array.isArray(channels)) ||
+      !Array.isArray(favorites) || !Array.isArray(recent) ||
+      (currentActivity && (!Array.isArray(currentActivity.favoriteIds) || !Array.isArray(currentActivity.recentEntries)))) {
+    throw new Error('Invalid stored records');
+  }
   const data: AppStorageData = {
-    sources: Array.isArray(sources) ? sources : [],
-    channels: Array.isArray(channels) ? channels : [],
-    favoriteIds: Array.isArray(currentActivity?.favoriteIds)
-      ? currentActivity.favoriteIds
-      : Array.isArray(favorites) ? favorites : [],
-    recentEntries: (Array.isArray(currentActivity?.recentEntries)
-      ? currentActivity.recentEntries
-      : Array.isArray(recent) ? recent : []).slice(0, MAX_RECENT_CHANNELS),
+    sources,
+    channels: channels ?? [],
+    favoriteIds: currentActivity?.favoriteIds ?? favorites,
+    recentEntries: (currentActivity?.recentEntries ?? recent).slice(0, MAX_RECENT_CHANNELS),
     preferences: { ...DEFAULT_PLAYBACK_PREFERENCES, ...preferences },
     permissions: { ...DEFAULT_NETWORK_PERMISSIONS, ...permissions },
     language: language === 'zh-CN' || language === 'en' ? language : 'system',
@@ -117,7 +110,13 @@ export function loadAppData(): AppStorageData {
 export function updateAppData(
   update: (previous: AppStorageData) => Partial<AppStorageData> | null
 ): AppStorageData | null {
-  const { data, migrated, activityVersion } = readAppData();
+  let previous: ReturnType<typeof readAppData>;
+  try {
+    previous = readAppData();
+  } catch {
+    return null;
+  }
+  const { data, migrated, activityVersion } = previous;
   const patch = update(data);
   if (!patch) return null;
   const next = { ...data, ...patch };
@@ -173,26 +172,20 @@ export function pushRecentEntry(
   );
 }
 
-export function savePlaybackPreferences(prefs: PlaybackPreferences): boolean {
-  return updateAppData(() => ({ preferences: prefs })) !== null;
-}
-
-export function saveNetworkPermissions(perms: NetworkPermissions): boolean {
-  return updateAppData(() => ({ permissions: perms })) !== null;
-}
-
-export function saveLanguagePreference(pref: LanguagePreference): boolean {
-  return updateAppData(() => ({ language: pref })) !== null;
-}
-
-export function clearAllStoredData(): void {
-  parsedLibrary = undefined;
-  if (typeof localStorage === 'undefined') return;
-  for (const key of Object.values(KEYS)) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // Ignore storage errors
+export function clearAllStoredData(): boolean {
+  try {
+    const { data, migrated } = readAppData();
+    // Keep one complete snapshot until every legacy key and sidecar is gone.
+    if (!migrated || localStorage.getItem(KEYS.activity) !== null) {
+      if (!updateAppData(() => data)) return false;
     }
+    for (const key of Object.values(KEYS)) {
+      if (key !== KEYS.channels) localStorage.removeItem(key);
+    }
+    localStorage.removeItem(KEYS.channels);
+    parsedLibrary = undefined;
+    return true;
+  } catch {
+    return false;
   }
 }

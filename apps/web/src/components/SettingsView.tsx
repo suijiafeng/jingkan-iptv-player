@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, Trash2, Upload } from 'lucide-react';
 import type {
   LanguagePreference,
@@ -17,11 +17,11 @@ interface SettingsViewProps {
   preferences: PlaybackPreferences;
   permissions: NetworkPermissions;
   onChangeLanguage: (lang: LanguagePreference) => void;
-  onChangePreferences: (next: PlaybackPreferences) => void;
-  onChangePermissions: (next: NetworkPermissions) => void;
+  onChangePreferences: (next: Partial<PlaybackPreferences>) => void;
+  onChangePermissions: (next: Partial<NetworkPermissions>) => void;
   onExportBackup: () => void;
   onImportBackupText: (jsonText: string) => { ok: boolean; message: string };
-  onClearAllData: () => void;
+  onClearAllData: () => boolean;
 }
 
 function ToggleSwitch({
@@ -73,18 +73,24 @@ export function SettingsView({
   const [confirmClear, setConfirmClear] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
+  const restoreSequence = useRef(0);
+  useEffect(() => () => { restoreSequence.current++; }, []);
+
   const localRegion = detectLocalRegion(locale);
 
   const handleRestoreFile = async (file: File | null) => {
     if (!file) return;
+    const sequence = ++restoreSequence.current;
+    if (backupInputRef.current) backupInputRef.current.value = '';
     try {
       const text = await file.text();
+      if (sequence !== restoreSequence.current) return;
       const result = onImportBackupText(text);
       setFeedback({ kind: result.ok ? 'ok' : 'err', text: result.message });
     } catch {
+      if (sequence !== restoreSequence.current) return;
       setFeedback({ kind: 'err', text: t(locale, '备份文件格式无效或已损坏。') });
     }
-    if (backupInputRef.current) backupInputRef.current.value = '';
   };
 
   return (
@@ -167,7 +173,7 @@ export function SettingsView({
                   role="radio"
                   aria-checked={preferences.theme === opt.id}
                   onClick={() =>
-                    onChangePreferences({ ...preferences, theme: opt.id })
+                    onChangePreferences({ theme: opt.id })
                   }
                   className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                     preferences.theme === opt.id
@@ -206,7 +212,7 @@ export function SettingsView({
                 id="perm-playlist-net"
                 checked={permissions.allowPlaylistNetwork}
                 onChange={(val) =>
-                  onChangePermissions({ ...permissions, allowPlaylistNetwork: val })
+                  onChangePermissions({ allowPlaylistNetwork: val })
                 }
                 label={t(locale, '节目来源联网授权')}
               />
@@ -229,7 +235,7 @@ export function SettingsView({
               id="perm-channel-logos"
               checked={permissions.showChannelLogos}
               onChange={(val) =>
-                onChangePermissions({ ...permissions, showChannelLogos: val })
+                onChangePermissions({ showChannelLogos: val })
               }
               label={t(locale, '显示频道台标')}
             />
@@ -251,7 +257,7 @@ export function SettingsView({
               id="perm-lang-lookup"
               checked={permissions.allowLanguageLookup}
               onChange={(val) =>
-                onChangePermissions({ ...permissions, allowLanguageLookup: val })
+                onChangePermissions({ allowLanguageLookup: val })
               }
               label={t(locale, '自动补全语言 (iptv-org)')}
             />
@@ -295,7 +301,7 @@ export function SettingsView({
               id="pref-audio-only"
               checked={preferences.audioOnlyDefault}
               onChange={(val) =>
-                onChangePreferences({ ...preferences, audioOnlyDefault: val })
+                onChangePreferences({ audioOnlyDefault: val })
               }
               label={t(locale, '默认纯音频模式')}
             />
@@ -317,7 +323,7 @@ export function SettingsView({
               id="pref-bg-play"
               checked={preferences.backgroundPlayback}
               onChange={(val) =>
-                onChangePreferences({ ...preferences, backgroundPlayback: val })
+                onChangePreferences({ backgroundPlayback: val })
               }
               label={t(locale, '后台播放')}
             />
@@ -339,7 +345,7 @@ export function SettingsView({
               id="pref-failover"
               checked={preferences.autoFailover}
               onChange={(val) =>
-                onChangePreferences({ ...preferences, autoFailover: val })
+                onChangePreferences({ autoFailover: val })
               }
               label={t(locale, '线路故障自动切换')}
             />
@@ -357,7 +363,6 @@ export function SettingsView({
               value={preferences.failoverTimeoutSec}
               onChange={(e) =>
                 onChangePreferences({
-                  ...preferences,
                   failoverTimeoutSec: Number(e.target.value),
                 })
               }
@@ -395,8 +400,12 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => {
-                onExportBackup();
-                setFeedback({ kind: 'ok', text: t(locale, '已导出备份文件') });
+                try {
+                  onExportBackup();
+                  setFeedback({ kind: 'ok', text: t(locale, '已导出备份文件') });
+                } catch {
+                  setFeedback({ kind: 'err', text: t(locale, '备份导出失败，请重试。') });
+                }
               }}
               className="min-h-[42px] px-4 py-2 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/80 dark:hover:bg-white/10 transition-colors flex items-center gap-2 whitespace-nowrap"
             >
@@ -450,7 +459,11 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={() => {
-                    onClearAllData();
+                    restoreSequence.current++;
+                    if (!onClearAllData()) {
+                      setFeedback({ kind: 'err', text: t(locale, '清除失败，请检查浏览器存储后重试。') });
+                      return;
+                    }
                     setConfirmClear(false);
                     setFeedback({ kind: 'ok', text: t(locale, '已清除所有本地数据') });
                   }}

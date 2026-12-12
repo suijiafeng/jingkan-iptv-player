@@ -60,6 +60,7 @@ type Task = {
   phase: Phase;
   network: boolean;
   epoch: number | undefined;
+  progress?: Progress;
   flush?: () => void;
 };
 
@@ -265,14 +266,21 @@ export function useSourceEdit({
     task.flush?.();
     task.controller.abort();
     taskRef.current = null;
+    if (task.phase === "checking") {
+      setNotice(task.progress
+        ? t("检测已停止，已完成 {value0}/{value1} 条线路", {
+            value0: task.progress.done,
+            value1: task.progress.total,
+          })
+        : t("检测已停止"));
+    }
     setPhase(null);
     setProgress(null);
   };
 
   const confirmLeave = async () => {
     if (saving.current || confirming.current) return false;
-    stopTask();
-    if (!dirty && !observations.current.size) return alive.current;
+    if (!taskRef.current && !dirty && !observations.current.size) return alive.current;
     confirming.current = true;
     try {
       const allowed = await (deps.confirmDiscard?.() ??
@@ -281,7 +289,9 @@ export function useSourceEdit({
           t("放弃本页未保存的修改。"),
           t("放弃修改"),
         ));
-      return alive.current && allowed;
+      if (!alive.current || !allowed) return false;
+      stopTask();
+      return true;
     } finally {
       confirming.current = false;
     }
@@ -425,14 +435,13 @@ export function useSourceEdit({
     const permitted = () => currentTask(task) && deps.remoteRef.current;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let statuses: Map<string, SourceDraftStatus> | undefined;
-    let latestProgress: Progress | null = null;
     const flush = () => {
       clearTimeout(timer);
       timer = undefined;
       if (!alive.current || taskRef.current !== task) return;
       setHasResults(observations.current.size > 0);
       if (statuses) setChannelStatus(new Map(statuses));
-      setProgress(latestProgress);
+      setProgress(task.progress ?? null);
     };
     task.flush = flush;
     const schedule = () => {
@@ -505,7 +514,7 @@ export function useSourceEdit({
         },
         onProgress: (done, total) => {
           if (!permitted()) return;
-          latestProgress = { done, total };
+          task.progress = { done, total };
           schedule();
         },
       });
@@ -630,7 +639,7 @@ export function useSourceEdit({
         const ask = deps.confirmSaveWhileChecking ?? confirm;
         const accepted = await ask(
           t("停止检测并保存节目单？"),
-          t("所有频道都会保留，已完成的检测结果会一并保存。"),
+          t("将保存当前节目单、频道选择和已完成的检测结果。"),
           t("停止并保存"),
           t("继续检测"),
         );

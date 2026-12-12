@@ -110,7 +110,7 @@ export function PlayerControlBar({
                 onSeekToTime(Number(event.target.value));
                 onUserInteraction?.();
               }}
-              aria-label="Seek"
+              aria-label={t(locale, '播放进度')}
               className="flex-1 h-1 accent-[#4DB6A0] cursor-pointer"
             />
             <span>{formatMediaClock(duration)}</span>

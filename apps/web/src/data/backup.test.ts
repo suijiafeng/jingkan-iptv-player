@@ -4,6 +4,7 @@ import { createBackupPayload, parseAndValidateBackupJson } from './backup';
 import {
   DEFAULT_NETWORK_PERMISSIONS,
   DEFAULT_PLAYBACK_PREFERENCES,
+  clearAllStoredData,
   loadAppData,
   updateAppData,
 } from './storage';
@@ -167,4 +168,47 @@ test('backup excludes recent history, permissions, and UI language, and sanitize
   assert.equal(restored.preferences.audioOnlyDefault, true);
   assert.deepEqual(restored.permissions, DEFAULT_NETWORK_PERMISSIONS);
   assert.equal(restored.language, 'system');
+});
+
+test('a failed read cannot migrate or overwrite the library', (context) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  let writes = 0;
+  let unreadable = true;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem() {
+        if (unreadable) throw new Error('Read denied');
+        return '{';
+      },
+      setItem() { writes++; },
+      removeItem() { writes++; },
+    },
+  });
+  context.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+  for (unreadable of [true, false]) {
+    assert.throws(loadAppData);
+    assert.equal(updateAppData(() => ({ language: 'en' })), null);
+    assert.equal(clearAllStoredData(), false);
+    assert.equal(writes, 0);
+  }
+});
+
+test('restore rejects malformed or ambiguous records before replacing local data', () => {
+  const source = { id: 's', name: 'Source', kind: 'file', channelCount: 999 };
+  const route = { id: 'r', sourceId: 's', url: 'https://example.com/play' };
+  const channel = { id: 'c', name: 'Channel', routes: [route] };
+  const parse = (sources: unknown[], channels: unknown[], favoriteIds: unknown[] = []) =>
+    parseAndValidateBackupJson(JSON.stringify({ schemaVersion: 1, sources, channels, favoriteIds }));
+  assert.throws(() => parse([{}], [{}]));
+  assert.throws(() => parse([source, source], [channel]));
+  assert.throws(() => parse([source], [channel, channel]));
+  assert.throws(() => parse([source], [{ ...channel, routes: [route, route] }]));
+  assert.throws(() => parse([], [channel]));
+  assert.throws(() => parse([source], [channel], ['missing']));
+  assert.equal(parse([source], [channel]).sources[0].channelCount, 1);
+  assert.equal(parse([], []).channels.length, 0);
 });

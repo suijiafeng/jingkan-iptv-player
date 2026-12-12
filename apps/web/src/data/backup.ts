@@ -13,15 +13,15 @@ import {
 } from './storage';
 
 function sanitizeChannelForBackup(channel: ChannelRecord): ChannelRecord | null {
-  if (!channel || typeof channel.id !== 'string' || typeof channel.name !== 'string') {
+  if (!channel || typeof channel.id !== 'string' || !channel.id.trim() || typeof channel.name !== 'string' || !channel.name.trim()) {
     return null;
   }
   const validRoutes = Array.isArray(channel.routes)
     ? channel.routes
-        .filter((r) => r && typeof r.url === 'string' && validateExternalHttpUrl(r.url).valid)
+        .filter((r) => r && typeof r.id === 'string' && r.id.trim() && typeof r.sourceId === 'string' && typeof r.url === 'string' && validateExternalHttpUrl(r.url).valid)
         .map((r) => ({
-          id: String(r.id),
-          sourceId: String(r.sourceId),
+          id: r.id,
+          sourceId: r.sourceId,
           url: r.url.trim(),
           label: typeof r.label === 'string' ? r.label : undefined,
           quality: typeof r.quality === 'string' ? r.quality : undefined,
@@ -57,30 +57,8 @@ export function createBackupPayload(input: {
   preferences: PlaybackPreferences;
   nowMs?: number;
 }): BackupPayload {
-  const sanitizedChannels = input.channels
-    .map(sanitizeChannelForBackup)
-    .filter((c): c is ChannelRecord => c !== null);
-
-  const validChannelIdSet = new Set(sanitizedChannels.map((c) => c.id));
-  const sanitizedFavorites = input.favoriteIds.filter((id) => validChannelIdSet.has(id));
-
-  const sanitizedSources: PlaylistSource[] = input.sources.map((src) => ({
-    ...src,
-    healthSummary: undefined,
-    lastCheckedAt: undefined,
-  }));
-
-  return {
-    schemaVersion: 1,
-    exportedAt: input.nowMs ?? Date.now(),
-    sources: sanitizedSources,
-    channels: sanitizedChannels,
-    favoriteIds: sanitizedFavorites,
-    preferences: {
-      ...DEFAULT_PLAYBACK_PREFERENCES,
-      ...input.preferences,
-    },
-  };
+  const { sources, channels, favoriteIds, preferences } = validateBackup({ ...input, schemaVersion: 1 });
+  return { schemaVersion: 1, exportedAt: input.nowMs ?? Date.now(), sources, channels, favoriteIds, preferences };
 }
 
 export interface RestoreBackupResult {
@@ -102,6 +80,10 @@ export function parseAndValidateBackupJson(jsonText: string): RestoreBackupResul
     throw new Error('INVALID_JSON');
   }
 
+  return validateBackup(parsed);
+}
+
+function validateBackup(parsed: unknown): RestoreBackupResult {
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('INVALID_SCHEMA');
   }
@@ -118,14 +100,13 @@ export function parseAndValidateBackupJson(jsonText: string): RestoreBackupResul
   const sources: PlaylistSource[] = [];
   const sourceIdSet = new Set<string>();
   for (const rawSrc of record.sources) {
-    if (!rawSrc || typeof rawSrc !== 'object') continue;
+    if (!rawSrc || typeof rawSrc !== 'object') throw new Error('INVALID_SOURCE');
     const s = rawSrc as Record<string, unknown>;
-    if (typeof s.id !== 'string' || typeof s.name !== 'string') continue;
-    if (s.kind !== 'url' && s.kind !== 'file') continue;
-    if (s.kind === 'url' && typeof s.url === 'string' && !validateExternalHttpUrl(s.url).valid) {
-      continue;
+    if (typeof s.id !== 'string' || !s.id.trim() || sourceIdSet.has(s.id) ||
+        typeof s.name !== 'string' || !s.name.trim() || (s.kind !== 'url' && s.kind !== 'file') ||
+        (s.kind === 'url' && (typeof s.url !== 'string' || !validateExternalHttpUrl(s.url).valid))) {
+      throw new Error('INVALID_SOURCE');
     }
-
     sourceIdSet.add(s.id);
     sources.push({
       id: s.id,
@@ -135,29 +116,43 @@ export function parseAndValidateBackupJson(jsonText: string): RestoreBackupResul
       fileName: typeof s.fileName === 'string' ? s.fileName : undefined,
       enabled: Boolean(s.enabled ?? true),
       encoding: s.encoding === 'GBK' ? 'GBK' : 'UTF-8',
-      channelCount: typeof s.channelCount === 'number' ? s.channelCount : 0,
-      routeCount: typeof s.routeCount === 'number' ? s.routeCount : 0,
+      channelCount: 0,
+      routeCount: 0,
       createdAt: typeof s.createdAt === 'number' ? s.createdAt : Date.now(),
       updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : Date.now(),
     });
   }
 
   const channels: ChannelRecord[] = [];
+  const channelIds = new Set<string>();
+  const routeIds = new Set<string>();
+  const sourcesById = new Map(sources.map((source) => [source.id, source]));
   for (const rawCh of record.channels) {
     const cleaned = sanitizeChannelForBackup(rawCh as ChannelRecord);
-    if (!cleaned) continue;
-    const boundRoutes = cleaned.routes.filter((r) => sourceIdSet.has(r.sourceId));
-    if (boundRoutes.length === 0) continue;
-    channels.push({
-      ...cleaned,
-      routes: boundRoutes,
-    });
+    if (!cleaned || channelIds.has(cleaned.id) || cleaned.routes.length !== rawCh.routes.length) {
+      throw new Error('INVALID_CHANNEL');
+    }
+    const owners = new Set<PlaylistSource>();
+    for (const route of cleaned.routes) {
+      const source = sourcesById.get(route.sourceId);
+      if (!source || routeIds.has(route.id)) throw new Error('INVALID_ROUTE');
+      owners.add(source);
+      source.routeCount++;
+      routeIds.add(route.id);
+    }
+    for (const source of owners) source.channelCount++;
+    channelIds.add(cleaned.id);
+    channels.push(cleaned);
   }
 
-  const channelIds = new Set(channels.map((c) => c.id));
-  const favoriteIds = Array.isArray(record.favoriteIds)
-    ? record.favoriteIds.filter((id): id is string => typeof id === 'string' && channelIds.has(id))
-    : [];
+  const favoriteIds: string[] = [];
+  if (record.favoriteIds !== undefined) {
+    if (!Array.isArray(record.favoriteIds)) throw new Error('INVALID_FAVORITES');
+    for (const id of new Set(record.favoriteIds)) {
+      if (typeof id !== 'string' || !channelIds.has(id)) throw new Error('INVALID_FAVORITE');
+      favoriteIds.push(id);
+    }
+  }
 
   const rawPrefs =
     record.preferences && typeof record.preferences === 'object'

@@ -1,3 +1,4 @@
+import { ModalSurface } from './ModalSurface';
 import { Globe, ShieldAlert, X } from 'lucide-react';
 import type { ResolvedLocale } from '../types';
 import { t } from '../i18n/core';
@@ -5,6 +6,7 @@ import { t } from '../i18n/core';
 interface NetworkAuthModalProps {
   open: boolean;
   locale: ResolvedLocale;
+  writeFailed: boolean;
   onAllow: () => void;
   onCancel: () => void;
 }
@@ -12,17 +14,18 @@ interface NetworkAuthModalProps {
 export function NetworkAuthModal({
   open,
   locale,
+  writeFailed,
   onAllow,
   onCancel,
 }: NetworkAuthModalProps) {
   if (!open) return null;
 
   return (
-    <div
+    <ModalSurface
+      titleId="network-auth-title"
+      onDismiss={onCancel}
+      dismissOnBackdrop={false}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="network-auth-title"
     >
       <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#141923] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-white/8">
@@ -46,6 +49,7 @@ export function NetworkAuthModal({
         </div>
 
         <div className="px-6 py-5 space-y-3.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          {writeFailed && <p role="alert">{t(locale, '浏览器存储空间不足或无法写入，请释放空间后重试。')}</p>}
           <p>
             {t(
               locale,
@@ -80,6 +84,6 @@ export function NetworkAuthModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalSurface>
   );
 }

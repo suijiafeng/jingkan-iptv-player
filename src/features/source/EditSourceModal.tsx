@@ -152,7 +152,6 @@ function EditSourceScreen(
   const isRemovalPendingRef = useRef(false);
 
   const handleCloseOptions = () => {
-    sourceEdit.stopTask();
     Keyboard.dismiss();
     setIsOptionsView(false);
   };
@@ -321,6 +320,9 @@ function EditSourceScreen(
           onPress={handleOpenOptions}
         />
       </View>
+      {isChannelListReady && sourceEdit.channels.length > 0 && sourceEdit.selectedCount === 0 && (
+        <Text style={styles.caption}>{t("保存后，此来源的频道将全部隐藏。")}</Text>
+      )}
       {showMissingNameHint && (
         <Text style={styles.caption}>{t("请填写名称")}</Text>
       )}
@@ -429,7 +431,7 @@ function EditSourceScreen(
                   </Pressable>
                 </View>
               )}
-              {Boolean(sourceEdit.statusMessage) && (
+              {!sourceEdit.committing && Boolean(sourceEdit.statusMessage) && (
                 <Text style={styles.caption} accessibilityLiveRegion="polite">
                   {sourceEdit.statusMessage}
                 </Text>

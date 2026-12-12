@@ -34,7 +34,7 @@ interface ChannelListViewProps {
   recentEntries: RecentEntry[];
   activeChannelId: string | null;
   showChannelLogos: boolean;
-  onSelectChannel: (channel: ChannelRecord) => void;
+  onSelectChannel: (channel: ChannelRecord, preferredRoute?: string) => void;
   onToggleFavorite: (channelId: string) => void;
   onRemoveRecent?: (channelId: string) => void;
   onClearRecent?: () => void;
@@ -221,7 +221,7 @@ export function ChannelListView({
                 ? t(locale, '最近')
                 : t(locale, '频道')}
           </h2>
-          <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500">
+          <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
             {t(locale, '共 {count} 个频道', { count: filteredChannels.length })}
           </span>
         </div>
@@ -230,7 +230,7 @@ export function ChannelListView({
           {mode === 'recent' && recentEntries.length > 0 && onClearRecent && (
             <button
               type="button"
-              onClick={onClearRecent}
+              onClick={() => { if (window.confirm(t(locale, '清空所有最近播放记录？'))) onClearRecent(); }}
               className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors flex items-center gap-1 whitespace-nowrap"
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -410,14 +410,18 @@ export function ChannelListView({
             )}
           </div>
           <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-            {mode === 'favorites' && baseChannels.length === 0
+            {sources.length > 0 && sources.every((source) => !source.enabled)
+              ? t(locale, '节目来源均已停用')
+              : mode === 'favorites' && baseChannels.length === 0
               ? t(locale, '还没有收藏频道')
               : mode === 'recent' && baseChannels.length === 0
                 ? t(locale, '暂无最近播放记录')
                 : t(locale, '未找到匹配的频道')}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
-            {mode === 'favorites' && baseChannels.length === 0
+            {sources.length > 0 && sources.every((source) => !source.enabled)
+              ? t(locale, '在设置中启用节目来源即可查看频道。')
+              : mode === 'favorites' && baseChannels.length === 0
               ? t(locale, '在频道列表或播放器中点击星标即可收藏常看频道。')
               : mode === 'recent' && baseChannels.length === 0
                 ? t(locale, '播放过的频道会按时间保存在这里（最多保留 100 条）。')
@@ -488,7 +492,7 @@ export function ChannelListView({
               >
                 <button
                   type="button"
-                  onClick={() => onSelectChannel(ch)}
+                  onClick={() => onSelectChannel(ch, recentItem?.routeId)}
                   className="flex-1 min-w-0 py-2.5 min-h-[52px] flex items-center gap-2.5 text-left"
                 >
                   {showChannelLogos && ch.logo && (
@@ -514,7 +518,7 @@ export function ChannelListView({
                       </span>
                     </div>
 
-                    <div className="mt-0.5 text-xs text-slate-400 dark:text-slate-500 truncate">
+                    <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 truncate">
                       {metaParts.join(' · ')}
                     </div>
                   </div>
@@ -530,7 +534,7 @@ export function ChannelListView({
                     className={`min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center transition-all ${
                       isFav
                         ? 'text-amber-500 dark:text-amber-400 opacity-100'
-                        : 'text-slate-400 opacity-60 lg:opacity-35 lg:group-hover:opacity-100 hover:text-slate-700 dark:hover:text-slate-200'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                     }`}
                   >
                     <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
@@ -541,7 +545,7 @@ export function ChannelListView({
                       type="button"
                       onClick={() => onRemoveRecent(ch.id)}
                       aria-label={`${t(locale, '移除')} ${ch.name}`}
-                      className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-slate-400 opacity-60 lg:opacity-35 lg:group-hover:opacity-100 hover:text-rose-500 transition-all"
+                      className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-rose-500 transition-all"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>

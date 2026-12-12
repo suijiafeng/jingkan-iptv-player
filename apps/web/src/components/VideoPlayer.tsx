@@ -605,7 +605,7 @@ export function VideoPlayer({
                     {t(locale, '选择频道开始播放')}
                   </p>
                   <p className="text-xs text-slate-300 mt-1 max-w-sm">
-                    {t(locale, '从左侧或下方频道列表中点击任意频道即可播放。')}
+                    {t(locale, '在频道列表中选择要播放的频道。')}
                   </p>
                 </div>
               </div>
@@ -778,7 +778,7 @@ export function VideoPlayer({
           )}
 
           {/* Fullscreen Top-Right Exit Control (appears on hover/tap for easy touch exit) */}
-          {isFullscreen && channel && (
+          {isFullscreen && isMiniMode && channel && (
             <div
               data-player-controls="true"
               className={`absolute top-4 right-4 z-30 transition-opacity duration-200 ${

@@ -95,12 +95,12 @@ export function BackupControls({
           !(await confirm(
             t("用备份替换本机资料？"),
             t(
-              "将恢复 {value0} 份节目来源和 {value1} 个收藏，并替换当前来源、频道、收藏和设置。当前最近播放记录会被清除，备份中不含观看记录。建议先导出本机备份。恢复后需重新允许联网和台标，地区筛选将重置。",
+              "将恢复 {value0} 份节目来源和 {value1} 个收藏，并替换当前来源、频道、收藏和设置。当前最近播放记录会被清除，备份中不含观看记录。恢复后需重新允许联网和台标，地区筛选将重置。",
               {
                 value0: backup.sources,
                 value1: backup.favorites,
               },
-            ),
+            ) + (Platform.OS === "android" ? t("建议先导出本机备份。") : ""),
             t("替换并恢复"),
           ))
         )

@@ -363,7 +363,6 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       if (closeActiveKeyboard()) return true;
       if (isSavingSourceAction || sourceEdit.committing) return true;
       if (isOptionsView) {
-        sourceEdit.stopTask();
         setIsOptionsView(false);
         focusTarget("options");
         return true;
@@ -590,7 +589,7 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
       .join("和");
     const statusMessage = sourceEdit.needsLinkUpdate
       ? `在频道管理底部按「${UPDATE_AND_CHECK}」读取新链接`
-      : sourceEdit.canSave && pendingSave
+      : !sourceEdit.statusMessage && sourceEdit.canSave && pendingSave
         ? `${pendingSave}待保存`
         : sourceEdit.statusMessage;
     const isProgressFocusable = sourceEdit.committing || isSavingSourceAction;

@@ -3,45 +3,13 @@ import type {
   LanguagePreference,
   NetworkPermissions,
   PlaybackPreferences,
-  ResolvedLocale,
 } from '../types';
-import {
-  DEFAULT_NETWORK_PERMISSIONS,
-  DEFAULT_PLAYBACK_PREFERENCES,
-  loadAppData,
-  saveLanguagePreference,
-  saveNetworkPermissions,
-  savePlaybackPreferences,
-} from '../data/storage';
+import type { AppStorageData } from '../data/storage';
+import type { CommitData } from './useAppLibrary';
 import { resolveLocale } from '../i18n/core';
 
-export interface AppSettingsController {
-  preferences: PlaybackPreferences;
-  permissions: NetworkPermissions;
-  languagePreference: LanguagePreference;
-  systemLanguage: string;
-  locale: ResolvedLocale;
-  updatePreferences: (next: PlaybackPreferences) => void;
-  updatePermissions: (next: NetworkPermissions) => void;
-  grantPlaylistNetworkAccess: () => void;
-  updateLanguagePreference: (next: LanguagePreference) => void;
-  applyRestoredSettings: (
-    nextPreferences: PlaybackPreferences,
-    nextPermissions: NetworkPermissions,
-    nextLanguage: LanguagePreference
-  ) => void;
-  resetSettings: () => void;
-}
-
-export function useAppSettings(): AppSettingsController {
-  const [{ preferences, permissions, languagePreference }, setSettings] = useState(() => {
-    const data = loadAppData();
-    return {
-      preferences: data.preferences,
-      permissions: data.permissions,
-      languagePreference: data.language,
-    };
-  });
+export function useAppSettings(data: AppStorageData, commit: CommitData) {
+  const { preferences, permissions, language: languagePreference } = data;
   const [systemLanguage, setSystemLanguage] = useState<string>(() =>
     typeof navigator !== 'undefined' ? navigator.language : 'zh-CN'
   );
@@ -92,54 +60,15 @@ export function useAppSettings(): AppSettingsController {
     return () => mediaQuery.removeEventListener('change', applyThemeClass);
   }, [preferences.theme]);
 
-  const updatePreferences = useCallback((next: PlaybackPreferences) => {
-    if (savePlaybackPreferences(next)) {
-      setSettings((previous) => ({ ...previous, preferences: next }));
-    }
-  }, []);
-
-  const updatePermissions = useCallback((next: NetworkPermissions) => {
-    if (saveNetworkPermissions(next)) {
-      setSettings((previous) => ({ ...previous, permissions: next }));
-    }
-  }, []);
-
-  const grantPlaylistNetworkAccess = useCallback(() => {
-    const updated = { ...permissions, allowPlaylistNetwork: true };
-    saveNetworkPermissions(updated);
-    setSettings((previous) => ({ ...previous, permissions: updated }));
-  }, [permissions]);
-
-  const updateLanguagePreference = useCallback((next: LanguagePreference) => {
-    const persisted = saveLanguagePreference(next);
-    if (persisted) {
-      setSettings((previous) => ({ ...previous, languagePreference: next }));
-    }
-  }, []);
-
-  const applyRestoredSettings = useCallback(
-    (
-      nextPreferences: PlaybackPreferences,
-      nextPermissions: NetworkPermissions,
-      nextLanguage: LanguagePreference
-    ) => {
-      // The backup restore has already committed the settings with the library.
-      setSettings({
-        preferences: nextPreferences,
-        permissions: nextPermissions,
-        languagePreference: nextLanguage,
-      });
-    },
-    []
-  );
-
-  const resetSettings = useCallback(() => {
-    setSettings({
-      preferences: DEFAULT_PLAYBACK_PREFERENCES,
-      permissions: DEFAULT_NETWORK_PERMISSIONS,
-      languagePreference: 'system',
-    });
-  }, []);
+  const updatePreferences = (patch: Partial<PlaybackPreferences>) =>
+    commit((previous) => ({ preferences: { ...previous.preferences, ...patch } }));
+  const updatePermissions = (patch: Partial<NetworkPermissions>) =>
+    commit((previous) => ({ permissions: { ...previous.permissions, ...patch } }));
+  const updateLanguagePreference = (language: LanguagePreference) =>
+    commit(() => ({ language }));
+  const grantPlaylistNetworkAccess = useCallback(() =>
+    commit((previous) => ({ permissions: { ...previous.permissions, allowPlaylistNetwork: true } })),
+  [commit]);
 
   return {
     preferences,
@@ -151,7 +80,5 @@ export function useAppSettings(): AppSettingsController {
     updatePermissions,
     grantPlaylistNetworkAccess,
     updateLanguagePreference,
-    applyRestoredSettings,
-    resetSettings,
   };
 }

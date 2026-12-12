@@ -21,13 +21,11 @@ export function useSourceTasks({
   checkNetwork: (signal?: AbortSignal) => Promise<boolean>;
   changed: () => void;
 }) {
-  const languageController = useRef<{
-    sourceId: string;
-    abort: AbortController;
-  } | null>(null);
+  const lookups = useRef(new Map<string, AbortController>());
+  const queue = useRef(Promise.resolve());
   const stopLanguageLookup = useCallback(() => {
-    languageController.current?.abort.abort();
-    languageController.current = null;
+    for (const controller of lookups.current.values()) controller.abort();
+    lookups.current.clear();
   }, []);
   useEffect(() => stopLanguageLookup, [stopLanguageLookup]);
 
@@ -36,51 +34,50 @@ export function useSourceTasks({
    * 与其它远程请求使用相同的许可检查；成功后体现在语言筛选中，
    * 只有失败才显示提示。
    */
-  const runLanguageLookup = async (sourceId: string) => {
-    if (!repo || languageController.current) return;
+  const runLanguageLookup = (sourceId: string) => {
+    if (!repo || lookups.current.has(sourceId)) return;
     const abort = new AbortController();
-    languageController.current = { sourceId, abort };
+    lookups.current.set(sourceId, abort);
     const epoch = permissionEpoch.current;
     const current = () =>
-      mounted.current &&
-      languageController.current?.abort === abort &&
-      !abort.signal.aborted &&
-      epoch === permissionEpoch.current;
-    try {
-      if (!(await guardRemote(abort.signal)) || !current()) return;
-      if (!(await checkNetwork(abort.signal)) || !current()) return;
-      const targets = await repo.listLanguageLookupTargets(sourceId);
-      if (!current() || !targets.length) return;
-      const found = await lookupIptvOrgLanguages(
-        new Set(targets.map((channel) => channel.tvgId)),
-        abort.signal,
-      );
-      if (!current()) return;
-      await repo.saveLookedUpLanguages(
-        targets.flatMap((channel) => {
-          const languages = found.get(channel.tvgId);
-          return languages
-            ? [{ channelId: channel.id, tvgId: channel.tvgId, languages }]
-            : [];
-        }),
-      );
-      changed();
-    } catch (failure) {
-      if (current())
-        setError(
-          failure instanceof Error && failure.message
-            ? t("频道已导入，语言未补全：{value0}", { value0: failure.message })
-            : t("频道已导入，语言暂未补全"),
+      mounted.current && !abort.signal.aborted && epoch === permissionEpoch.current;
+    const lookup = async () => {
+      try {
+        if (!current() || !(await guardRemote(abort.signal)) || !current()) return;
+        if (!(await checkNetwork(abort.signal)) || !current()) return;
+        const targets = await repo.listLanguageLookupTargets(sourceId);
+        if (!current() || !targets.length) return;
+        const found = await lookupIptvOrgLanguages(
+          new Set(targets.map((channel) => channel.tvgId)),
+          abort.signal,
         );
-    } finally {
-      if (languageController.current?.abort === abort) {
-        languageController.current = null;
+        if (!current()) return;
+        await repo.saveLookedUpLanguages(
+          targets.flatMap((channel) => {
+            const languages = found.get(channel.tvgId);
+            return languages
+              ? [{ channelId: channel.id, tvgId: channel.tvgId, languages }]
+              : [];
+          }),
+        );
+        if (current()) changed();
+      } catch (failure) {
+        if (current())
+          setError(
+            failure instanceof Error && failure.message
+              ? t("频道已导入，语言未补全：{value0}", { value0: failure.message })
+              : t("频道已导入，语言暂未补全"),
+          );
+      } finally {
+        if (lookups.current.get(sourceId) === abort) lookups.current.delete(sourceId);
       }
-    }
+    };
+    queue.current = queue.current.then(lookup, lookup);
   };
 
   const stopForSource = (sourceId: string) => {
-    if (languageController.current?.sourceId === sourceId) stopLanguageLookup();
+    lookups.current.get(sourceId)?.abort();
+    lookups.current.delete(sourceId);
   };
 
   return { runLanguageLookup, stopLanguageLookup, stopForSource };
