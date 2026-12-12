@@ -98,6 +98,8 @@ export const zhHans = {
   "player.currentChannelSuffix": "，当前频道",
   "player.play": "播放",
   "history.deleteEntry": "删除{channelName}的观看记录",
+  "history.removeEntry": "移除记录",
+  "history.removeEntryDescription": "只移除这条观看记录，频道和收藏不受影响。",
   "common.delete": "删除",
   "favorite.remove": "取消收藏",
   "navigation.favorites": "收藏",
@@ -185,6 +187,8 @@ export const zhHans = {
   "filter.allSources": "所有来源",
   "library.loading": "正在读取频道…",
   "library.retry": "重新读取频道",
+  "library.noSources": "还没有节目来源",
+  "library.noEnabledSources": "暂无启用的节目来源",
   "library.onboarding": "从一份节目单开始",
   "library.noMatches": "没有找到频道",
   "library.noFavorites": "还没有收藏",
@@ -409,11 +413,9 @@ export const zhHans = {
   "about.backgroundDescription":
     "后台播放默认开启。播放时切换应用或锁屏后，仍可继续播放并显示系统媒体控制，会持续耗电并消耗网络流量。实际行为受系统限制影响。",
   "about.network": "联网说明",
-  "about.logosAndRegion": "台标、地区与语言",
+  "about.logosAndLanguages": "台标与语言",
   "about.logosDescription":
     "台标默认关闭，开启前会单独征求同意。应用仅接受 HTTPS 台标地址；服务器重定向后无法保证全程加密。台标缺失或加载失败时显示频道首字。",
-  "about.regionDescription":
-    "地区筛选参考设备的地区、语言和时区设置，不通过 IP 查询地区，也不使用 GPS 定位。手动选择的地区优先。",
   "about.languageEnrichment":
     "导入时开启“自动补全语言”，保存后会访问 iptv-org 的公开数据库（约 8 MB），查询符合条件的频道语言信息。该数据库不提供本应用的节目来源。",
   "about.openSource": "开源组件",
@@ -429,7 +431,7 @@ export const zhHans = {
   "backup.fileError": "文件无法打开或超过 32 MB",
   "backup.restoreTitle": "用备份替换本机资料？",
   "backup.restoreDescription":
-    "将恢复 {sourceCount} 份节目来源和 {favoriteCount} 个收藏，并替换当前来源、频道、收藏和设置。当前最近播放记录会被清除，备份中不含观看记录。恢复后需重新允许联网和台标，地区筛选将重置。",
+    "将恢复 {sourceCount} 份节目来源和 {favoriteCount} 个收藏，并替换当前来源、频道、收藏和设置。当前最近播放记录会被清除，备份中不含观看记录。恢复后需重新允许联网和台标。",
   "backup.exportFirst": "建议先导出本机备份。",
   "backup.replace": "替换并恢复",
   "backup.restored": "已恢复，联网许可已重置",

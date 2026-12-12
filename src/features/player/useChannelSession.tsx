@@ -1,4 +1,4 @@
-import { createThemedStyles, darkColors } from "../../theme";
+import { controls, createThemedStyles, darkColors } from "../../theme";
 import { t } from "../../i18n/core";
 import { logDiagnostic } from "../settings/diagnostics";
 import React, {
@@ -441,7 +441,12 @@ export function useChannelSession(props: SessionProps) {
 
   const favoriteButton = (
     <Pressable
-      style={[styles.favoriteHit, !props.fullscreen && styles.favoriteSolid]}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.favoriteHit,
+        !props.fullscreen && styles.favoriteSolid,
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={
         props.channel.favorite ? t("player.unfavorite") : t("player.favorite")
@@ -449,7 +454,13 @@ export function useChannelSession(props: SessionProps) {
       accessibilityState={{ selected: props.channel.favorite }}
       onPress={() => props.onFavorite(props.channel)}
     >
-      <Text style={[styles.star, props.channel.favorite && styles.starOn]}>
+      <Text
+        style={[
+          styles.star,
+          props.fullscreen && styles.starOverlay,
+          props.channel.favorite && styles.starOn,
+        ]}
+      >
         {props.channel.favorite ? "★" : "☆"}
       </Text>
     </Pressable>
@@ -569,7 +580,7 @@ const useStyles = createThemedStyles(({ colors }) => ({
     borderColor: "#FFFFFF33",
   },
   centerButtonCompact: { width: 56, height: 56, borderRadius: 28 },
-  pressed: { opacity: 0.7 },
+  pressed: { opacity: controls.pressedOpacity },
   disabled: { opacity: 0.4 },
   favoriteHit: {
     width: 40,
@@ -578,7 +589,8 @@ const useStyles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     borderRadius: 20,
   },
-  favoriteSolid: { borderRadius: 12, backgroundColor: colors.raised },
+  favoriteSolid: { borderRadius: controls.radius, backgroundColor: colors.raised },
   star: { color: colors.muted, fontSize: 20, lineHeight: 24 },
-  starOn: { color: colors.warn },
+  starOverlay: { color: darkColors.text },
+  starOn: { color: colors.accent },
 }));

@@ -122,6 +122,9 @@ export const fr = {
   "player.currentChannelSuffix": ", chaîne actuelle",
   "player.play": "Lire",
   "history.deleteEntry": "Retirer {channelName} de l’historique",
+  "history.removeEntry": "Retirer",
+  "history.removeEntryDescription":
+    "Seule cette entrée sera retirée de l’historique. Vos chaînes et favoris seront conservés.",
   "common.delete": "Supprimer",
   "favorite.remove": "Retirer des favoris",
   "navigation.favorites": "Favoris",
@@ -231,6 +234,8 @@ export const fr = {
   "filter.allSources": "Toutes les sources",
   "library.loading": "Lecture des chaînes…",
   "library.retry": "Relire les chaînes",
+  "library.noSources": "Aucune source ajoutée",
+  "library.noEnabledSources": "Toutes les sources sont désactivées",
   "library.onboarding": "Commencez par une liste",
   "library.noMatches": "Aucune chaîne trouvée",
   "library.noFavorites": "Aucun favori pour le moment",
@@ -494,11 +499,9 @@ export const fr = {
   "about.backgroundDescription":
     "La lecture en arrière-plan est activée par défaut. Elle peut continuer lorsque vous changez d’application ou verrouillez l’écran, avec les commandes du système. Elle consomme de la batterie et des données et dépend des restrictions système.",
   "about.network": "Accès au réseau",
-  "about.logosAndRegion": "Logos, région et langues",
+  "about.logosAndLanguages": "Logos et langues",
   "about.logosDescription":
     "Les logos sont désactivés par défaut et nécessitent une autorisation distincte. Seules les adresses HTTPS sont acceptées, mais les redirections peuvent ne pas être chiffrées. Si un logo manque ou ne se charge pas, l’initiale de la chaîne s’affiche.",
-  "about.regionDescription":
-    "Le filtre utilise la région, la langue et le fuseau horaire de l’appareil, sans géolocalisation par IP ou GPS. Le choix manuel est prioritaire.",
   "about.languageEnrichment":
     "Si vous activez la recherche automatique des langues, la base publique d’iptv-org (environ 8 Mo) sera consultée après l’enregistrement pour compléter les langues des chaînes compatibles. Cette base ne fournit aucune source à l’application.",
   "about.openSource": "Composants libres",
@@ -514,7 +517,7 @@ export const fr = {
   "backup.fileError": "Fichier inaccessible ou supérieur à 32 Mo",
   "backup.restoreTitle": "Remplacer les données locales par cette sauvegarde ?",
   "backup.restoreDescription":
-    "Sources à restaurer : {sourceCount}. Favoris : {favoriteCount}. Les sources, chaînes, favoris et réglages actuels seront remplacés. L’historique actuel sera effacé, car il est absent de la sauvegarde. Le filtre régional sera réinitialisé et les accès au réseau et aux logos devront être autorisés à nouveau.",
+    "Sources à restaurer : {sourceCount}. Favoris : {favoriteCount}. Les sources, chaînes, favoris et réglages actuels seront remplacés. L’historique actuel sera effacé, car il est absent de la sauvegarde. Les accès au réseau et aux logos devront être autorisés à nouveau.",
   "backup.exportFirst":
     " Exportez d’abord une sauvegarde de cet appareil par précaution.",
   "backup.replace": "Remplacer et restaurer",

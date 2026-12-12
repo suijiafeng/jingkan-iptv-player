@@ -11,6 +11,7 @@ import {
 import { Channel } from "../domain/types";
 import { channelTitle, displayGroups } from "../domain/channelLabels";
 import { createThemedStyles, useTheme, controls, sizes, type } from "../theme";
+import { mobileColors } from "../mobileTheme";
 import { ChannelLogo } from "./ChannelLogo";
 import { isChannelUnavailable } from "../domain/channelAvailability";
 import { useAvailabilityNow } from "../lib/useAvailabilityNow";
@@ -112,11 +113,11 @@ export const ChannelRow = memo(function ChannelRow({
     if (!onRemoveRecent || recentBusy) return;
     Alert.alert(
       title,
-      undefined,
+      t("history.removeEntryDescription"),
       [
         { text: t("common.cancel"), style: "cancel" },
         {
-          text: t("common.delete"),
+          text: t("history.removeEntry"),
           style: "destructive",
           onPress: () => onRemoveRecent(channel),
         },
@@ -173,20 +174,25 @@ export const ChannelRow = memo(function ChannelRow({
         disabled={playbackDisabled}
         style={({ pressed }) => [
           rowStyles.main,
-          unreachable && rowStyles.unreachable,
           pressed && { opacity: controls.pressedOpacity },
         ]}
       >
-        <ChannelLogo
-          uri={channel.logoUrl}
-          title={title}
-          enabled={artworkEnabled}
-          size={sizes.logo}
-        />
+        <View style={unreachable && rowStyles.unreachableLogo}>
+          <ChannelLogo
+            uri={channel.logoUrl}
+            title={title}
+            enabled={artworkEnabled}
+            size={sizes.logo}
+          />
+        </View>
         <View style={rowStyles.text}>
           <Text
             numberOfLines={1}
-            style={[rowStyles.title, current && rowStyles.currentTitle]}
+            style={[
+              rowStyles.title,
+              unreachable && rowStyles.unreachableTitle,
+              current && rowStyles.currentTitle,
+            ]}
           >
             {title}
           </Text>
@@ -217,19 +223,14 @@ export const ChannelRow = memo(function ChannelRow({
           pressed && { backgroundColor: colors.raised },
         ]}
       >
-        <Text
-          style={{
-            fontSize: 20,
-            color: channel.favorite ? colors.accent : colors.mutedFaint,
-          }}
-        >
+        <Text style={[rowStyles.starIcon, channel.favorite && rowStyles.starOn]}>
           {channel.favorite ? "★" : "☆"}
         </Text>
       </Pressable>
     </View>
   );
 });
-const useRowStyles = createThemedStyles(({ colors }) => ({
+const useRowStyles = createThemedStyles(({ colors, mode }) => ({
   // 不自带背景；行直接放在页面和播放器面板上。
   row: {
     flexDirection: "row",
@@ -252,7 +253,11 @@ const useRowStyles = createThemedStyles(({ colors }) => ({
     gap: 10,
     paddingVertical: 8,
   },
-  unreachable: { opacity: 0.5 },
+  // 检测未连通的频道仍可点按重试，说明文字保留完整对比度。
+  unreachableLogo: { opacity: 0.5 },
+  unreachableTitle: { color: colors.muted },
+  starIcon: { fontSize: 20, color: mobileColors[mode].starOutline },
+  starOn: { color: colors.accent },
   star: {
     minWidth: sizes.touch,
     minHeight: sizes.touch,

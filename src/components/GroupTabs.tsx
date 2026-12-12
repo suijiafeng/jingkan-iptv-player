@@ -1,8 +1,9 @@
 import { groupLabel } from "../domain/channelLabels";
 import { t } from "../i18n/core";
 import React, { useCallback, useEffect, useRef } from "react";
-import { ScrollView, StyleSheet, View, type ViewStyle } from "react-native";
-import { Button } from "./ui";
+import { Pressable, ScrollView, Text, type ViewStyle } from "react-native";
+import { controls, createThemedStyles, sizes, type } from "../theme";
+import { mobileColors } from "../mobileTheme";
 
 interface Props {
   groups: string[];
@@ -23,6 +24,7 @@ export function GroupTabs({
   buttonStyle,
   testID = "group-tabs",
 }: Props) {
+  const styles = useGroupStyles();
   const scroller = useRef<React.ElementRef<typeof ScrollView>>(null);
   const viewport = useRef(0);
   const contentWidth = useRef(0);
@@ -107,9 +109,19 @@ export function GroupTabs({
       scrollEventThrottle={32}
     >
       {items.map((item) => (
-        <View
+        <Pressable
           key={item.key}
           testID={item.testID}
+          accessibilityRole="button"
+          accessibilityLabel={item.label}
+          accessibilityState={{ selected: item.selected }}
+          onPress={item.onPress}
+          style={({ pressed }) => [
+            styles.item,
+            item.selected && styles.selected,
+            buttonStyle,
+            pressed && styles.pressed,
+          ]}
           onLayout={({ nativeEvent }) => {
             const { x, width } = nativeEvent.layout;
             const previous = positions.current.get(item.key);
@@ -122,21 +134,28 @@ export function GroupTabs({
             revealSelected();
           }}
         >
-          <Button
-            label={item.label}
-            secondary={!item.selected}
-            selected={item.selected}
-            style={buttonStyle}
-            compact
-            onPress={item.onPress}
-          />
-        </View>
+          <Text style={[styles.label, item.selected && styles.selectedLabel]}>
+            {item.label}
+          </Text>
+        </Pressable>
       ))}
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const useGroupStyles = createThemedStyles(({ colors, mode }) => ({
   scroller: { flexGrow: 0, flexShrink: 0 },
   content: { gap: 8, paddingBottom: 2 },
-});
+  item: {
+    minHeight: sizes.chip,
+    borderRadius: controls.radius,
+    paddingHorizontal: 13,
+    paddingVertical: 5,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  selected: { backgroundColor: mobileColors[mode].selectedGroup },
+  label: { ...type.chip, color: colors.muted },
+  selectedLabel: { color: colors.text },
+  pressed: { opacity: controls.pressedOpacity },
+}));

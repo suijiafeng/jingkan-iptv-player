@@ -1,8 +1,9 @@
-import { createThemedStyles, useTheme } from "../../theme";
+import { useTheme } from "../../theme";
 import { useLanguage } from "../../i18n/react";
 import React, { useMemo, useRef, useState, type RefObject } from "react";
 import {
-  Animated,
+  PanResponder,
+  StyleSheet,
   FlatList,
   View,
   useWindowDimensions,
@@ -21,7 +22,7 @@ import {
 import {
   ChannelFilterBar,
   ChannelListEmpty,
-  ChannelListTitle,
+  type ListTab,
   type HeaderProps,
 } from "../channel/ChannelListParts";
 import {
@@ -29,18 +30,21 @@ import {
   EMPTY_ROW,
   type ChannelListItem,
 } from "./channelListItems";
+import { adjacentTab } from "../channel/ChannelTabs";
 import { MINI_WINDOW_SPACE } from "./useFloatingWindow";
 import { ChannelLoadNotice } from "../channel/ChannelLoadNotice";
 import { sameChannel } from "../player/playerShared";
 import { DisabledFavoriteRow } from "./DisabledFavoriteRows";
 
-/** 顶部覆盖层与第一条列表行之间的间距。 */
+/** 分类栏与第一条列表行之间的间距。 */
 const LIST_TOP_GAP = 12;
+const INITIAL_ROWS = 12;
 
 const ListSeparator = () => <View style={{ height: CHANNEL_ROW_GAP }} />;
 
 export interface ChannelListEmptyActions {
   hasSources: boolean;
+  hasEnabledSources: boolean;
   filtered: boolean;
   onRetry: () => void;
   onAddUrl: () => void;
@@ -50,15 +54,11 @@ export interface ChannelListEmptyActions {
   onManageSources: () => void;
 }
 
-/**
- * 频道页：虚拟列表上方固定标题与筛选栏。标题和筛选栏放在列表上方的覆盖层中，
- * 确保点击命中它们，而不是已滚到下方的行（Android 上把筛选栏放进列表
- * 并使用 stickyHeaderIndices 时曾出现此问题）。随着列表滚动，覆盖层
- * 向上移动一个标题的高度。
- */
 export function ChannelListPage({
+  switchingTab,
+  initialOffset,
   listRef,
-  scrollY,
+  onTabChange,
   onListScroll,
   onScrollBeginDrag,
   onScrollSettled,
@@ -80,9 +80,10 @@ export function ChannelListPage({
   recentBusy,
   reserveMiniBar,
 }: {
+  switchingTab: boolean;
+  initialOffset: number;
   listRef: RefObject<FlatList<ChannelListItem> | null>;
-  /** 由原生驱动、用于收起标题的滚动偏移。 */
-  scrollY: Animated.Value;
+  onTabChange: (tab: ListTab) => void;
   onListScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   onScrollBeginDrag: () => void;
   /** 拖动或惯性滚动停止时的偏移量。 */
@@ -107,12 +108,9 @@ export function ChannelListPage({
   reserveMiniBar: boolean;
 }) {
   const { styles: theme } = useTheme();
-  const pageStyles = usePageStyles();
   const { locale } = useLanguage();
   // 频道行会随字体缩放而增高；参见 channelRowHeight。
   const { fontScale } = useWindowDimensions();
-  const [headerHeight, setHeaderHeight] = useState(0),
-    [titleSpace, setTitleSpace] = useState(0);
   const [pendingSource, setPendingSource] = useState<string | null>(null);
   const enableInFlight = useRef(false);
   const favoritesTab = headerProps.tab === "favorites";
@@ -140,140 +138,150 @@ export function ChannelListPage({
     [headerProps, currentChannel, locale, recentBusy, pendingSource],
   );
   const rowHeight = channelRowHeight(fontScale);
-  const listTop = headerHeight + LIST_TOP_GAP;
+  // 每个标签挂载时只计算一次。首屏渲染目标行，原生列表精确保留行内偏移。
+  const [start] = useState(() => {
+    const first = Math.floor(
+      (initialOffset - LIST_TOP_GAP) / (rowHeight + CHANNEL_ROW_GAP),
+    );
+    return {
+      initialScrollIndex: Math.max(
+        0,
+        Math.min(first, listData.length - INITIAL_ROWS),
+      ),
+      contentOffset: { x: 0, y: initialOffset },
+    };
+  });
   const showingPreviousRows = pendingFilter !== null && rows.length > 0;
   const hiddenGroup = filteredGroup(
     headerProps.tab,
-    pendingFilter
-      ? pendingFilter.previousGroup
-      : headerProps.facetSelection.content,
+    pendingFilter ? pendingFilter.previousGroup : headerProps.group,
   );
-  const headerCollapse = scrollY.interpolate({
-    inputRange: [0, Math.max(1, titleSpace)],
-    outputRange: [0, -titleSpace],
-    extrapolate: "clamp",
-  });
+  // 只在列表正文捕获横向拖动，搜索、来源和分类保留自身手势。
+  const swipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (
+          _event,
+          { dx, dy, numberActiveTouches },
+        ) =>
+          numberActiveTouches === 1 &&
+          Math.abs(dx) > 16 &&
+          Math.abs(dx) > Math.abs(dy) * 2,
+        onPanResponderRelease: (_event, { dx, dy }) => {
+          if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+          const next = adjacentTab(headerProps.tab, dx);
+          if (next) onTabChange(next);
+        },
+      }),
+    [headerProps.tab, onTabChange],
+  );
   return (
-    // 裁剪边界：收起的标题不能滑到状态栏上方。
-    <View style={pageStyles.clip}>
-      <Animated.FlatList<ChannelListItem>
-        testID="channel-list"
-        ref={listRef}
-        data={listData}
-        extraData={rowState}
-        pointerEvents={showingPreviousRows ? "none" : "auto"}
-        accessibilityElementsHidden={showingPreviousRows}
-        importantForAccessibility={
-          showingPreviousRows ? "no-hide-descendants" : "auto"
-        }
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        onScroll={onListScroll}
-        onScrollBeginDrag={onScrollBeginDrag}
-        // 每个标签的滚动位置在拖动或惯性滚动结束时记录。
-        onScrollEndDrag={(event) =>
-          onScrollSettled(event.nativeEvent.contentOffset.y)
-        }
-        onMomentumScrollEnd={(event) =>
-          onScrollSettled(event.nativeEvent.contentOffset.y)
-        }
-        scrollEventThrottle={16}
-        keyExtractor={channelListKey}
-        // 各行高度一致，列表无需测量就能计算位置；
-        // 一个单元还包含下方的分隔区域，提前渲染足够远的内容
-        // 也能跟上 Android 上快速的惯性滚动。
-        getItemLayout={(_items, index) => {
-          const layout = channelRowLayout(rowHeight, index, listTop);
-          return { ...layout, length: layout.length + CHANNEL_ROW_GAP };
-        }}
-        initialNumToRender={12}
-        maxToRenderPerBatch={16}
-        updateCellsBatchingPeriod={16}
-        windowSize={21}
-        removeClippedSubviews={false}
-        contentContainerStyle={[
-          theme.content,
-          // 行间距仅由分隔组件提供，与 getItemLayout 的计算假设保持一致；
-          // 页面的内容间距会额外增加每行 12dp，而布局计算没有计入它。
-          { paddingTop: listTop, gap: 0 },
-          reserveMiniBar && { paddingBottom: MINI_WINDOW_SPACE },
-        ]}
-        ItemSeparatorComponent={ListSeparator}
-        ListFooterComponent={
-          !showingPreviousRows && listData[0] !== EMPTY_ROW ? (
-            <ChannelLoadNotice
-              loading={listLoading || listIncomplete}
-              error={listLoading ? "" : listTailError}
-              onRetry={emptyActions.onRetry}
-            />
-          ) : undefined
-        }
-        renderItem={({ item }) => {
-          if (item === EMPTY_ROW)
-            return (
-              <ChannelListEmpty
-                tab={headerProps.tab}
-                loading={listLoading}
-                showSkeleton={pendingFilter === null}
-                error={listError}
-                {...emptyActions}
-              />
-            );
-          const channel = item;
-          if (favoritesTab && !channel.sourceEnabled)
-            return (
-              <DisabledFavoriteRow
-                channel={channel}
-                height={rowHeight}
-                pendingSource={pendingSource}
-                onEnable={enableSource}
-              />
-            );
-          return (
-            <ChannelRow
-              channel={channel}
-              current={!!currentChannel && sameChannel(channel, currentChannel)}
-              artworkEnabled={artworkEnabled}
-              onPlay={onPlay}
-              onFavorite={onFavorite}
-              onRemoveRecent={onRemoveRecent}
-              recentBusy={recentBusy}
-              hiddenGroup={hiddenGroup}
-            />
-          );
-        }}
-      />
-      <Animated.View
-        testID="channel-header-overlay"
-        style={[
-          pageStyles.headerOverlay,
-          { transform: [{ translateY: headerCollapse }] },
-        ]}
-        onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
-      >
-        <View
-          onLayout={(event) =>
-            // 标题及筛选栏上方的间距会一起收起。
-            setTitleSpace(event.nativeEvent.layout.height + 20)
+    <View
+      style={pageStyles.list}
+      pointerEvents={switchingTab ? "none" : "auto"}
+      accessibilityElementsHidden={switchingTab}
+      importantForAccessibility={switchingTab ? "no-hide-descendants" : "auto"}
+    >
+      <View style={pageStyles.filters}>
+        <ChannelFilterBar {...headerProps} />
+      </View>
+      <View style={pageStyles.list} {...swipe.panHandlers}>
+        <FlatList<ChannelListItem>
+          testID="channel-list"
+          ref={listRef}
+          data={listData}
+          extraData={rowState}
+          pointerEvents={showingPreviousRows ? "none" : "auto"}
+          accessibilityElementsHidden={showingPreviousRows}
+          importantForAccessibility={
+            showingPreviousRows ? "no-hide-descendants" : "auto"
           }
-        >
-          <ChannelListTitle {...headerProps} />
-        </View>
-        <ChannelFilterBar key={headerProps.tab} {...headerProps} />
-      </Animated.View>
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onScroll={onListScroll}
+          onScrollBeginDrag={onScrollBeginDrag}
+          // 每个标签的滚动位置在拖动或惯性滚动结束时记录。
+          onScrollEndDrag={(event) =>
+            onScrollSettled(event.nativeEvent.contentOffset.y)
+          }
+          onMomentumScrollEnd={(event) =>
+            onScrollSettled(event.nativeEvent.contentOffset.y)
+          }
+          scrollEventThrottle={16}
+          keyExtractor={channelListKey}
+          // 各行高度一致，列表无需测量就能计算位置；
+          // 一个单元还包含下方的分隔区域，提前渲染足够远的内容
+          // 也能跟上 Android 上快速的惯性滚动。
+          getItemLayout={(_items, index) => {
+            const layout = channelRowLayout(rowHeight, index, LIST_TOP_GAP);
+            return { ...layout, length: layout.length + CHANNEL_ROW_GAP };
+          }}
+          {...start}
+          initialNumToRender={INITIAL_ROWS}
+          maxToRenderPerBatch={16}
+          updateCellsBatchingPeriod={16}
+          windowSize={21}
+          removeClippedSubviews={false}
+          contentContainerStyle={[
+            theme.content,
+            // 行间距仅由分隔组件提供，与 getItemLayout 的计算假设保持一致；
+            // 页面的内容间距会额外增加每行 12dp，而布局计算没有计入它。
+            { paddingTop: LIST_TOP_GAP, gap: 0 },
+            reserveMiniBar && { paddingBottom: MINI_WINDOW_SPACE },
+          ]}
+          ItemSeparatorComponent={ListSeparator}
+          ListFooterComponent={
+            !showingPreviousRows && listData[0] !== EMPTY_ROW ? (
+              <ChannelLoadNotice
+                loading={listLoading || listIncomplete}
+                error={listLoading ? "" : listTailError}
+                onRetry={emptyActions.onRetry}
+              />
+            ) : undefined
+          }
+          renderItem={({ item }) => {
+            if (item === EMPTY_ROW)
+              return (
+                <ChannelListEmpty
+                  tab={headerProps.tab}
+                  loading={listLoading}
+                  showSkeleton={pendingFilter === null}
+                  error={listError}
+                  {...emptyActions}
+                />
+              );
+            const channel = item;
+            if (favoritesTab && !channel.sourceEnabled)
+              return (
+                <DisabledFavoriteRow
+                  channel={channel}
+                  height={rowHeight}
+                  pendingSource={pendingSource}
+                  onEnable={enableSource}
+                />
+              );
+            return (
+              <ChannelRow
+                channel={channel}
+                current={
+                  !!currentChannel && sameChannel(channel, currentChannel)
+                }
+                artworkEnabled={artworkEnabled}
+                onPlay={onPlay}
+                onFavorite={onFavorite}
+                onRemoveRecent={onRemoveRecent}
+                recentBusy={recentBusy}
+                hiddenGroup={hiddenGroup}
+              />
+            );
+          }}
+        />
+      </View>
     </View>
   );
 }
 
-const usePageStyles = createThemedStyles(({ colors }) => ({
-  clip: { flex: 1, overflow: "hidden" },
-  headerOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    paddingTop: 20,
-    paddingHorizontal: 20,
-    backgroundColor: colors.bg,
-  },
-}));
+const pageStyles = StyleSheet.create({
+  list: { flex: 1 },
+  filters: { paddingHorizontal: 20 },
+});

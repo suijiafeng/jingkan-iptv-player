@@ -121,6 +121,9 @@ export const en = {
   "player.currentChannelSuffix": ", current channel",
   "player.play": "Play",
   "history.deleteEntry": "Remove {channelName} from history",
+  "history.removeEntry": "Remove",
+  "history.removeEntryDescription":
+    "Only this entry will be removed from watch history. Your channels and favorites won’t change.",
   "common.delete": "Delete",
   "favorite.remove": "Unfavorite",
   "navigation.favorites": "Favorites",
@@ -226,6 +229,8 @@ export const en = {
   "filter.allSources": "All sources",
   "library.loading": "Loading channels…",
   "library.retry": "Reload channels",
+  "library.noSources": "No sources yet",
+  "library.noEnabledSources": "All sources are disabled",
   "library.onboarding": "Start with a playlist",
   "library.noMatches": "No channels found",
   "library.noFavorites": "No favorites yet",
@@ -476,11 +481,9 @@ export const en = {
   "about.backgroundDescription":
     "Background playback is enabled by default. Playback and system media controls can continue when switching apps or locking the screen, using battery and network data. System restrictions may affect behavior.",
   "about.network": "Network access",
-  "about.logosAndRegion": "Logos, region and languages",
+  "about.logosAndLanguages": "Logos and languages",
   "about.logosDescription":
     "Logos are off by default and require separate consent. Only HTTPS logo URLs are accepted, but server redirects may use unencrypted connections. Missing or failed logos show channel initials.",
-  "about.regionDescription":
-    "Region filtering uses device region, language and time zone settings, without IP-based region lookup or GPS location. A manually selected region takes priority.",
   "about.languageEnrichment":
     "Enabling automatic language lookup when importing accesses the public iptv-org database (about 8 MB) after saving, to look up eligible channels. This database does not supply the app's content sources.",
   "about.openSource": "Open-source components",
@@ -496,7 +499,7 @@ export const en = {
   "backup.fileError": "The file cannot be opened or exceeds 32 MB.",
   "backup.restoreTitle": "Replace local data with this backup?",
   "backup.restoreDescription":
-    "Sources to restore: {sourceCount}; favorites: {favoriteCount}. This replaces current sources, channels, favorites and settings. Current watch history will be cleared and is not included in the backup. Network and logo permissions must be granted again; region filtering will reset.",
+    "Sources to restore: {sourceCount}; favorites: {favoriteCount}. This replaces current sources, channels, favorites and settings. Current watch history will be cleared and is not included in the backup. Network and logo permissions must be granted again.",
   "backup.exportFirst": " Consider exporting a backup of this device first.",
   "backup.replace": "Replace and restore",
   "backup.restored": "Restored. Network access permission was reset.",

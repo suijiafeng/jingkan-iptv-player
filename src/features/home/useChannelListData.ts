@@ -2,33 +2,20 @@ import { useLanguage } from "../../i18n/react";
 import { t } from "../../i18n/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Animated,
   FlatList,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
 import type { Repository } from "../../data/repository";
 import type { Channel, Source } from "../../domain/types";
-import {
-  buildFacetOptions,
-  contentOptions,
-  EMPTY_FACET_OPTIONS,
-  type ChannelFacetOptions,
-} from "../../domain/channelFacets";
-import {
-  effectiveCountry,
-  useRegionPreference,
-} from "../region/useRegionPreference";
 import { createScrollRestore } from "../channel/scrollRestore";
-import type { Tab } from "../channel/ChannelListParts";
+import type { ListTab } from "../channel/ChannelListParts";
 import type { ChannelListItem } from "./channelListItems";
 
 // 先显示一屏；一万行列表的其余内容随后在第二次
 // 读取，让切换标签或筛选不必等待整张表。
 const FIRST_PAGE = 40;
 const SOURCE_SUMMARY_TTL_MS = 30_000;
-
-type RegionPreference = ReturnType<typeof useRegionPreference>;
 
 /**
  * 标签或筛选条件变化时，从 SQLite 读取频道页，并在标签切换之间
@@ -39,33 +26,18 @@ export function useChannelListData({
   tab,
   sourceId,
   group,
-  language,
   query,
-  region,
-  countryKey,
-  countryBypassed,
+  reconcileSources,
 }: {
   repo: Repository | null;
-  tab: Tab;
+  tab: ListTab;
   sourceId: string;
   group: string | null;
-  language: string | null;
   query: string;
-  region: RegionPreference;
-  countryKey: string;
-  countryBypassed: boolean;
+  reconcileSources: (sources: Source[], groups?: string[]) => void;
 }) {
   const { locale } = useLanguage();
-  const [loadedRequest, setLoadedRequest] = useState<{
-      tab: Tab;
-      sourceId: string;
-      group: string | null;
-      language: string | null;
-      countryKey: string;
-      countryBypassed: boolean;
-      query: string;
-    } | null>(null),
-    [listError, setListError] = useState(""),
+  const [listError, setListError] = useState(""),
     [sources, setSources] = useState<Source[]>([]),
     [channels, setChannels] = useState<Channel[]>([]),
     [disabledFavorites, setDisabledFavorites] = useState<Channel[]>([]),
@@ -73,29 +45,20 @@ export function useChannelListData({
     [listIncomplete, setListIncomplete] = useState(false),
     [listTailError, setListTailError] = useState(""),
     [recent, setRecent] = useState<Channel[]>([]),
-    [facets, setFacets] = useState<ChannelFacetOptions>(EMPTY_FACET_OPTIONS),
+    [groups, setGroups] = useState<string[]>([]),
     [revision, setRevision] = useState(0);
-  // 通过列表的原生滚动事件驱动顶部覆盖层。
-  const [scrollY] = useState(() => new Animated.Value(0));
   const loadGeneration = useRef(0);
   const metadataReads = useRef<{
     repo: Repository;
     revision: number;
     locale: typeof locale;
     sources?: { expiresAt: number; pending: Promise<Source[]> };
-    facets?: {
-      sourceId: string;
-      pending: Promise<{
-        rows: Awaited<ReturnType<Repository["listFacetRows"]>>;
-        options: ChannelFacetOptions;
-      }>;
-      contents?: { key: string; values: string[] };
-    };
+    groups?: { sourceId: string; pending: Promise<string[]> };
   } | null>(null);
   const restoreFrame = useRef<number | null>(null);
   const listRef = useRef<FlatList<ChannelListItem>>(null),
-    tabOffsets = useRef<Partial<Record<Tab, number>>>({}),
-    restoreTab = useRef<Tab | null>(null),
+    tabOffsets = useRef<Partial<Record<ListTab, number>>>({}),
+    restoreTab = useRef<ListTab | null>(null),
     // 加载完毕后解析为完整的当前列表，也就是播放队列。
     fullList = useRef<Promise<Channel[]>>(Promise.resolve([])),
     listSettled = useRef(true),
@@ -140,46 +103,32 @@ export function useChannelListData({
       tab,
       sourceId,
       group,
-      language,
-      countryKey,
-      countryBypassed,
       query,
       revision,
       locale,
     }),
-    [
-      repo,
-      tab,
-      sourceId,
-      group,
-      language,
-      countryKey,
-      countryBypassed,
-      query,
-      revision,
-      locale,
-    ],
+    [repo, tab, sourceId, group, query, revision, locale],
   );
+  // 首批数据和初始位置一起提交。切换期间仍显示原标签，避免先清空再重排。
+  const [loaded, setLoaded] = useState<{
+    request: typeof loadRequest;
+    offset: number;
+  } | null>(null);
+  const loadedRequest = loaded?.request;
+  const previousTab =
+    loadedRequest && loadedRequest.tab !== tab ? loadedRequest : null;
   const listLoading = loadedRequest !== loadRequest;
 
-  // 由原生驱动移动标题覆盖层，不依赖 JS 滚动监听。
-  const onListScroll = useMemo(
-    () =>
-      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
-        useNativeDriver: true,
-        // 这里只由滚动恢复逻辑观察偏移；保存位置要等用户开始拖动。
-        listener: (event: NativeSyntheticEvent<NativeScrollEvent>) =>
-          scrollRestore.scrolled(event.nativeEvent.contentOffset.y),
-      }),
-    [scrollY, scrollRestore],
+  const onListScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      scrollRestore.scrolled(event.nativeEvent.contentOffset.y);
+    },
+    [scrollRestore],
   );
   const hasCurrentList =
     loadedRequest?.tab === tab &&
     loadedRequest.sourceId === sourceId &&
     loadedRequest.group === group &&
-    loadedRequest.language === language &&
-    loadedRequest.countryKey === countryKey &&
-    loadedRequest.countryBypassed === countryBypassed &&
     loadedRequest.query === query;
   const pendingFilter =
     tab === "all" && loadedRequest?.tab === tab && !hasCurrentList && !listError
@@ -187,7 +136,7 @@ export function useChannelListData({
       : null;
 
   useEffect(() => {
-    if (!repo || !region.ready) return;
+    if (!repo) return;
     let active = true;
     let layoutFrame: number | null = null;
     const loadId = ++loadGeneration.current;
@@ -215,58 +164,30 @@ export function useChannelListData({
           if (reads.sources?.pending === pending) reads.sources = undefined;
           throw error;
         });
-        // The facet read can finish or be cancelled before we await the sources.
-        void pending.catch(() => {});
         sourceRead = { pending, expiresAt: Date.now() + SOURCE_SUMMARY_TTL_MS };
         reads.sources = sourceRead;
       }
-      let facetRead = tab === "all" ? reads.facets : undefined;
-      if (tab === "all" && facetRead?.sourceId !== sourceId) {
-        const pending = repo.listFacetRows(sourceId || undefined)
-          .then((rows) => ({ rows, options: buildFacetOptions(rows) }))
+      let groupRead = tab === "all" ? reads.groups : undefined;
+      if (tab === "all" && groupRead?.sourceId !== sourceId) {
+        const pending = repo
+          .listGroups(sourceId || undefined)
           .catch((error: unknown) => {
-            if (reads.facets?.pending === pending) reads.facets = undefined;
+            if (reads.groups?.pending === pending) reads.groups = undefined;
             throw error;
           });
-        facetRead = { sourceId, pending };
-        reads.facets = facetRead;
-      }
-      const facetData = await facetRead?.pending;
-      if (!current()) return;
-      const baseFacets = facetData?.options ?? EMPTY_FACET_OPTIONS;
-      const selectedCountry = countryBypassed
-        ? null
-        : effectiveCountry(
-            region.preference,
-            region.result,
-            baseFacets.countries,
-          );
-      let nextFacets = baseFacets;
-      if (facetRead && facetData) {
-        const key = JSON.stringify([selectedCountry, language, group]);
-        if (facetRead.contents?.key !== key) {
-          facetRead.contents = {
-            key,
-            values: contentOptions(facetData.rows, {
-              country: selectedCountry,
-              language,
-              content: group,
-            }),
-          };
-        }
-        nextFacets = { ...baseFacets, contents: facetRead.contents.values };
+        groupRead = { sourceId, pending };
+        reads.groups = groupRead;
       }
       const filter = {
-        mode: tab === "settings" ? ("all" as const) : tab,
+        mode: tab,
         sourceId: tab === "all" ? sourceId || undefined : undefined,
         groupName: tab === "all" ? (group ?? undefined) : undefined,
-        country: tab === "all" ? (selectedCountry ?? undefined) : undefined,
-        language: tab === "all" ? (language ?? undefined) : undefined,
         search: query,
       };
-      const [nextSources, firstRows, recentRows, disabledRows] =
+      const [nextSources, nextGroups, firstRows, recentRows, disabledRows] =
         await Promise.all([
           sourceRead.pending,
+          groupRead?.pending,
           repo.listChannels(paged ? { ...filter, limit: FIRST_PAGE } : filter),
           repo.listChannels({ mode: "recent" }),
           tab === "favorites"
@@ -277,6 +198,7 @@ export function useChannelListData({
       const partial = paged && firstRows.length === FIRST_PAGE;
       setListError("");
       setListTailError("");
+      reconcileSources(nextSources, nextGroups);
       setSources(nextSources);
       setChannels(firstRows);
       setDisabledFavorites(disabledRows ?? []);
@@ -285,12 +207,12 @@ export function useChannelListData({
       );
       publishedRows = firstRows;
       setListIncomplete(partial);
-      setFacets(nextFacets);
+      if (nextGroups) setGroups(nextGroups);
       setRecent(recentRows);
-      setLoadedRequest(loadRequest);
+      const offset = restoring ? (tabOffsets.current[tab] ?? 0) : 0;
+      setLoaded({ request: loadRequest, offset });
       if (restoring) {
         restoreTab.current = null;
-        const offset = tabOffsets.current[tab] ?? 0;
         layoutFrame = requestAnimationFrame(() => {
           layoutFrame = null;
           if (current()) restoreOffset(offset);
@@ -319,7 +241,7 @@ export function useChannelListData({
             setListTailError(t("library.loadMoreFailed"));
           else {
             setListError(t("library.loadFailed"));
-            setLoadedRequest(loadRequest);
+            setLoaded({ request: loadRequest, offset: 0 });
           }
         }
         return publishedRows ?? [];
@@ -341,27 +263,23 @@ export function useChannelListData({
     tab,
     sourceId,
     group,
-    language,
-    countryBypassed,
     query,
     revision,
     locale,
     loadRequest,
-    region.ready,
-    region.preference,
-    region.result,
+    reconcileSources,
     scrollRestore,
     restoreOffset,
   ]);
 
   /** 下次读取 `target` 时从顶部开始，而非已保存的偏移。 */
-  const scrollToTopOnNextLoad = (target: Tab) => {
+  const scrollToTopOnNextLoad = (target: ListTab) => {
     tabOffsets.current[target] = 0;
     restoreTab.current = target;
   };
 
   /** 下一次读取 target 时恢复其已保存的滚动偏移。 */
-  const restoreOnNextLoad = (target: Tab) => {
+  const restoreOnNextLoad = (target: ListTab) => {
     restoreTab.current = target;
   };
 
@@ -381,6 +299,8 @@ export function useChannelListData({
     tabRef,
     listError,
     listLoading,
+    previousTab,
+    initialOffset: loaded?.offset ?? 0,
     hasCurrentList,
     pendingFilter,
     sources,
@@ -394,8 +314,7 @@ export function useChannelListData({
     listTailError,
     recent,
     setRecent,
-    facets,
-    scrollY,
+    groups,
     listRef,
     fullList,
     listSettled,

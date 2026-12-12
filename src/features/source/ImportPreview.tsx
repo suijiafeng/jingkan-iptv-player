@@ -3,13 +3,12 @@ import React, { useMemo, useState } from "react";
 import {
   FlatList,
   Pressable,
-  StyleSheet,
-  Switch,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
 import { Button } from "../../components/ui";
+import { MobileSwitch } from "../../components/MobileSwitch";
 import { channelRowHeight } from "../../components/ChannelRow";
 import { displayGroups } from "../../domain/channelLabels";
 import { qualityName, uniqueStreams } from "../../domain/channelSources";
@@ -18,7 +17,8 @@ import {
   type ImportIssueReason,
   type ParsedChannel,
 } from "../../domain/types";
-import { createThemedStyles, useTheme, sizes, type } from "../../theme";
+import { controls, createThemedStyles, useTheme, sizes, type } from "../../theme";
+import { mobileColors } from "../../mobileTheme";
 import type { SourceFormState } from "./form";
 import type { SourceDraftChannel } from "./sourceChannelSelection";
 import { needsLanguageLookup } from "./iptvOrgLanguages";
@@ -49,7 +49,7 @@ export function ImportPreviewBody({
   onSave: () => void;
   onBack: () => void;
 }) {
-  const { styles, colors } = useTheme();
+  const { styles } = useTheme();
   const previewStyles = usePreviewStyles();
   const { fontScale } = useWindowDimensions();
   const rowHeight = channelRowHeight(fontScale);
@@ -131,13 +131,12 @@ export function ImportPreviewBody({
                       </Text>
                     </Text>
                   </View>
-                  <Switch
+                  <MobileSwitch
                     accessibilityLabel={t("playlist.import.enableEnrichment")}
                     accessibilityHint={t("playlist.import.enrichmentDownload")}
                     value={fillLanguages}
                     disabled={busy}
                     onValueChange={onFillLanguages}
-                    trackColor={{ true: colors.accent }}
                   />
                 </View>
               )}
@@ -146,7 +145,10 @@ export function ImportPreviewBody({
                   accessibilityRole="button"
                   accessibilityState={{ expanded: skippedOpen }}
                   onPress={() => setSkippedOpen((open) => !open)}
-                  style={previewStyles.skippedToggle}
+                  style={({ pressed }) => [
+                    previewStyles.skippedToggle,
+                    pressed && { opacity: controls.pressedOpacity },
+                  ]}
                 >
                   <Text style={styles.muted}>
                     {t("playlist.import.skippedCount", { count: skipped })}
@@ -226,7 +228,7 @@ function PreviewRow({
   );
 }
 
-const usePreviewStyles = createThemedStyles(({ colors }) => ({
+const usePreviewStyles = createThemedStyles(({ colors, mode }) => ({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
   header: { gap: 8, paddingBottom: 12 },
@@ -247,8 +249,8 @@ const usePreviewStyles = createThemedStyles(({ colors }) => ({
   row: {
     justifyContent: "center",
     gap: 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
+    borderBottomWidth: 1,
+    borderBottomColor: mobileColors[mode].divider,
   },
   titleLine: { flexDirection: "row", alignItems: "center", gap: 8 },
   name: { ...type.rowTitle, color: colors.text, flexShrink: 1 },
@@ -266,8 +268,8 @@ const usePreviewStyles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopWidth: 1,
+    borderTopColor: mobileColors[mode].divider,
     backgroundColor: colors.bg,
   },
   footerButton: { flex: 1 },

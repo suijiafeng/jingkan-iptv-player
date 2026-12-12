@@ -76,10 +76,7 @@ export function ChannelPanel(props: ChannelPanelProps) {
   const positionedRange = useRef<string | null>(null);
   // 播放页沿用频道页范围；只允许编辑或清除已经存在的搜索。
   const searchActive = !!sheet.filters.search;
-  const hiddenGroup = filteredGroup(
-    scope,
-    sheet.filters.facetSelection.content,
-  );
+  const hiddenGroup = filteredGroup(scope, sheet.filters.group);
   const currentIndex = shownChannels.findIndex((row) =>
     sameChannel(row, channel),
   );
@@ -171,7 +168,10 @@ export function ChannelPanel(props: ChannelPanelProps) {
         keyboardDismissMode="on-drag"
         onScroll={(event) => {
           if (range !== null && positionedRange.current === range) {
-            savedPosition.set({ range, offset: event.nativeEvent.contentOffset.y });
+            savedPosition.set({
+              range,
+              offset: event.nativeEvent.contentOffset.y,
+            });
           }
         }}
         scrollEventThrottle={32}

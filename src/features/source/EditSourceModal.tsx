@@ -18,7 +18,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   useWindowDimensions,
@@ -33,6 +32,7 @@ import { channelRowHeight } from "../../components/ChannelRow";
 import { displayGroups, groupLabel } from "../../domain/channelLabels";
 import type { Source } from "../../domain/types";
 import { createThemedStyles, useTheme, controls, type } from "../../theme";
+import { mobileColors } from "../../mobileTheme";
 import type { Repository } from "../../data/repository";
 import { useSourceEdit, type SourceEditDeps } from "./useSourceEdit";
 import {
@@ -612,7 +612,10 @@ const CategoryFilterChip = memo(function CategoryFilterChip({
         accessibilityState={{ checked: selectionState.checked, disabled }}
         disabled={disabled}
         onPress={handlePressCheckbox}
-        style={[editStyles.chipCheckArea, disabled && undefined]}
+        style={({ pressed }) => [
+          editStyles.chipCheckArea,
+          pressed && editStyles.pressed,
+        ]}
       >
         <View style={checkboxStyle}>
           {Boolean(checkboxMark) && (
@@ -824,7 +827,7 @@ const SourceChannelRow = memo(function SourceChannelRow({
   );
 });
 
-const useEditStyles = createThemedStyles(({ colors }) => ({
+const useEditStyles = createThemedStyles(({ colors, mode }) => ({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 16 },
   header: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 8 },
@@ -899,8 +902,8 @@ const useEditStyles = createThemedStyles(({ colors }) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
+    borderBottomWidth: 1,
+    borderBottomColor: mobileColors[mode].divider,
   },
   checkbox: {
     width: 24,
@@ -930,8 +933,8 @@ const useEditStyles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopWidth: 1,
+    borderTopColor: mobileColors[mode].divider,
     backgroundColor: colors.bg,
   },
   footerActions: { gap: 10 },

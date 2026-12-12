@@ -22,7 +22,6 @@ export function HomePlayer({
   sleepDeadline,
   settings,
   sheet,
-  tabsHeight,
   error,
   onDismissError,
   onFavorite,
@@ -35,7 +34,6 @@ export function HomePlayer({
   sleepDeadline: number | null;
   settings: AppSettings;
   sheet: ChannelSheetProps;
-  tabsHeight: number;
   error: string;
   onDismissError: () => void;
   onFavorite: (channel: Channel) => void;
@@ -49,7 +47,7 @@ export function HomePlayer({
   // 绝对定位子元素从内边距边缘开始放置，因此窗口也必须避开该安全区。
   const insets = useSafeAreaInsets();
   const floating = useFloatingWindow({
-    bottomOffset: insets.bottom + tabsHeight + MINI_EDGE,
+    bottomOffset: insets.bottom + MINI_EDGE,
     topInset: insets.top,
   });
   return (
@@ -61,7 +59,7 @@ export function HomePlayer({
             ? [
                 playerStyles.miniContainer,
                 {
-                  bottom: insets.bottom + tabsHeight + MINI_EDGE,
+                  bottom: insets.bottom + MINI_EDGE,
                   width: floating.width,
                   height: floating.height,
                   transform: floating.transform,

@@ -13,9 +13,10 @@ import {
 import { t } from "../../i18n/core";
 import React, { useRef, useState } from "react";
 import Constants from "expo-constants";
-import { ScrollView, Switch } from "react-native";
+import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { BackBar, Button, ErrorNotice, Heading } from "../../components/ui";
+import { BackBar, Button, ErrorNotice } from "../../components/ui";
+import { MobileSwitch } from "../../components/MobileSwitch";
 
 import { Chevron, SettingRow, SettingSection } from "./SettingRows";
 import type { Repository } from "../../data/repository";
@@ -99,7 +100,6 @@ export function SettingsScreen(props: Props) {
         props.reserveMiniBar && { paddingBottom: MINI_WINDOW_SPACE },
       ]}
     >
-      <Heading title={t("navigation.settings")} />
       <SettingSection label={t("source.title")}>
         <SettingRow
           title={t("source.manage")}
@@ -138,12 +138,11 @@ export function SettingsScreen(props: Props) {
               : undefined
           }
           trailing={
-            <Switch
+            <MobileSwitch
               accessibilityLabel={t("settings.network.sourceAccess")}
               accessibilityHint={t("settings.network.consentHint")}
               value={props.remoteAllowed}
               disabled={props.revokePending}
-              trackColor={{ true: colors.accent }}
               onValueChange={(value) =>
                 value ? props.onAllowRemote() : props.onRevoke()
               }
@@ -166,9 +165,8 @@ export function SettingsScreen(props: Props) {
         <SettingRow
           title={t("settings.network.logos")}
           icon={<SettingIcon name="artwork" />}
-          dimmed={artworkDisabled}
           trailing={
-            <Switch
+            <MobileSwitch
               accessibilityLabel={t("settings.network.showLogos")}
               accessibilityHint={
                 props.remoteAllowed
@@ -177,7 +175,6 @@ export function SettingsScreen(props: Props) {
               }
               value={props.artworkAllowed}
               disabled={artworkDisabled}
-              trackColor={{ true: colors.accent }}
               onValueChange={props.onArtworkChange}
             />
           }
@@ -200,10 +197,9 @@ export function SettingsScreen(props: Props) {
           title={t("settings.network.miniPlayer")}
           icon={<SettingIcon name="floating" />}
           trailing={
-            <Switch
+            <MobileSwitch
               accessibilityLabel={t("settings.network.miniPlayerPlayback")}
               value={props.miniPlayer}
-              trackColor={{ true: colors.accent }}
               onValueChange={props.onMiniPlayerChange}
             />
           }

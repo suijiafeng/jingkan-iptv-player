@@ -9,18 +9,10 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Button, Heading, Notice } from "../../components/ui";
-import { FacetToggle } from "./FacetChips";
-import { FacetFilters } from "../../components/FacetFilters";
-import {
-  COUNTRY_LANGUAGE_FACETS,
-  hasActiveFacets,
-} from "../../domain/channelFacets";
-import type {
-  ChannelFacetOptions,
-  ChannelFacetSelection,
-  FacetKind,
-} from "../../domain/channelFacets";
+import { Button, Notice } from "../../components/ui";
+import { ChoiceButton } from "../../components/ChoiceButton";
+import { GroupTabs } from "../../components/GroupTabs";
+import { mobileColors } from "../../mobileTheme";
 import type { Source } from "../../domain/types";
 import {
   createThemedStyles,
@@ -39,35 +31,13 @@ export interface HeaderProps {
   sourceLabels: ReadonlyMap<string, string>;
   search: string;
   sourceId: string;
-  facets: ChannelFacetOptions;
-  facetSelection: ChannelFacetSelection;
+  groups: string[];
+  group: string | null;
   onSearchChange: (text: string) => void;
   onClearSearch: () => void;
   onSourceChange: (sourceId: string) => void;
-  onFacetChange: (selection: ChannelFacetSelection, kind?: FacetKind) => void;
-  countryHint?: string;
+  onGroupChange: (group: string | null) => void;
   onManageSources?: () => void;
-}
-
-/** 标题随列表滚走，下面的筛选栏固定在顶部。 */
-export function ChannelListTitle(props: HeaderProps) {
-  const partStyles = usePartStyles();
-  const { tab } = props;
-  return (
-    <View style={partStyles.topRow}>
-      <View style={{ flex: 1 }}>
-        <Heading
-          title={
-            tab === "all"
-              ? t("navigation.channels")
-              : tab === "favorites"
-                ? t("navigation.favorites")
-                : t("navigation.recent")
-          }
-        />
-      </View>
-    </View>
-  );
 }
 
 /** 在频道页及播放选台面板中复用同一搜索输入。 */
@@ -108,7 +78,7 @@ export function ChannelSearchInput(
   );
 }
 
-/** 搜索、来源选择、内容维度和范围标签始终固定在顶部，长列表滚动后也无需返回顶部才能筛选。 */
+/** 搜索、来源选择和分类标签始终固定在顶部，长列表滚动后也无需返回顶部才能筛选。 */
 export function ChannelFilterBar(props: HeaderProps) {
   const partStyles = usePartStyles();
   const { tab } = props;
@@ -116,28 +86,19 @@ export function ChannelFilterBar(props: HeaderProps) {
   const { sourceLabels } = props;
   const sourceKey = JSON.stringify(props.sources.map((source) => source.id));
   const sourcesOpen = props.sources.length > 1 && sourceMenuKey === sourceKey;
-  // 国家/地区和语言菜单默认折叠到一个图标后，用户需要时再展开。
-  const [facetsOpen, setFacetsOpen] = useState(false);
-  const facetMenus = tab === "all";
   const showSourceSelect = tab === "all" && props.sources.length > 1;
-  const filterActive = hasActiveFacets(
-    props.facetSelection,
-    COUNTRY_LANGUAGE_FACETS,
-  );
-  // 展开的筛选行算一级页面，返回键应先将其收起。
-  const rowOpen = sourcesOpen || facetsOpen;
   useEffect(() => {
-    if (!rowOpen) return;
+    if (!sourcesOpen) return;
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
         setSourceMenuKey(null);
-        setFacetsOpen(false);
         return true;
       },
     );
     return () => subscription.remove();
-  }, [rowOpen]);
+  }, [sourcesOpen]);
+  if (tab === "all" && !props.sources.length) return null;
   const selectedSource = props.sources.find(
     (source) => source.id === props.sourceId,
   );
@@ -145,65 +106,52 @@ export function ChannelFilterBar(props: HeaderProps) {
     <View style={partStyles.filterBar}>
       <View style={partStyles.searchLine}>
         <ChannelSearchInput {...props} />
-        {(showSourceSelect || facetMenus) && (
-          <View style={partStyles.filterActions}>
-            {showSourceSelect && (
-              <View style={partStyles.sourceGroup}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    sourcesOpen
-                      ? t("filter.collapseSources")
-                      : t("filter.expandSources")
-                  }
-                  accessibilityState={{ expanded: sourcesOpen }}
-                  onPress={() => {
-                    setSourceMenuKey((value) =>
-                      value === sourceKey ? null : sourceKey,
-                    );
-                    setFacetsOpen(false);
-                  }}
-                  style={({ pressed }) => [
-                    partStyles.sourceToggle,
-                    !!props.sourceId && partStyles.sourceToggleOn,
-                    pressed && partStyles.controlPressed,
-                  ]}
-                >
-                  <Text numberOfLines={1} style={partStyles.sourceText}>
-                    {props.sourceId
-                      ? (selectedSource &&
-                          sourceLabels.get(selectedSource.id)) ||
-                        t("filter.source")
-                      : t("filter.sourceToggle", {
-                          indicator: sourcesOpen ? "▴" : "▾",
-                        })}
-                  </Text>
-                </Pressable>
-                {/* 标签本身已显示范围，旁边的 × 用于清除它。 */}
-                {!!props.sourceId && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t("filter.clearSource")}
-                    onPress={() => props.onSourceChange("")}
-                    style={({ pressed }) => [
-                      partStyles.sourceClear,
-                      pressed && partStyles.controlPressed,
-                    ]}
-                  >
-                    <Text style={partStyles.sourceText}>×</Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
-            {facetMenus && (
-              <FacetToggle
-                open={facetsOpen}
-                active={filterActive}
+        {showSourceSelect && (
+          <View style={partStyles.sourceGroup}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                sourcesOpen
+                  ? t("filter.collapseSources")
+                  : t("filter.expandSources")
+              }
+              accessibilityState={{ expanded: sourcesOpen }}
+              onPress={() => {
+                setSourceMenuKey((value) =>
+                  value === sourceKey ? null : sourceKey,
+                );
+              }}
+              style={({ pressed }) => [
+                partStyles.sourceToggle,
+                !!props.sourceId && partStyles.sourceToggleOn,
+                pressed && partStyles.controlPressed,
+              ]}
+            >
+              <Text numberOfLines={1} style={partStyles.sourceText}>
+                {props.sourceId
+                  ? (selectedSource && sourceLabels.get(selectedSource.id)) ||
+                    t("filter.source")
+                  : t("filter.sourceToggle", {
+                      indicator: sourcesOpen ? "▴" : "▾",
+                    })}
+              </Text>
+            </Pressable>
+            {/* 标签本身已显示范围，旁边的 × 用于清除它。 */}
+            {!!props.sourceId && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("filter.clearSource")}
                 onPress={() => {
-                  setFacetsOpen((open) => !open);
+                  props.onSourceChange("");
                   setSourceMenuKey(null);
                 }}
-              />
+                style={({ pressed }) => [
+                  partStyles.sourceClear,
+                  pressed && partStyles.controlPressed,
+                ]}
+              >
+                <Text style={partStyles.sourceText}>×</Text>
+              </Pressable>
             )}
           </View>
         )}
@@ -215,9 +163,8 @@ export function ChannelFilterBar(props: HeaderProps) {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: 8 }}
           >
-            <Button
+            <ChoiceButton
               label={t("filter.allSources")}
-              secondary={!!props.sourceId}
               selected={!props.sourceId}
               onPress={() => {
                 props.onSourceChange("");
@@ -225,10 +172,9 @@ export function ChannelFilterBar(props: HeaderProps) {
               }}
             />
             {props.sources.map((source) => (
-              <Button
+              <ChoiceButton
                 key={source.id}
                 label={sourceLabels.get(source.id) ?? source.name}
-                secondary={props.sourceId !== source.id}
                 selected={props.sourceId === source.id}
                 onPress={() => {
                   props.onSourceChange(source.id);
@@ -240,27 +186,13 @@ export function ChannelFilterBar(props: HeaderProps) {
         </View>
       )}
       {tab === "all" && (
-        <FacetFilters
-          options={props.facets}
-          selected={props.facetSelection}
-          onChange={props.onFacetChange}
-          countryHint={props.countryHint}
-          contentAsTabs
-          tabsOnly={!facetsOpen}
-          testID="channel-facet-filters"
+        <GroupTabs
+          groups={props.groups}
+          selected={props.group}
+          onChange={props.onGroupChange}
+          testID="channel-facet-filters-content-tabs"
         />
       )}
-    </View>
-  );
-}
-
-/** 把标题和筛选放在一起，供非固定布局和测试使用。 */
-export function ChannelListHeader(props: HeaderProps) {
-  const partStyles = usePartStyles();
-  return (
-    <View style={partStyles.header}>
-      <ChannelListTitle {...props} />
-      <ChannelFilterBar {...props} />
     </View>
   );
 }
@@ -271,6 +203,7 @@ interface EmptyProps {
   showSkeleton: boolean;
   error: string;
   hasSources: boolean;
+  hasEnabledSources: boolean;
   filtered: boolean;
   onRetry: () => void;
   onAddUrl: () => void;
@@ -297,6 +230,28 @@ export function ChannelListEmpty(props: EmptyProps) {
       <View style={{ gap: 12 }}>
         <Notice title={props.error} error />
         <Button label={t("library.retry")} onPress={props.onRetry} />
+      </View>
+    );
+  if (props.tab === "all" && !props.hasEnabledSources)
+    return (
+      <View style={{ gap: 12, paddingTop: 32 }}>
+        <Text style={[styles.muted, { textAlign: "center", marginBottom: 8 }]}>
+          {t(
+            props.hasSources ? "library.noEnabledSources" : "library.noSources",
+          )}
+        </Text>
+        {props.hasSources ? (
+          <Button label={t("source.manage")} onPress={props.onManageSources} />
+        ) : (
+          <>
+            <Button label={t("onboarding.addLink")} onPress={props.onAddUrl} />
+            <Button
+              label={t("library.importFile")}
+              secondary
+              onPress={props.onAddFile}
+            />
+          </>
+        )}
       </View>
     );
   return (
@@ -369,8 +324,7 @@ function ChannelListSkeleton() {
   );
 }
 
-const usePartStyles = createThemedStyles(({ colors }) => ({
-  header: { gap: 10, marginBottom: 12 },
+const usePartStyles = createThemedStyles(({ colors, mode }) => ({
   loadingState: { gap: 12 },
   skeletonList: { gap: 10 },
   skeletonRow: {
@@ -401,14 +355,6 @@ const usePartStyles = createThemedStyles(({ colors }) => ({
   // 使用不透明背景，防止下方滚动的行透过固定栏显示。
   filterBar: { gap: 10, paddingVertical: 8, backgroundColor: colors.bg },
   searchLine: { flexDirection: "row", alignItems: "center", gap: 8 },
-  filterActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexShrink: 1,
-    maxWidth: "60%",
-    gap: 8,
-  },
-  topRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   sourceToggle: {
     flexShrink: 1,
     minWidth: sizes.field,
@@ -417,14 +363,14 @@ const usePartStyles = createThemedStyles(({ colors }) => ({
     paddingHorizontal: 12,
     justifyContent: "center",
     borderRadius: controls.radius,
-    backgroundColor: colors.raised,
+    backgroundColor: mobileColors[mode].search,
   },
   sourceToggleOn: {
     borderTopRightRadius: 0,
     borderBottomRightRadius: 0,
     backgroundColor: colors.accentSoft,
   },
-  sourceGroup: { flexDirection: "row", flexShrink: 1 },
+  sourceGroup: { flexDirection: "row", flexShrink: 1, maxWidth: "60%" },
   sourceClear: {
     minWidth: sizes.field,
     minHeight: sizes.field,
@@ -440,7 +386,7 @@ const usePartStyles = createThemedStyles(({ colors }) => ({
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.raised,
+    backgroundColor: mobileColors[mode].search,
     borderRadius: controls.radius,
   },
   searchInput: {

@@ -1,7 +1,6 @@
 import { t } from "../../i18n/core";
 import React, { useEffect, useState } from "react";
 import {
-  AccessibilityInfo,
   Animated,
   Easing,
   Pressable,
@@ -9,6 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useReduceMotion } from "../common/useReduceMotion";
 import { showToast } from "../../components/Toast";
 import { PlayIcon } from "./playerIcons";
 import { darkColors as colors, controls, sizes, type } from "../../theme";
@@ -16,28 +16,6 @@ import type { PlaybackSnapshot } from "./playbackController";
 import { descriptions, SLOW_START_SECONDS } from "./playerShared";
 
 const DOT_OFFSETS = [0, 0.14, 0.28];
-
-/** 是否开启“减少动态效果”；开启时停止循环动画。 */
-function useReduceMotion() {
-  const [reduceMotion, setReduceMotion] = useState(false);
-  useEffect(() => {
-    let live = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (live) setReduceMotion(enabled);
-      })
-      .catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduceMotion,
-    );
-    return () => {
-      live = false;
-      subscription.remove();
-    };
-  }, []);
-  return reduceMotion;
-}
 
 /**
  * 一个圆点的呼吸周期：先等待自身在周期中的延迟，再上升 2dp、

@@ -1,32 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChannelFacetSelection } from "../../domain/channelFacets";
+import type { Source } from "../../domain/types";
 import type { ListTab } from "./ChannelListParts";
 
 /** 用户离开时，各列表标签需要记住的状态。 */
 export interface ListFilters {
   sourceId: string;
   group: string | null;
-  language: string | null;
   search: string;
 }
 
 const CLEARED: ListFilters = {
   sourceId: "",
   group: null,
-  language: null,
   search: "",
 };
 
-/**
- * 频道页和播放器选台面板共用的唯一筛选状态。国家保存在地区偏好中；
- * 此处只记住定位当前频道时临时“显示所有国家”的绕过状态，
- * 并将其与当时使用的地区偏好绑定。
- */
+/** 频道页与播放器共用搜索、来源和分类。 */
 export function useChannelFilters() {
   const [filters, setFilters] = useState<ListFilters>(CLEARED);
   // 实际发起查询的搜索词；输入先等待 250 ms 稳定下来。
   const [query, setQuery] = useState("");
-  const [countryBypass, setCountryBypass] = useState<string | null>(null);
   const saved = useRef<Partial<Record<ListTab, ListFilters>>>({});
   useEffect(() => {
     const id = setTimeout(() => setQuery(filters.search.trim()), 250);
@@ -45,17 +38,11 @@ export function useChannelFilters() {
       ...previous,
       sourceId,
       group: null,
-      language: null,
     }));
   }, []);
-  const setFacets = useCallback((selection: ChannelFacetSelection) => {
-    setFilters((previous) => ({
-      ...previous,
-      group: selection.content,
-      language: selection.language,
-    }));
+  const setGroup = useCallback((group: string | null) => {
+    setFilters((previous) => ({ ...previous, group }));
   }, []);
-  /** 恢复显示全部；国家/地区由调用方重置或暂时绕过。 */
   const reset = useCallback(() => {
     setFilters(CLEARED);
     setQuery("");
@@ -86,27 +73,49 @@ export function useChannelFilters() {
           ...tabFilters,
           sourceId: "",
           group: null,
-          language: null,
         };
     }
     setFilters((previous) =>
       previous.sourceId === sourceId
-        ? { ...previous, sourceId: "", group: null, language: null }
+        ? { ...previous, sourceId: "", group: null }
         : previous,
     );
   }, []);
+  // 切到设置页调整来源后，当前状态和暂存的频道页都不能残留隐藏的筛选。
+  const reconcileSources = useCallback(
+    (sources: Source[], groups?: string[]) => {
+      const enabled = sources.filter((source) => source.enabled);
+      const reconcile = (state: ListFilters) => {
+        if (!enabled.length) return CLEARED;
+        if (!state.sourceId) return state;
+        if (enabled.some((source) => source.id === state.sourceId))
+          return enabled.length === 1 ? { ...state, sourceId: "" } : state;
+        return { ...state, sourceId: "", group: null };
+      };
+      if (saved.current.all) saved.current.all = reconcile(saved.current.all);
+      // 只有频道页会加载分类，不能重置收藏和最近页各自的搜索词。
+      if (groups) {
+        setFilters((state) => {
+          const next = reconcile(state);
+          return next.group !== null && !groups.includes(next.group)
+            ? { ...next, group: null }
+            : next;
+        });
+      }
+    },
+    [],
+  );
   const forgetSaved = useCallback(() => {
     saved.current = {};
   }, []);
   return {
     ...filters,
     query,
-    countryBypass,
-    setCountryBypass,
     setSearch,
     clearSearch,
     setSource,
-    setFacets,
+    setGroup,
+    reconcileSources,
     reset,
     switchTab,
     forgetSource,

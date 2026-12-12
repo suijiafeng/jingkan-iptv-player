@@ -42,8 +42,10 @@ const lightColors: typeof darkColors = {
 export const controls = { radius: 10, pressedOpacity: 0.7 };
 /** 以 16 号正文为基准；频道页与播放器面板共享字号和行高，文字继续跟随系统字体缩放。 */
 export const type = {
-  /** 页面标题：频道、设置、管理节目来源。 */
+  /** 大标题。 */
   title: { fontSize: 24, lineHeight: 32, fontWeight: "600" },
+  /** 手机顶栏的页签、设置入口和返回页标题。 */
+  navigation: { fontSize: 18, lineHeight: 26, fontWeight: "500" },
   /** 分区标题和卡片标题。 */
   heading: { fontSize: 18, lineHeight: 26, fontWeight: "600" },
   /** 正文、输入框和主按钮。 */
@@ -54,8 +56,6 @@ export const type = {
   caption: { fontSize: 12, lineHeight: 18 },
   /** 筛选标签或页签。 */
   chip: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
-  /** 底部导航文字，与正文字号独立调整。 */
-  tabLabel: { fontSize: 14, lineHeight: 20 },
   /** 频道行的名称。 */
   rowTitle: { fontSize: 16, lineHeight: 24, fontWeight: "500" },
 } satisfies Record<string, TextStyle>;
@@ -78,6 +78,17 @@ const sharedStyles = (colors: typeof darkColors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.bg },
     content: { padding: 20, gap: 16, paddingBottom: 32 },
+    navigationBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 20,
+      paddingTop: 8,
+    },
+    navigationLabel: {
+      ...type.navigation,
+      color: colors.text,
+      paddingVertical: 8,
+    },
     title: { ...type.title, color: colors.text },
     heading: { ...type.heading, color: colors.text },
     body: { ...type.body, color: colors.text },

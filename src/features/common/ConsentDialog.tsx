@@ -1,16 +1,10 @@
 import type { MessageKey } from "../../i18n/zhHans";
 import { t } from "../../i18n/core";
 import React, { useState, useSyncExternalStore } from "react";
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "../../components/ui";
-import { createThemedStyles, useTheme, sizes, type } from "../../theme";
+import { controls, createThemedStyles, useTheme, sizes, type } from "../../theme";
+import { mobileColors } from "../../mobileTheme";
 
 export interface ConsentAction<Value extends string = string> {
   label: MessageKey;
@@ -78,7 +72,10 @@ export function ConsentDialog({
                 accessibilityRole="button"
                 accessibilityState={{ expanded: detailsOpen }}
                 onPress={() => setDetailsOpen((open) => !open)}
-                style={dialogStyles.detailsToggle}
+                style={({ pressed }) => [
+                  dialogStyles.detailsToggle,
+                  pressed && { opacity: controls.pressedOpacity },
+                ]}
               >
                 <Text style={dialogStyles.detailsToggleText}>
                   {detailsOpen ? t("consent.collapse") : t("consent.details")}
@@ -184,7 +181,7 @@ export function ConsentHost({ layer }: { layer?: object }) {
   );
 }
 
-const useDialogStyles = createThemedStyles(({ colors }) => ({
+const useDialogStyles = createThemedStyles(({ colors, mode }) => ({
   scrim: {
     flex: 1,
     padding: 24,
@@ -223,8 +220,8 @@ const useDialogStyles = createThemedStyles(({ colors }) => ({
     flexWrap: "wrap",
     justifyContent: "flex-end",
     gap: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopWidth: 1,
+    borderTopColor: mobileColors[mode].divider,
     paddingTop: 12,
   },
 }));

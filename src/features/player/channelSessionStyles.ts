@@ -1,7 +1,8 @@
 import { createThemedStyles, darkColors, type } from "../../theme";
+import { mobileColors } from "../../mobileTheme";
 
 /** ChannelSession 的样式：竖屏、全屏及停靠小窗布局。 */
-export const useSessionStyles = createThemedStyles(({ colors }) => ({
+export const useSessionStyles = createThemedStyles(({ colors, mode }) => ({
   flex: { flex: 1 },
   audioStage: {
     backgroundColor: darkColors.surface,
@@ -67,9 +68,14 @@ export const useSessionStyles = createThemedStyles(({ colors }) => ({
     paddingBottom: 10,
     gap: 10,
     borderBottomWidth: 1,
-    borderColor: colors.line,
+    borderColor: mobileColors[mode].divider,
   },
   infoRow: {
+    // 点击范围不能超出父视图，为 40dp 收藏按钮的四周留出 4dp。
+    marginVertical: -4,
+    paddingVertical: 4,
+    marginRight: -4,
+    paddingRight: 4,
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",

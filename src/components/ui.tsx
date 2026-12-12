@@ -155,10 +155,11 @@ export function ErrorNotice({
     </>
   );
 }
-/**
- * 次级页面固定在左上角的返回控件：圆形按钮，箭头由普通 View 绘制
- * （无须图标字体），与页面内容对齐。
- */
+const BACK_MARGIN = -18;
+const BACK_GAP = 8;
+/** 标题相对顶栏内容左边缘的距离，设置入口滑动后与其他标题对齐。 */
+export const BACK_TITLE_INSET = BACK_MARGIN + sizes.touch + BACK_GAP;
+
 /** 页面顶部栏：普通返回箭头，其后是页面标题。 */
 export function BackBar({
   onBack,
@@ -169,7 +170,7 @@ export function BackBar({
   title?: string;
   accessibilityLabel?: string;
 }) {
-  const { colors, styles } = useTheme();
+  const { colors } = useTheme();
   const uiStyles = useUiStyles();
   return (
     <View style={uiStyles.backBar}>
@@ -189,7 +190,7 @@ export function BackBar({
         <Text
           accessibilityRole="header"
           numberOfLines={1}
-          style={[styles.title, uiStyles.backTitle]}
+          style={uiStyles.backTitle}
         >
           {title}
         </Text>
@@ -198,16 +199,11 @@ export function BackBar({
   );
 }
 
-const useUiStyles = createThemedStyles(({ colors }) => ({
-  backBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingLeft: 8,
-    paddingRight: 20,
-    paddingTop: 8,
-  },
+const useUiStyles = createThemedStyles(({ colors, styles }) => ({
+  backBar: { ...styles.navigationBar, gap: BACK_GAP },
   back: {
+    // 让箭头尖端对齐正文，同时保留 48dp 的点击区。
+    marginLeft: BACK_MARGIN,
     width: sizes.touch,
     height: sizes.touch,
     borderRadius: controls.radius,
@@ -224,7 +220,7 @@ const useUiStyles = createThemedStyles(({ colors }) => ({
     borderColor: colors.text,
     transform: [{ rotate: "45deg" }],
   },
-  backTitle: { flex: 1 },
+  backTitle: { ...styles.navigationLabel, flex: 1 },
   button: {
     minHeight: sizes.button,
     borderRadius: controls.radius,

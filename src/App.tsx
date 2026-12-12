@@ -9,6 +9,7 @@ import React, {
   useState,
 } from "react";
 import {
+  Animated,
   AppState,
   BackHandler,
   Keyboard,
@@ -18,16 +19,12 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Channel, Source } from "./domain/types";
 import { groupSourceSubscriptions } from "./domain/sourceSubscriptions";
-import {
-  effectiveCountry,
-  regionBasis,
-  useRegionPreference,
-} from "./features/region/useRegionPreference";
 import { ErrorNotice } from "./components/ui";
 import { hideToast, showToast, ToastHost } from "./components/Toast";
 import { ConsentHost } from "./features/common/ConsentDialog";
 
 import { useChannelFilters } from "./features/channel/useChannelFilters";
+import { useSettingsNavigation } from "./features/settings/useSettingsNavigation";
 import { SettingsScreen } from "./features/settings/SettingsScreen";
 import { hideDiagnostics } from "./features/settings/diagnosticAccess";
 import {
@@ -35,7 +32,7 @@ import {
   type ListTab,
   type Tab,
 } from "./features/channel/ChannelListParts";
-import { BottomTabs } from "./features/channel/BottomTabs";
+import { ChannelTabs } from "./features/channel/ChannelTabs";
 import { useAppSettings } from "./features/home/useAppSettings";
 import { useChannelListData } from "./features/home/useChannelListData";
 import { usePlayback } from "./features/home/usePlayback";
@@ -52,21 +49,16 @@ import { SourceDialogs } from "./features/home/SourceDialogs";
 import { StartupScreen } from "./features/home/StartupScreen";
 import { FirstRunGuide } from "./features/guide/FirstRunGuide";
 
-/**
- * 主页面：底部标签切换频道列表或设置，承载来源对话框和播放器
- * （全屏，或停靠在标签栏上方的小条）。状态及其规则放在
- * features/home 下的各个 hook 中。
- */
+/** 手机端首页：顶部选台标签、独立设置页和播放器。 */
 export default function App() {
   const { styles: theme } = useTheme();
   useLanguage();
   useEffect(() => hideDiagnostics, []);
   const [error, setError] = useState(""),
-    [tab, setTab] = useState<Tab>("all"),
+    [tab, setTab] = useState<ListTab>("all"),
     [manage, setManage] = useState(false),
-    [rename, setRename] = useState<Source | null>(null),
-    // 停靠播放器下方标签栏的高度。
-    [tabsHeight, setTabsHeight] = useState(0);
+    [rename, setRename] = useState<Source | null>(null);
+  const settingsPage = useSettingsNavigation();
   useEffect(
     () =>
       subscribeLanguage(() => {
@@ -79,25 +71,14 @@ export default function App() {
   const { repo, mounted } = settings;
   // 频道页和播放器选台面板共享同一份筛选状态。
   const filters = useChannelFilters();
-  const { sourceId, group, language, search, query } = filters;
-  const region = useRegionPreference(repo, setError);
-  const countryKey = JSON.stringify([
-    region.preference.mode,
-    region.preference.countryCode,
-    region.result.countryCode,
-  ]);
-  // “定位当前频道”暂时显示所有国家/地区，直到偏好发生变化。
-  const countryBypassed = filters.countryBypass === countryKey;
+  const { sourceId, group, search, query } = filters;
   const list = useChannelListData({
     repo,
     tab,
     sourceId,
     group,
-    language,
     query,
-    region,
-    countryKey,
-    countryBypassed,
+    reconcileSources: filters.reconcileSources,
   });
   const { changed, channels, sources } = list;
   const sourceLabels = useMemo(() => sourceChoiceLabels(sources), [sources]);
@@ -105,9 +86,6 @@ export default function App() {
     () => groupSourceSubscriptions(sources).length,
     [sources],
   );
-  const country = countryBypassed
-    ? null
-    : effectiveCountry(region.preference, region.result, list.facets.countries);
   const playback = usePlayback({
     repo,
     setError,
@@ -119,10 +97,15 @@ export default function App() {
     fullList: list.fullList,
   });
   const { playing, playerMini } = playback;
-  const sleepTimer = useSleepTimer(!!playing, () => {
-    playback.closePlayer();
-    showToast(t("sleep.stopped"));
-  }, (event) => showToast(t(`sleep.${event}`)), repo);
+  const sleepTimer = useSleepTimer(
+    !!playing,
+    () => {
+      playback.closePlayer();
+      showToast(t("sleep.stopped"));
+    },
+    (event) => showToast(t(`sleep.${event}`)),
+    repo,
+  );
   const actions = useChannelActions({
     repo,
     setError,
@@ -162,6 +145,7 @@ export default function App() {
     onImported: () => {
       // 表单覆盖在管理页上打开；保存列表后显示其频道。
       setManage(false);
+      settingsPage.close();
       setTab("all");
       filters.reset();
     },
@@ -184,9 +168,11 @@ export default function App() {
     playback,
     importer,
     sourceTasks,
-    region,
     filters,
-    setTab,
+    setTab: (next) => {
+      settingsPage.close();
+      setTab(next);
+    },
   });
 
   // 进入后台时停止网络任务。iOS 的临时失焦不影响导入和检测。
@@ -200,6 +186,18 @@ export default function App() {
     });
     return () => subscription.remove();
   }, [cancelTask, taskRunning, stopLanguageLookup]);
+
+  const changeTab = (key: Tab) => {
+    if (key === tab) return;
+    Keyboard.dismiss();
+    if (key === "settings") {
+      settingsPage.open();
+      return;
+    }
+    filters.switchTab(tab, key);
+    list.restoreOnNextLoad(key);
+    setTab(key);
+  };
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
@@ -220,6 +218,10 @@ export default function App() {
         }
         if (manage) {
           setManage(false);
+          return true;
+        }
+        if (settingsPage.visible) {
+          settingsPage.close();
           return true;
         }
         return false;
@@ -259,15 +261,6 @@ export default function App() {
     [],
   );
 
-  const changeTab = (key: Tab) => {
-    filters.switchTab(
-      tab === "settings" ? null : tab,
-      key === "settings" ? null : key,
-    );
-    list.restoreOnNextLoad(key);
-    setTab(key);
-  };
-
   if (!repo)
     return (
       <StartupScreen
@@ -276,7 +269,6 @@ export default function App() {
       />
     );
 
-  const listTab: ListTab = tab === "settings" ? "all" : tab;
   const enabledSources = sources.filter((source) => source.enabled);
   /** 筛选条件变化后，当前标签从顶部重新开始。 */
   const restartList = () => list.scrollToTopOnNextLoad(tab);
@@ -286,16 +278,13 @@ export default function App() {
     setManage(true);
   };
   const listHeaderProps: HeaderProps = {
-    tab: listTab,
+    tab,
     sources: enabledSources,
     sourceLabels,
     search,
     sourceId,
-    facets: list.facets,
-    facetSelection: { country, language, content: group },
-    countryHint: countryBypassed
-      ? t("region.showingAll")
-      : regionBasis(region.preference, region.result, country),
+    groups: list.groups,
+    group,
     onManageSources: openSources,
     onSearchChange: (text) => {
       restartList();
@@ -309,20 +298,30 @@ export default function App() {
       restartList();
       filters.setSource(id);
     },
-    onFacetChange: (selection, kind) => {
+    onGroupChange: (nextGroup) => {
       restartList();
       Keyboard.dismiss();
-      filters.setFacets(selection);
-      if (kind === "country") {
-        filters.setCountryBypass(null);
-        void region.selectManualCountry(selection.country);
-      }
+      filters.setGroup(nextGroup);
     },
   };
   const showList = list.hasCurrentList && !list.listError;
   const rows = showList ? channels : [];
-  const disabledFavoritesError =
-    tab === "favorites" && showList ? list.disabledFavoritesError : "";
+  const previous = list.previousTab;
+  const visibleHeader = previous
+    ? {
+        ...listHeaderProps,
+        tab: previous.tab,
+        search: previous.query,
+        group: previous.group,
+        sourceId: previous.sourceId,
+      }
+    : listHeaderProps;
+  const showFavorites =
+    visibleHeader.tab === "favorites" &&
+    (showList || (!!previous && !list.listError));
+  const disabledFavoritesError = showFavorites
+    ? list.disabledFavoritesError
+    : "";
   const playerExpanded = !!playing && !playerMini;
   return (
     <SafeAreaView
@@ -332,6 +331,7 @@ export default function App() {
       {/* 展开的播放器覆盖这部分内容，期间需对 TalkBack 隐藏。播放器停靠后，页面仍可使用。 */}
       <View
         style={appStyles.fill}
+        {...settingsPage.panHandlers}
         importantForAccessibility={
           playerExpanded ? "no-hide-descendants" : "auto"
         }
@@ -342,93 +342,113 @@ export default function App() {
             <ErrorNotice message={error} onDismiss={() => setError("")} />
           </View>
         )}
-        {tab === "settings" ? (
-          <SettingsScreen
-            sleepTimer={sleepTimer}
-            reserveMiniBar={!!playing && playerMini}
-            repo={repo}
-            onRestoreBackup={controls.restoreBackup}
-            sourceCount={sourceCount}
-            remoteAllowed={settings.remoteAllowed}
-            revokePending={settings.revokePending}
-            artworkAllowed={settings.artworkAllowed}
-            artworkSaving={settings.artworkSaving}
-            artworkRevokePending={settings.artworkRevokePending}
-            onRetryArtworkRevoke={() => void settings.changeArtwork(false)}
-            onArtworkChange={(value) => void settings.changeArtwork(value)}
-            onManageSources={openSources}
-            onRevoke={() => void controls.revoke()}
-            onAllowRemote={() => void settings.guardRemote()}
-            miniPlayer={settings.miniPlayer}
-            onMiniPlayerChange={(value) =>
-              settings.saveToggle("miniPlayer", value)
+        <ChannelTabs
+          tab={visibleHeader.tab}
+          onChange={changeTab}
+          settings={settingsPage}
+        />
+        <View style={appStyles.pages}>
+          <View
+            style={appStyles.fill}
+            pointerEvents={settingsPage.visible ? "none" : "auto"}
+            importantForAccessibility={
+              settingsPage.visible ? "no-hide-descendants" : "auto"
             }
-            onClearAll={controls.clearAll}
-            dataError={error}
-            onDismissDataError={() => setError("")}
-          />
-        ) : (
-          <ChannelListPage
-            listRef={list.listRef}
-            scrollY={list.scrollY}
-            onListScroll={list.onListScroll}
-            onScrollBeginDrag={list.scrollRestore.cancel}
-            onScrollSettled={list.saveTabOffset}
-            listLoading={list.listLoading}
-            pendingFilter={list.pendingFilter}
-            listError={
-              list.listError || (!rows.length ? disabledFavoritesError : "")
-            }
-            listIncomplete={list.listIncomplete}
-            listTailError={list.listTailError || disabledFavoritesError}
-            headerProps={listHeaderProps}
-            rows={list.pendingFilter ? channels : rows}
-            disabledFavorites={
-              tab === "favorites" && showList ? list.disabledFavorites : []
-            }
-            onEnableFavoriteSource={async (id) => {
-              const source = sources.find((item) => item.id === id);
-              if (source) await controls.setSourceEnabled(source, true);
-            }}
-            currentChannel={playing}
-            emptyActions={{
-              hasSources: sources.length > 0,
-              filtered:
-                !!query ||
-                (tab === "all" &&
-                  (!!sourceId ||
-                    group !== null ||
-                    language !== null ||
-                    country !== null)),
-              onRetry: changed,
-              onAddUrl: () => importer.startForm("url"),
-              onAddFile: () => importer.startForm("file"),
-              onShowAll: () => {
-                setTab("all");
-                filters.reset();
-                void region.selectManualCountry(null);
-              },
-              onResetFilters: () => {
-                Keyboard.dismiss();
-                restartList();
-                filters.reset();
-                // 清除结果只是临时操作，保留已保存的地区偏好。
-                if (tab === "all") filters.setCountryBypass(countryKey);
-              },
-              onManageSources: openSources,
-            }}
-            artworkEnabled={settings.artworkEnabled}
-            onPlay={onRowPlay}
-            onFavorite={onRowFavorite}
-            onRemoveRecent={tab === "recent" ? onRowRemoveRecent : undefined}
-            recentBusy={recentBusy}
-            reserveMiniBar={!!playing && playerMini}
-          />
-        )}
-        <View
-          onLayout={(event) => setTabsHeight(event.nativeEvent.layout.height)}
-        >
-          <BottomTabs tab={tab} onChange={changeTab} />
+            accessibilityElementsHidden={settingsPage.visible}
+          >
+            <ChannelListPage
+              key={visibleHeader.tab}
+              switchingTab={!!previous}
+              initialOffset={list.initialOffset}
+              onTabChange={changeTab}
+              listRef={list.listRef}
+              onListScroll={list.onListScroll}
+              onScrollBeginDrag={list.scrollRestore.cancel}
+              onScrollSettled={list.saveTabOffset}
+              listLoading={list.listLoading && !previous}
+              pendingFilter={list.pendingFilter}
+              listError={
+                list.listError || (!rows.length ? disabledFavoritesError : "")
+              }
+              listIncomplete={list.listIncomplete}
+              listTailError={list.listTailError || disabledFavoritesError}
+              headerProps={visibleHeader}
+              rows={
+                list.pendingFilter || (previous && !list.listError)
+                  ? channels
+                  : rows
+              }
+              disabledFavorites={showFavorites ? list.disabledFavorites : []}
+              onEnableFavoriteSource={async (id) => {
+                const source = sources.find((item) => item.id === id);
+                if (source) await controls.setSourceEnabled(source, true);
+              }}
+              currentChannel={playing}
+              emptyActions={{
+                hasSources: sources.length > 0,
+                hasEnabledSources: enabledSources.length > 0,
+                filtered:
+                  !!(previous?.query ?? query) ||
+                  (visibleHeader.tab === "all" &&
+                    (!!visibleHeader.sourceId || visibleHeader.group !== null)),
+                onRetry: changed,
+                onAddUrl: () => importer.startForm("url"),
+                onAddFile: () => importer.startForm("file"),
+                onShowAll: () => {
+                  setTab("all");
+                  filters.reset();
+                },
+                onResetFilters: () => {
+                  Keyboard.dismiss();
+                  restartList();
+                  filters.reset();
+                },
+                onManageSources: openSources,
+              }}
+              artworkEnabled={settings.artworkEnabled}
+              onPlay={onRowPlay}
+              onFavorite={onRowFavorite}
+              onRemoveRecent={
+                visibleHeader.tab === "recent" ? onRowRemoveRecent : undefined
+              }
+              recentBusy={recentBusy}
+              reserveMiniBar={!!playing && playerMini}
+            />
+          </View>
+          {settingsPage.visible && (
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                theme.screen,
+                { transform: [{ translateX: settingsPage.translateX }] },
+              ]}
+            >
+              <SettingsScreen
+                sleepTimer={sleepTimer}
+                reserveMiniBar={!!playing && playerMini}
+                repo={repo}
+                onRestoreBackup={controls.restoreBackup}
+                sourceCount={sourceCount}
+                remoteAllowed={settings.remoteAllowed}
+                revokePending={settings.revokePending}
+                artworkAllowed={settings.artworkAllowed}
+                artworkSaving={settings.artworkSaving}
+                artworkRevokePending={settings.artworkRevokePending}
+                onRetryArtworkRevoke={() => void settings.changeArtwork(false)}
+                onArtworkChange={(value) => void settings.changeArtwork(value)}
+                onManageSources={openSources}
+                onRevoke={() => void controls.revoke()}
+                onAllowRemote={() => void settings.guardRemote()}
+                miniPlayer={settings.miniPlayer}
+                onMiniPlayerChange={(value) =>
+                  settings.saveToggle("miniPlayer", value)
+                }
+                onClearAll={controls.clearAll}
+                dataError={error}
+                onDismissDataError={() => setError("")}
+              />
+            </Animated.View>
+          )}
         </View>
       </View>
       <SourceDialogs
@@ -464,7 +484,6 @@ export default function App() {
           playback={playback}
           sleepDeadline={sleepTimer.deadline}
           settings={settings}
-          tabsHeight={tabsHeight}
           error={error}
           onDismissError={() => setError("")}
           onFavorite={(channel) => void actions.favorite(channel)}
@@ -477,15 +496,7 @@ export default function App() {
             filters: listHeaderProps,
             channels: rows,
             rangeKey: list.hasCurrentList
-              ? JSON.stringify([
-                  tab,
-                  sourceId,
-                  group,
-                  language,
-                  countryKey,
-                  countryBypassed,
-                  query,
-                ])
+              ? JSON.stringify([tab, sourceId, group, query])
               : null,
             loading: list.listLoading,
             loadingMore: list.listIncomplete && !list.listLoading,
@@ -505,5 +516,6 @@ export default function App() {
 
 const appStyles = StyleSheet.create({
   fill: { flex: 1 },
+  pages: { flex: 1, overflow: "hidden" },
   errorBanner: { padding: 12 },
 });

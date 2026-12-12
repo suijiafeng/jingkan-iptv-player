@@ -1,7 +1,6 @@
 import { t } from "../../i18n/core";
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import {
-  AccessibilityInfo,
   Pressable,
   StyleSheet,
   Text,
@@ -9,6 +8,7 @@ import {
   type StyleProp,
   type TextStyle,
 } from "react-native";
+import { useReduceMotion } from "../common/useReduceMotion";
 import { darkColors as colors, controls, type, useTheme } from "../../theme";
 import { LIVE_EDGE_MARGIN_S, type MediaHandle } from "./mediaHandle";
 
@@ -25,23 +25,7 @@ export function LoadingTitle({
   style?: StyleProp<TextStyle>;
 }) {
   const [frame, setFrame] = useState(0);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  useEffect(() => {
-    let live = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (live) setReduceMotion(enabled);
-      })
-      .catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduceMotion,
-    );
-    return () => {
-      live = false;
-      subscription.remove();
-    };
-  }, []);
+  const reduceMotion = useReduceMotion();
   useEffect(() => {
     if (reduceMotion) return;
     const timer = setTimeout(

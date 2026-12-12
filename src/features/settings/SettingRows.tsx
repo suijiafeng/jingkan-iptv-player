@@ -1,11 +1,6 @@
 import React from "react";
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { mobileColors } from "../../mobileTheme";
 import { createThemedStyles, useTheme, controls, type } from "../../theme";
 import { Button } from "../../components/ui";
 
@@ -191,7 +186,7 @@ export function Chevron() {
   );
 }
 
-const useRowStyles = createThemedStyles(({ colors }) => ({
+const useRowStyles = createThemedStyles(({ colors, mode }) => ({
   section: { gap: 8 },
   sectionLabel: { paddingHorizontal: 4 },
   card: {
@@ -202,8 +197,8 @@ const useRowStyles = createThemedStyles(({ colors }) => ({
     overflow: "hidden",
   },
   divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.line,
+    height: 1,
+    backgroundColor: mobileColors[mode].divider,
     marginLeft: 48,
   },
   row: {

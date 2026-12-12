@@ -4,9 +4,8 @@ import type { BackupInput } from "../../data/backup";
 import type { Source } from "../../domain/types";
 import { showToast } from "../../components/Toast";
 import { confirm } from "../common/confirm";
-import type { Tab } from "../channel/ChannelListParts";
+import type { ListTab } from "../channel/ChannelListParts";
 import type { useChannelFilters } from "../channel/useChannelFilters";
-import type { useRegionPreference } from "../region/useRegionPreference";
 import type { AppSettings } from "./useAppSettings";
 import type { ChannelListData } from "./useChannelListData";
 import type { Playback } from "./usePlayback";
@@ -22,7 +21,6 @@ export function useDataControls({
   playback,
   importer,
   sourceTasks,
-  region,
   filters,
   setTab,
 }: {
@@ -33,9 +31,8 @@ export function useDataControls({
   playback: Playback;
   importer: SourceImport;
   sourceTasks: ReturnType<typeof useSourceTasks>;
-  region: ReturnType<typeof useRegionPreference>;
   filters: ReturnType<typeof useChannelFilters>;
-  setTab: (tab: Tab) => void;
+  setTab: (tab: ListTab) => void;
 }) {
   /** 联网许可已撤销：停止播放和所有远程任务。 */
   const stopRemoteWork = () => {
@@ -43,7 +40,6 @@ export function useDataControls({
     playback.stopPlayback();
     importer.cancelTask();
     sourceTasks.stopLanguageLookup();
-    region.cancel();
     return restorePermission;
   };
 
@@ -147,10 +143,8 @@ export function useDataControls({
       return;
     }
     settings.resetToDefaults();
-    region.reset();
     filters.forgetSaved();
     filters.reset();
-    filters.setCountryBypass(null);
     list.forgetTabOffsets();
     setTab("all");
     list.changed();
@@ -167,10 +161,8 @@ export function useDataControls({
       throw error;
     }
     settings.resetToDefaults();
-    region.reset();
     filters.forgetSaved();
     filters.reset();
-    filters.setCountryBypass(null);
     list.forgetTabOffsets();
     settings.reloadSettings();
     list.changed();

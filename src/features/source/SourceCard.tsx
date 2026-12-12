@@ -1,5 +1,6 @@
 import { t } from "../../i18n/core";
-import { Pressable, Switch, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { MobileSwitch } from "../../components/MobileSwitch";
 import type { Source } from "../../domain/types";
 import { createThemedStyles, useTheme, type } from "../../theme";
 
@@ -16,7 +17,7 @@ export function SourceCard({
   onOpen: () => void;
   onEnabledChange: (enabled: boolean) => void;
 }) {
-  const { styles, colors } = useTheme();
+  const { styles } = useTheme();
   const cardStyles = useCardStyles();
   return (
     <View style={cardStyles.card}>
@@ -44,10 +45,9 @@ export function SourceCard({
           </Text>
         </View>
       </Pressable>
-      <Switch
+      <MobileSwitch
         accessibilityLabel={t("source.enableNamed", { sourceName: label })}
         value={source.enabled}
-        trackColor={{ true: colors.accent }}
         onValueChange={onEnabledChange}
       />
     </View>

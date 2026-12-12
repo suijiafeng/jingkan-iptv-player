@@ -12,7 +12,7 @@ import { askConsent } from "../common/ConsentDialog";
 import { networkConsentRequest } from "../common/NetworkConsentDialog";
 import { ARTWORK_CONSENT } from "../common/consents";
 import { isOffline, mightUseMobileData } from "../player/playbackController";
-import type { Tab } from "../channel/ChannelListParts";
+import type { ListTab } from "../channel/ChannelListParts";
 import { useThemePreference } from "../settings/ThemeRuntime";
 import {
   DEFAULT_THEME_PREFERENCE,
@@ -31,7 +31,7 @@ export function useAppSettings({
   setTab,
 }: {
   setError: (message: string) => void;
-  setTab: (tab: Tab) => void;
+  setTab: (tab: ListTab) => void;
 }) {
   const { applyPreference } = useThemePreference();
   const [repo, setRepo] = useState<Repository | null>(null),

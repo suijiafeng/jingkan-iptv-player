@@ -1,4 +1,4 @@
-import { createThemedStyles, useTheme } from "../../theme";
+import { controls, createThemedStyles, useTheme } from "../../theme";
 import { t } from "../../i18n/core";
 import React, { useMemo } from "react";
 import {
@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
 import { BackBar, Button, Notice } from "../../components/ui";
+import { ChoiceButton } from "../../components/ChoiceButton";
 
 import type { SourceFormState } from "./form";
 import { ImportPreviewBody } from "./ImportPreview";
@@ -112,26 +113,16 @@ export function SourceFormModal({
                         style={[styles.row, formStyles.methods]}
                         accessibilityRole="tablist"
                       >
-                        <Button
-                          style={
-                            form.kind === "url"
-                              ? formStyles.selectedMethod
-                              : formStyles.method
-                          }
-                          secondary
+                        <ChoiceButton
+                          stretch
                           accessibilityRole="tab"
                           selected={form.kind === "url"}
                           label={t("playlist.edit.link")}
                           disabled={busy}
                           onPress={() => onUpdate({ kind: "url" })}
                         />
-                        <Button
-                          style={
-                            form.kind === "file"
-                              ? formStyles.selectedMethod
-                              : formStyles.method
-                          }
-                          secondary
+                        <ChoiceButton
+                          stretch
                           accessibilityRole="tab"
                           selected={form.kind === "file"}
                           label={t("playlist.edit.file")}
@@ -179,7 +170,7 @@ export function SourceFormModal({
                         onPress={onChooseFile}
                         style={({ pressed }) => [
                           formStyles.fileBox,
-                          pressed && { opacity: 0.7 },
+                          pressed && { opacity: controls.pressedOpacity },
                         ]}
                       >
                         <Text style={styles.heading} numberOfLines={1}>
@@ -227,18 +218,6 @@ export function SourceFormModal({
 
 const useFormStyles = createThemedStyles(({ colors }) => ({
   methods: { gap: 8 },
-  method: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-  },
-  selectedMethod: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: colors.accentBorder,
-    backgroundColor: colors.accentSoft,
-  },
   fileBox: {
     minHeight: 88,
     borderRadius: 16,

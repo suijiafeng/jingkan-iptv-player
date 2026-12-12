@@ -1,5 +1,6 @@
 import type { MessageKey } from "../../i18n/zhHans";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import { mobileColors } from "../../mobileTheme";
 import { t } from "../../i18n/core";
 import { createThemedStyles, type } from "../../theme";
 
@@ -23,12 +24,8 @@ const SECTIONS: { title: MessageKey; paragraphs: MessageKey[] }[] = [
   },
   { title: "about.network", paragraphs: ["consent.network.disclosure"] },
   {
-    title: "about.logosAndRegion",
-    paragraphs: [
-      "about.logosDescription",
-      "about.regionDescription",
-      "about.languageEnrichment",
-    ],
+    title: "about.logosAndLanguages",
+    paragraphs: ["about.logosDescription", "about.languageEnrichment"],
   },
   {
     title: "about.openSource",
@@ -56,13 +53,13 @@ export function About() {
   );
 }
 
-const useAboutStyles = createThemedStyles(({ styles, colors }) => ({
+const useAboutStyles = createThemedStyles(({ styles, colors, mode }) => ({
   content: { ...styles.content, gap: 20 },
   section: {
     gap: 8,
     paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
+    borderTopWidth: 1,
+    borderTopColor: mobileColors[mode].divider,
   },
   sectionTitle: { ...styles.heading },
   paragraph: { ...type.muted, color: colors.muted, lineHeight: 22 },

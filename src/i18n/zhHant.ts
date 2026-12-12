@@ -101,6 +101,8 @@ export const zhHant = {
   "player.currentChannelSuffix": "，目前頻道",
   "player.play": "播放",
   "history.deleteEntry": "刪除{channelName}的觀看記錄",
+  "history.removeEntry": "移除記錄",
+  "history.removeEntryDescription": "只移除這筆觀看記錄，頻道和收藏不受影響。",
   "common.delete": "刪除",
   "favorite.remove": "取消收藏",
   "navigation.favorites": "收藏",
@@ -189,6 +191,8 @@ export const zhHant = {
   "filter.allSources": "所有來源",
   "library.loading": "正在讀取頻道…",
   "library.retry": "重新讀取頻道",
+  "library.noSources": "還沒有節目來源",
+  "library.noEnabledSources": "目前沒有啟用的節目來源",
   "library.onboarding": "從一份節目單開始",
   "library.noMatches": "沒有找到頻道",
   "library.noFavorites": "還沒有收藏",
@@ -414,11 +418,9 @@ export const zhHant = {
   "about.backgroundDescription":
     "背景播放預設開啟。播放時切換應用程式或鎖定螢幕後，仍可繼續播放並顯示系統媒體控制，會持續耗電並消耗網路流量。實際行為受系統限制影響。",
   "about.network": "連網說明",
-  "about.logosAndRegion": "頻道標誌、地區與語言",
+  "about.logosAndLanguages": "頻道標誌與語言",
   "about.logosDescription":
     "頻道標誌預設關閉，開啟前會單獨徵求同意。應用程式僅接受 HTTPS 頻道標誌網址；伺服器重新導向後無法保證全程加密。頻道標誌缺失或載入失敗時顯示頻道首字。",
-  "about.regionDescription":
-    "地區篩選參考裝置的地區、語言和時區設定，不通過 IP 查詢地區，也不使用 GPS 定位。手動選擇的地區優先。",
   "about.languageEnrichment":
     "匯入時開啟「自動補齊語言」，儲存後會存取 iptv-org 的公開資料庫（約 8 MB），查詢符合條件的頻道語言資訊。該資料庫不提供此應用程式的節目來源。",
   "about.openSource": "開放原始碼元件",
@@ -434,7 +436,7 @@ export const zhHant = {
   "backup.fileError": "檔案無法開啟或超過 32 MB",
   "backup.restoreTitle": "用備份替換本機資料？",
   "backup.restoreDescription":
-    "將還原 {sourceCount} 份節目來源和 {favoriteCount} 個收藏，並替換目前來源、頻道、收藏和設定。目前最近播放記錄會被清除，備份中不含觀看記錄。還原後需重新允許連網和頻道標誌，地區篩選將重設。",
+    "將還原 {sourceCount} 份節目來源和 {favoriteCount} 個收藏，並替換目前來源、頻道、收藏和設定。目前最近播放記錄會被清除，備份中不含觀看記錄。還原後需重新允許連網和頻道標誌。",
   "backup.exportFirst": "建議先匯出本機備份。",
   "backup.replace": "替換並還原",
   "backup.restored": "已還原，連網授權已重設",

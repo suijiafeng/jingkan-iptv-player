@@ -8,11 +8,7 @@ export interface ChannelSheetProps {
   /** 沿用频道页范围，仅提供已有搜索的编辑及清除操作。 */
   filters: Pick<
     HeaderProps,
-    | "tab"
-    | "search"
-    | "onSearchChange"
-    | "onClearSearch"
-    | "facetSelection"
+    "tab" | "search" | "onSearchChange" | "onClearSearch" | "group"
   >;
   /** 页面当前结果及其顺序；不可用频道放在最后。 */
   channels: Channel[];

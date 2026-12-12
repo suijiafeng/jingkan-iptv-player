@@ -123,6 +123,9 @@ export const es = {
   "player.currentChannelSuffix": ", canal actual",
   "player.play": "Reproducir",
   "history.deleteEntry": "Eliminar {channelName} del historial",
+  "history.removeEntry": "Eliminar",
+  "history.removeEntryDescription":
+    "Solo se eliminará esta entrada del historial. Tus canales y favoritos se conservarán.",
   "common.delete": "Eliminar",
   "favorite.remove": "Quitar de favoritos",
   "navigation.favorites": "Favoritos",
@@ -232,6 +235,8 @@ export const es = {
   "filter.allSources": "Todas las fuentes",
   "library.loading": "Leyendo canales…",
   "library.retry": "Volver a leer los canales",
+  "library.noSources": "Aún no hay fuentes",
+  "library.noEnabledSources": "Todas las fuentes están desactivadas",
   "library.onboarding": "Empieza con una lista",
   "library.noMatches": "No se encontraron canales",
   "library.noFavorites": "Aún no hay favoritos",
@@ -492,11 +497,9 @@ export const es = {
   "about.backgroundDescription":
     "La reproducción en segundo plano está activada de forma predeterminada. Al cambiar de aplicación o bloquear la pantalla, la reproducción puede continuar con los controles del sistema y consumir batería y datos. Depende de las restricciones del sistema.",
   "about.network": "Acceso a la red",
-  "about.logosAndRegion": "Logotipos, región e idiomas",
+  "about.logosAndLanguages": "Logotipos e idiomas",
   "about.logosDescription":
     "Los logotipos están desactivados de forma predeterminada y requieren un permiso aparte. Solo se aceptan direcciones HTTPS, aunque las redirecciones pueden no estar cifradas. Si un logotipo no carga, se muestra la inicial del canal.",
-  "about.regionDescription":
-    "El filtro usa la región, el idioma y la zona horaria del dispositivo. No consulta la IP ni el GPS. La selección manual tiene prioridad.",
   "about.languageEnrichment":
     "Si activas la búsqueda automática de idiomas, tras guardar se consultará la base pública de iptv-org (unos 8 MB) para completar los idiomas de los canales compatibles. Esta base no proporciona fuentes a la aplicación.",
   "about.openSource": "Componentes de código abierto",
@@ -513,7 +516,7 @@ export const es = {
   "backup.fileError": "El archivo no se puede abrir o supera los 32 MB",
   "backup.restoreTitle": "¿Reemplazar los datos locales con esta copia?",
   "backup.restoreDescription":
-    "Se restaurarán las fuentes ({sourceCount}) y los favoritos ({favoriteCount}). Se reemplazarán las fuentes, los canales, los favoritos y los ajustes actuales. Se borrará el historial actual, ya que la copia no contiene historial. Tendrás que volver a permitir la red y los logotipos, y se restablecerá el filtro de región.",
+    "Se restaurarán las fuentes ({sourceCount}) y los favoritos ({favoriteCount}). Se reemplazarán las fuentes, los canales, los favoritos y los ajustes actuales. Se borrará el historial actual, ya que la copia no contiene historial. Tendrás que volver a permitir la red y los logotipos.",
   "backup.exportFirst":
     " Se recomienda exportar primero una copia del dispositivo.",
   "backup.replace": "Reemplazar y restaurar",
