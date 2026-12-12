@@ -1,6 +1,6 @@
 import { controls, createThemedStyles, useTheme } from "../../theme";
 import { t } from "../../i18n/core";
-import React, { useMemo } from "react";
+import { useMemo } from "react";
 import {
   KeyboardAvoidingView,
   Platform,

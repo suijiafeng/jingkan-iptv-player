@@ -11,7 +11,7 @@ import {
   type ThemePreference,
 } from "./themePreference";
 import { t } from "../../i18n/core";
-import React, { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Constants from "expo-constants";
 import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";

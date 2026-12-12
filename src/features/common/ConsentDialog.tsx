@@ -1,6 +1,6 @@
 import type { MessageKey } from "../../i18n/zhHans";
 import { t } from "../../i18n/core";
-import React, { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "../../components/ui";
 import { controls, createThemedStyles, useTheme, sizes, type } from "../../theme";

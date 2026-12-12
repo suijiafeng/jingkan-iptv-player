@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Repository } from "../../data/repository";
 import type { Source } from "../../domain/types";
 import { t } from "../../i18n/core";

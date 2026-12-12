@@ -1,7 +1,7 @@
 import { useTheme } from "./theme";
 import { useLanguage } from "./i18n/react";
 import { t, subscribeLanguage } from "./i18n/core";
-import React, {
+import {
   useCallback,
   useEffect,
   useMemo,

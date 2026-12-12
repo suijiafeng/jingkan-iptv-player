@@ -1,5 +1,4 @@
 import { t } from "../../i18n/core";
-import React from "react";
 import { Pressable, Text, View } from "react-native";
 import { createThemedStyles, controls, type } from "../../theme";
 import type { Channel } from "../../domain/types";

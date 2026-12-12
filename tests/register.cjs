@@ -9,7 +9,7 @@ const compile = (loadedModule, filename) => {
       compilerOptions: {
         module: typescript.ModuleKind.CommonJS,
         target: typescript.ScriptTarget.ES2022,
-        jsx: typescript.JsxEmit.React,
+        jsx: typescript.JsxEmit.ReactJSX,
         esModuleInterop: true,
       },
     },

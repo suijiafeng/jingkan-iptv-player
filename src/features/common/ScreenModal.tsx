@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Platform, type ModalProps } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ConsentHost, openLayer } from "./ConsentDialog";

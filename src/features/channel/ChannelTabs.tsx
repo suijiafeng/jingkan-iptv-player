@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { BACK_TITLE_INSET, BackBar } from "../../components/ui";
 import { t } from "../../i18n/core";

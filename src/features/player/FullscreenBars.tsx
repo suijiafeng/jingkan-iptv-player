@@ -1,5 +1,4 @@
 import { t } from "../../i18n/core";
-import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { darkColors as colors, type } from "../../theme";
 import { MediaStatus, OverlayButton } from "./overlayWidgets";

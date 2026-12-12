@@ -1,5 +1,4 @@
 import { createThemedStyles } from "../../theme";
-import React from "react";
 import { Animated } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Channel } from "../../domain/types";

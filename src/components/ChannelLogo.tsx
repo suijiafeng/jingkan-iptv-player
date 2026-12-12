@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { channelArtworkUrl } from "../domain/channelArtwork";
 import { channelMonogram } from "../domain/channelLabels";

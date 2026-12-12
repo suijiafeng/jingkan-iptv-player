@@ -1,7 +1,7 @@
 import { controls, createThemedStyles, darkColors } from "../../theme";
 import { t } from "../../i18n/core";
 import { logDiagnostic } from "../settings/diagnostics";
-import React, {
+import {
   useCallback,
   useEffect,
   useRef,

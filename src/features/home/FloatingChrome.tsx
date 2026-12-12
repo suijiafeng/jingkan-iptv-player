@@ -1,5 +1,4 @@
 import { t } from "../../i18n/core";
-import React from "react";
 import { Pressable, View } from "react-native";
 import { createThemedStyles, useTheme, controls } from "../../theme";
 import { CloseIcon } from "../player/playerIcons";
