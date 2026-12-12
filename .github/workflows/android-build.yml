@@ -67,7 +67,9 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: |
+            17
+            21
       - name: Prepare existing release signing key
         env:
           JINGKAN_UPLOAD_KEYSTORE_BASE64: ${{ secrets.JINGKAN_UPLOAD_KEYSTORE_BASE64 }}
@@ -84,6 +86,22 @@ jobs:
           { yes || true; } | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
       - run: npm ci
+      - name: Use installed JDKs for the React Native Gradle plugin
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x "$JAVA_HOME_17_X64/bin/javac"
+          test -x "$JAVA_HOME/bin/javac"
+          # Gradle runs on 21. React Native compiles its plugin with 17.
+          # The CI checkout needs no remote JDK resolver from the plugin portal.
+          settings=node_modules/@react-native/gradle-plugin/settings.gradle.kts
+          sed -i '/^plugins { id("org\.gradle\.toolchains\.foojay-resolver-convention")\.version("[^"]*") }$/d' "$settings"
+          if grep -Fq 'foojay-resolver-convention' "$settings"; then
+            echo "::error::Review the React Native toolchain configuration"
+            exit 1
+          fi
+          mkdir -p "$HOME/.gradle"
+          echo 'org.gradle.java.installations.fromEnv=JAVA_HOME_17_X64,JAVA_HOME' >> "$HOME/.gradle/gradle.properties"
       - name: Build and verify signed APK
         env:
           EXPO_TV: ${{ matrix.target == 'tv' && '1' || '0' }}
