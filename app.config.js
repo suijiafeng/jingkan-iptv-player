@@ -4,17 +4,32 @@ const path = require("node:path");
 const { automaticVersions } = require("./scripts/auto-version.cjs");
 
 module.exports = ({ config }) => {
+  const teamId = process.env.EXPO_IOS_TEAM_ID?.trim();
+  const bundleIdentifier = process.env.EXPO_IOS_BUNDLE_IDENTIFIER?.trim();
+  const isTV = ["1", "true"].includes(process.env.EXPO_TV);
+  const isTvQA = isTV && process.env.EXPO_TV_QA === "1";
+  const tvName = isTvQA ? "静看电视版测试" : "静看电视版";
   const locales = Object.fromEntries(
     fs
       .readdirSync(path.join(__dirname, "locales"))
       .filter((file) => file.endsWith(".json"))
       .sort()
-      .map((file) => [path.basename(file, ".json"), `./locales/${file}`]),
+      .map((file) => {
+        const locale = path.basename(file, ".json");
+        if (!isTV) return [locale, `./locales/${file}`];
+        const strings = JSON.parse(
+          fs.readFileSync(path.join(__dirname, "locales", file), "utf8"),
+        );
+        let name = isTvQA ? "Jingkan TV (QA)" : "Jingkan TV";
+        if (locale === "zh-Hans") name = tvName;
+        if (locale === "zh-Hant")
+          name = isTvQA ? "靜看電視版測試" : "靜看電視版";
+        return [
+          locale,
+          { ...strings, android: { ...strings.android, app_name: name } },
+        ];
+      }),
   );
-  const teamId = process.env.EXPO_IOS_TEAM_ID?.trim();
-  const bundleIdentifier = process.env.EXPO_IOS_BUNDLE_IDENTIFIER?.trim();
-  const isTV = ["1", "true"].includes(process.env.EXPO_TV);
-  const isTvQA = isTV && process.env.EXPO_TV_QA === "1";
   const versions = automaticVersions();
   const updateEndpoint =
     process.env.JINGKAN_UPDATE_ENDPOINT === undefined
@@ -39,7 +54,7 @@ module.exports = ({ config }) => {
     plugins,
     ...(isTV
       ? {
-          name: isTvQA ? "静看电视版测试" : "静看电视版",
+          name: tvName,
           version: versions?.tv.version ?? config.version,
           scheme: isTvQA ? "jingkan-tv-qa" : "jingkan-tv",
           orientation: "landscape",

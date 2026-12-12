@@ -455,9 +455,13 @@ export function languageLabel(value: string): string {
   const locale = getLocale();
   const pack = languagePack(locale);
   const name = pack.languages?.[value];
-  if (name || pack.unlistedName === "code") return name ?? value;
+  if (name) return name;
+  if (value.includes("-")) {
+    // Keep the full tag visible when the device lacks names for language variants.
+    return displayName("language", value, locale) ?? value;
+  }
+  if (pack.unlistedName === "code") return value;
   return (
-    pack.languages?.[value.split("-")[0]] ??
     displayName("language", value, locale) ??
     (locale === "zh-Hans" ? ISO639_3_NAMES[value] : undefined) ??
     value

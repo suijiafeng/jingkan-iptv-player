@@ -265,11 +265,8 @@ export default function App() {
   if (!repo)
     return (
       <StartupScreen
-        error={error}
-        onRetry={() => {
-          setError("");
-          settings.retryStartup();
-        }}
+        failed={settings.startupFailed}
+        onRetry={settings.retryStartup}
       />
     );
 

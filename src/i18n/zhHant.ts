@@ -1,6 +1,7 @@
 import type { MessageKey } from "./zhHans";
 
 export const zhHant = {
+  "update.packageSize": "{size} MiB",
   "update.check": "檢查更新",
   "update.currentVersion": "目前版本",
   "update.title": "版本更新",
@@ -469,7 +470,7 @@ export const zhHant = {
   "playlist.check.saveProgress":
     "將儲存目前節目單、頻道選擇和已完成的檢測結果。",
   "playlist.check.stoppedProgress":
-    "檢測已停止，已完成 {completed}/{total} 條線路",
+    "檢測已停止，已完成 {completed}/{count} 條線路",
   "playlist.check.stopped": "檢測已停止",
   "playlist.check.hideAllWarning": "儲存後，此來源的頻道將全部隱藏。",
   "favorite.updatedCountDelayed": "收藏已更新，數量稍後重新整理",
@@ -488,7 +489,7 @@ export const zhHant = {
   "playlist.check.readFailed": "節目單未能讀取，請再試一次",
   "playlist.check.checkFailed": "頻道檢測未完成，請再試一次",
   "playlist.edit.discardChanges": "放棄本頁未儲存的修改。",
-  "playlist.edit.visibleCount": "已顯示 {visible}/{total} 個頻道",
+  "playlist.edit.visibleCount": "已顯示 {visible}/{count} 個頻道",
   "source.enableNamed": "啟用來源 {sourceName}",
   "playlist.edit.selectResults": "選取目前結果",
   "playlist.edit.deselectResults": "取消選取目前結果",
@@ -570,7 +571,7 @@ export const zhHant = {
   "playlist.edit.savingPlaylist": "正在儲存節目單…",
   "playlist.edit.stopping": "正在停止…",
   "playlist.selection.title": "頻道顯示",
-  "playlist.selection.selectedCount": "已選 {selected}/{total} 個頻道",
+  "playlist.selection.selectedCount": "已選 {selected}/{count} 個頻道",
   "playlist.selection.all": "全選",
   "playlist.selection.none": "全部取消選取",
   "playlist.selection.selectMatches": "選取搜尋結果",

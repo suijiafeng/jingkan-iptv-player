@@ -38,7 +38,7 @@ export function SourceCard({
             {source.enabled
               ? t("playlist.edit.visibleCount", {
                   visible: source.visibleChannelCount ?? source.channelCount,
-                  total: source.channelCount,
+                  count: source.channelCount,
                 })
               : t("source.disabledCount", { count: source.channelCount })}
           </Text>

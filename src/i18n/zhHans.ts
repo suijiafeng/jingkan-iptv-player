@@ -1,4 +1,5 @@
 export const zhHans = {
+  "update.packageSize": "{size} MiB",
   "update.check": "检查更新",
   "update.currentVersion": "当前版本",
   "update.title": "版本更新",
@@ -463,7 +464,7 @@ export const zhHans = {
   "playlist.check.saveProgress":
     "将保存当前节目单、频道选择和已完成的检测结果。",
   "playlist.check.stoppedProgress":
-    "检测已停止，已完成 {completed}/{total} 条线路",
+    "检测已停止，已完成 {completed}/{count} 条线路",
   "playlist.check.stopped": "检测已停止",
   "playlist.check.hideAllWarning": "保存后，此来源的频道将全部隐藏。",
   "favorite.updatedCountDelayed": "收藏已更新，数量稍后刷新",
@@ -482,7 +483,7 @@ export const zhHans = {
   "playlist.check.readFailed": "节目单未能读取，请重试",
   "playlist.check.checkFailed": "频道检测未完成，请重试",
   "playlist.edit.discardChanges": "放弃本页未保存的修改。",
-  "playlist.edit.visibleCount": "已显示 {visible}/{total} 个频道",
+  "playlist.edit.visibleCount": "已显示 {visible}/{count} 个频道",
   "source.enableNamed": "启用来源 {sourceName}",
   "playlist.edit.selectResults": "选中当前结果",
   "playlist.edit.deselectResults": "取消选中当前结果",
@@ -564,7 +565,7 @@ export const zhHans = {
   "playlist.edit.savingPlaylist": "正在保存节目单…",
   "playlist.edit.stopping": "正在停止…",
   "playlist.selection.title": "频道显示",
-  "playlist.selection.selectedCount": "已选 {selected}/{total} 个频道",
+  "playlist.selection.selectedCount": "已选 {selected}/{count} 个频道",
   "playlist.selection.all": "全选",
   "playlist.selection.none": "全不选",
   "playlist.selection.selectMatches": "选中搜索结果",

@@ -29,6 +29,7 @@ import {
   SAMPLE_TXT_NAME,
 } from '../domain/samplePlaylists';
 import { formatNumber, t, translateCategory } from '../i18n/core';
+import { playlistFetchMessage, playlistParseMessage, type PlaylistErrorMessage } from '../i18n/playlistErrors';
 import { formatByteSize } from '../lib/formatters';
 import { IS_STATIC_PREVIEW } from '../previewMode';
 
@@ -67,7 +68,7 @@ export function ImportModal({
 
   const [step, setStep] = useState<'input' | 'preview'>('input');
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<PlaylistErrorMessage | null>(null);
   const [preparedImport, setPreparedImport] = useState<ImportCommitPayload | null>(null);
   const preview = preparedImport?.preview;
   const [previewSearch, setPreviewSearch] = useState('');
@@ -86,9 +87,9 @@ export function ImportModal({
   useEffect(() => {
     if (!allowPlaylistNetwork && previewRequest.current) {
       previewRequest.current.abort();
-      setErrorMsg(t(locale, '联网许可已撤回，已取消获取节目单。'));
+      setErrorMsg({ key: '联网许可已撤回，已取消获取节目单。' });
     }
-  }, [allowPlaylistNetwork, locale]);
+  }, [allowPlaylistNetwork]);
 
   const handleFileChange = async (file: File | null) => {
     setErrorMsg(null);
@@ -99,7 +100,10 @@ export function ImportModal({
     setSelectedFileName('');
     setReadingFile(true);
     try {
-      if (file.size > MAX_PLAYLIST_BYTES) throw new Error(t(locale, '节目单文件超过 8 MiB。'));
+      if (file.size > MAX_PLAYLIST_BYTES) {
+        setErrorMsg(playlistParseMessage('TOO_LARGE'));
+        return;
+      }
       const buffer = await file.arrayBuffer();
       if (sequence !== fileSequence.current) return;
       const bytes = new Uint8Array(buffer);
@@ -109,7 +113,9 @@ export function ImportModal({
       setFileEncoding(decoded.encoding);
       setFileByteLength(bytes.byteLength);
     } catch (err) {
-      if (sequence === fileSequence.current) setErrorMsg(err instanceof Error ? err.message : t(locale, '读取文件失败'));
+      if (sequence === fileSequence.current) {
+        setErrorMsg(err instanceof PlaylistParseError ? playlistParseMessage(err.code) : { key: '读取文件失败' });
+      }
     } finally {
       if (sequence === fileSequence.current) setReadingFile(false);
     }
@@ -137,10 +143,11 @@ export function ImportModal({
         body: JSON.stringify({ url }),
         signal: request.signal,
       });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => null);
       if (request.signal.aborted) return;
-      if (!resp.ok || !data.ok) {
-        throw new Error(data.message || `HTTP ${resp.status}`);
+      if (!resp.ok || !data?.ok) {
+        setErrorMsg(playlistFetchMessage(data?.error, data?.status, resp.status));
+        return;
       }
 
       const parsed = parsePlaylistText(data.text, {
@@ -157,9 +164,9 @@ export function ImportModal({
     } catch (err) {
       if (request.signal.aborted) return;
       if (err instanceof PlaylistParseError) {
-        setErrorMsg(err.message);
+        setErrorMsg(playlistParseMessage(err.code));
       } else {
-        setErrorMsg(err instanceof Error ? err.message : '无法解析远程节目单');
+        setErrorMsg({ key: '无法连接到目标服务器，请检查网络或节目单地址。' });
       }
     } finally {
       if (previewRequest.current === request) {
@@ -175,18 +182,13 @@ export function ImportModal({
     if (mode === 'url') {
       const trimmedUrl = urlInput.trim();
       if (!trimmedUrl) {
-        setErrorMsg(t(locale, '请输入节目单链接'));
+        setErrorMsg({ key: '请输入节目单链接' });
         return;
       }
       const urlCheck = validateExternalHttpUrl(trimmedUrl);
       const url = urlCheck.normalizedUrl;
       if (!urlCheck.valid || !url) {
-        setErrorMsg(
-          t(
-            locale,
-            '仅支持公网 HTTP / HTTPS 地址，不接受含用户名密码、本机或局域网地址。'
-          )
-        );
+        setErrorMsg({ key: '仅支持公网 HTTP / HTTPS 地址，不接受含用户名密码、本机或局域网地址。' });
         return;
       }
 
@@ -204,7 +206,7 @@ export function ImportModal({
     // Local file or pasted text
     const textToParse = mode === 'file' ? fileDecodedText : pasteText;
     if (!textToParse.trim()) {
-      setErrorMsg(t(locale, '请选择本地文件或粘贴节目单内容'));
+      setErrorMsg({ key: '请选择本地文件或粘贴节目单内容' });
       return;
     }
 
@@ -226,7 +228,7 @@ export function ImportModal({
       const fileName = mode === 'file' ? selectedFileName || 'playlist.m3u' : `pasted.${parsed.format}`;
       showPreview(parsed, { name, kind: 'file', fileName });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '节目单解析失败');
+      setErrorMsg(err instanceof PlaylistParseError ? playlistParseMessage(err.code) : { key: '节目单解析失败' });
     }
   };
 
@@ -234,7 +236,7 @@ export function ImportModal({
     if (!preparedImport) return;
     const result = onConfirmImport(preparedImport);
     if (result !== 'saved') {
-      setErrorMsg(t(locale, result === 'stale' ? '来源已更改或删除，请重新打开编辑页。' : '浏览器存储空间不足或无法写入，请释放空间后重试。'));
+      setErrorMsg({ key: result === 'stale' ? '来源已更改或删除，请重新打开编辑页。' : '浏览器存储空间不足或无法写入，请释放空间后重试。' });
       return;
     }
     onClose();
@@ -289,7 +291,7 @@ export function ImportModal({
               className="flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 text-xs text-rose-700 dark:text-rose-300"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{errorMsg}</span>
+              <span>{t(locale, errorMsg.key, errorMsg.params)}</span>
             </div>
           )}
           {step === 'input' ? (

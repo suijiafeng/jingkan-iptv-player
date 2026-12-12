@@ -1,6 +1,7 @@
 import type { MessageKey } from "./zhHans";
 
 export const en = {
+  "update.packageSize": "{size} MiB",
   "update.check": "Check for updates",
   "update.currentVersion": "Current version",
   "update.title": "App updates",
@@ -533,7 +534,7 @@ export const en = {
   "playlist.check.saveProgress":
     "Save the current playlist, channel selection and completed check results.",
   "playlist.check.stoppedProgress":
-    "Check stopped. {completed} of {total} routes checked.",
+    "Check stopped. {completed} of {count} routes checked.",
   "playlist.check.stopped": "Check stopped.",
   "playlist.check.hideAllWarning":
     "Saving will hide all channels from this source.",
@@ -558,7 +559,7 @@ export const en = {
   "playlist.check.checkFailed":
     "Channel check did not finish. Please try again.",
   "playlist.edit.discardChanges": "Discard the unsaved changes on this page.",
-  "playlist.edit.visibleCount": "Showing {visible} of {total} channels",
+  "playlist.edit.visibleCount": "Showing {visible} of {count} channels",
   "source.enableNamed": "Enable source {sourceName}",
   "playlist.edit.selectResults": "Select current results",
   "playlist.edit.deselectResults": "Deselect current results",
@@ -655,7 +656,7 @@ export const en = {
   "playlist.edit.savingPlaylist": "Saving playlist…",
   "playlist.edit.stopping": "Stopping…",
   "playlist.selection.title": "Channel visibility",
-  "playlist.selection.selectedCount": "{selected}/{total} channels selected",
+  "playlist.selection.selectedCount": "{selected}/{count} channels selected",
   "playlist.selection.all": "Select all",
   "playlist.selection.none": "Deselect all",
   "playlist.selection.selectMatches": "Select search results",
@@ -739,6 +740,9 @@ export const en = {
 } satisfies Record<MessageKey, string>;
 
 export const enSingular = {
+  "playlist.edit.visibleCount": "Showing {visible} of {count} channel",
+  "playlist.selection.selectedCount": "{selected}/{count} channel selected",
+  "playlist.check.stoppedProgress": "Check stopped. {completed} of {count} route checked.",
   "playlist.import.channelCount": "{count} channel",
   "playlist.import.importCount": "Import {count} channel",
   "source.count": "{count} source",

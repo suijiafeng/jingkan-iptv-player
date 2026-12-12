@@ -101,10 +101,11 @@ export function t(
   });
 }
 
-export function formatNumber(value: number): string {
-  return new Intl.NumberFormat(getLocale(), {
-    maximumFractionDigits: 2,
-  }).format(value);
+export function formatNumber(
+  value: number,
+  options: Intl.NumberFormatOptions = { maximumFractionDigits: 2 },
+): string {
+  return new Intl.NumberFormat(getLocale(), options).format(value);
 }
 const collators = new Map<Locale, Intl.Collator>();
 export function compareLabels(left: string, right: string): number {

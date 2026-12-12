@@ -24,6 +24,7 @@ import { t } from "../../i18n/core";
 import { TvButton, TvTextScaleContext } from "../tv/TvUi";
 import { AppUpdateController } from "./appUpdateController";
 import { appUpdateNative } from "./appUpdateNative";
+import { formatDownloadProgress, formatUpdateSize } from "./formatUpdateSize";
 import { fetchUpdateManifest } from "./updateIO";
 
 const MESSAGES: Record<string, MessageKey> = {
@@ -248,8 +249,9 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     ) : (
       <Text style={versionStyle}>{versionLabel}</Text>
     );
-    const releaseSizeLabel = release
-      ? `${(release.sizeBytes / 1048576).toFixed(1)} MB`
+    const releaseSizeLabel = release ? formatUpdateSize(release.sizeBytes) : null;
+    const downloadProgress = state.phase === "downloading"
+      ? formatDownloadProgress(progress, state.downloadedBytes, state.totalBytes)
       : null;
     const releaseNotes = meaningfulNotes(release?.releaseNotes);
     const publishedNotes = meaningfulNotes(state.publishedNotes?.releaseNotes);
@@ -290,8 +292,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 <View style={[styles.fill, { width: `${progress}%` }]} />
               </View>
               <Text style={muted}>
-                {progress}% · {(state.downloadedBytes / 1048576).toFixed(1)} /{" "}
-                {(state.totalBytes / 1048576).toFixed(1)} MB
+                {downloadProgress}
               </Text>
             </>
           ) : null}
@@ -367,8 +368,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                   <View style={[styles.fill, { width: `${progress}%` }]} />
                 </View>
                 <Text style={muted}>
-                  {progress}% · {(state.downloadedBytes / 1048576).toFixed(1)} /{" "}
-                  {(state.totalBytes / 1048576).toFixed(1)} MB
+                  {downloadProgress}
                 </Text>
               </>
             ) : null}

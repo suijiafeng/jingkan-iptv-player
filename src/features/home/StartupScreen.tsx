@@ -7,10 +7,10 @@ import { Button, Heading, Notice } from "../../components/ui";
 
 /** 本地数据库打开期间显示；打开失败时提供重试。 */
 export function StartupScreen({
-  error,
+  failed,
   onRetry,
 }: {
-  error: string;
+  failed: boolean;
   onRetry: () => void;
 }) {
   const { styles, colors } = useTheme();
@@ -18,9 +18,9 @@ export function StartupScreen({
     <SafeAreaView style={styles.screen}>
       <View style={styles.content}>
         <Heading title={t("app.name")} subtitle={t("onboarding.tagline")} />
-        {error ? (
+        {failed ? (
           <>
-            <Notice title={error} error />
+            <Notice title={t("library.openFailed")} error />
             <Button label={t("library.reopen")} onPress={onRetry} />
           </>
         ) : (

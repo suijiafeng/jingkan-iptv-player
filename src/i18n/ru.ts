@@ -1,6 +1,7 @@
 import type { MessageKey } from "./zhHans";
 
 export const ru = {
+  "update.packageSize": "{size} МиБ",
   "update.check": "Проверить обновления",
   "update.currentVersion": "Текущая версия",
   "update.title": "Обновление приложения",
@@ -541,7 +542,7 @@ export const ru = {
   "playlist.check.saveProgress":
     "Текущий плейлист, выбор каналов и готовые результаты проверки будут сохранены.",
   "playlist.check.stoppedProgress":
-    "Проверка остановлена. Проверено потоков: {completed}/{total}.",
+    "Проверка остановлена. Проверено потоков: {completed}/{count}.",
   "playlist.check.stopped": "Проверка остановлена",
   "playlist.check.hideAllWarning":
     "После сохранения все каналы этого источника будут скрыты.",
@@ -569,7 +570,7 @@ export const ru = {
     "Проверка каналов не завершена. Попробуйте ещё раз.",
   "playlist.edit.discardChanges":
     "Отменить несохранённые изменения на этой странице.",
-  "playlist.edit.visibleCount": "Видимые каналы: {visible}/{total}",
+  "playlist.edit.visibleCount": "Видимые каналы: {visible}/{count}",
   "source.enableNamed": "Включить источник {sourceName}",
   "playlist.edit.selectResults": "Выбрать текущие результаты",
   "playlist.edit.deselectResults": "Снять выбор с текущих результатов",
@@ -666,7 +667,7 @@ export const ru = {
   "playlist.edit.savingPlaylist": "Сохранение плейлиста…",
   "playlist.edit.stopping": "Остановка…",
   "playlist.selection.title": "Видимость каналов",
-  "playlist.selection.selectedCount": "Выбрано каналов: {selected}/{total}",
+  "playlist.selection.selectedCount": "Выбрано каналов: {selected}/{count}",
   "playlist.selection.all": "Выбрать все",
   "playlist.selection.none": "Снять выбор со всех",
   "playlist.selection.selectMatches": "Выбрать результаты поиска",

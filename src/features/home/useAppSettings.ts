@@ -36,6 +36,7 @@ export function useAppSettings({
   const { applyPreference } = useThemePreference();
   const [repo, setRepo] = useState<Repository | null>(null),
     [startupAttempt, setStartupAttempt] = useState(0),
+    [startupFailed, setStartupFailed] = useState(false),
     [remoteAllowed, setRemoteAllowed] = useState(false),
     [revokePending, setRevokePending] = useState(false),
     // 保留已保存的后台播放偏好。
@@ -93,7 +94,9 @@ export function useAppSettings({
         }
       })
       .catch(() => {
-        if (active) setError(t("library.openFailed"));
+        if (!active) return;
+        if (preserveTabOnReload.current) setError(t("library.openFailed"));
+        else setStartupFailed(true);
       });
     return () => {
       active = false;
@@ -234,7 +237,11 @@ export function useAppSettings({
 
   return {
     repo,
-    retryStartup: () => setStartupAttempt((attempt) => attempt + 1),
+    startupFailed,
+    retryStartup: () => {
+      setStartupFailed(false);
+      setStartupAttempt((attempt) => attempt + 1);
+    },
     reloadSettings: () => {
       preserveTabOnReload.current = true;
       setStartupAttempt((attempt) => attempt + 1);

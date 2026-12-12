@@ -270,7 +270,7 @@ export function useSourceEdit({
         task.progress
           ? t("playlist.check.stoppedProgress", {
               completed: task.progress.done,
-              total: task.progress.total,
+              count: task.progress.total,
             })
           : t("playlist.check.stopped"),
       );

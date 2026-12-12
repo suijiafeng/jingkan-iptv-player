@@ -1,6 +1,7 @@
 import type { MessageKey } from "./zhHans";
 
 export const fr = {
+  "update.packageSize": "{size} Mio",
   "update.check": "Rechercher une mise à jour",
   "update.currentVersion": "Version actuelle",
   "update.title": "Mise à jour de l’application",
@@ -555,7 +556,7 @@ export const fr = {
   "playlist.check.saveProgress":
     "La liste actuelle, la sélection des chaînes et les résultats déjà obtenus seront enregistrés.",
   "playlist.check.stoppedProgress":
-    "Vérification arrêtée. Flux vérifiés : {completed}/{total}.",
+    "Vérification arrêtée. Flux vérifiés : {completed}/{count}.",
   "playlist.check.stopped": "Vérification arrêtée",
   "playlist.check.hideAllWarning":
     "L’enregistrement masquera toutes les chaînes de cette source.",
@@ -582,7 +583,7 @@ export const fr = {
     "Vérification des chaînes inachevée. Réessayez.",
   "playlist.edit.discardChanges":
     "Abandonner les modifications non enregistrées de cette page.",
-  "playlist.edit.visibleCount": "Chaînes affichées : {visible}/{total}",
+  "playlist.edit.visibleCount": "Chaînes affichées : {visible}/{count}",
   "source.enableNamed": "Activer la source {sourceName}",
   "playlist.edit.selectResults": "Sélectionner les résultats actuels",
   "playlist.edit.deselectResults": "Désélectionner les résultats actuels",
@@ -682,7 +683,7 @@ export const fr = {
   "playlist.edit.stopping": "Arrêt en cours…",
   "playlist.selection.title": "Affichage des chaînes",
   "playlist.selection.selectedCount":
-    "Chaînes sélectionnées : {selected}/{total}",
+    "Chaînes sélectionnées : {selected}/{count}",
   "playlist.selection.all": "Tout sélectionner",
   "playlist.selection.none": "Tout désélectionner",
   "playlist.selection.selectMatches": "Sélectionner les résultats de recherche",

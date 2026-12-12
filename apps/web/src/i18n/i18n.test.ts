@@ -9,6 +9,8 @@ import {
   translateCountry,
   translateLanguage,
 } from './core';
+import { parsePlaylistText, PlaylistParseError } from '../domain/playlistParser';
+import { playlistFetchMessage, playlistParseMessage } from './playlistErrors';
 import { EN_MESSAGES } from './en';
 
 test('resolves follow-system locale properly', () => {
@@ -72,4 +74,25 @@ test('all English translation entries keep matching placeholder variables', () =
     const enVars = extractVars(enVal);
     assert.deepEqual(enVars, zhVars, `Placeholder mismatch for key: ${zhKey}`);
   }
+});
+
+test('playlist parser and fetch errors are translated in the selected language', () => {
+  assert.throws(() => parsePlaylistText('invalid playlist'), (error) => {
+    assert.ok(error instanceof PlaylistParseError);
+    const { key, params } = playlistParseMessage(error.code);
+    assert.equal(t('zh-CN', key, params), error.message);
+    assert.match(t('en', key, params), /No valid HTTP\/HTTPS channels/);
+    return true;
+  });
+  const errors = [
+    ...(['EMPTY_CONTENT', 'TOO_LARGE', 'TOO_MANY_ENTRIES', 'HLS_MEDIA_PLAYLIST'] as const).map(playlistParseMessage),
+    ...['INVALID_URL', 'TOO_LARGE', 'EMPTY_BODY', 'INVALID_UPSTREAM_ADDRESS', 'INVALID_REDIRECT_URL',
+      'TIMEOUT', 'FETCH_FAILED', 'RATE_LIMITED', 'UPSTREAM_ERROR', undefined].map(code => playlistFetchMessage(code, 404, 502)),
+  ];
+  for (const { key, params } of errors) {
+    assert.ok(Object.hasOwn(EN_MESSAGES, key), key);
+    assert.doesNotMatch(t('en', key, params), /[\p{Script=Han}{}]/u);
+  }
+  const upstream = playlistFetchMessage('UPSTREAM_ERROR', 404, 502);
+  assert.equal(t('en', upstream.key, upstream.params), 'The remote server returned HTTP 404.');
 });

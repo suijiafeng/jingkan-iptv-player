@@ -267,7 +267,7 @@ function EditSourceScreen(
   const sourceDisplayName = sourceEdit.name || source.name;
   const selectedSummaryText = t("playlist.selection.selectedCount", {
     selected: sourceEdit.selectedCount,
-    total: sourceEdit.channels.length,
+    count: sourceEdit.channels.length,
   });
   const showSourceMeta = isChannelListReady || sourceEdit.dirty;
   const showMissingNameHint = !sourceEdit.name.trim();

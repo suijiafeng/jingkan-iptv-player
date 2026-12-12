@@ -1,6 +1,7 @@
 import type { MessageKey } from "./zhHans";
 
 export const es = {
+  "update.packageSize": "{size} MiB",
   "update.check": "Buscar actualizaciones",
   "update.currentVersion": "Versión actual",
   "update.title": "Actualización de la aplicación",
@@ -555,7 +556,7 @@ export const es = {
   "playlist.check.saveProgress":
     "Se guardarán la lista actual, la selección de canales y las comprobaciones completadas.",
   "playlist.check.stoppedProgress":
-    "Comprobación detenida. Transmisiones comprobadas: {completed}/{total}.",
+    "Comprobación detenida. Transmisiones comprobadas: {completed}/{count}.",
   "playlist.check.stopped": "Comprobación detenida",
   "playlist.check.hideAllWarning":
     "Al guardar, se ocultarán todos los canales de esta fuente.",
@@ -582,7 +583,7 @@ export const es = {
     "Comprobación de canales incompleta. Inténtalo de nuevo.",
   "playlist.edit.discardChanges":
     "Descartar los cambios sin guardar de esta página.",
-  "playlist.edit.visibleCount": "Canales visibles: {visible}/{total}",
+  "playlist.edit.visibleCount": "Canales visibles: {visible}/{count}",
   "source.enableNamed": "Activar la fuente {sourceName}",
   "playlist.edit.selectResults": "Seleccionar los resultados actuales",
   "playlist.edit.deselectResults": "Deseleccionar los resultados actuales",
@@ -681,7 +682,7 @@ export const es = {
   "playlist.edit.stopping": "Deteniendo…",
   "playlist.selection.title": "Canales visibles",
   "playlist.selection.selectedCount":
-    "Canales seleccionados: {selected}/{total}",
+    "Canales seleccionados: {selected}/{count}",
   "playlist.selection.all": "Seleccionar todos",
   "playlist.selection.none": "Deseleccionar todos",
   "playlist.selection.selectMatches": "Seleccionar resultados de búsqueda",

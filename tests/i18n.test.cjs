@@ -555,3 +555,92 @@ test("频道说明省略占位分类与当前分类，保留其他分类和有�
     assert.deepEqual(channelTitle("Demo (1080p)").tags, ["1080p"]);
   }
 });
+
+test("仅一个频道和一条线路时按总数选择英文单数", () => {
+  core.setLanguagePreference("en");
+  for (const count of [0, 1, 2]) {
+    const noun = count === 1 ? "channel" : "channels";
+    assert.equal(
+      core.t("playlist.edit.visibleCount", { visible: 0, count }),
+      `Showing 0 of ${count} ${noun}`,
+    );
+    assert.equal(
+      core.t("playlist.selection.selectedCount", { selected: 0, count }),
+      `0/${count} ${noun} selected`,
+    );
+    assert.equal(
+      core.t("playlist.check.stoppedProgress", { completed: 0, count }),
+      `Check stopped. 0 of ${count} ${count === 1 ? "route" : "routes"} checked.`,
+    );
+  }
+});
+
+test("语言菜单区分地区变体，缺少显示名称 API 时保留完整标签", (context) => {
+  const tags = ["en-AU", "en-NZ"];
+  for (const locale of supportedLocales) {
+    core.setLanguagePreference(locale);
+    const display = new Intl.DisplayNames(locale, { type: "language" });
+    assert.deepEqual(
+      tags.map(languageLabel),
+      tags.map((tag) => display.of(tag)),
+    );
+    assert.notEqual(languageLabel(tags[0]), languageLabel(tags[1]));
+  }
+  context.mock.method(Intl, "DisplayNames", () => {
+    throw new Error("unsupported");
+  });
+  assert.deepEqual(tags.map(languageLabel), tags);
+});
+
+test("更新容量和下载进度跟随语言，保留一位小数", () => {
+  const {
+    formatUpdateSize,
+    formatDownloadProgress,
+  } = require("../src/features/update/formatUpdateSize.ts");
+  const mib = 1024 * 1024;
+  core.setLanguagePreference("fr");
+  assert.equal(formatUpdateSize(12.5 * mib), "12,5 Mio");
+  assert.equal(
+    formatDownloadProgress(50, 6.25 * mib, 12.5 * mib),
+    new Intl.NumberFormat("fr", { style: "percent" }).format(0.5) +
+      " · 6,3 / 12,5 Mio",
+  );
+  core.setLanguagePreference("en");
+  assert.equal(formatUpdateSize(mib), "1.0 MiB");
+});
+
+test("Android TV 正式版和测试版的每种桌面语言都能区分", async () => {
+  const {
+    getResolvedLocalesAsync,
+  } = require("@expo/config-plugins/build/utils/locales");
+  const variants = [];
+  for (const qa of ["0", "1"]) {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        "console.log(JSON.stringify(require('./app.config.js')({config:require('./app.json').expo})))",
+      ],
+      {
+        cwd: process.cwd(),
+        env: { ...process.env, EXPO_TV: "1", EXPO_TV_QA: qa },
+        encoding: "utf8",
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const config = JSON.parse(result.stdout);
+    const { localesMap } = await getResolvedLocalesAsync(
+      process.cwd(),
+      config.locales,
+      "android",
+    );
+    assert.equal(localesMap["zh-Hans"].app_name, config.name);
+    variants.push(localesMap);
+  }
+  for (const locale of supportedLocales)
+    assert.notEqual(
+      variants[0][locale].app_name,
+      variants[1][locale].app_name,
+      locale,
+    );
+});
