@@ -32,7 +32,6 @@ import { ChannelLoadNotice } from "../channel/ChannelLoadNotice";
 /** 记录列表离开时的位置，重新打开后回到相同行。 */
 export interface SavedListPosition {
   range: string | null;
-  channelId: string;
   offset: number;
 }
 /** 由页面持有，因为面板隐藏时会卸载。 */
@@ -74,6 +73,7 @@ export function ChannelPanel(props: ChannelPanelProps) {
   const scrollTarget = useRef<{ index: number; retries: number } | null>(null);
   // 列表最近一次布局的高度；首次布局前为 0。
   const listHeight = useRef(0);
+  const positionedRange = useRef<string | null>(null);
   // 播放页沿用频道页范围；只允许编辑或清除已经存在的搜索。
   const searchActive = !!sheet.filters.search;
   const hiddenGroup = filteredGroup(
@@ -83,36 +83,47 @@ export function ChannelPanel(props: ChannelPanelProps) {
   const currentIndex = shownChannels.findIndex((row) =>
     sameChannel(row, channel),
   );
-  const selectRow = (row: Channel) =>
+  const cancelPositioning = () => {
+    if (scrollRetry.current !== null) clearTimeout(scrollRetry.current);
+    scrollRetry.current = null;
+    scrollTarget.current = null;
+  };
+  const selectRow = (row: Channel) => {
+    cancelPositioning();
     props.onSelect(
       row,
       shownChannels.filter((candidate) => candidate.active),
     );
+  };
   useEffect(() => {
+    return cancelPositioning;
+  }, [range]);
+
+  useEffect(() => {
+    if (range === null || positionedRange.current === range) return;
     const previous = savedPosition.get();
-    if (previous?.range === range && previous.channelId === channel.id) {
+    if (previous?.range === range) {
+      positionedRange.current = range;
       channelList.current?.scrollToOffset({
         offset: previous.offset,
         animated: false,
       });
-    } else {
-      savedPosition.set({ range, channelId: channel.id, offset: 0 });
-      if (currentIndex >= 0) {
-        scrollTarget.current = { index: currentIndex, retries: 2 };
-        channelList.current?.scrollToIndex({
-          index: currentIndex,
-          viewPosition: 0.35,
-          animated: false,
-        });
-      } else {
-        channelList.current?.scrollToOffset({ offset: 0, animated: false });
-      }
+      return;
     }
-    return () => {
-      if (scrollRetry.current !== null) clearTimeout(scrollRetry.current);
-      scrollTarget.current = null;
-    };
-  }, [savedPosition, range, channel.id, currentIndex]);
+    if (currentIndex < 0 && (sheet.loading || sheet.loadingMore)) return;
+    positionedRange.current = range;
+    savedPosition.set({ range, offset: 0 });
+    if (currentIndex >= 0) {
+      scrollTarget.current = { index: currentIndex, retries: 2 };
+      channelList.current?.scrollToIndex({
+        index: currentIndex,
+        viewPosition: 0.35,
+        animated: false,
+      });
+    } else {
+      channelList.current?.scrollToOffset({ offset: 0, animated: false });
+    }
+  }, [savedPosition, range, currentIndex, sheet.loading, sheet.loadingMore]);
 
   return (
     <>
@@ -159,16 +170,14 @@ export function ChannelPanel(props: ChannelPanelProps) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onScroll={(event) => {
-          savedPosition.set({
-            range,
-            channelId: channel.id,
-            offset: event.nativeEvent.contentOffset.y,
-          });
+          if (range !== null && positionedRange.current === range) {
+            savedPosition.set({ range, offset: event.nativeEvent.contentOffset.y });
+          }
         }}
         scrollEventThrottle={32}
         onScrollBeginDrag={() => {
-          if (scrollRetry.current !== null) clearTimeout(scrollRetry.current);
-          scrollTarget.current = null;
+          positionedRange.current = range;
+          cancelPositioning();
         }}
         onScrollToIndexFailed={({ index, averageItemLength }) => {
           const target = scrollTarget.current;
