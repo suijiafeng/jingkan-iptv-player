@@ -91,7 +91,7 @@ interface TvSettingsProps {
   initialPage?: "sources" | "add";
   currentSourceId?: string;
   preferences: TvPreferences;
-  onPreferencesChange: (patch: Partial<TvPreferences>) => Promise<void>;
+  onPreferencesChange: (key: keyof TvPreferences) => void;
   onChanged: () => void;
   onClose: () => void;
   onImported?: (source: Source) => void;
@@ -289,7 +289,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     };
 
     const run = (
-      label: string | null,
+      label: string,
       action: (context: TaskContext) => Promise<void>,
       suffix = "",
     ) => {
@@ -300,7 +300,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       };
       task.current = owned;
       clearMessage();
-      if (label) setBusy(label);
+      setBusy(label);
       const current = () =>
         alive.current &&
         task.current === owned &&
@@ -311,10 +311,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         commit: () => {
           if (!current()) return false;
           owned.committing = true;
-          if (label) {
-            setCommitting(true);
-            setBusy("正在保存…");
-          }
+          setCommitting(true);
+          setBusy("正在保存…");
           return true;
         },
         refreshSource: (id) => {
@@ -488,14 +486,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         if (!onImported) setNotice(`已添加 ${source.channelCount} 个频道。`);
         onChanged();
         onImported?.(source);
-      });
-    };
-
-    const savePreference = (patch: Partial<TvPreferences>) => {
-      // Local writes must not move focus to a transient progress indicator.
-      run(null, async (context) => {
-        if (!context.commit()) return;
-        await onPreferencesChange(patch);
       });
     };
 
@@ -879,16 +869,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                           fill: "拉伸铺满",
                         }[preferences.contentFit]
                       }
-                      onPress={() => {
-                        const choices = ["contain", "cover", "fill"] as const;
-                        savePreference({
-                          contentFit:
-                            choices[
-                              (choices.indexOf(preferences.contentFit) + 1) %
-                                choices.length
-                            ],
-                        });
-                      }}
+                      onPress={() => onPreferencesChange("contentFit")}
                     />
                     {SLEEP_TIMER_ENTRY_ENABLED && (
                       <TvButton
@@ -911,11 +892,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         settingDetail,
                         preferences.autoFallback && styles.enabled,
                       ]}
-                      onPress={() => {
-                        savePreference({
-                          autoFallback: !preferences.autoFallback,
-                        });
-                      }}
+                      onPress={() => onPreferencesChange("autoFallback")}
                     />
                     <TvButton
                       title="隐藏暂不可用频道"
@@ -926,11 +903,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         settingDetail,
                         preferences.hideUnavailable && styles.enabled,
                       ]}
-                      onPress={() => {
-                        savePreference({
-                          hideUnavailable: !preferences.hideUnavailable,
-                        });
-                      }}
+                      onPress={() => onPreferencesChange("hideUnavailable")}
                     />
                   </>
                 ) : null}
@@ -954,14 +927,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       detailStyle={settingDetail}
                       disabled={baseDisabled}
                       detail={preferences.fontSize === "large" ? "大" : "标准"}
-                      onPress={() => {
-                        savePreference({
-                          fontSize:
-                            preferences.fontSize === "large"
-                              ? "standard"
-                              : "large",
-                        });
-                      }}
+                      onPress={() => onPreferencesChange("fontSize")}
                     />
                     <TvButton
                       title="浮框背景"
@@ -973,16 +939,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                           preferences.background
                         ]
                       }
-                      onPress={() => {
-                        const choices = ["light", "medium", "dark"] as const;
-                        savePreference({
-                          background:
-                            choices[
-                              (choices.indexOf(preferences.background) + 1) %
-                                choices.length
-                            ],
-                        });
-                      }}
+                      onPress={() => onPreferencesChange("background")}
                     />
                   </>
                 ) : null}

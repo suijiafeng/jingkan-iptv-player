@@ -36,3 +36,59 @@ export async function readTvPreferences(
       typeof value.hideUnavailable === "boolean" ? value.hideUnavailable : true,
   };
 }
+
+function cycle<T>(choices: readonly T[], current: T): T {
+  return choices[(choices.indexOf(current) + 1) % choices.length];
+}
+
+function nextPreference(
+  current: TvPreferences,
+  key: keyof TvPreferences,
+): TvPreferences {
+  switch (key) {
+    case "contentFit":
+      return {
+        ...current,
+        contentFit: cycle(
+          ["contain", "cover", "fill"] as const,
+          current.contentFit,
+        ),
+      };
+    case "background":
+      return {
+        ...current,
+        background: cycle(
+          ["light", "medium", "dark"] as const,
+          current.background,
+        ),
+      };
+    case "fontSize":
+      return {
+        ...current,
+        fontSize: current.fontSize === "large" ? "standard" : "large",
+      };
+    case "autoFallback":
+    case "hideUnavailable":
+      return { ...current, [key]: !current[key] };
+  }
+}
+
+/** 遥控器按键按顺序生效，保存失败后从最近已写入的设置继续。 */
+export function createTvPreferenceQueue(
+  repo: Pick<Repository, "setSetting">,
+  initial: TvPreferences,
+  onSaved: (value: TvPreferences) => void,
+) {
+  let saved = initial;
+  let tail = Promise.resolve();
+  return (key: keyof TvPreferences) => {
+    const write = tail.then(async () => {
+      const next = nextPreference(saved, key);
+      await repo.setSetting(TV_PREFERENCES_KEY, next);
+      saved = next;
+      onSaved(next);
+    });
+    tail = write.catch(() => undefined);
+    return write;
+  };
+}

@@ -68,7 +68,7 @@ import {
   readTvPreferences,
   TV_CHOOSER_TIMEOUT_MS,
   TV_LAST_CHANNEL_KEY,
-  TV_PREFERENCES_KEY,
+  createTvPreferenceQueue,
   type TvPreferences,
 } from "./tvPreferences";
 
@@ -109,8 +109,7 @@ export default function TvApp() {
     "sources",
   );
   const [preferences, setPreferences] = useState(defaultTvPreferences);
-  const preferencesRef = useRef(preferences);
-  const preferenceQueue = useRef<Promise<void>>(Promise.resolve());
+  const preferenceQueue = useRef<ReturnType<typeof createTvPreferenceQueue> | null>(null);
   const layerRef = useRef<Layer>(layer);
   const playbackRef = useRef(playback);
   const actualSource = useRef<Channel | undefined>(undefined);
@@ -236,7 +235,9 @@ export default function TvApp() {
           ]);
           if (!current) return;
           saved = lastChannel;
-          preferencesRef.current = prefs;
+          preferenceQueue.current = createTvPreferenceQueue(repo, prefs, (value) => {
+            if (alive.current) setPreferences(value);
+          });
           setPreferences(prefs);
           applyPreference(theme);
           // The first frame can load while the full directory is being indexed.
@@ -684,22 +685,17 @@ export default function TvApp() {
     },
     [repo, recordPlaybackSuccess],
   );
-  const savePreferences = useCallback(
-    (patch: Partial<TvPreferences>) => {
-      if (!repo) return Promise.reject(new Error("频道库尚未就绪"));
-      const next = preferenceQueue.current.then(async () => {
-        const value = { ...preferencesRef.current, ...patch };
-        await repo.setSetting(TV_PREFERENCES_KEY, value);
-        if (alive.current) {
-          preferencesRef.current = value;
-          setPreferences(value);
-        }
-      });
-      preferenceQueue.current = next.catch(() => undefined);
-      return next;
-    },
-    [repo],
-  );
+  const savePreferences = useCallback((key: keyof TvPreferences) => {
+    const enqueue = preferenceQueue.current;
+    if (!enqueue) {
+      setNotice("频道库尚未就绪，请稍后重试。");
+      return;
+    }
+    void enqueue(key).catch(() => {
+      if (alive.current) setNotice("无法保存设置，请重试。");
+    });
+  }, []);
+
   const scale = preferences.fontSize === "large" ? 1.15 : 1;
   const tvLayout = getTvLayout(width, height);
   const panelFrame = getTvPanelFrame(
