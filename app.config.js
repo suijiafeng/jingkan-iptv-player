@@ -64,7 +64,7 @@ module.exports = ({ config }) => {
             package: isTvQA
               ? "com.jingkan.television.qa"
               : "com.jingkan.television",
-            versionCode: versions?.tv.versionCode ?? 69,
+            versionCode: versions?.tv.versionCode ?? 84,
             adaptiveIcon: {
               ...config.android.adaptiveIcon,
               foregroundImage: "./assets/tv-adaptive-icon.png",
