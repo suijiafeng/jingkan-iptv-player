@@ -139,7 +139,14 @@ export function channelTitle(name: string): { title: string; tags: string[] } {
   // 如果名称完全由方括号内容构成，它就是频道名称，不视作标记。
   const usefulTags = tags.filter(
     (tag) =>
-      !["未知清晰度", "Unknown quality", "未分组", "Ungrouped"].includes(tag),
+      ![
+        "未知清晰度",
+        "未知畫質",
+        "Unknown quality",
+        "未分组",
+        "未分組",
+        "Ungrouped",
+      ].includes(tag),
   );
   return title ? { title, tags: usefulTags } : { title: name.trim(), tags: [] };
 }

@@ -10,7 +10,7 @@ import { Platform } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import type { Repository } from "../../data/repository";
 import type { Source, SourceKind } from "../../domain/types";
-import { MAX_MIB, parseM3U } from "../../domain/m3u";
+import { parseM3U } from "../../domain/m3u";
 import {
   downloadPlaylist,
   ImportIOError,
@@ -177,9 +177,15 @@ export function useSourceImport({
         updateForm({ content, fileName: asset.name, kind: "file" });
         setFormError("");
       }
-    } catch {
-      if (task === generation.current)
-        setFormError(t("文件无法打开或超过 {value0} MB", { value0: MAX_MIB }));
+    } catch (failure) {
+      if (task === generation.current) {
+        updateForm({ fileName: "", content: "" });
+        setFormError(
+          failure instanceof ImportIOError
+            ? failure.message
+            : t("所选文件无法访问，请重新选择"),
+        );
+      }
     } finally {
       if (task === generation.current) {
         setBusy(false);

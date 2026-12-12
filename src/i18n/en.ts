@@ -128,7 +128,8 @@ export const en = {
     "Could not finish reading the playlist. Check the connection or link.",
   "所选文件无法访问，请重新选择":
     "The selected file is inaccessible. Choose it again.",
-  "文件超过 {value0} MB）": "The file exceeds {value0} MB.",
+  "文件超过 {value0} MB，请选择较小的文件":
+    "The file exceeds {value0} MB. Choose a smaller file.",
   "此订阅地址已用于其他来源。":
     "Another source already uses this subscription URL.",
   "来源已删除。": "This source has been deleted.",
@@ -308,8 +309,6 @@ export const en = {
   "尚未保存的输入与预览会被丢弃，已有频道不受影响。":
     "Unsaved inputs and previews will be discarded. Existing channels are unaffected.",
   放弃: "Discard",
-  "文件无法打开或超过 {value0} MB":
-    "The file cannot be opened or exceeds {value0} MB.",
   请先选择文件: "Choose a file first",
   "节目单解析未完成，请检查内容后重试":
     "Could not parse the playlist. Check its contents and try again.",

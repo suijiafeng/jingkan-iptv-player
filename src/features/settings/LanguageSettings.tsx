@@ -23,6 +23,11 @@ export function LanguageSettings({
           label: "简体中文",
           accessibilityLanguage: "zh-Hans",
         },
+        {
+          value: "zh-Hant",
+          label: "繁體中文",
+          accessibilityLanguage: "zh-Hant",
+        },
         { value: "en", label: "English", accessibilityLanguage: "en" },
       ]}
       onSave={repo ? (value) => saveLanguagePreference(repo, value) : undefined}

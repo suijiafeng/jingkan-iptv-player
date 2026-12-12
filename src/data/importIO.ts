@@ -121,7 +121,9 @@ export async function readPickedFile(
     if (!file.exists)
       throw new ImportIOError(t("所选文件无法访问，请重新选择"));
     if (file.size > MAX_IMPORT_BYTES)
-      throw new ImportIOError(t("文件超过 {value0} MB）", { value0: MAX_MIB }));
+      throw new ImportIOError(
+        t("文件超过 {value0} MB，请选择较小的文件", { value0: MAX_MIB }),
+      );
     return await readBoundedStream(file.readableStream(), signal);
   } finally {
     try {

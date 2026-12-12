@@ -1,6 +1,7 @@
 import { en, enSingular } from "./en";
+import { zhHant } from "./zhHant";
 
-export type Locale = "zh-Hans" | "en";
+export type Locale = "zh-Hans" | "zh-Hant" | "en";
 export type LanguagePreference = "system" | Locale;
 export const LANGUAGE_SETTING = "interfaceLanguage";
 const listeners = new Set<() => void>();
@@ -11,10 +12,18 @@ let snapshot: { preference: LanguagePreference; locale: Locale } = {
 };
 
 export function resolveLocale(languageTag: string | undefined | null): Locale {
-  return /^zh(?:[-_]|$)/i.test(languageTag ?? "") ? "zh-Hans" : "en";
+  const [language, scriptOrRegion] = (languageTag ?? "")
+    .toLowerCase()
+    .split(/[-_]/);
+  if (language !== "zh") return "en";
+  return ["hant", "tw", "hk", "mo"].includes(scriptOrRegion)
+    ? "zh-Hant"
+    : "zh-Hans";
 }
 export function parseLanguagePreference(value: unknown): LanguagePreference {
-  return value === "zh-Hans" || value === "en" ? value : "system";
+  return value === "zh-Hans" || value === "zh-Hant" || value === "en"
+    ? value
+    : "system";
 }
 function publish(preference: LanguagePreference) {
   const locale = preference === "system" ? systemLocale : preference;
@@ -44,12 +53,14 @@ export function t(
   message: string,
   values: Record<string, string | number | null | undefined> = {},
 ): string {
-  const translated = (en as Record<string, string>)[message];
+  const locale = getLocale();
+  const messages = locale === "zh-Hant" ? zhHant : en;
+  const translated = (messages as Record<string, string>)[message];
   let template =
-    getLocale() === "en" && typeof translated === "string"
+    locale !== "zh-Hans" && typeof translated === "string"
       ? translated
       : message;
-  if (getLocale() === "en" && Number(values.value0) === 1) {
+  if (locale === "en" && Number(values.value0) === 1) {
     const single = enSingular[message];
     if (typeof single === "string") template = single;
   }

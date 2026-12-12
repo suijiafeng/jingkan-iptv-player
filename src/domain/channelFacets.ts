@@ -1,5 +1,9 @@
 import { getLocale, compareLabels, t } from "../i18n/core";
 import { COUNTRY_NAMES_EN, LANGUAGE_NAMES_EN } from "../i18n/displayNamesEn";
+import {
+  COUNTRY_NAMES_HANT,
+  LANGUAGE_NAMES_HANT,
+} from "../i18n/displayNamesHant";
 import { groupLabel, splitGroups, UNGROUPED } from "./channelLabels";
 import type { Channel } from "./types";
 import { ISO639_3_NAMES, ISO639_3_ONLY, ISO639_3_TO_1 } from "./iso639";
@@ -315,10 +319,11 @@ const knownLanguages = new Map<string, boolean>();
 function displayName(
   type: "region" | "language",
   value: string,
+  locale = "zh-Hans",
 ): string | undefined {
   try {
     if (typeof Intl.DisplayNames !== "function") return undefined;
-    return new Intl.DisplayNames(["zh-Hans"], { type, fallback: "none" }).of(
+    return new Intl.DisplayNames([locale], { type, fallback: "none" }).of(
       value,
     );
   } catch {
@@ -455,28 +460,31 @@ export function normalizeLanguages(raw: string | null | undefined): string[] {
 }
 
 export function countryLabel(value: string): string {
-  if (getLocale() === "en")
+  const locale = getLocale();
+  if (locale === "en")
     return value
       ? ((COUNTRY_NAMES_EN as Record<string, string>)[value] ?? value)
       : t("未标注");
   return !value
     ? t("未标注")
-    : (COUNTRY_NAMES_ZH[value] ??
-        displayName("region", value) ??
+    : ((locale === "zh-Hant" ? COUNTRY_NAMES_HANT : COUNTRY_NAMES_ZH)[value] ??
+        displayName("region", value, locale) ??
         COUNTRY_FALLBACK[value] ??
         value);
 }
 export function languageLabel(value: string): string {
-  if (getLocale() === "en")
+  const locale = getLocale();
+  if (locale === "en")
     return value
       ? ((LANGUAGE_NAMES_EN as Record<string, string>)[value] ?? value)
       : t("未标注");
   if (!value) return t("未标注");
+  const names = locale === "zh-Hant" ? LANGUAGE_NAMES_HANT : LANGUAGE_NAMES_ZH;
   // 优先使用静态名称：Android 上的 Hermes 没有 Intl.DisplayNames 数据。
   return (
-    LANGUAGE_NAMES_ZH[value] ??
-    LANGUAGE_NAMES_ZH[value.split("-")[0]] ??
-    displayName("language", value) ??
+    names[value] ??
+    names[value.split("-")[0]] ??
+    displayName("language", value, locale) ??
     LANGUAGE_FALLBACK[value] ??
     ISO639_3_NAMES[value] ??
     value
@@ -510,7 +518,7 @@ const PINNED: Partial<Record<FacetKind, readonly string[]>> = {
   language: ["zh", "yue", "en"],
 };
 function sortOptions(values: Set<string>, kind: FacetKind): string[] {
-  const pinned = getLocale() === "zh-Hans" ? (PINNED[kind] ?? []) : [];
+  const pinned = getLocale() === "en" ? [] : (PINNED[kind] ?? []);
   const rank = (value: string) => {
     const index = pinned.indexOf(value);
     return index >= 0 ? index : pinned.length;

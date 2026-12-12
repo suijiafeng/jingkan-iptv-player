@@ -25,7 +25,8 @@
         ],
         "CFBundleLocalizations": [
           "en",
-          "zh-Hans"
+          "zh-Hans",
+          "zh-Hant"
         ]
       }
     },
@@ -97,7 +98,8 @@
     },
     "locales": {
       "en": "./locales/en.json",
-      "zh-Hans": "./locales/zh-Hans.json"
+      "zh-Hans": "./locales/zh-Hans.json",
+      "zh-Hant": "./locales/zh-Hant.json"
     }
   }
 }

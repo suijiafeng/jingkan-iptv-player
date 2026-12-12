@@ -5,6 +5,7 @@ const { spawnSync } = require("node:child_process");
 const { test, afterEach } = require("node:test");
 require("./register.cjs");
 const { en } = require("../src/i18n/en.ts");
+const { zhHant } = require("../src/i18n/zhHant.ts");
 const core = require("../src/i18n/core.ts");
 const { saveLanguagePreference } = require("../src/i18n/preferences.ts");
 const {
@@ -36,8 +37,24 @@ afterEach(() => {
 });
 
 test("系统语言匹配、回退与手动选择相互独立", () => {
-  for (const value of ["zh-CN", "zh-Hant-TW", "ZH_hans", "zh"])
+  for (const value of [
+    "zh-CN",
+    "zh-SG",
+    "zh-Hans-TW",
+    "ZH_hans",
+    "zh",
+    "zh-CN-u-rg-twzzzz",
+  ])
     assert.equal(core.resolveLocale(value), "zh-Hans");
+  for (const value of [
+    "zh-Hant-TW",
+    "zh-Hant-CN",
+    "zh-TW",
+    "zh-HK",
+    "ZH_mo",
+    "zh-Hant",
+  ])
+    assert.equal(core.resolveLocale(value), "zh-Hant");
   for (const value of ["en-GB", "de-DE", "ar", "zhx", "", null])
     assert.equal(core.resolveLocale(value), "en");
   assert.equal(core.parseLanguagePreference({ locale: "en" }), "system");
@@ -47,7 +64,7 @@ test("系统语言匹配、回退与手动选择相互独立", () => {
   core.setSystemLanguage("zh-TW");
   assert.equal(core.getLocale(), "en");
   core.setLanguagePreference("system");
-  assert.equal(core.getLocale(), "zh-Hans");
+  assert.equal(core.getLocale(), "zh-Hant");
 });
 
 test("语言订阅仅在实际设置变化时发布，并可解除", () => {
@@ -115,6 +132,34 @@ test("英文资源保留所有插值，不包含未翻译中文", () => {
     assert.deepEqual(placeholders(value), placeholders(key), key);
     assert.ok(!/[\u3400-\u9fff]/.test(value), key);
   }
+});
+
+test("繁体覆盖每条文案，完整保留插值和自定义名称", () => {
+  assert.deepEqual(Object.keys(zhHant).sort(), Object.keys(en).sort());
+  for (const [key, value] of Object.entries(zhHant)) {
+    assert.ok(value.trim(), key);
+    assert.deepEqual(
+      (value.match(/\{\w+\}/g) ?? []).sort(),
+      (key.match(/\{\w+\}/g) ?? []).sort(),
+      key,
+    );
+  }
+  const saved = core.parseLanguagePreference("zh-Hant");
+  core.setLanguagePreference(saved);
+  assert.equal(core.t("界面语言"), "介面語言");
+  assert.equal(
+    core.t("删除「{value0}」", { value0: "我的频道" }),
+    "删除「我的频道」",
+  );
+  assert.equal(
+    core.t("删除“{value0}”？", { value0: "我的频道" }),
+    "刪除「我的频道」？",
+  );
+  assert.equal(countryLabel("US"), "美國");
+  assert.equal(languageLabel("yue"), "粵語");
+  assert.equal(qualityName({ qualityLabel: "高清" }), "高畫質");
+  assert.equal(displayGroups("新闻;我的频道"), "新聞、我的频道");
+  assert.deepEqual(channelTitle("Demo [未知畫質]").tags, []);
 });
 
 test("界面翻译键均有英文资源", () => {
@@ -309,6 +354,7 @@ test("Expo 原生语言资源可解析为双平台应用名称", async () => {
     const key = platform === "ios" ? "CFBundleDisplayName" : "app_name";
     assert.equal(localesMap.en[key], "Jingkan TV");
     assert.equal(localesMap["zh-Hans"][key], "静看 TV");
+    assert.equal(localesMap["zh-Hant"][key], "靜看 TV");
   }
 });
 
