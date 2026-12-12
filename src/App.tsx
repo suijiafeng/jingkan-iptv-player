@@ -344,6 +344,7 @@ export default function App() {
         )}
         {tab === "settings" ? (
           <SettingsScreen
+            sleepTimer={sleepTimer}
             reserveMiniBar={!!playing && playerMini}
             repo={repo}
             onRestoreBackup={controls.restoreBackup}
@@ -461,7 +462,7 @@ export default function App() {
         <HomePlayer
           playing={playing}
           playback={playback}
-          sleepTimer={sleepTimer}
+          sleepDeadline={sleepTimer.deadline}
           settings={settings}
           tabsHeight={tabsHeight}
           error={error}

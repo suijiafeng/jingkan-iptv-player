@@ -1,7 +1,5 @@
-import { SleepTimerPanel } from "../player/SleepTimerPanel";
-import type { SleepTimer } from "../player/useSleepTimer";
 import { createThemedStyles } from "../../theme";
-import React, { useState } from "react";
+import React from "react";
 import { Animated } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Channel } from "../../domain/types";
@@ -21,7 +19,7 @@ import { MINI_EDGE, useFloatingWindow } from "./useFloatingWindow";
 export function HomePlayer({
   playing,
   playback,
-  sleepTimer,
+  sleepDeadline,
   settings,
   sheet,
   tabsHeight,
@@ -34,7 +32,7 @@ export function HomePlayer({
 }: {
   playing: Channel;
   playback: Playback;
-  sleepTimer: SleepTimer;
+  sleepDeadline: number | null;
   settings: AppSettings;
   sheet: ChannelSheetProps;
   tabsHeight: number;
@@ -46,7 +44,6 @@ export function HomePlayer({
   onAvailability: (channel: Channel, ok: boolean) => void;
 }) {
   const playerStyles = usePlayerStyles();
-  const [sleepOpen, setSleepOpen] = useState(false);
   const { playerMini } = playback;
   // 应用的安全区视图在底部有内边距，而绝对定位子元素会
   // 绝对定位子元素从内边距边缘开始放置，因此窗口也必须避开该安全区。
@@ -75,8 +72,7 @@ export function HomePlayer({
         {...(playerMini ? floating.panHandlers : {})}
       >
         <PlayerScreen
-          sleepDeadline={sleepTimer.deadline}
-          onOpenSleepTimer={() => setSleepOpen(true)}
+          sleepDeadline={sleepDeadline}
           mini={playerMini}
           // 位于浮窗 1dp 边框的内部。
           miniSize={{ width: floating.width - 2, height: floating.height - 2 }}
@@ -115,9 +111,6 @@ export function HomePlayer({
           />
         )}
       </Animated.View>
-      {sleepOpen && (
-        <SleepTimerPanel timer={sleepTimer} close={() => setSleepOpen(false)} />
-      )}
     </>
   );
 }

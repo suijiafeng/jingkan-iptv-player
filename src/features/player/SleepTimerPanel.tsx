@@ -19,6 +19,24 @@ import {
 } from "./sleepTimer";
 import type { SleepTimer } from "./useSleepTimer";
 
+export function useSleepStatus(deadline: number | null) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!deadline) return;
+    let timeout: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      const timestamp = Date.now();
+      setNow(timestamp);
+      const remaining = deadline - timestamp;
+      if (remaining > 0) timeout = setTimeout(refresh, remaining % 60_000 || 60_000);
+    };
+    timeout = setTimeout(refresh, 0);
+    return () => clearTimeout(timeout);
+  }, [deadline]);
+  const count = deadline ? Math.ceil((deadline - now) / 60_000) : 0;
+  return count > 0 ? t("sleep.remaining", { count }) : t("sleep.off");
+}
+
 export function SleepTimerPanel({
   timer,
   close,
@@ -33,6 +51,7 @@ export function SleepTimerPanel({
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
   }, []);
+  const [edited, setEdited] = useState(false);
   const [draft, setDraft] = useState(timer.lastMinutes);
   const [hours, setHours] = useState(
     String(Math.floor(timer.lastMinutes / 60)),
@@ -60,16 +79,35 @@ export function SleepTimerPanel({
       return `${hh}:${mm}`;
     }
   };
-  const preview = valid ? formatTime(now + minutes * 60_000) : null;
-  const activeUntil =
-    timer.deadline === null || timer.deadline <= now
-      ? null
-      : t("sleep.activeUntil", {
-          time: formatTime(timer.deadline),
-          count: Math.max(1, Math.ceil((timer.deadline - now) / 60_000)),
-        });
+  const activeUntil = timer.deadline !== null && timer.deadline > now;
+  const stopTime =
+    activeUntil && !edited ? timer.deadline! : now + minutes * 60_000;
+  const summary = (
+    <View>
+      <Text style={theme.muted}>
+        {t(timer.active ? "sleep.stopTime" : "sleep.duration")}
+      </Text>
+      <Text style={styles.time}>
+        {valid
+          ? timer.active
+            ? formatTime(stopTime)
+            : t("sleep.minutes", { count: minutes })
+          : "—"}
+      </Text>
+    </View>
+  );
+  const hint = (
+    <Text style={theme.muted}>
+      {t(timer.active ? "sleep.reminder" : "sleep.idleHint")}
+    </Text>
+  );
+  const actionLabel = t(
+    !timer.active ? "sleep.save" : activeUntil ? "sleep.update" : "sleep.start",
+  );
+  const disabled = !valid || (activeUntil && !edited);
   const start = () => {
-    timer.start(minutes);
+    if (timer.active) timer.start(minutes);
+    else timer.saveDuration(minutes);
     close();
   };
   const cancelTimer = () => {
@@ -77,6 +115,7 @@ export function SleepTimerPanel({
     close();
   };
   const select = (value: number) => {
+    setEdited(true);
     setDraft(value);
     setHours(String(Math.floor(value / 60)));
     setMinutePart(String(value % 60));
@@ -84,18 +123,17 @@ export function SleepTimerPanel({
   };
   const showCustom = () => setCustom(true);
   if (tv) {
-    const adjust = (amount: number) =>
+    const adjust = (amount: number) => {
+      setEdited(true);
       setDraft(Math.min(MAX_SLEEP_MINUTES, Math.max(1, minutes + amount)));
+    };
     return (
       <TvDialog
+        inset
         title={t("sleep.title")}
         actions={
           <>
-            <TvButton
-              title={t("common.cancel")}
-              compactAction
-              onPress={close}
-            />
+            <TvButton title={t("sleep.close")} compactAction onPress={close} />
             {activeUntil && (
               <TvButton
                 title={t("sleep.cancel")}
@@ -104,17 +142,15 @@ export function SleepTimerPanel({
               />
             )}
             <TvButton
-              title={t("sleep.start")}
+              title={actionLabel}
               compactAction
-              disabled={!valid}
+              disabled={disabled}
               onPress={start}
             />
           </>
         }
       >
-        <Text style={styles.tvText}>
-          {activeUntil ? activeUntil : t("sleep.off")}
-        </Text>
+        {summary}
         <View style={styles.choices}>
           {SLEEP_PRESETS.map((value) => (
             <TvButton
@@ -128,6 +164,7 @@ export function SleepTimerPanel({
           ))}
           <TvButton
             compactAction
+            preferred={custom && !SLEEP_PRESETS.includes(timer.lastMinutes)}
             title={t("sleep.custom")}
             active={custom}
             onPress={showCustom}
@@ -164,11 +201,7 @@ export function SleepTimerPanel({
             />
           </View>
         )}
-        {preview && (
-          <Text style={styles.tvText}>
-            {t("sleep.preview", { time: preview })}
-          </Text>
-        )}
+        {hint}
       </TvDialog>
     );
   }
@@ -194,36 +227,51 @@ export function SleepTimerPanel({
           contentContainerStyle={styles.content}
         >
           <View accessibilityViewIsModal style={styles.contentBody}>
-            <Text accessibilityRole="header" style={theme.heading}>
-              {t("sleep.title")}
-            </Text>
-            <Text style={theme.body}>
-              {activeUntil ? activeUntil : t("sleep.off")}
-            </Text>
+            <View style={styles.header}>
+              <Text accessibilityRole="header" style={theme.heading}>
+                {t("sleep.title")}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("sleep.close")}
+                onPress={close}
+                style={styles.close}
+              >
+                <Text style={styles.closeText}>×</Text>
+              </Pressable>
+            </View>
+            {summary}
             <View style={styles.choices}>
               {SLEEP_PRESETS.map((value) => (
                 <Button
                   key={value}
                   compact
-                  label={t("sleep.minutes", { count: value })}
+                  secondary
+                  label={
+                    (minutes === value && !custom ? "✓ " : "") +
+                    t("sleep.minutes", { count: value })
+                  }
                   selected={!custom && minutes === value}
                   onPress={() => select(value)}
                 />
               ))}
-              <Button
-                compact
-                label={t("sleep.custom")}
-                selected={custom}
-                onPress={showCustom}
-              />
             </View>
+            <Button
+              compact
+              label={t("sleep.custom")}
+              selected={custom}
+              onPress={showCustom}
+            />
             {custom && (
               <View style={styles.choices}>
                 <View style={[theme.fieldGroup, styles.durationField]}>
                   <Text style={theme.fieldLabel}>{t("sleep.hoursField")}</Text>
                   <TextInput
                     value={hours}
-                    onChangeText={(value) => setHours(value.replace(/\D/g, ""))}
+                    onChangeText={(value) => {
+                      setEdited(true);
+                      setHours(value.replace(/\D/g, ""));
+                    }}
                     keyboardType="number-pad"
                     accessibilityLabel={t("sleep.hoursField")}
                     maxLength={1}
@@ -236,9 +284,10 @@ export function SleepTimerPanel({
                   </Text>
                   <TextInput
                     value={minutePart}
-                    onChangeText={(value) =>
-                      setMinutePart(value.replace(/\D/g, ""))
-                    }
+                    onChangeText={(value) => {
+                      setEdited(true);
+                      setMinutePart(value.replace(/\D/g, ""));
+                    }}
                     keyboardType="number-pad"
                     accessibilityLabel={t("sleep.minutesField")}
                     maxLength={2}
@@ -252,26 +301,15 @@ export function SleepTimerPanel({
                 )}
               </View>
             )}
-            {preview && (
-              <Text style={theme.muted}>
-                {t("sleep.preview", { time: preview })}
-              </Text>
-            )}
-            <View style={styles.choices}>
-              <Button secondary label={t("common.cancel")} onPress={close} />
-              {activeUntil && (
-                <Button
-                  secondary
-                  label={t("sleep.cancel")}
-                  onPress={cancelTimer}
-                />
-              )}
+            {hint}
+            <Button label={actionLabel} disabled={disabled} onPress={start} />
+            {activeUntil && (
               <Button
-                label={t("sleep.start")}
-                disabled={!valid}
-                onPress={start}
+                secondary
+                label={t("sleep.cancel")}
+                onPress={cancelTimer}
               />
-            </View>
+            )}
           </View>
         </ScrollView>
       </View>
@@ -280,6 +318,24 @@ export function SleepTimerPanel({
 }
 
 const useStyles = createThemedStyles(({ colors }) => ({
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  close: {
+    width: 44,
+    height: 44,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  closeText: { color: colors.muted, fontSize: 24 },
+  time: {
+    color: colors.text,
+    fontSize: 36,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+  },
   scrim: {
     flex: 1,
     justifyContent: "flex-end",

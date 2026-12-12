@@ -1,3 +1,5 @@
+import { SleepTimerPanel, useSleepStatus } from "../player/SleepTimerPanel";
+import type { SleepTimer } from "../player/useSleepTimer";
 import { useTheme } from "../../theme";
 import { LanguageSettings } from "./LanguageSettings";
 import { SettingChoice } from "./SettingChoice";
@@ -32,6 +34,7 @@ import {
 import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
 
 interface Props {
+  sleepTimer: SleepTimer;
   repo?: Repository | null;
   onRestoreBackup?: (input: BackupInput) => Promise<void>;
   /** 显示在“管理节目来源”下方；来源未知时省略。 */
@@ -59,6 +62,8 @@ export function SettingsScreen(props: Props) {
   const { preference, savePreference } = useThemePreference();
   const { repo } = props;
   const { styles, colors } = useTheme();
+  const [sleepOpen, setSleepOpen] = useState(false);
+  const sleepStatus = useSleepStatus(props.sleepTimer.deadline);
   const [dataOpen, setDataOpen] = useState(false);
   const [appInfoPage, setAppInfoPage] = useState<"about" | "update" | null>(
     null,
@@ -107,7 +112,20 @@ export function SettingsScreen(props: Props) {
           onPress={props.onManageSources}
         />
       </SettingSection>
+      {sleepOpen && (
+        <SleepTimerPanel
+          timer={props.sleepTimer}
+          close={() => setSleepOpen(false)}
+        />
+      )}
       <SettingSection label={t("settings.network.playback")}>
+        <SettingRow
+          title={t("sleep.title")}
+          icon={<SettingIcon name="sleep" />}
+          value={sleepStatus}
+          trailing={<Chevron />}
+          onPress={() => setSleepOpen(true)}
+        />
         <SettingRow
           title={t("settings.network.sourceAccess")}
           icon={<SettingIcon name="network" />}

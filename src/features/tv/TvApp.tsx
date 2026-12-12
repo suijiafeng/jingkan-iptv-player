@@ -45,7 +45,6 @@ import {
   TvStartScreen,
 } from "./TvStartScreen";
 import { channelTitle } from "../../domain/channelLabels";
-import { SleepTimerPanel } from "../player/SleepTimerPanel";
 import { useSleepTimer } from "../player/useSleepTimer";
 import { TvSettings, type TvSettingsHandle } from "./TvSettings";
 import {
@@ -73,7 +72,7 @@ import {
   type TvPreferences,
 } from "./tvPreferences";
 
-type Layer = "closed" | "channels" | "search" | "settings" | "routes" | "sleep" | "exit";
+type Layer = "closed" | "channels" | "search" | "settings" | "routes" | "exit";
 const TV_CHANNEL_SEARCH_ENABLED = false;
 
 export default function TvApp() {
@@ -604,7 +603,6 @@ export default function TvApp() {
         if (
           layerRef.current === "channels" ||
           layerRef.current === "routes" ||
-          layerRef.current === "sleep" ||
           layerRef.current === "exit"
         ) {
           setLayer("closed");
@@ -873,7 +871,6 @@ export default function TvApp() {
                   onPlay={play}
                   onFavorite={favorite}
                   onSettings={() => openSettings()}
-                  onOpenSleepTimer={playback ? () => setLayer("sleep") : undefined}
                   onSearch={TV_CHANNEL_SEARCH_ENABLED ? openSearch : undefined}
                   onActivity={resetIdle}
                 />
@@ -897,6 +894,7 @@ export default function TvApp() {
                 />
               ) : (
                 <TvSettings
+                  sleepTimer={sleepTimer}
                   ref={settingsRef}
                   repository={repo}
                   sources={sources}
@@ -932,9 +930,6 @@ export default function TvApp() {
               setRetryKey((value) => value + 1);
             }}
           />
-        )}
-        {layer === "sleep" && playback && (
-          <SleepTimerPanel tv timer={sleepTimer} close={() => setLayer("channels")} />
         )}
         {layer === "closed" && sleepWarning && (
           <TvDialog title="播放将在 1 分钟后停止。" actions={

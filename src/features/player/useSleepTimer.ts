@@ -9,7 +9,8 @@ import {
 
 const MINUTE = 60_000;
 const SLEEP_DURATION_SETTING = "lastSleepTimerMinutes";
-export type SleepTimerEvent = "started" | "extended" | "cancelled";
+export type SleepTimerEvent =
+  "saveFailed" | "started" | "extended" | "cancelled";
 
 export function useSleepTimer(
   active: boolean,
@@ -84,15 +85,24 @@ export function useSleepTimer(
     };
   }, [active, deadline]);
 
+  function saveDuration(minutes: number) {
+    if (!validSleepMinutes(minutes)) return;
+    edits.current++;
+    setLastMinutes(minutes);
+    void repo
+      ?.setSetting(SLEEP_DURATION_SETTING, minutes)
+      .catch(() => onEvent("saveFailed"));
+  }
+
   return {
+    active,
+    saveDuration,
     lastMinutes,
     deadline: active ? deadline : null,
     warning: active && warning,
     start(minutes: number) {
       if (!active || !validSleepMinutes(minutes)) return;
-      edits.current++;
-      setLastMinutes(minutes);
-      void repo?.setSetting(SLEEP_DURATION_SETTING, minutes).catch(() => {});
+      saveDuration(minutes);
       applyDeadline(Date.now() + minutes * MINUTE);
       onEvent("started");
     },

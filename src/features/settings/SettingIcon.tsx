@@ -2,9 +2,10 @@ import { useTheme } from "../../theme";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { PictureInPictureIcon } from "../player/playerIcons";
+import { ClockIcon, PictureInPictureIcon } from "../player/playerIcons";
 
 type SettingIconName =
+  | "sleep"
   | "sources"
   | "diagnostics"
   | "language"
@@ -31,6 +32,9 @@ export function SettingIcon({
   const fill = { backgroundColor: color };
   let shape: React.ReactNode;
   switch (name) {
+    case "sleep":
+      shape = <ClockIcon color={color} />;
+      break;
     case "theme":
       shape = (
         <>

@@ -45,7 +45,6 @@ interface Props {
   onPlay: (channel: Channel) => void;
   onFavorite: (channel: Channel) => void;
   onSettings: () => void;
-  onOpenSleepTimer?: () => void;
   onSearch?: () => void;
   onActivity: () => void;
 }
@@ -66,7 +65,6 @@ export function TvChannelChooser({
   onPlay,
   onFavorite,
   onSettings,
-  onOpenSleepTimer,
   onSearch,
   onActivity,
 }: Props) {
@@ -204,10 +202,6 @@ export function TvChannelChooser({
                   ))}
                 </ScrollView>
                 <View style={styles.shortcuts}>
-                  {onOpenSleepTimer && (
-                    <TvButton title="睡眠定时" onFocus={focusEntry} onPress={onOpenSleepTimer}
-                      style={categoryButtonStyle} />
-                  )}
                   {onSearch && (
                     <TvButton
                       title="搜索"

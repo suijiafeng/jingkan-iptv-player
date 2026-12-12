@@ -1,3 +1,5 @@
+import { SleepTimerPanel, useSleepStatus } from "../player/SleepTimerPanel";
+import type { SleepTimer } from "../player/useSleepTimer";
 import { createTvStyles, useTvTheme } from "./tvTheme";
 import {
   forwardRef,
@@ -82,6 +84,7 @@ export interface TvSettingsHandle {
 }
 
 interface TvSettingsProps {
+  sleepTimer: SleepTimer;
   repository: Repository;
   sources: Source[];
   initialPage?: "sources" | "add";
@@ -120,6 +123,7 @@ function errorMessage(cause: unknown): string {
 export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
   function TvSettings(
     {
+      sleepTimer,
       repository,
       sources,
       initialPage = "sources",
@@ -159,6 +163,12 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const [draftUrl, setDraftUrl] = useState("");
     const [original, setOriginal] = useState({ name: "", url: "" });
     const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+    const [sleepOpen, setSleepOpen] = useState(false);
+    const sleepStatus = useSleepStatus(sleepTimer.deadline);
+    const closeSleep = () => {
+      setSleepOpen(false);
+      restoreFocus();
+    };
     const [themePickerOpen, setThemePickerOpen] = useState(false);
     const [busy, setBusy] = useState("");
     const [committing, setCommitting] = useState(false);
@@ -337,6 +347,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     };
 
     const back = () => {
+      if (sleepOpen) {
+        closeSleep();
+        return true;
+      }
       if (section === "sources" && page === "channels" && sourceManager.current)
         return sourceManager.current.back();
       const keyboardVisible = keyboardShown.current || Keyboard.isVisible();
@@ -493,7 +507,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const bodyText = { fontSize: 16 * scale, lineHeight: 24 * scale };
     const smallText = { fontSize: 13 * scale, lineHeight: 20 * scale };
     const panelInset = compact ? 12 : 16;
-    const dialogOpen = !!confirmation || themePickerOpen;
+    const dialogOpen = !!confirmation || themePickerOpen || sleepOpen;
     const baseDisabled = !!busy || dialogOpen || managerModal;
     const addingSource = section === "sources" && page === "add";
     const backAction = keyboardVisible
@@ -835,6 +849,17 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       }}
                     />
                     <TvButton
+                      title="睡眠定时"
+                      style={styles.settingRow}
+                      detail={sleepStatus}
+                      preferred={preferenceFocus === "sleep"}
+                      disabled={baseDisabled}
+                      onPress={() => {
+                        setPreferenceFocus("sleep");
+                        setSleepOpen(true);
+                      }}
+                    />
+                    <TvButton
                       title="线路故障自动切换"
                       style={styles.settingRow}
                       preferred={preferenceFocus === "second"}
@@ -1005,6 +1030,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           <TvPanelFooter action={backAction} hidden={hideBackHint} />
         )}
 
+        {sleepOpen && <SleepTimerPanel tv timer={sleepTimer} close={closeSleep} />}
         {themePickerOpen && (
           <TvDialog
             inset
