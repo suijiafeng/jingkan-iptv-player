@@ -71,7 +71,7 @@ test("TV queues repeated and distinct remote presses while a write is pending", 
   blocked.resolve();
   await Promise.all(presses);
   assert.deepEqual(
-    saved.map((p) => [p.contentFit, p.autoFallback]),
+    saved.map((value) => [value.contentFit, value.autoFallback]),
     [
       ["cover", true],
       ["cover", false],
