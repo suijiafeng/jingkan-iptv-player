@@ -50,10 +50,10 @@ export function useChannelActions({
             if (mounted.current) list.setSources(sources);
           })
           .catch(() => {
-            if (mounted.current) setError(t("收藏已更新，数量稍后刷新"));
+            if (mounted.current) setError(t("favorite.updatedCountDelayed"));
           });
     } catch {
-      setError(t("收藏未保存，请重试"));
+      setError(t("favorite.saveFailed"));
     }
   };
 
@@ -118,7 +118,7 @@ export function useChannelActions({
       list.setChannels((items) => items.map(patch));
       list.setRecent((items) => items.map(patch));
     } catch {
-      if (mounted.current) setError(t("测试结果未保存，频道不受影响"));
+      if (mounted.current) setError(t("playlist.check.saveFailed"));
     }
   };
 
@@ -137,11 +137,13 @@ export function useChannelActions({
             const recent = await repo.listChannels({ mode: "recent" });
             if (mounted.current) list.setRecent(recent);
           } catch {
-            if (mounted.current) setError(t("已记录观看，最近观看列表未能刷新"));
+            if (mounted.current) setError(t("history.recordedRefreshFailed"));
           }
         }
       })
-      .catch(() => { if (mounted.current) setError(t("本次观看未计入最近观看")); });
+      .catch(() => {
+        if (mounted.current) setError(t("history.recordFailed"));
+      });
   };
 
   const rememberStream = (channel: Channel, playable: boolean) => {

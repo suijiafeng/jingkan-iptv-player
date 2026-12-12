@@ -1,6 +1,16 @@
+/* global __dirname */
+const fs = require("node:fs");
+const path = require("node:path");
 const { automaticVersions } = require("./scripts/auto-version.cjs");
 
 module.exports = ({ config }) => {
+  const locales = Object.fromEntries(
+    fs
+      .readdirSync(path.join(__dirname, "locales"))
+      .filter((file) => file.endsWith(".json"))
+      .sort()
+      .map((file) => [path.basename(file, ".json"), `./locales/${file}`]),
+  );
   const teamId = process.env.EXPO_IOS_TEAM_ID?.trim();
   const bundleIdentifier = process.env.EXPO_IOS_BUNDLE_IDENTIFIER?.trim();
   const isTV = ["1", "true"].includes(process.env.EXPO_TV);
@@ -15,6 +25,7 @@ module.exports = ({ config }) => {
 
   return {
     ...config,
+    locales,
     ...(versions
       ? {
           version: versions.phone.version,
@@ -59,6 +70,10 @@ module.exports = ({ config }) => {
       : {}),
     ios: {
       ...config.ios,
+      infoPlist: {
+        ...config.ios.infoPlist,
+        CFBundleLocalizations: Object.keys(locales),
+      },
       ...(versions ? { buildNumber: versions.ios.buildNumber } : {}),
       ...(teamId ? { appleTeamId: teamId } : {}),
       ...(bundleIdentifier ? { bundleIdentifier } : {}),

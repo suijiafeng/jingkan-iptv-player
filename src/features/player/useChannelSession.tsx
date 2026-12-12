@@ -235,14 +235,14 @@ export function useChannelSession(props: SessionProps) {
   }, [retained, state.attemptId]);
   const primaryLabel =
     state.phase === "cellular"
-      ? t("用流量播放")
+      ? t("player.useMobileData")
       : starting
-        ? t("取消")
+        ? t("common.cancel")
         : busy
-          ? t("暂停")
+          ? t("player.pause")
           : canRetry
-            ? t("重试")
-            : t("播放");
+            ? t("player.retry")
+            : t("player.play");
   const primaryAction = () => {
     // 在可能计费的网络上，点击 ▶ 就是明确选择“继续”。
     if (state.phase === "cellular") {
@@ -319,18 +319,16 @@ export function useChannelSession(props: SessionProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const description =
-    starting && props.failover.connectingTitle
-      ? { ...descriptions[state.phase], title: props.failover.connectingTitle }
-      : {
-          title: t(descriptions[state.phase].title),
-          body: t(descriptions[state.phase].body),
-        };
+  const status = descriptions[state.phase];
+  const description = {
+    title: (starting && props.failover.connectingTitle) || t(status.title),
+    body: status.body && t(status.body),
+  };
   const pausedBody =
     state.pauseReason === "background"
-      ? t("切到后台时暂停")
+      ? t("player.pausedInBackground")
       : state.pauseReason === "interrupted"
-        ? t("播放已中断")
+        ? t("player.interrupted")
         : "";
   // 主按钮图形：暂停或停止时显示 ▶，播放时显示 ❚❚。
   // 位于画面中央；加载时此处显示圆点，而
@@ -388,14 +386,14 @@ export function useChannelSession(props: SessionProps) {
       {canRetry && (
         <View style={styles.failureActions}>
           <CenterChip
-            label={t("重试")}
+            label={t("player.retry")}
             icon={<RefreshIcon size={15} />}
             disabled={primaryDisabled}
             onPress={primaryAction}
           />
           {props.sources.length > 1 && state.phase !== "offline" && (
             <CenterChip
-              label={t("切换线路")}
+              label={t("player.switchRoute")}
               onPress={() => setSourcesOpen(true)}
             />
           )}
@@ -417,7 +415,7 @@ export function useChannelSession(props: SessionProps) {
   // 显示每个地址的列表，全屏使用浮层、竖屏使用底部面板，
   // 因此即使只有一个来源也能打开；TalkBack 还会播报清晰度与名称。
   const activeQualityLabel = props.channel.qualityLabel
-    ? t(props.channel.qualityLabel)
+    ? qualityName(props.channel)
     : null;
   const sourceButton = (
     <SourceChip
@@ -426,14 +424,14 @@ export function useChannelSession(props: SessionProps) {
       quality={activeQualityLabel}
       accessibilityLabel={
         props.sources.length > 1
-          ? t("线路：{value0} · {value1}，共 {value2} 个，点击切换", {
-              value0: qualityName(props.channel),
-              value1: props.channel.sourceName,
-              value2: props.sources.length,
+          ? t("player.switchRouteHint", {
+              quality: qualityName(props.channel),
+              sourceName: props.channel.sourceName,
+              count: props.sources.length,
             })
-          : t("线路：{value0} · {value1}，点击查看地址", {
-              value0: qualityName(props.channel),
-              value1: props.channel.sourceName,
+          : t("player.showRouteHint", {
+              quality: qualityName(props.channel),
+              sourceName: props.channel.sourceName,
             })
       }
       solid={!props.fullscreen}
@@ -446,7 +444,7 @@ export function useChannelSession(props: SessionProps) {
       style={[styles.favoriteHit, !props.fullscreen && styles.favoriteSolid]}
       accessibilityRole="button"
       accessibilityLabel={
-        props.channel.favorite ? t("取消收藏当前频道") : t("收藏当前频道")
+        props.channel.favorite ? t("player.unfavorite") : t("player.favorite")
       }
       accessibilityState={{ selected: props.channel.favorite }}
       onPress={() => props.onFavorite(props.channel)}
@@ -459,18 +457,16 @@ export function useChannelSession(props: SessionProps) {
 
   const pictureInPictureButton = state.attemptId !== null && (
     <OverlayButton
-      label={t("画中画")}
+      label={t("player.pictureInPicture")}
       icon={<PictureInPictureIcon />}
-      accessibilityLabel={t("进入画中画")}
+      accessibilityLabel={t("player.enterPictureInPicture")}
       variant="quiet"
       onPress={() => {
         void media.startPictureInPicture().then((success) => {
           if (!success)
             Alert.alert(
-              t("未能进入画中画"),
-              t(
-                "请确认系统允许静看使用画中画，并在视频开始播放后重试。若是用返回键退出后重新打开的，请先从最近任务中彻底关闭应用再试。",
-              ),
+              t("player.pictureInPictureFailed"),
+              t("player.pictureInPictureHelp"),
             );
         });
       }}
@@ -479,7 +475,7 @@ export function useChannelSession(props: SessionProps) {
 
   const muteButton = (
     <OverlayButton
-      label={props.muted ? t("取消静音") : t("静音")}
+      label={props.muted ? t("player.unmute") : t("player.mute")}
       icon={<VolumeIcon muted={props.muted} />}
       variant="quiet"
       selected={props.muted}
@@ -490,7 +486,7 @@ export function useChannelSession(props: SessionProps) {
   // 收听时显示屏幕图标，画面本身会说明正在听音频。
   const audioButton = (
     <OverlayButton
-      label={props.audioOnly ? t("看视频") : t("听音频")}
+      label={props.audioOnly ? t("player.watchVideo") : t("player.listenAudio")}
       icon={props.audioOnly ? <ScreenIcon /> : <HeadphonesIcon />}
       variant="quiet"
       onPress={props.onToggleAudioOnly}

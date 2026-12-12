@@ -44,6 +44,7 @@ import {
 import { TvSourceManager, type TvSourceManagerHandle } from "./TvSourceManager";
 import type { TvPreferences } from "./tvPreferences";
 import { useThemePreference } from "../settings/ThemeRuntime";
+import { zhHans } from "../../i18n/zhHans";
 import { themeLabels, themeOptions } from "../settings/themePreference";
 import {
   UpdatePanel,
@@ -502,7 +503,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         : section === "about" &&
             updateBackMode !== "navigate" &&
             updateBackMode !== "blocked"
-          ? updateBackMode
+          ? zhHans[updateBackMode]
           : undefined;
     const hideBackHint =
       dialogOpen ||
@@ -869,7 +870,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       style={styles.settingRow}
                       preferred={preferenceFocus === "first"}
                       disabled={baseDisabled}
-                      detail={themeLabels[themePreference]}
+                      detail={zhHans[themeLabels[themePreference]]}
                       onPress={() => {
                         setPreferenceFocus("first");
                         clearMessage();
@@ -1020,7 +1021,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             {themeOptions.map((value) => (
               <TvButton
                 key={value}
-                title={themeLabels[value]}
+                title={zhHans[themeLabels[value]]}
                 active={value === themePreference}
                 preferred={value === themePreference}
                 disabled={!!busy}

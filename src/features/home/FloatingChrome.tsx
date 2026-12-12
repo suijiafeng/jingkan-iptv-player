@@ -44,7 +44,7 @@ export function FloatingChrome({
       <Pressable
         style={[styles.closeKey, outer]}
         accessibilityRole="button"
-        accessibilityLabel={t("停止播放")}
+        accessibilityLabel={t("player.stop")}
         onPress={onClose}
       >
         {({ pressed }) => (

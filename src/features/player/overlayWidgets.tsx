@@ -184,7 +184,9 @@ export function SourceChip({
         numberOfLines={1}
       >
         {/* 明确标签按钮将打开的内容：当前频道的来源列表。 */}
-        <Text style={{ color: chipColors.muted }}>{t("线路：")}</Text>
+        <Text style={{ color: chipColors.muted }}>
+          {t("player.routePrefix")}
+        </Text>
         {quality ? (
           <Text style={[styles.chipQuality, { color: chipColors.accent }]}>
             {quality}
@@ -222,10 +224,12 @@ export function LiveBadge({ catchup = false }: { catchup?: boolean }) {
     <View
       style={styles.liveBadge}
       accessible
-      accessibilityLabel={catchup ? t("正在看直播") : t("直播，不可回看")}
+      accessibilityLabel={
+        catchup ? t("player.watchingLive") : t("player.liveNoReplay")
+      }
     >
       <View style={styles.liveDot} />
-      <Text style={styles.liveText}>{t("直播")}</Text>
+      <Text style={styles.liveText}>{t("player.live")}</Text>
     </View>
   );
 }
@@ -238,13 +242,13 @@ function BackToLive({ onPress }: { onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("回到直播")}
+      accessibilityLabel={t("player.goLive")}
       hitSlop={8}
       onPress={onPress}
       style={({ pressed }) => [styles.backToLive, pressed && styles.pressed]}
     >
       <View style={[styles.liveDot, styles.liveDotBehind]} />
-      <Text style={styles.backToLiveText}>{t("回到直播")}</Text>
+      <Text style={styles.backToLiveText}>{t("player.goLive")}</Text>
     </Pressable>
   );
 }
@@ -316,16 +320,18 @@ export function MediaStatus({
         onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel={info.isLive ? t("回看进度") : t("播放进度")}
+        accessibilityLabel={
+          info.isLive ? t("player.replayProgress") : t("player.progress")
+        }
         accessibilityValue={{ text: label }}
         accessibilityActions={[
           {
             name: "increment",
-            label: t("前进 {value0} 秒", { value0: SEEK_STEP_S }),
+            label: t("player.seekForward", { count: SEEK_STEP_S }),
           },
           {
             name: "decrement",
-            label: t("后退 {value0} 秒", { value0: SEEK_STEP_S }),
+            label: t("player.seekBackward", { count: SEEK_STEP_S }),
           },
         ]}
         onAccessibilityAction={({ nativeEvent }) => {

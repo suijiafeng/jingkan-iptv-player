@@ -1,13 +1,10 @@
 import { getLocale, compareLabels, t } from "../i18n/core";
-import { COUNTRY_NAMES_EN, LANGUAGE_NAMES_EN } from "../i18n/displayNamesEn";
-import {
-  COUNTRY_NAMES_HANT,
-  LANGUAGE_NAMES_HANT,
-} from "../i18n/displayNamesHant";
+import { COUNTRY_NAMES_EN } from "../i18n/displayNamesEn";
+import { languagePack } from "../i18n/catalog";
 import { groupLabel, splitGroups, UNGROUPED } from "./channelLabels";
 import type { Channel } from "./types";
 import { ISO639_3_NAMES, ISO639_3_ONLY, ISO639_3_TO_1 } from "./iso639";
-import { COUNTRY_NAMES_ZH, LANGUAGE_NAMES_ZH } from "./displayNamesZh";
+import { COUNTRY_NAMES_ZH } from "./displayNamesZh";
 
 export type FacetKind = "country" | "language" | "content";
 export const COUNTRY_LANGUAGE_FACETS = ["country", "language"] as const;
@@ -289,24 +286,6 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   tel: "te",
   urd: "ur",
 };
-const LANGUAGE_FALLBACK: Record<string, string> = {
-  zh: "中文",
-  yue: "粤语",
-  en: "英语",
-  ja: "日语",
-  ko: "韩语",
-  fr: "法语",
-  de: "德语",
-  es: "西班牙语",
-  ru: "俄语",
-  ar: "阿拉伯语",
-  pt: "葡萄牙语",
-  hi: "印地语",
-  id: "印度尼西亚语",
-  ms: "马来语",
-  th: "泰语",
-  vi: "越南语",
-};
 // 即使运行时不支持，没有两字母代码的常用语言仍可使用
 // 没有 DisplayNames 数据；其它已知的三字母代码使用其注册表。
 const THREE_LETTER_LANGUAGES = new Set(
@@ -460,39 +439,34 @@ export function normalizeLanguages(raw: string | null | undefined): string[] {
 }
 
 export function countryLabel(value: string): string {
+  if (!value) return t("filter.unmarked");
   const locale = getLocale();
-  if (locale === "en")
-    return value
-      ? ((COUNTRY_NAMES_EN as Record<string, string>)[value] ?? value)
-      : t("未标注");
-  return !value
-    ? t("未标注")
-    : ((locale === "zh-Hant" ? COUNTRY_NAMES_HANT : COUNTRY_NAMES_ZH)[value] ??
-        displayName("region", value, locale) ??
-        COUNTRY_FALLBACK[value] ??
-        value);
+  const pack = languagePack(locale);
+  return (
+    pack.countries?.[value] ??
+    (pack.unlistedName !== "code"
+      ? displayName("region", value, locale)
+      : undefined) ??
+    value
+  );
 }
 export function languageLabel(value: string): string {
+  if (!value) return t("filter.unmarked");
   const locale = getLocale();
-  if (locale === "en")
-    return value
-      ? ((LANGUAGE_NAMES_EN as Record<string, string>)[value] ?? value)
-      : t("未标注");
-  if (!value) return t("未标注");
-  const names = locale === "zh-Hant" ? LANGUAGE_NAMES_HANT : LANGUAGE_NAMES_ZH;
-  // 优先使用静态名称：Android 上的 Hermes 没有 Intl.DisplayNames 数据。
+  const pack = languagePack(locale);
+  const name = pack.languages?.[value];
+  if (name || pack.unlistedName === "code") return name ?? value;
   return (
-    names[value] ??
-    names[value.split("-")[0]] ??
+    pack.languages?.[value.split("-")[0]] ??
     displayName("language", value, locale) ??
-    LANGUAGE_FALLBACK[value] ??
-    ISO639_3_NAMES[value] ??
+    (locale === "zh-Hans" ? ISO639_3_NAMES[value] : undefined) ??
     value
   );
 }
 export function facetLabel(kind: FacetKind, value: string | null): string {
-  if (value === null) return t("全部");
-  if (!value || (kind === "content" && value === UNGROUPED)) return t("未标注");
+  if (value === null) return t("filter.all");
+  if (!value || (kind === "content" && value === UNGROUPED))
+    return t("filter.unmarked");
   return kind === "country"
     ? countryLabel(value)
     : kind === "language"
@@ -510,15 +484,8 @@ function contentValues(channel: FacetChannel): string[] {
   );
 }
 
-// 固定在较长菜单（超过 200 种语言、160 个国家）的顶部，按
-// 按此顺序优先显示；其余按中文排序，未标注项放最后。
-const PINNED: Partial<Record<FacetKind, readonly string[]>> = {
-  // 通行写法与顺序：中国大陆、中国香港、中国澳门、中国台湾。
-  country: ["CN", "HK", "MO", "TW"],
-  language: ["zh", "yue", "en"],
-};
 function sortOptions(values: Set<string>, kind: FacetKind): string[] {
-  const pinned = getLocale() === "en" ? [] : (PINNED[kind] ?? []);
+  const pinned = languagePack(getLocale()).pinned?.[kind] ?? [];
   const rank = (value: string) => {
     const index = pinned.indexOf(value);
     return index >= 0 ? index : pinned.length;

@@ -1,3 +1,4 @@
+import type { MessageKey } from "../../i18n/zhHans";
 import type { Channel } from "../../domain/types";
 import type { PlaybackSnapshot } from "./playbackController";
 import type { HeaderProps } from "../channel/ChannelListParts";
@@ -66,22 +67,28 @@ export interface PlayerScreenProps {
 
 export const descriptions: Record<
   PlaybackSnapshot["phase"],
-  { title: string; body: string }
+  { title: MessageKey; body: MessageKey | "" }
 > = {
-  paused: { title: "已暂停", body: "" },
-  checking: { title: "正在检查网络", body: "" },
-  connecting: { title: "正在连接", body: "" },
-  playing: { title: "正在播放", body: "" },
-  buffering: { title: "正在缓冲", body: "" },
+  paused: { title: "player.status.paused", body: "" },
+  checking: { title: "player.status.checkingNetwork", body: "" },
+  connecting: { title: "player.status.connecting", body: "" },
+  playing: { title: "player.status.playing", body: "" },
+  buffering: { title: "player.status.buffering", body: "" },
   cellular: {
-    title: "正在用移动数据",
-    body: "本次不再提醒，连回 Wi-Fi 后重置",
+    title: "player.status.mobileData",
+    body: "player.status.mobileDataReset",
   },
-  blocked: { title: "还没允许联网", body: "去设置里允许后再播放" },
-  offline: { title: "没有网络", body: "等待网络恢复后重新连接" },
-  timeout: { title: "连接超时，可重试", body: "" },
-  error: { title: "当前线路暂时无法播放", body: "" },
-  ended: { title: "直播已结束", body: "" },
+  blocked: {
+    title: "player.status.permissionRequired",
+    body: "player.status.allowInSettings",
+  },
+  offline: {
+    title: "player.status.offline",
+    body: "player.status.waitingForNetwork",
+  },
+  timeout: { title: "player.status.timeout", body: "" },
+  error: { title: "player.status.routeUnavailable", body: "" },
+  ended: { title: "player.status.liveEnded", body: "" },
 };
 
 export const CONTROLS_HIDE_MS = 4000;

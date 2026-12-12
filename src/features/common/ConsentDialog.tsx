@@ -1,3 +1,4 @@
+import type { MessageKey } from "../../i18n/zhHans";
 import { t } from "../../i18n/core";
 import React, { useState, useSyncExternalStore } from "react";
 import {
@@ -12,17 +13,17 @@ import { Button } from "../../components/ui";
 import { createThemedStyles, useTheme, sizes, type } from "../../theme";
 
 export interface ConsentAction<Value extends string = string> {
-  label: string;
+  label: MessageKey;
   value: Value;
   secondary?: boolean;
 }
 
 export interface ConsentRequest<Value extends string = string> {
-  title: string;
+  title: MessageKey;
   /** 两到四行简短文字，覆盖关键事项。 */
-  points: readonly string[];
+  points: readonly MessageKey[];
   /** 完整的知情许可说明；可以折叠，但绝不删减。 */
-  details?: string;
+  details?: MessageKey;
   /** 从左到右排列，最后一项为主要操作。 */
   actions: readonly ConsentAction<Value>[];
   /** 按返回、系统关闭或其它关闭方式时使用的回答值。 */
@@ -65,7 +66,7 @@ export function ConsentDialog({
           </Text>
           <ScrollView contentContainerStyle={dialogStyles.body}>
             {request.points.map((point) => (
-              <View key={t(point)} style={dialogStyles.point}>
+              <View key={point} style={dialogStyles.point}>
                 {request.points.length > 1 && <View style={dialogStyles.bullet} />}
                 <Text style={[styles.body, dialogStyles.pointText]}>
                   {t(point)}
@@ -80,7 +81,7 @@ export function ConsentDialog({
                 style={dialogStyles.detailsToggle}
               >
                 <Text style={dialogStyles.detailsToggleText}>
-                  {detailsOpen ? t("收起说明") : t("完整说明 ›")}
+                  {detailsOpen ? t("consent.collapse") : t("consent.details")}
                 </Text>
               </Pressable>
             )}

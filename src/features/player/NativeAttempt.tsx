@@ -57,7 +57,7 @@ export function NativeAttempt({
   media,
   onVideoSize,
   backgroundAllowed = false,
-  title = t("静看"),
+  title = t("app.shortName"),
   contentFit = "contain",
   muted = false,
   volume = 1,

@@ -158,7 +158,9 @@ export function ChannelSession(props: SessionProps) {
           >
             <Text style={sessionStyles.audioSymbol}>♫</Text>
             {!props.mini && state.phase === "playing" && (
-              <Text style={sessionStyles.audioCaption}>{t("正在听音频")}</Text>
+              <Text style={sessionStyles.audioCaption}>
+                {t("player.audioPlaying")}
+              </Text>
             )}
           </View>
         )}
@@ -173,15 +175,17 @@ export function ChannelSession(props: SessionProps) {
             accessibilityRole="button"
             accessibilityLabel={
               props.fullscreen
-                ? t("{value0}，轻触显示操作", { value0: title })
+                ? t("player.showControlsHint", { channelName: title })
                 : controlsVisible
-                  ? t("隐藏播放操作")
-                  : t("显示播放操作")
+                  ? t("player.hideControls")
+                  : t("player.showControls")
             }
             accessibilityActions={[
               {
                 name: "activate",
-                label: controlsVisible ? t("隐藏播放操作") : t("显示播放操作"),
+                label: controlsVisible
+                  ? t("player.hideControls")
+                  : t("player.showControls"),
               },
             ]}
             onAccessibilityAction={({ nativeEvent }) => {
@@ -253,7 +257,7 @@ export function ChannelSession(props: SessionProps) {
           <Pressable
             style={StyleSheet.absoluteFill}
             accessibilityRole="button"
-            accessibilityLabel={t("展开播放器，{value0}", { value0: title })}
+            accessibilityLabel={t("player.expand", { channelName: title })}
             onPress={props.onExpand}
             // 窗口不常驻标题；长按后才显示频道名称。
             onLongPress={() => setMiniTitleShown(true)}
@@ -281,10 +285,10 @@ export function ChannelSession(props: SessionProps) {
               {view.muteButton}
               {!props.audioOnly && (
                 <OverlayButton
-                  label={t("横屏全屏")}
+                  label={t("player.landscape")}
                   icon={<FullscreenIcon size={20} />}
                   variant="quiet"
-                  accessibilityLabel={t("横屏全屏")}
+                  accessibilityLabel={t("player.landscape")}
                   onPress={props.onToggleFullscreen}
                 />
               )}
@@ -294,11 +298,11 @@ export function ChannelSession(props: SessionProps) {
                   点击其中的 ✕ 才停止。手动暂停后，
                   因此返回会直接停止。 */}
               <OverlayButton
-                label={t("返回频道列表")}
+                label={t("player.returnToChannels")}
                 icon={<ChevronLeftIcon size={20} />}
                 variant="quiet"
                 accessibilityLabel={
-                  docks ? t("返回频道列表，继续小窗播放") : t("关闭播放器")
+                  docks ? t("player.returnToMiniPlayer") : t("player.close")
                 }
                 onPress={(docks && props.onMinimize) || props.onClose}
               />
@@ -332,7 +336,7 @@ export function ChannelSession(props: SessionProps) {
               !props.backgroundAllowed &&
               props.onEnableBackgroundPlayback && (
                 <OverlayButton
-                  label={t("锁屏继续听")}
+                  label={t("player.listenLocked")}
                   variant="solid"
                   onPress={props.onRequestBackgroundPlayback}
                 />
@@ -342,7 +346,7 @@ export function ChannelSession(props: SessionProps) {
           </View>
           {props.orientationError && (
             <Text accessibilityRole="alert" style={sessionStyles.warning}>
-              {t("设备未能切换屏幕方向，可以继续播放或退出全屏。")}
+              {t("player.orientationFailed")}
             </Text>
           )}
         </View>

@@ -89,7 +89,9 @@ export function LoadingDots({ slow }: { slow: boolean }) {
       testID="loading-dots"
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={slow ? t("正在加载，比平时慢") : t("正在加载")}
+      accessibilityLabel={
+        slow ? t("player.status.loadingSlowly") : t("player.status.loading")
+      }
       style={statusStyles.dotsPill}
     >
       {DOT_OFFSETS.map((offset) => (
@@ -158,17 +160,17 @@ export function MobileDataPrompt({
   return (
     <View style={statusStyles.prompt}>
       <Text style={statusStyles.promptText}>
-        {t("播放将消耗流量，是否继续播放")}
+        {t("player.mobileDataQuestion")}
       </Text>
       <CenterChip
-        label={t("用流量播放")}
+        label={t("player.useMobileData")}
         icon={<PlayIcon size={13} />}
         disabled={disabled}
         onPress={onContinue}
       />
       <Pressable
         accessibilityRole="checkbox"
-        accessibilityLabel={t("不再提醒")}
+        accessibilityLabel={t("player.dismissDataReminder")}
         accessibilityState={{ checked: stopReminding }}
         hitSlop={8}
         onPress={() => onStopRemindingChange(!stopReminding)}
@@ -180,7 +182,7 @@ export function MobileDataPrompt({
           {stopReminding && <View style={statusStyles.checkMark} />}
         </View>
         <Text style={statusStyles.checkText}>
-          {t("不再提醒（可在设置里重新打开）")}
+          {t("player.dismissDataReminderHint")}
         </Text>
       </Pressable>
     </View>
@@ -229,7 +231,7 @@ export function playerNotice({
   )
     return t(descriptions[phase].title);
   if (phase === "paused") return pausedBody || null;
-  if (slow) return t("网络较慢，正在加载");
+  if (slow) return t("player.networkSlow");
   if (phase === "checking" || phase === "connecting") return connectingTitle;
   return null;
 }

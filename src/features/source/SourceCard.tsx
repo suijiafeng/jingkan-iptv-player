@@ -22,7 +22,7 @@ export function SourceCard({
     <View style={cardStyles.card}>
       <Pressable
         accessibilityRole="button"
-        accessibilityHint={t("编辑节目来源")}
+        accessibilityHint={t("playlist.edit.title")}
         disabled={saving}
         onPress={onOpen}
         style={({ pressed }) => [
@@ -36,16 +36,16 @@ export function SourceCard({
           </Text>
           <Text style={styles.caption}>
             {source.enabled
-              ? t("已显示 {value0}/{value1} 个频道", {
-                  value0: source.visibleChannelCount ?? source.channelCount,
-                  value1: source.channelCount,
+              ? t("playlist.edit.visibleCount", {
+                  visible: source.visibleChannelCount ?? source.channelCount,
+                  total: source.channelCount,
                 })
-              : t("已停用 · {value0} 个频道", { value0: source.channelCount })}
+              : t("source.disabledCount", { count: source.channelCount })}
           </Text>
         </View>
       </Pressable>
       <Switch
-        accessibilityLabel={t("启用来源 {value0}", { value0: label })}
+        accessibilityLabel={t("source.enableNamed", { sourceName: label })}
         value={source.enabled}
         trackColor={{ true: colors.accent }}
         onValueChange={onEnabledChange}

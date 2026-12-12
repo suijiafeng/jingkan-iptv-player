@@ -96,7 +96,7 @@ export function SourceDialogs({
               await onSetSourceEnabled(source, enabled);
             } catch {
               setError(
-                enabled ? t("来源未能启用，请重试") : t("来源未能停用，请重试"),
+                enabled ? t("source.enableFailed") : t("source.disableFailed"),
               );
             } finally {
               if (pendingSources.current.get(source.id) === request) {

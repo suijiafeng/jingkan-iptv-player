@@ -59,10 +59,10 @@ export function ChannelListTitle(props: HeaderProps) {
         <Heading
           title={
             tab === "all"
-              ? t("频道")
+              ? t("navigation.channels")
               : tab === "favorites"
-                ? t("收藏")
-                : t("最近")
+                ? t("navigation.favorites")
+                : t("navigation.recent")
           }
         />
       </View>
@@ -79,9 +79,9 @@ export function ChannelSearchInput(
   return (
     <View style={[partStyles.searchRow, { flex: 1 }]}>
       <TextInput
-        accessibilityLabel={t("搜索频道名称")}
+        accessibilityLabel={t("channel.search.placeholder")}
         style={partStyles.searchInput}
-        placeholder={t("搜索")}
+        placeholder={t("channel.search.action")}
         placeholderTextColor={colors.muted}
         value={props.search}
         onChangeText={props.onSearchChange}
@@ -92,7 +92,7 @@ export function ChannelSearchInput(
       {!!props.search && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t("清除搜索")}
+          accessibilityLabel={t("channel.search.clear")}
           onPress={props.onClearSearch}
           style={({ pressed }) => [
             partStyles.clearSearch,
@@ -152,7 +152,9 @@ export function ChannelFilterBar(props: HeaderProps) {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={
-                    sourcesOpen ? t("收起来源筛选") : t("展开来源筛选")
+                    sourcesOpen
+                      ? t("filter.collapseSources")
+                      : t("filter.expandSources")
                   }
                   accessibilityState={{ expanded: sourcesOpen }}
                   onPress={() => {
@@ -171,9 +173,9 @@ export function ChannelFilterBar(props: HeaderProps) {
                     {props.sourceId
                       ? (selectedSource &&
                           sourceLabels.get(selectedSource.id)) ||
-                        t("来源")
-                      : t("来源 {value0}", {
-                          value0: sourcesOpen ? "▴" : "▾",
+                        t("filter.source")
+                      : t("filter.sourceToggle", {
+                          indicator: sourcesOpen ? "▴" : "▾",
                         })}
                   </Text>
                 </Pressable>
@@ -181,7 +183,7 @@ export function ChannelFilterBar(props: HeaderProps) {
                 {!!props.sourceId && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={t("清除来源筛选")}
+                    accessibilityLabel={t("filter.clearSource")}
                     onPress={() => props.onSourceChange("")}
                     style={({ pressed }) => [
                       partStyles.sourceClear,
@@ -214,7 +216,7 @@ export function ChannelFilterBar(props: HeaderProps) {
             contentContainerStyle={{ gap: 8 }}
           >
             <Button
-              label={t("所有来源")}
+              label={t("filter.allSources")}
               secondary={!!props.sourceId}
               selected={!props.sourceId}
               onPress={() => {
@@ -286,7 +288,7 @@ export function ChannelListEmpty(props: EmptyProps) {
       <View style={partStyles.loadingState}>
         {props.showSkeleton && <ChannelListSkeleton />}
         <Text style={styles.muted} accessibilityLiveRegion="polite">
-          {t("正在读取频道…")}
+          {t("library.loading")}
         </Text>
       </View>
     );
@@ -294,7 +296,7 @@ export function ChannelListEmpty(props: EmptyProps) {
     return (
       <View style={{ gap: 12 }}>
         <Notice title={props.error} error />
-        <Button label={t("重新读取频道")} onPress={props.onRetry} />
+        <Button label={t("library.retry")} onPress={props.onRetry} />
       </View>
     );
   return (
@@ -302,36 +304,44 @@ export function ChannelListEmpty(props: EmptyProps) {
       <Notice
         title={
           !props.hasSources
-            ? t("从一份节目单开始")
+            ? t("library.onboarding")
             : props.filtered
-              ? t("没有找到频道")
+              ? t("library.noMatches")
               : props.tab === "favorites"
-                ? t("还没有收藏")
+                ? t("library.noFavorites")
                 : props.tab === "recent"
-                  ? t("还没有观看记录")
-                  : t("没有可用频道")
+                  ? t("library.noHistory")
+                  : t("library.noAvailableChannels")
         }
         // 下方按钮已经说明操作，只有星标需要补充文字。
         body={
           props.hasSources && !props.filtered && props.tab === "favorites"
-            ? t("点频道旁的星标收藏")
+            ? t("library.favoriteHint")
             : undefined
         }
       />
       {!props.hasSources ? (
         <>
-          <Button label={t("添加节目单")} onPress={props.onAddUrl} />
-          <Button label={t("从文件导入")} secondary onPress={props.onAddFile} />
+          <Button label={t("library.addPlaylist")} onPress={props.onAddUrl} />
+          <Button
+            label={t("library.importFile")}
+            secondary
+            onPress={props.onAddFile}
+          />
         </>
       ) : props.filtered ? (
         <Button
-          label={props.tab === "all" ? t("清除搜索与筛选") : t("清除搜索条件")}
+          label={
+            props.tab === "all"
+              ? t("library.clearSearchAndFilters")
+              : t("library.clearSearch")
+          }
           onPress={props.onResetFilters}
         />
       ) : props.tab === "all" ? (
-        <Button label={t("管理节目来源")} onPress={props.onManageSources} />
+        <Button label={t("source.manage")} onPress={props.onManageSources} />
       ) : (
-        <Button label={t("查看全部频道")} onPress={props.onShowAll} />
+        <Button label={t("library.viewAll")} onPress={props.onShowAll} />
       )}
     </View>
   );
@@ -341,7 +351,7 @@ function ChannelListSkeleton() {
   const partStyles = usePartStyles();
   return (
     <View
-      accessibilityLabel={t("正在加载频道列表")}
+      accessibilityLabel={t("library.loadingList")}
       accessibilityRole="progressbar"
       style={partStyles.skeletonList}
     >

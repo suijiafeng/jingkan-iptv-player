@@ -1,4 +1,6 @@
 import { abortableDelay } from "../../lib/abort";
+import { t } from "../../i18n/core";
+import { zhHans } from "../../i18n/zhHans";
 import {
   AppUpdateError,
   newerRelease,
@@ -16,6 +18,8 @@ export interface UpdateNative {
     sizeBytes: number;
     versionCode: number;
     packageName: string;
+    title?: string;
+    description?: string;
   }): Promise<string>;
   getDownload(id: string): Promise<{
     status: "pending" | "downloading" | "paused" | "complete" | "failed";
@@ -201,6 +205,14 @@ export class AppUpdateController {
         sizeBytes: release.sizeBytes,
         versionCode: release.versionCode,
         packageName: release.package,
+        title:
+          this.options.target === "tv"
+            ? zhHans["update.notificationTitle"]
+            : t("update.notificationTitle"),
+        description:
+          this.options.target === "tv"
+            ? zhHans["update.notificationDescription"]
+            : t("update.notificationDescription"),
       });
       if (!task.current()) {
         await this.options.native.cancelDownload(id);

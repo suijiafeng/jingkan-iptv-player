@@ -29,17 +29,19 @@ export function DisabledFavoriteRow({
           {title}
         </Text>
         <Text numberOfLines={1} style={styles.caption}>
-          {t("来源已停用 · {value0}", { value0: channel.sourceName })}
+          {t("source.disabledNamed", { sourceName: channel.sourceName })}
         </Text>
       </View>
       <Button
         compact
         secondary
         label={
-          pendingSource === channel.sourceId ? t("正在启用…") : t("启用来源")
+          pendingSource === channel.sourceId
+            ? t("source.enabling")
+            : t("source.enable")
         }
-        accessibilityLabel={t("启用来源 {value0}", {
-          value0: channel.sourceName,
+        accessibilityLabel={t("source.enableNamed", {
+          sourceName: channel.sourceName,
         })}
         disabled={pendingSource !== null}
         style={rowStyles.enable}

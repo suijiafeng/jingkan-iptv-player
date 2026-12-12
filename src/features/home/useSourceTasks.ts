@@ -65,8 +65,8 @@ export function useSourceTasks({
         if (current())
           setError(
             failure instanceof Error && failure.message
-              ? t("频道已导入，语言未补全：{value0}", { value0: failure.message })
-              : t("频道已导入，语言暂未补全"),
+              ? t("playlist.import.languageError", { reason: failure.message })
+              : t("playlist.import.languageIncomplete"),
           );
       } finally {
         if (lookups.current.get(sourceId) === abort) lookups.current.delete(sourceId);

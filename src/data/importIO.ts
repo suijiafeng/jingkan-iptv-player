@@ -21,23 +21,23 @@ export async function readBoundedStream(
   signal.addEventListener("abort", cancel);
   try {
     while (true) {
-      if (signal.aborted) throw new ImportIOError(t("导入已取消"));
+      if (signal.aborted) throw new ImportIOError(t("playlist.read.cancelled"));
       let timer: ReturnType<typeof setTimeout> | undefined;
       const result = await Promise.race([
         reader.read(),
         new Promise<never>((_unused, reject) => {
           timer = setTimeout(
-            () => reject(new ImportIOError(t("读取超时，请检查网络后重试"))),
+            () => reject(new ImportIOError(t("playlist.read.timeout"))),
             15000,
           );
         }),
       ]).finally(() => clearTimeout(timer));
-      if (signal.aborted) throw new ImportIOError(t("导入已取消"));
+      if (signal.aborted) throw new ImportIOError(t("playlist.read.cancelled"));
       if (result.done) break;
       size += result.value.byteLength;
       if (size > maxBytes)
         throw new ImportIOError(
-          t("节目单超过 {value0} MB，请拆分后导入", { value0: MAX_MIB }),
+          t("playlist.read.playlistTooLarge", { maxMiB: MAX_MIB }),
         );
       chunks.push(result.value);
     }
@@ -53,7 +53,7 @@ export async function readBoundedStream(
       throw new ImportIOError(
         error instanceof TextEncodingError
           ? error.message
-          : t("无法识别文件编码，请另存为 UTF-8 后导入"),
+          : t("playlist.read.encoding"),
       );
     }
   } finally {
@@ -67,7 +67,7 @@ export async function downloadPlaylist(
   signal: AbortSignal,
   allowed: boolean,
 ): Promise<{ text: string; url: string }> {
-  if (!allowed) throw new ImportIOError(t("需要先允许联网"));
+  if (!allowed) throw new ImportIOError(t("playlist.read.networkPermission"));
   const url = normalizeRemoteUrl(input);
   const deadline = linkedDeadline(signal, 60000);
   const connect = setTimeout(deadline.abort, 10000);
@@ -80,19 +80,19 @@ export async function downloadPlaylist(
     if (!response.ok)
       throw new ImportIOError(
         response.status === 401 || response.status === 403
-          ? t("节目单服务器拒绝访问，链接可能已过期，请向提供方确认")
+          ? t("playlist.read.forbidden")
           : response.status === 404 || response.status === 410
-            ? t("节目单地址不存在，请检查链接")
-            : t("节目单服务器暂时无响应（错误码 {value0}），请稍后再试", {
-                value0: response.status,
+            ? t("playlist.read.notFound")
+            : t("playlist.read.server", {
+                statusCode: response.status,
               }),
       );
     if (Number(response.headers.get("content-length")) > MAX_IMPORT_BYTES)
       throw new ImportIOError(
-        t("节目单超过 {value0} MB）", { value0: MAX_MIB }),
+        t("playlist.read.sizeLimit", { maxMiB: MAX_MIB }),
       );
     if (!response.body)
-      throw new ImportIOError(t("服务器未返回内容，请检查链接"));
+      throw new ImportIOError(t("playlist.read.emptyResponse"));
     const finalUrl = normalizeRemoteUrl(response.url || url);
     return {
       text: await readBoundedStream(response.body, deadline.signal),
@@ -102,10 +102,10 @@ export async function downloadPlaylist(
     if (error instanceof ImportIOError) throw error;
     throw new ImportIOError(
       signal.aborted
-        ? t("导入已取消")
+        ? t("playlist.read.cancelled")
         : deadline.signal.aborted
-          ? t("连接或读取超时，请重试")
-          : t("节目单读取未完成，请检查网络或链接"),
+          ? t("playlist.read.connectionTimeout")
+          : t("playlist.read.incomplete"),
     );
   } finally {
     clearTimeout(connect);
@@ -118,11 +118,10 @@ export async function readPickedFile(
 ): Promise<string> {
   const file = new File(uri);
   try {
-    if (!file.exists)
-      throw new ImportIOError(t("所选文件无法访问，请重新选择"));
+    if (!file.exists) throw new ImportIOError(t("playlist.read.inaccessible"));
     if (file.size > MAX_IMPORT_BYTES)
       throw new ImportIOError(
-        t("文件超过 {value0} MB，请选择较小的文件", { value0: MAX_MIB }),
+        t("playlist.read.fileTooLarge", { maxMiB: MAX_MIB }),
       );
     return await readBoundedStream(file.readableStream(), signal);
   } finally {

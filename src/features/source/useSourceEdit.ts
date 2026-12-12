@@ -1,3 +1,4 @@
+import type { MessageKey } from "../../i18n/zhHans";
 import { subscriptionUrlKey } from "../../domain/sourceSubscriptions";
 import { t } from "../../i18n/core";
 import {
@@ -79,10 +80,10 @@ export interface SourceEditDeps {
   reportPlaybackError: () => void;
   confirmDiscard?: () => Promise<boolean>;
   confirmSaveWhileChecking?: (
-    title: string,
-    message: string,
-    action: string,
-    cancel: string,
+    title: MessageKey,
+    message: MessageKey,
+    action: MessageKey,
+    cancel: MessageKey,
   ) => Promise<boolean>;
 }
 
@@ -194,9 +195,7 @@ export function useSourceEdit({
         failure instanceof RepositoryError && failure.code === "stale_refresh";
       setChannelsRetryable(!stale);
       setChannelsError(
-        stale
-          ? t("来源已更新，请重新打开编辑页后再保存")
-          : t("频道未能读取，请重试"),
+        stale ? t("playlist.edit.stale") : t("playlist.selection.loadFailed"),
       );
     } finally {
       if (current()) setChannelsLoading(false);
@@ -267,12 +266,14 @@ export function useSourceEdit({
     task.controller.abort();
     taskRef.current = null;
     if (task.phase === "checking") {
-      setNotice(task.progress
-        ? t("检测已停止，已完成 {value0}/{value1} 条线路", {
-            value0: task.progress.done,
-            value1: task.progress.total,
-          })
-        : t("检测已停止"));
+      setNotice(
+        task.progress
+          ? t("playlist.check.stoppedProgress", {
+              completed: task.progress.done,
+              total: task.progress.total,
+            })
+          : t("playlist.check.stopped"),
+      );
     }
     setPhase(null);
     setProgress(null);
@@ -285,9 +286,9 @@ export function useSourceEdit({
     try {
       const allowed = await (deps.confirmDiscard?.() ??
         confirm(
-          t("放弃这次修改？"),
-          t("放弃本页未保存的修改。"),
-          t("放弃修改"),
+          t("playlist.edit.discardTitle"),
+          t("playlist.edit.discardChanges"),
+          t("playlist.edit.discard"),
         ));
       if (!alive.current || !allowed) return false;
       stopTask();
@@ -415,7 +416,7 @@ export function useSourceEdit({
         setError(
           failure instanceof ImportIOError || failure instanceof M3UParseError
             ? failure.message
-            : t("节目单未能读取，请重试"),
+            : t("playlist.check.readFailed"),
         );
     } finally {
       finishTask(task);
@@ -426,7 +427,7 @@ export function useSourceEdit({
     if (!selection || (update ? !canRefresh : !canDetect)) return;
     const location = url.trim();
     if (update && !location) {
-      setError(t("请填写链接"));
+      setError(t("playlist.edit.missingUrl"));
       return;
     }
     const task = beginTask(update ? "refreshing" : "checking");
@@ -518,7 +519,7 @@ export function useSourceEdit({
           schedule();
         },
       });
-      if (permitted()) setNotice(t("频道检测已完成"));
+      if (permitted()) setNotice(t("playlist.check.completed"));
     } catch (failure) {
       if (currentTask(task))
         setError(
@@ -528,8 +529,8 @@ export function useSourceEdit({
             ? failure.message
             : t(
                 task.phase === "refreshing"
-                  ? "直播源未能更新，请重试"
-                  : "频道检测未完成，请重试",
+                  ? "playlist.check.updateFailed"
+                  : "playlist.check.checkFailed",
               ),
         );
     } finally {
@@ -588,12 +589,12 @@ export function useSourceEdit({
       if (alive.current)
         setError(
           failure instanceof RepositoryError && failure.code === "stale_refresh"
-            ? t("来源已更新，请重新打开编辑页后再保存")
+            ? t("playlist.edit.stale")
             : failure instanceof RepositoryError &&
                 (failure.code === "duplicate_source_url" ||
                   failure.code === "empty_import")
               ? failure.message
-              : t("节目单保存失败。修改仍在本页，可再次点「保存」。"),
+              : t("playlist.selection.saveFailed"),
         );
     } finally {
       saving.current = false;
@@ -636,17 +637,20 @@ export function useSourceEdit({
     if (task) {
       confirming.current = true;
       try {
-        const ask = deps.confirmSaveWhileChecking ?? confirm;
+        const ask =
+          deps.confirmSaveWhileChecking ??
+          ((title, message, action, cancel) =>
+            confirm(t(title), t(message), t(action), t(cancel)));
         const accepted = await ask(
-          t("停止检测并保存节目单？"),
-          t("将保存当前节目单、频道选择和已完成的检测结果。"),
-          t("停止并保存"),
-          t("继续检测"),
+          "playlist.check.stopAndSaveTitle",
+          "playlist.check.saveProgress",
+          "playlist.check.stopAndSave",
+          "playlist.check.resume",
         );
         if (!accepted || !alive.current) return;
         stopTask();
       } catch {
-        if (alive.current) setError(t("节目单保存失败。修改仍在本页，可再次点「保存」。"));
+        if (alive.current) setError(t("playlist.selection.saveFailed"));
         return;
       } finally {
         confirming.current = false;
@@ -660,18 +664,18 @@ export function useSourceEdit({
   };
 
   let statusMessage = needsLinkUpdate
-    ? t("在频道管理底部点「更新并检测」读取新链接")
+    ? t("playlist.check.readNewLinkHint")
     : notice;
-  if (phase === "refreshing") statusMessage = t("正在更新直播源…");
-  else if (committing) statusMessage = t("正在保存…");
-  else if (phase === "reading") statusMessage = t("正在读取节目单…");
+  if (phase === "refreshing") statusMessage = t("playlist.check.updating");
+  else if (committing) statusMessage = t("playlist.edit.saving");
+  else if (phase === "reading") statusMessage = t("playlist.check.reading");
   else if (phase === "checking")
     statusMessage = progress
-      ? t("正在检测 {value0}/{value1}", {
-          value0: progress.done,
-          value1: progress.total,
+      ? t("playlist.check.progress", {
+          completed: progress.done,
+          total: progress.total,
         })
-      : t("正在准备检测…");
+      : t("playlist.check.preparing");
 
   return {
     name,

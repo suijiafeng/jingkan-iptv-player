@@ -1,3 +1,4 @@
+import type { MessageKey } from "../../i18n/zhHans";
 import { t } from "../../i18n/core";
 import { countryLabel, isCountryCode } from "../../domain/channelFacets";
 
@@ -13,7 +14,7 @@ export interface RegionResult {
   countryCode: string | null;
   source: "device" | "conflict" | "none";
   /** 结果的判断依据：在国家菜单中用一行简短文字说明。 */
-  message: string;
+  message: MessageKey;
 }
 
 export interface DeviceEvidence {
@@ -32,7 +33,7 @@ export const DEFAULT_COUNTRY_PREFERENCE: CountryPreference = {
 export const NO_REGION: RegionResult = {
   countryCode: null,
   source: "none",
-  message: "暂无法判断地区",
+  message: "region.unknown",
 };
 
 // 来自 IANA zone1970.tab（2026-10-18）的单国家/地区时区，并包含旧别名
@@ -133,13 +134,13 @@ export function resolveRegion(device: DeviceEvidence): RegionResult {
     return {
       countryCode: region,
       source: "device",
-      message: "依据：手机地区与时区设置",
+      message: "region.deviceBasis",
     };
   if (region && zone && region !== zone)
     return {
       countryCode: null,
       source: "conflict",
-      message: "手机地区与时区不一致",
+      message: "region.inconsistent",
     };
   return { ...NO_REGION };
 }
@@ -166,8 +167,8 @@ export function regionBasis(
 ): string {
   if (preference.mode === "manual") return "";
   if (result.countryCode && shownCountry === null)
-    return t("识别为{value0}，节目单中无该地区频道", {
-      value0: countryLabel(result.countryCode),
+    return t("region.noChannels", {
+      region: countryLabel(result.countryCode),
     });
   return t(result.message);
 }

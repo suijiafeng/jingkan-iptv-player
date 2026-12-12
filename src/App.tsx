@@ -135,7 +135,7 @@ export default function App() {
     reconcilePlayingSources: playback.reconcilePlayingSources,
     reportPlaybackError: () => {
       playback.stopPlayback();
-      setError(t("来源已保存，请重新打开频道"));
+      setError(t("playlist.edit.savedReopen"));
     },
   };
   const sourceTasks = useSourceTasks({
@@ -236,7 +236,7 @@ export default function App() {
         setError("");
         void actions
           .removeRecent(channel)
-          .catch(() => setError(t("观看记录未删除，请重试")));
+          .catch(() => setError(t("history.removeFailed")));
       },
     };
   });
@@ -291,7 +291,7 @@ export default function App() {
     facets: list.facets,
     facetSelection: { country, language, content: group },
     countryHint: countryBypassed
-      ? t("已临时显示全部地区，选择地区可恢复")
+      ? t("region.showingAll")
       : regionBasis(region.preference, region.result, country),
     onManageSources: openSources,
     onSearchChange: (text) => {

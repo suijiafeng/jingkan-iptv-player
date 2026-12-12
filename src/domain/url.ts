@@ -9,14 +9,10 @@ export class UrlValidationError extends Error {
   constructor(public readonly code: UrlErrorCode) {
     super(
       {
-        invalid_url: t("地址格式不正确。"),
-        unsafe_url: t(
-          "出于安全考虑，不支持包含账号密码、本机、局域网或其他特殊用途的地址。",
-        ),
-        unsupported_protocol: t("只支持 HTTP 或 HTTPS 网络地址。"),
-        relative_without_base: t(
-          "本地文件中的相对地址无法解析，请使用完整网络地址。",
-        ),
+        invalid_url: t("url.error.invalid"),
+        unsafe_url: t("url.error.unsafe"),
+        unsupported_protocol: t("url.error.unsupported"),
+        relative_without_base: t("url.error.relative"),
       }[code],
     );
     this.name = "UrlValidationError";
@@ -131,7 +127,7 @@ export function safeHostname(input: string): string {
   try {
     return new URL(input).hostname;
   } catch {
-    return t("网络来源");
+    return t("source.network");
   }
 }
 

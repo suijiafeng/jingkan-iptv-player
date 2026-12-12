@@ -17,11 +17,11 @@ export function StartupScreen({
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.content}>
-        <Heading title={t("静看 TV")} subtitle={t("只留下你想看的频道")} />
+        <Heading title={t("app.name")} subtitle={t("onboarding.tagline")} />
         {error ? (
           <>
             <Notice title={error} error />
-            <Button label={t("重新打开本地资料")} onPress={onRetry} />
+            <Button label={t("library.reopen")} onPress={onRetry} />
           </>
         ) : (
           <ActivityIndicator color={colors.accent} />

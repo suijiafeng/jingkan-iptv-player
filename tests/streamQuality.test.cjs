@@ -17,10 +17,10 @@ const unlabelled = { id: "2", streamUrl: "https://example.test/backup" };
 test("线路清晰度优先用播放轨道，未播放时回退到节目单或未知", () => {
   const empty = new Map();
   assert.equal(streamQualityLabel(route, empty), "720p");
-  assert.equal(streamQualityLabel(unlabelled, empty), t("未知清晰度"));
+  assert.equal(streamQualityLabel(unlabelled, empty), t("quality.unknown"));
   const hd = rememberStreamQuality(empty, route, { width: 1920, height: 1080 });
   assert.equal(streamQualityLabel(route, hd), "1080p");
-  assert.equal(streamQualityLabel(unlabelled, hd), t("未知清晰度"));
+  assert.equal(streamQualityLabel(unlabelled, hd), t("quality.unknown"));
   const adaptive = rememberStreamQuality(hd, route, {
     width: 640,
     height: 360,

@@ -193,10 +193,12 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
       val verified = File(reactApplicationContext.filesDir, "app-updates/$token.apk")
       requireUpdate(source.parentFile?.let { it.mkdirs() || it.isDirectory } == true,
         "E_UPDATE_UNAVAILABLE", "Unable to create application download storage")
+      val title = options.getString("title")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Jingkan update"
+      val description = options.getString("description")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Downloading app installation package"
       val request = DownloadManager.Request(Uri.parse(spec.apkUrl))
         .setMimeType("application/vnd.android.package-archive")
-        .setTitle("静看更新")
-        .setDescription("下载应用安装包")
+        .setTitle(title)
+        .setDescription(description)
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
         .setAllowedOverMetered(true)
         .setAllowedOverRoaming(false)

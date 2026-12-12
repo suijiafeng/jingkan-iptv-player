@@ -165,7 +165,7 @@ export function advanceRound(
 
 /** 自动切换线路并连接时的状态文字，绝不显示地址。 */
 export const switchingTitle = (position: { index: number; total: number }) =>
-  t("来源 {value0}/{value1} 连接中", {
-    value0: position.index,
-    value1: position.total,
+  t("player.connectingRoute", {
+    position: position.index,
+    total: position.total,
   });

@@ -83,15 +83,15 @@ export function SourceManagerModal(props: ManagerProps) {
       onDismiss={props.onDismiss}
     >
       <SafeAreaView style={styles.screen}>
-        <BackBar title={t("节目来源")} onBack={close} />
+        <BackBar title={t("source.title")} onBack={close} />
         <ScrollView
           contentContainerStyle={[styles.content, managerStyles.content]}
         >
           <ErrorNotice message={props.error} onDismiss={props.onDismissError} />
           {/* 在表单内选择链接或文件，不要重复选择两次。 */}
-          <SettingSection label={t("添加")}>
+          <SettingSection label={t("playlist.import.add")}>
             <SettingRow
-              title={t("添加节目来源")}
+              title={t("playlist.import.addSource")}
               trailing={<Chevron />}
               onPress={() => props.onAdd("url")}
             />
@@ -101,7 +101,9 @@ export function SourceManagerModal(props: ManagerProps) {
               <View style={managerStyles.emptyMark} accessible={false}>
                 <Text style={managerStyles.emptyMarkText}>＋</Text>
               </View>
-              <Text style={styles.heading}>{t("还没有节目来源")}</Text>
+              <Text style={styles.heading}>
+                {t("playlist.import.noSources")}
+              </Text>
             </View>
           ) : (
             <View style={managerStyles.list}>
@@ -117,8 +119,8 @@ export function SourceManagerModal(props: ManagerProps) {
                     {duplicates.length > 0 && (
                       <View style={managerStyles.secondary}>
                         <SettingRow
-                          title={t("其他配置（{value0}）", {
-                            value0: duplicates.length,
+                          title={t("source.otherConfigurations", {
+                            count: duplicates.length,
                           })}
                           trailing={
                             <Text accessible={false} style={styles.caption}>

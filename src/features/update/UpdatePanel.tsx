@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import Constants from "expo-constants";
 import { Button } from "../../components/ui";
+import { zhHans, type MessageKey } from "../../i18n/zhHans";
 import { t } from "../../i18n/core";
 
 import { TvButton, TvTextScaleContext } from "../tv/TvUi";
@@ -25,34 +26,34 @@ import { AppUpdateController } from "./appUpdateController";
 import { appUpdateNative } from "./appUpdateNative";
 import { fetchUpdateManifest } from "./updateIO";
 
-const MESSAGES: Record<string, string> = {
-  not_configured: "更新服务尚未配置。",
-  not_published: "暂未发布可用更新，请稍后重试。",
-  manifest: "更新信息不完整，暂时无法升级。",
-  server: "更新服务暂时无法访问，请稍后重试。",
-  network: "无法检查更新，请检查网络后重试。",
-  timeout: "检查更新超时，请检查网络后重试。",
-  native: "当前安装包不支持应用内升级，请使用正式安装包。",
-  package: "此更新不适用于当前安装的应用。",
-  android_version: "新版本需要更高版本的 Android。",
-  abi: "新版本暂不支持这台设备的处理器。",
-  download: "下载失败，请检查网络和存储空间后重试。",
-  download_timeout: "下载长时间没有完成，请检查网络后重试。",
-  cancel: "下载未能完全取消，请重试。",
-  permission_status: "无法读取安装权限，请返回后重试。",
-  E_UPDATE_PERMISSION: "请先允许来自静看的应用安装。",
-  E_UPDATE_HASH: "安装包校验失败，请重新下载。",
-  E_UPDATE_SIZE: "安装包未完整下载，请重新下载。",
-  E_UPDATE_PACKAGE: "安装包不属于当前应用，已停止更新。",
-  E_UPDATE_VERSION: "安装包版本不符合更新要求，已停止更新。",
-  E_UPDATE_SIGNATURE: "安装包签名与当前应用不一致，已停止更新。",
-  E_UPDATE_SETTINGS: "无法打开安装权限设置，请在系统设置中手动允许。",
-  E_UPDATE_INSTALL: "无法打开系统安装页面，请重试。",
-  E_UPDATE_UNAVAILABLE: "系统下载或安装服务不可用，请检查系统设置。",
-  E_UPDATE_ANDROID_VERSION: "新版本需要更高版本的 Android。",
-  E_UPDATE_ABI: "新版本暂不支持这台设备的处理器。",
-  E_UPDATE_URL: "更新信息不完整，暂时无法升级。",
-  E_UPDATE_CANCELLED: "安装包未完整下载，请重新下载。",
+const MESSAGES: Record<string, MessageKey> = {
+  not_configured: "update.error.notConfigured",
+  not_published: "update.error.unpublished",
+  manifest: "update.error.manifest",
+  server: "update.error.server",
+  network: "update.error.network",
+  timeout: "update.error.timeout",
+  native: "update.error.unsupportedBuild",
+  package: "update.error.packageMismatch",
+  android_version: "update.error.androidVersion",
+  abi: "update.error.architecture",
+  download: "update.error.download",
+  download_timeout: "update.error.downloadTimeout",
+  cancel: "update.error.cancel",
+  permission_status: "update.error.permissionStatus",
+  E_UPDATE_PERMISSION: "update.error.permissionRequired",
+  E_UPDATE_HASH: "update.error.checksum",
+  E_UPDATE_SIZE: "update.error.incomplete",
+  E_UPDATE_PACKAGE: "update.error.wrongPackage",
+  E_UPDATE_VERSION: "update.error.wrongVersion",
+  E_UPDATE_SIGNATURE: "update.error.wrongSignature",
+  E_UPDATE_SETTINGS: "update.error.openSettings",
+  E_UPDATE_INSTALL: "update.error.openInstaller",
+  E_UPDATE_UNAVAILABLE: "update.error.serviceUnavailable",
+  E_UPDATE_ANDROID_VERSION: "update.error.androidVersion",
+  E_UPDATE_ABI: "update.error.architecture",
+  E_UPDATE_URL: "update.error.manifest",
+  E_UPDATE_CANCELLED: "update.error.incomplete",
 };
 
 const DEFAULT_BOILERPLATE_NOTES =
@@ -69,9 +70,9 @@ export interface UpdatePanelHandle {
 }
 
 const cancelLabels = {
-  checking: "取消检查",
-  downloading: "取消下载",
-  verifying: "取消更新",
+  checking: "update.cancelCheck",
+  downloading: "update.cancelDownload",
+  verifying: "update.cancel",
 } as const;
 
 export type UpdatePanelBackMode =
@@ -147,7 +148,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
         return backMode === "blocked";
       },
     }));
-    const text = (message: string) => (tv ? message : t(message));
+    const text = (key: MessageKey) => (tv ? zhHans[key] : t(key));
     const body = tv
       ? { color: tvColors.text, fontSize: 14 * scale, lineHeight: 21 * scale }
       : appStyles.body;
@@ -159,54 +160,54 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
         }
       : appStyles.muted;
     const release = state.release;
-    let title = "检查更新";
+    let title: MessageKey = "update.check";
     let action = cancelLabel
       ? controller.cancel
       : () => {
           void controller.check();
         };
-    let label: string = cancelLabel ?? "重新检查";
+    let label: MessageKey = cancelLabel ?? "update.recheck";
     if (state.phase === "checking") {
-      title = "正在检查更新…";
-    } else if (state.phase === "current") title = "已是最新版本";
+      title = "update.checking";
+    } else if (state.phase === "current") title = "update.current";
     else if (state.phase === "available") {
-      title = "发现新版本";
-      label = "下载更新";
+      title = "update.available";
+      label = "update.download";
       action = () => {
         void controller.download();
       };
     } else if (state.phase === "downloading") {
-      title = "正在下载更新…";
+      title = "update.downloading";
     } else if (state.phase === "verifying") {
-      title = "正在校验安装包…";
+      title = "update.verifying";
     } else if (state.phase === "ready") {
-      title = "更新已准备好";
-      label = "安装更新";
+      title = "update.ready";
+      label = "update.install";
       action = () => {
         void controller.install();
       };
     } else if (state.phase === "permission") {
-      title = "需要允许安装更新";
-      label = "允许安装更新";
+      title = "update.permissionRequired";
+      label = "update.allowInstall";
       action = () => {
         void controller.openSettings();
       };
-    } else if (state.phase === "installing") title = "正在打开系统安装页面…";
+    } else if (state.phase === "installing") title = "update.openingInstaller";
     else if (state.phase === "installer") {
-      title = "已打开系统安装页面";
-      label = "重新打开安装页面";
+      title = "update.installerOpened";
+      label = "update.reopenInstaller";
       action = () => {
         void controller.install();
       };
     } else if (state.phase === "error") {
-      title = "更新未完成";
+      title = "update.incomplete";
       if (state.retry === "download") {
-        label = "重新下载";
+        label = "update.redownload";
         action = () => {
           void controller.download();
         };
       } else if (state.retry === "install") {
-        label = "重试安装";
+        label = "update.retryInstall";
         action = () => {
           void controller.install();
         };
@@ -224,7 +225,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     const installed =
       state.installed?.versionName ?? Constants.expoConfig?.version ?? "—";
     const versionStyle = !tv || compactTv ? body : muted;
-    const versionLabel = `${text("当前版本")} ${installed}`;
+    const versionLabel = `${text("update.currentVersion")} ${installed}`;
     const version = onVersionPress ? (
       <Pressable
         accessibilityRole="button"
@@ -268,7 +269,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 <Text
                   style={[muted, state.phase === "current" && styles.current]}
                 >
-                  {title}
+                  {text(title)}
                   {release ? ` · ${release.version}` : ""}
                 </Text>
               </View>
@@ -276,7 +277,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
           </View>
           {state.error ? (
             <Text accessibilityRole="alert" style={[muted, styles.error]}>
-              {MESSAGES[state.error] ?? "更新失败，请稍后重试。"}
+              {text(MESSAGES[state.error] ?? "update.error.generic")}
             </Text>
           ) : null}
           {state.phase === "downloading" ? (
@@ -299,11 +300,11 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
               style={styles.compactAction}
               focusable
               hasTVPreferredFocus
-              accessibilityLabel={title}
+              accessibilityLabel={text(title)}
             />
           ) : (
             <TvButton
-              title={state.phase === "idle" ? "检查更新" : label}
+              title={text(state.phase === "idle" ? "update.check" : label)}
               detail={
                 releaseSizeLabel &&
                 (state.phase === "available" || state.retry === "download")
@@ -329,7 +330,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
       <View style={styles.content}>
         {version}
         {!android ? (
-          <Text style={muted}>{text("当前平台暂不支持应用内更新。")}</Text>
+          <Text style={muted}>{text("update.unsupportedPlatform")}</Text>
         ) : (
           <>
             {(tv || state.phase !== "idle") && (
@@ -353,7 +354,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 accessibilityRole="alert"
                 style={[body, { color: colors.bad }]}
               >
-                {text(MESSAGES[state.error] ?? "更新失败，请稍后重试。")}
+                {text(MESSAGES[state.error] ?? "update.error.generic")}
               </Text>
             ) : null}
             {state.phase === "downloading" ? (
@@ -382,7 +383,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 />
               ) : (
                 <Button
-                  label={text(state.phase === "idle" ? "检查更新" : label)}
+                  label={text(state.phase === "idle" ? "update.check" : label)}
                   onPress={action}
                 />
               )
@@ -395,7 +396,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
             ) : null}
             {tv && releaseNotes ? (
               <View style={styles.notes}>
-                <Text style={body}>{text("更新说明")}</Text>
+                <Text style={body}>{text("update.releaseNotes")}</Text>
                 <Text style={muted}>{releaseNotes}</Text>
               </View>
             ) : null}
@@ -404,7 +405,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
         {!tv && publishedNotes ? (
           <View style={styles.notes}>
             <Text accessibilityRole="header" style={appStyles.heading}>
-              {text("更新说明")}
+              {text("update.releaseNotes")}
               {state.publishedNotes?.version
                 ? ` · ${state.publishedNotes.version}`
                 : ""}

@@ -36,26 +36,32 @@ export function DiagnosticSettings({ onClose }: { onClose: () => void }) {
   return (
     <ScreenModal visible animationType="slide" onRequestClose={back}>
       <SafeAreaView style={styles.screen}>
-        <BackBar title={t("诊断日志")} onBack={back} />
+        <BackBar title={t("settings.diagnostics.title")} onBack={back} />
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={styles.caption}>
-            {t("诊断日志保存在本机。遇到闪退，重新打开应用后即可导出。")}
+            {t("settings.diagnostics.description")}
           </Text>
-          {error && <ErrorNotice message={t("诊断日志操作失败，请重试。")} />}
-          <SettingSection label={t("诊断日志")}>
+          {error && <ErrorNotice message={t("settings.diagnostics.failed")} />}
+          <SettingSection label={t("settings.diagnostics.title")}>
             <SettingRow
-              title={t("导出诊断报告")}
+              title={t("settings.diagnostics.export")}
               dimmed={busy}
               onPress={() => {
                 void run(() => exportDiagnostics(false));
               }}
             />
             <SettingRow
-              title={t("清除日志")}
+              title={t("settings.diagnostics.clear")}
               dimmed={busy}
               onPress={() => {
                 void run(async () => {
-                  if (await confirm(t("清除诊断日志？"), "", t("清除日志")))
+                  if (
+                    await confirm(
+                      t("settings.diagnostics.clearTitle"),
+                      "",
+                      t("settings.diagnostics.clear"),
+                    )
+                  )
                     await clearDiagnostics();
                 });
               }}

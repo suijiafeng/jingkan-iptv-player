@@ -60,7 +60,7 @@ export function GroupTabs({
   const items = [
     {
       key: ALL_KEY,
-      label: t("全部"),
+      label: t("filter.all"),
       testID: `${testID}-all`,
       selected: selected === null,
       onPress: () => {
@@ -69,7 +69,7 @@ export function GroupTabs({
     },
     ...groups.map((name, index) => ({
       key: groupKey(name),
-      label: name === "全部" ? t("全部（分组）") : groupLabel(name),
+      label: name === "全部" ? t("filter.allGroups") : groupLabel(name),
       testID: `${testID}-item-${index}`,
       selected: selected === name,
       onPress: () => {

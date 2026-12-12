@@ -37,7 +37,7 @@ export function BackupControls({
       await task();
     } catch (error) {
       setMessage(
-        error instanceof BackupError ? error.message : "备份操作未完成，请重试",
+        error instanceof BackupError ? error.message : t("backup.failed"),
       );
     } finally {
       running.current = false;
@@ -49,11 +49,9 @@ export function BackupControls({
     run(async () => {
       if (
         !(await confirm(
-          t("导出本机备份？"),
-          t(
-            "备份包含节目来源、频道、收藏及部分偏好，不包含最近播放记录和联网、台标许可。文件未加密，可能含完整地址与访问令牌，请妥善保管。",
-          ),
-          t("选择保存目录"),
+          t("backup.exportTitle"),
+          t("backup.exportDescription"),
+          t("backup.chooseDirectory"),
         ))
       )
         return;
@@ -77,7 +75,7 @@ export function BackupControls({
         }
         throw error;
       }
-      setMessage("备份已保存");
+      setMessage(t("backup.saved"));
     });
   const restoreFile = () =>
     run(async () => {
@@ -93,20 +91,17 @@ export function BackupControls({
         const backup = await inspectBackupFile(file);
         if (
           !(await confirm(
-            t("用备份替换本机资料？"),
-            t(
-              "将恢复 {value0} 份节目来源和 {value1} 个收藏，并替换当前来源、频道、收藏和设置。当前最近播放记录会被清除，备份中不含观看记录。恢复后需重新允许联网和台标，地区筛选将重置。",
-              {
-                value0: backup.sources,
-                value1: backup.favorites,
-              },
-            ) + (Platform.OS === "android" ? t("建议先导出本机备份。") : ""),
-            t("替换并恢复"),
+            t("backup.restoreTitle"),
+            t("backup.restoreDescription", {
+              sourceCount: backup.sources,
+              favoriteCount: backup.favorites,
+            }) + (Platform.OS === "android" ? t("backup.exportFirst") : ""),
+            t("backup.replace"),
           ))
         )
           return;
         await onRestore(backup.input);
-        setMessage("已恢复，联网许可已重置");
+        setMessage(t("backup.restored"));
       } finally {
         try {
           if (file.exists) file.delete();
@@ -119,7 +114,7 @@ export function BackupControls({
     <>
       {Platform.OS === "android" && (
         <SettingRow
-          title={t("导出备份")}
+          title={t("backup.exportAction")}
           trailing={<Chevron />}
           icon={<SettingIcon name="backup" />}
           dimmed={busy || disabled}
@@ -127,7 +122,7 @@ export function BackupControls({
         />
       )}
       <SettingRow
-        title={t("从备份恢复")}
+        title={t("backup.restoreAction")}
         trailing={<Chevron />}
         icon={<SettingIcon name="backup" />}
         dimmed={busy || disabled}
@@ -138,7 +133,7 @@ export function BackupControls({
           style={[styles.caption, { padding: 12 }]}
           accessibilityLiveRegion="polite"
         >
-          {busy ? t("正在处理备份…") : t(message)}
+          {busy ? t("backup.processing") : message}
         </Text>
       )}
     </>

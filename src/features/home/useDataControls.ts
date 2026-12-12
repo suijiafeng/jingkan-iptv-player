@@ -51,12 +51,9 @@ export function useDataControls({
     if (
       !repo ||
       !(await confirm(
-        t("删除“{value0}”？", { value0: source.name }),
-        t(
-          "将删除此来源及其 {value0} 个频道条目。没有其他来源保留的频道，其收藏与最近播放记录也会删除。应用内无法撤销，你原来的节目单文件不受影响。",
-          { value0: source.channelCount },
-        ),
-        t("删除"),
+        t("source.deleteTitle", { sourceName: source.name }),
+        t("source.deleteDescription", { count: source.channelCount }),
+        t("common.delete"),
       ))
     )
       return false;
@@ -71,14 +68,14 @@ export function useDataControls({
       } catch {
         if (settings.mounted.current) {
           playback.stopPlayback();
-          setError(t("来源已删除，播放已停止"));
+          setError(t("source.deletedPlaybackStopped"));
         }
       }
       filters.forgetSource(source.id);
       list.changed();
       return true;
     } catch {
-      setError(t("删除未完成，请重试"));
+      setError(t("source.deleteFailed"));
       return false;
     }
   };
@@ -100,11 +97,11 @@ export function useDataControls({
           await playback.reconcilePlayingSources();
         } catch {
           playback.stopPlayback();
-          setError(t("来源已停用，播放已停止"));
+          setError(t("source.disabledPlaybackStopped"));
         }
       }
     } catch {
-      setError(enabled ? t("来源未能启用，请重试") : t("来源未能停用，请重试"));
+      setError(enabled ? t("source.enableFailed") : t("source.disableFailed"));
     }
   };
 
@@ -113,21 +110,21 @@ export function useDataControls({
     if (
       !settings.revokePending &&
       !(await confirm(
-        t("撤销联网许可？"),
-        t("将停止播放并取消导入。下次联网前会再次说明风险。"),
-        t("撤销"),
+        t("consent.network.revokeTitle"),
+        t("consent.network.revokeDescription"),
+        t("consent.network.revoke"),
       ))
     )
       return;
     setError("");
     const wasPlaying = !!playback.playing;
     stopRemoteWork();
-    if (wasPlaying) showToast(t("已撤销联网许可，播放已停止"));
+    if (wasPlaying) showToast(t("consent.network.revoked"));
     try {
       await repo.setSetting("remoteAllowed", false);
       settings.setRevokePending(false);
     } catch {
-      setError(t("撤销未保存，请重试"));
+      setError(t("consent.network.revokeFailed"));
     }
   };
 
@@ -135,11 +132,9 @@ export function useDataControls({
     if (
       !repo ||
       !(await confirm(
-        t("清除所有数据？"),
-        t(
-          "节目单、收藏、观看记录与设置都会删除，无法在应用内恢复。你原来的文件不受影响。",
-        ),
-        t("清除"),
+        t("settings.data.clearTitle"),
+        t("settings.data.clearDescription"),
+        t("settings.data.clear"),
       ))
     )
       return;
@@ -148,7 +143,7 @@ export function useDataControls({
       await repo.clearAll();
     } catch {
       restorePermission();
-      setError(t("清空未完成，请重试"));
+      setError(t("settings.data.clearFailed"));
       return;
     }
     settings.resetToDefaults();

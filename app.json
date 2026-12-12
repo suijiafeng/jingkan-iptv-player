@@ -22,11 +22,6 @@
         },
         "UIBackgroundModes": [
           "audio"
-        ],
-        "CFBundleLocalizations": [
-          "en",
-          "zh-Hans",
-          "zh-Hant"
         ]
       }
     },
@@ -95,11 +90,6 @@
     },
     "updates": {
       "enabled": false
-    },
-    "locales": {
-      "en": "./locales/en.json",
-      "zh-Hans": "./locales/zh-Hans.json",
-      "zh-Hant": "./locales/zh-Hant.json"
     }
   }
 }

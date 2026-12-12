@@ -71,10 +71,12 @@ export function SourceFormModal({
           <BackBar
             title={
               form.preview
-                ? t("{value0} 个频道", { value0: previewChannels.length })
+                ? t("playlist.import.channelCount", {
+                    count: previewChannels.length,
+                  })
                 : form.refresh
-                  ? t("刷新节目单")
-                  : t("添加节目单")
+                  ? t("source.refresh")
+                  : t("library.addPlaylist")
             }
             onBack={onBack}
           />
@@ -119,7 +121,7 @@ export function SourceFormModal({
                           secondary
                           accessibilityRole="tab"
                           selected={form.kind === "url"}
-                          label={t("链接")}
+                          label={t("playlist.edit.link")}
                           disabled={busy}
                           onPress={() => onUpdate({ kind: "url" })}
                         />
@@ -132,7 +134,7 @@ export function SourceFormModal({
                           secondary
                           accessibilityRole="tab"
                           selected={form.kind === "file"}
-                          label={t("文件")}
+                          label={t("playlist.edit.file")}
                           disabled={busy}
                           // 直接打开文件选择器；下方的方框用于
                           // 仅用于更换已经选择的文件。
@@ -145,9 +147,11 @@ export function SourceFormModal({
                     )}
                     {form.kind === "url" ? (
                       <View style={styles.fieldGroup}>
-                        <Text style={styles.fieldLabel}>{t("节目单链接")}</Text>
+                        <Text style={styles.fieldLabel}>
+                          {t("playlist.edit.url")}
+                        </Text>
                         <TextInput
-                          accessibilityLabel={t("节目单链接")}
+                          accessibilityLabel={t("playlist.edit.url")}
                           autoCapitalize="none"
                           autoCorrect={false}
                           keyboardType="url"
@@ -166,10 +170,10 @@ export function SourceFormModal({
                         accessibilityRole="button"
                         accessibilityLabel={
                           form.fileName
-                            ? t("更换文件，当前 {value0}", {
-                                value0: form.fileName,
+                            ? t("playlist.edit.replaceNamedFile", {
+                                fileName: form.fileName,
                               })
-                            : t("选择节目单文件")
+                            : t("playlist.import.choosePlaylistFile")
                         }
                         disabled={busy}
                         onPress={onChooseFile}
@@ -179,17 +183,21 @@ export function SourceFormModal({
                         ]}
                       >
                         <Text style={styles.heading} numberOfLines={1}>
-                          {form.fileName || t("选择文件")}
+                          {form.fileName || t("playlist.import.chooseFile")}
                         </Text>
                         <Text style={styles.muted}>
-                          {form.fileName ? t("点按更换") : "M3U / TXT"}
+                          {form.fileName
+                            ? t("playlist.import.replaceFileHint")
+                            : "M3U / TXT"}
                         </Text>
                       </Pressable>
                     )}
                     <View style={styles.fieldGroup}>
-                      <Text style={styles.fieldLabel}>{t("名称（可选）")}</Text>
+                      <Text style={styles.fieldLabel}>
+                        {t("playlist.import.optionalName")}
+                      </Text>
                       <TextInput
-                        accessibilityLabel={t("名称（可选）")}
+                        accessibilityLabel={t("playlist.import.optionalName")}
                         editable={!busy && !form.refresh}
                         style={styles.input}
                         value={form.name}
@@ -198,7 +206,11 @@ export function SourceFormModal({
                       />
                     </View>
                     <Button
-                      label={busy ? t("正在读取…") : t("预览")}
+                      label={
+                        busy
+                          ? t("playlist.edit.reading")
+                          : t("playlist.import.preview")
+                      }
                       disabled={busy || !canPreview}
                       onPress={onPreview}
                     />

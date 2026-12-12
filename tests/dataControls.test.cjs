@@ -61,5 +61,5 @@ test("failed restore and clear operations roll back temporary network suspension
   assert.deepEqual([allowed, pending, resets], [true, false, 0]);
   await controls.clearAll();
   assert.deepEqual([allowed, pending, resets], [true, false, 0]);
-  assert.equal(message, t("清空未完成，请重试"));
+  assert.equal(message, t("settings.data.clearFailed"));
 });

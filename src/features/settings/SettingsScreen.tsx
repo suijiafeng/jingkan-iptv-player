@@ -66,7 +66,7 @@ export function SettingsScreen(props: Props) {
   const updatePanel = useRef<UpdatePanelHandle>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const diagnosticsVisible = useDiagnosticAccess();
-  const versionTitle = t("当前版本");
+  const versionTitle = t("update.currentVersion");
   const version = Constants.expoConfig?.version ?? "—";
   const [backupBusy, setBackupBusy] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -93,35 +93,33 @@ export function SettingsScreen(props: Props) {
         props.reserveMiniBar && { paddingBottom: MINI_WINDOW_SPACE },
       ]}
     >
-      <Heading title={t("设置")} />
-      <SettingSection label={t("节目来源")}>
+      <Heading title={t("navigation.settings")} />
+      <SettingSection label={t("source.title")}>
         <SettingRow
-          title={t("管理节目来源")}
+          title={t("source.manage")}
           icon={<SettingIcon name="sources" />}
           value={
             props.sourceCount === undefined
               ? undefined
-              : t("{value0} 份", { value0: props.sourceCount })
+              : t("source.count", { count: props.sourceCount })
           }
           trailing={<Chevron />}
           onPress={props.onManageSources}
         />
       </SettingSection>
-      <SettingSection label={t("播放与联网")}>
+      <SettingSection label={t("settings.network.playback")}>
         <SettingRow
-          title={t("节目来源联网")}
+          title={t("settings.network.sourceAccess")}
           icon={<SettingIcon name="network" />}
           status={
             props.revokePending
-              ? { label: t("撤销未保存"), tone: "warn" }
+              ? { label: t("settings.network.revocationUnsaved"), tone: "warn" }
               : undefined
           }
           trailing={
             <Switch
-              accessibilityLabel={t("节目来源联网")}
-              accessibilityHint={t(
-                "开启时需阅读并同意联网说明；关闭时撤销联网许可",
-              )}
+              accessibilityLabel={t("settings.network.sourceAccess")}
+              accessibilityHint={t("settings.network.consentHint")}
               value={props.remoteAllowed}
               disabled={props.revokePending}
               trackColor={{ true: colors.accent }}
@@ -133,26 +131,28 @@ export function SettingsScreen(props: Props) {
         />
         {props.revokePending && (
           <SettingRow
-            title={t("联网关闭尚未保存")}
+            title={t("settings.network.disableUnsaved")}
             icon={<SettingIcon name="network" />}
             trailing={
               <Button
                 compact
-                label={t("重试保存撤销")}
+                label={t("settings.network.retryRevocation")}
                 onPress={props.onRevoke}
               />
             }
           />
         )}
         <SettingRow
-          title={t("频道台标")}
+          title={t("settings.network.logos")}
           icon={<SettingIcon name="artwork" />}
           dimmed={artworkDisabled}
           trailing={
             <Switch
-              accessibilityLabel={t("显示频道台标")}
+              accessibilityLabel={t("settings.network.showLogos")}
               accessibilityHint={
-                props.remoteAllowed ? undefined : t("需先允许节目来源联网")
+                props.remoteAllowed
+                  ? undefined
+                  : t("settings.network.requiresPermission")
               }
               value={props.artworkAllowed}
               disabled={artworkDisabled}
@@ -163,24 +163,24 @@ export function SettingsScreen(props: Props) {
         />
         {props.artworkRevokePending && (
           <SettingRow
-            title={t("台标关闭尚未保存")}
+            title={t("settings.network.logosUnsaved")}
             icon={<SettingIcon name="artwork" />}
             trailing={
               <Button
                 compact
-                label={t("重试保存")}
-                accessibilityLabel={t("重试保存台标关闭")}
+                label={t("settings.network.retrySave")}
+                accessibilityLabel={t("settings.network.retryLogos")}
                 onPress={props.onRetryArtworkRevoke}
               />
             }
           />
         )}
         <SettingRow
-          title={t("应用内浮窗")}
+          title={t("settings.network.miniPlayer")}
           icon={<SettingIcon name="floating" />}
           trailing={
             <Switch
-              accessibilityLabel={t("应用内浮窗播放")}
+              accessibilityLabel={t("settings.network.miniPlayerPlayback")}
               value={props.miniPlayer}
               trackColor={{ true: colors.accent }}
               onValueChange={props.onMiniPlayerChange}
@@ -188,9 +188,9 @@ export function SettingsScreen(props: Props) {
           }
         />
       </SettingSection>
-      <SettingSection label={t("外观与语言")}>
+      <SettingSection label={t("settings.appearance.title")}>
         <SettingChoice<ThemePreference>
-          title={t("界面主题")}
+          title={t("settings.appearance.theme")}
           icon={<SettingIcon name="theme" />}
           preference={preference}
           choices={themeOptions.map((value) => ({
@@ -198,13 +198,13 @@ export function SettingsScreen(props: Props) {
             label: t(themeLabels[value]),
           }))}
           onSave={repo ? (value) => savePreference(repo, value) : undefined}
-          saveError={t("主题设置未保存，请重试")}
+          saveError={t("settings.appearance.themeSaveFailed")}
         />
         <LanguageSettings repo={props.repo} />
       </SettingSection>
-      <SettingSection label={t("资料与应用")}>
+      <SettingSection label={t("settings.data.section")}>
         <SettingRow
-          title={t("数据管理")}
+          title={t("settings.data.title")}
           icon={<SettingIcon name="backup" />}
           trailing={<Chevron />}
           onPress={() => {
@@ -222,14 +222,14 @@ export function SettingsScreen(props: Props) {
         />
         {diagnosticsVisible && (
           <SettingRow
-            title={t("诊断日志")}
+            title={t("settings.diagnostics.title")}
             icon={<SettingIcon name="diagnostics" />}
             trailing={<Chevron />}
             onPress={() => setDiagnosticsOpen(true)}
           />
         )}
         <SettingRow
-          title={t("关于静看 TV")}
+          title={t("about.title")}
           icon={<SettingIcon name="about" />}
           trailing={<Chevron />}
           onPress={() => setAppInfoPage("about")}
@@ -246,7 +246,7 @@ export function SettingsScreen(props: Props) {
           edges={["top", "bottom", "left", "right"]}
         >
           <BackBar
-            title={t(appInfoPage === "update" ? "版本更新" : "关于静看 TV")}
+            title={t(appInfoPage === "update" ? "update.title" : "about.title")}
             onBack={closeAppInfo}
           />
           {appInfoPage === "about" && <About />}
@@ -271,14 +271,14 @@ export function SettingsScreen(props: Props) {
         onRequestClose={closeData}
       >
         <SafeAreaView style={styles.screen}>
-          <BackBar title={t("数据管理")} onBack={closeData} />
+          <BackBar title={t("settings.data.title")} onBack={closeData} />
           <ScrollView contentContainerStyle={styles.content}>
             <ErrorNotice
               message={props.dataError}
               onDismiss={props.onDismissDataError}
             />
             {props.repo && props.onRestoreBackup && (
-              <SettingSection label={t("备份")}>
+              <SettingSection label={t("backup.title")}>
                 <BackupControls
                   repo={props.repo}
                   onRestore={props.onRestoreBackup}
@@ -289,7 +289,7 @@ export function SettingsScreen(props: Props) {
             )}
             <SettingSection>
               <SettingRow
-                title={t("清除所有数据")}
+                title={t("settings.data.clearAll")}
                 icon={<SettingIcon name="clear" color={colors.bad} />}
                 danger
                 dimmed={backupBusy || clearing}

@@ -179,6 +179,9 @@ test("local builds do not read history or apply overrides without exact CI opt-i
 test("real config and CLI agree across phone, TV and iOS while local versions stay unchanged", (context) => {
   const repo = repository(context);
   fs.mkdirSync(path.join(repo.cwd, "scripts"));
+  fs.cpSync(path.join(project, "locales"), path.join(repo.cwd, "locales"), {
+    recursive: true,
+  });
   for (const filename of [
     "app.config.js",
     "app.json",

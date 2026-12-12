@@ -6,17 +6,16 @@ import type { ConsentRequest } from "./ConsentDialog";
  */
 
 export const ARTWORK_CONSENT: ConsentRequest<"deny" | "allow"> = {
-  title: "显示频道台标？",
+  title: "consent.logos.title",
   points: [
-    "台标图片服务器会看到你的 IP",
-    "可能消耗移动数据",
-    "随时可在设置里关闭",
+    "consent.logos.serverAccess",
+    "consent.logos.mobileData",
+    "consent.logos.disableAnytime",
   ],
-  details:
-    "将加载节目单提供的 HTTPS 台标，图片服务器会看到你的访问 IP，可能消耗移动数据。仅用于显示台标，不提供节目封面；缺图或失败时显示频道首字。图片服务器可能将请求重定向至其他地址，无法保证全程加密。可随时在设置中关闭。",
+  details: "consent.logos.disclosure",
   actions: [
-    { label: "不用了", value: "deny" },
-    { label: "允许显示", value: "allow" },
+    { label: "common.decline", value: "deny" },
+    { label: "consent.logos.allow", value: "allow" },
   ],
   dismissValue: "deny",
 };

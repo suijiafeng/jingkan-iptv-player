@@ -47,9 +47,9 @@ export function FullscreenBars({
         }
       >
         <OverlayButton
-          label={t("退出全屏")}
+          label={t("player.exitFullscreen")}
           icon={<ChevronLeftIcon size={20} />}
-          accessibilityLabel={t("退出全屏")}
+          accessibilityLabel={t("player.exitFullscreen")}
           variant="quiet"
           onPress={props.onToggleFullscreen}
         />
@@ -83,16 +83,16 @@ export function FullscreenBars({
             {/* 音量放在右侧控件组的最前面。 */}
             {view.muteButton}
             <OverlayButton
-              label={t("退出横屏")}
+              label={t("player.exitLandscape")}
               icon={<ExitFullscreenIcon size={20} />}
-              accessibilityLabel={t("退出横屏")}
+              accessibilityLabel={t("player.exitLandscape")}
               variant="quiet"
               onPress={props.onToggleFullscreen}
             />
             <OverlayButton
-              label={t("频道列表")}
+              label={t("player.channels.title")}
               icon={<MenuIcon />}
-              accessibilityLabel={t("频道列表")}
+              accessibilityLabel={t("player.channels.title")}
               variant="quiet"
               onPress={props.onOpenSheet}
             />

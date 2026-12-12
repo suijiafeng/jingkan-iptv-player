@@ -167,6 +167,8 @@ test("查到更新不自动下载，下载校验后仍需显式安装；未知�
     calls.map((call) => call[0]),
     ["download", "verify"],
   );
+  assert.ok(calls[0][1].title);
+  assert.ok(calls[0][1].description);
   await controller.install();
   assert.equal(controller.getSnapshot().phase, "permission");
   assert.equal(calls.at(-1)[0], "settings");

@@ -44,7 +44,7 @@ export async function inspectBackupFile(file: File): Promise<{
   sources: number;
   favorites: number;
 }> {
-  if (!file.exists) throw new BackupError(t("文件无法打开或超过 32 MB"));
+  if (!file.exists) throw new BackupError(t("backup.fileError"));
   const magic = new TextEncoder().encode(BACKUP_STREAM_MAGIC + "\n");
   const handle = file.open(FileMode.ReadOnly);
   let prefix: Uint8Array;
@@ -74,7 +74,7 @@ export async function inspectBackupFile(file: File): Promise<{
     }
   }
   if (file.size > MAX_BACKUP_BYTES)
-    throw new BackupError(t("文件无法打开或超过 32 MB"));
+    throw new BackupError(t("backup.fileError"));
   const text = new TextDecoder("utf-8", { fatal: true }).decode(
     await file.bytes(),
   );

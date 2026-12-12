@@ -281,7 +281,7 @@ export function useChannelListData({
       setChannels(firstRows);
       setDisabledFavorites(disabledRows ?? []);
       setDisabledFavoritesError(
-        disabledRows === null ? t("停用来源的收藏未能读取，请重试") : "",
+        disabledRows === null ? t("source.disabledFavoritesFailed") : "",
       );
       publishedRows = firstRows;
       setListIncomplete(partial);
@@ -316,9 +316,9 @@ export function useChannelListData({
       .catch(() => {
         if (current()) {
           if (publishedRows !== null)
-            setListTailError(t("其余频道未能读取，已显示的频道仍可使用"));
+            setListTailError(t("library.loadMoreFailed"));
           else {
-            setListError(t("读取失败，资料仍在本机"));
+            setListError(t("library.loadFailed"));
             setLoadedRequest(loadRequest);
           }
         }

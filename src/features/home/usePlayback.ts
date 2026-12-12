@@ -115,7 +115,7 @@ export function usePlayback({
       const alternatives = selection.sources;
       // 队列可能仍持有已隐藏或移除的代表行；同一频道的可见备用线路仍可播放。
       if (!alternatives.length) {
-        setError(t("频道已不可用"));
+        setError(t("channel.unavailable"));
         return;
       }
       setPlayQueue(selection.queue);
@@ -136,7 +136,7 @@ export function usePlayback({
             setPlayQueue(complete.filter((queued) => queued.active));
         });
     } catch {
-      if (stillWanted()) setError(t("频道读取未完成，请重试"));
+      if (stillWanted()) setError(t("channel.loadFailed"));
     } finally {
       if (pendingPlay.current === task) pendingPlay.current = null;
     }

@@ -33,7 +33,7 @@ export function FirstRunGuide({
       >
         <View style={guideStyles.topBar}>
           <Button
-            label={t("稍后再说")}
+            label={t("consent.background.later")}
             compact
             secondary
             onPress={() => onFinish(null)}
@@ -45,27 +45,21 @@ export function FirstRunGuide({
         >
           <View style={guideStyles.page}>
             <Text accessibilityRole="header" style={guideStyles.title}>
-              {t("静看 TV")}
+              {t("app.name")}
             </Text>
-            <Text style={guideStyles.body}>
-              {t("播放你自己添加的节目单。")}
-            </Text>
+            <Text style={guideStyles.body}>{t("onboarding.headline")}</Text>
             <View style={guideStyles.actions}>
               <Button
-                label={t("添加节目单链接")}
+                label={t("onboarding.addLink")}
                 onPress={() => onFinish("url")}
               />
               <Button
-                label={t("从文件导入")}
+                label={t("library.importFile")}
                 secondary
                 onPress={() => onFinish("file")}
               />
             </View>
-            <Text style={styles.muted}>
-              {t(
-                "应用不提供节目来源。请添加可信且有权使用的节目单链接或 M3U/TXT 文件。",
-              )}
-            </Text>
+            <Text style={styles.muted}>{t("onboarding.description")}</Text>
           </View>
         </ScrollView>
       </SafeAreaView>

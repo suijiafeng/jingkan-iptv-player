@@ -1,4 +1,5 @@
 import { t } from "../../i18n/core";
+import { useLanguage } from "../../i18n/react";
 import React, {
   memo,
   useCallback,
@@ -58,8 +59,8 @@ interface Props {
 }
 
 const DETECTION_STATUS_LABELS = {
-  available: "可用",
-  unavailable: "不可用",
+  available: "playlist.check.available",
+  unavailable: "playlist.check.unavailable",
 } as const;
 
 function getDetectionStatusText(status: SourceDraftStatus): string {
@@ -260,23 +261,25 @@ function EditSourceScreen(
     />
   );
 
-  const screenTitle = isOptionsView ? t("来源选项") : t("频道管理");
+  const screenTitle = isOptionsView
+    ? t("playlist.edit.options")
+    : t("playlist.edit.channels");
   const sourceDisplayName = sourceEdit.name || source.name;
-  const selectedSummaryText = t("已选 {value0}/{value1} 个频道", {
-    value0: sourceEdit.selectedCount,
-    value1: sourceEdit.channels.length,
+  const selectedSummaryText = t("playlist.selection.selectedCount", {
+    selected: sourceEdit.selectedCount,
+    total: sourceEdit.channels.length,
   });
   const showSourceMeta = isChannelListReady || sourceEdit.dirty;
   const showMissingNameHint = !sourceEdit.name.trim();
   const isOptionsButtonDisabled = sourceEdit.busy;
   const emptyListMessage = t(
-    sourceEdit.channels.length ? "没有匹配的频道" : "此来源没有可选频道",
+    sourceEdit.channels.length
+      ? "playlist.selection.noMatches"
+      : "playlist.selection.empty",
   );
   const isRefreshing = sourceEdit.phase === "refreshing";
   const updateAction = {
-    label: t(
-      isRefreshing ? "取消更新" : "更新并检测",
-    ),
+    label: t(isRefreshing ? "update.cancel" : "playlist.check.updateAndCheck"),
     disabled: isRefreshing ? sourceEdit.committing : !sourceEdit.canRefresh,
     onPress: isRefreshing
       ? sourceEdit.stopTask
@@ -285,7 +288,9 @@ function EditSourceScreen(
           sourceEdit.refreshAndDetect();
         },
   };
-  const saveButtonLabel = t(sourceEdit.committing ? "正在保存…" : "保存");
+  const saveButtonLabel = t(
+    sourceEdit.committing ? "playlist.edit.saving" : "common.save",
+  );
   const listData = isChannelListReady ? visibleChannels : [];
   const headerContainerStyle = shouldScrollHeaderWithList
     ? [editStyles.header, editStyles.headerFlush]
@@ -307,31 +312,35 @@ function EditSourceScreen(
                 </Text>
               )}
               {sourceEdit.dirty && (
-                <Text style={styles.caption}>{t("未保存")}</Text>
+                <Text style={styles.caption}>{t("playlist.edit.unsaved")}</Text>
               )}
             </View>
           )}
         </View>
         <Button
-          label={t("来源选项")}
+          label={t("playlist.edit.options")}
           secondary
           compact
           disabled={isOptionsButtonDisabled}
           onPress={handleOpenOptions}
         />
       </View>
-      {isChannelListReady && sourceEdit.channels.length > 0 && sourceEdit.selectedCount === 0 && (
-        <Text style={styles.caption}>{t("保存后，此来源的频道将全部隐藏。")}</Text>
-      )}
+      {isChannelListReady &&
+        sourceEdit.channels.length > 0 &&
+        sourceEdit.selectedCount === 0 && (
+          <Text style={styles.caption}>
+            {t("playlist.check.hideAllWarning")}
+          </Text>
+        )}
       {showMissingNameHint && (
-        <Text style={styles.caption}>{t("请填写名称")}</Text>
+        <Text style={styles.caption}>{t("playlist.edit.missingName")}</Text>
       )}
       {sourceEdit.channelsError ? (
         <>
           <ErrorNotice message={sourceEdit.channelsError} />
           {sourceEdit.channelsRetryable && (
             <Button
-              label={t("重新读取频道")}
+              label={t("library.retry")}
               secondary
               onPress={sourceEdit.reloadChannels}
             />
@@ -340,7 +349,7 @@ function EditSourceScreen(
       ) : sourceEdit.channelsLoading ? (
         <View style={editStyles.line}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.caption}>{t("正在读取频道…")}</Text>
+          <Text style={styles.caption}>{t("library.loading")}</Text>
         </View>
       ) : (
         <SourceCategoryFilterBar
@@ -420,7 +429,7 @@ function EditSourceScreen(
                   </Text>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={t("关闭提示")}
+                    accessibilityLabel={t("common.dismiss")}
                     onPress={dismissError}
                     style={({ pressed }) => [
                       editStyles.dismissError,
@@ -439,7 +448,7 @@ function EditSourceScreen(
               <View style={[editStyles.line, editStyles.footerActions]}>
                 {sourceEdit.phase === "checking" ? (
                   <Button
-                    label={t("停止检测")}
+                    label={t("playlist.check.stop")}
                     secondary
                     style={editStyles.footerAction}
                     onPress={sourceEdit.stopTask}
@@ -503,6 +512,7 @@ const SourceCategoryFilterBar = memo(function SourceCategoryFilterBar({
   ) => void;
 }) {
   const editStyles = useEditStyles();
+  useLanguage();
   if (categories.length <= 1) return null;
   const isAllSelected = selectedCategories.size === 0;
 
@@ -513,7 +523,7 @@ const SourceCategoryFilterBar = memo(function SourceCategoryFilterBar({
       contentContainerStyle={editStyles.categoryChips}
     >
       <Button
-        label={t("全部")}
+        label={t("filter.all")}
         compact
         secondary={!isAllSelected}
         selected={isAllSelected}
@@ -557,6 +567,7 @@ const CategoryFilterChip = memo(function CategoryFilterChip({
   ) => void;
 }) {
   const editStyles = useEditStyles();
+  useLanguage();
   const categoryTitle = groupLabel(category.name);
   const countLabel = `${selectionState.selected}/${selectionState.total}`;
   const isAnyChannelSelected = selectionState.checked !== false;
@@ -667,8 +678,12 @@ function SourceOptionsForm({
 }) {
   const { styles, mode } = useTheme();
   const editStyles = useEditStyles();
-  const locationLabel = t(sourceKind === "file" ? "文件" : "链接");
-  const replaceFileLabel = t("更换文件，当前 {value0}", { value0: fileName });
+  const locationLabel = t(
+    sourceKind === "file" ? "playlist.edit.file" : "playlist.edit.link",
+  );
+  const replaceFileLabel = t("playlist.edit.replaceNamedFile", {
+    fileName: fileName,
+  });
   const isEditable = !isLocked;
 
   return (
@@ -677,9 +692,9 @@ function SourceOptionsForm({
       keyboardShouldPersistTaps="handled"
     >
       <ErrorNotice message={operationError} onDismiss={onDismissError} />
-      <Text style={styles.fieldLabel}>{t("名称")}</Text>
+      <Text style={styles.fieldLabel}>{t("playlist.edit.name")}</Text>
       <TextInput
-        accessibilityLabel={t("来源名称")}
+        accessibilityLabel={t("playlist.edit.sourceName")}
         style={styles.input}
         value={name}
         editable={isEditable}
@@ -697,7 +712,7 @@ function SourceOptionsForm({
         />
       ) : (
         <TextInput
-          accessibilityLabel={t("节目单链接")}
+          accessibilityLabel={t("playlist.edit.url")}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
@@ -715,22 +730,20 @@ function SourceOptionsForm({
       )}
       <View style={editStyles.availabilityAction}>
         <Button
-          label={t("检测可用性")}
+          label={t("playlist.check.checkAvailability")}
           disabled={!canDetect || isRemoving}
           onPress={onDetect}
         />
-        <Text style={styles.caption}>
-          {t("检测进度和结果会显示在频道管理")}
-        </Text>
+        <Text style={styles.caption}>{t("playlist.check.progressHint")}</Text>
       </View>
       <Button
-        label={t("返回频道管理")}
+        label={t("playlist.edit.backToChannels")}
         secondary
         onPress={onBack}
         disabled={isRemoving}
       />
       <Button
-        label={t("删除来源")}
+        label={t("playlist.edit.deleteSource")}
         secondary
         danger
         disabled={isLocked}
@@ -757,11 +770,13 @@ const SourceChannelRow = memo(function SourceChannelRow({
 }) {
   const { styles } = useTheme();
   const editStyles = useEditStyles();
+  useLanguage();
   const statusText = getDetectionStatusText(status);
   const accessibilityLabel = statusText
     ? `${channel.name} · ${statusText}`
     : channel.name;
-  const groupSubtitle = displayGroups(channel.groupName) || t("未分组");
+  const groupSubtitle =
+    displayGroups(channel.groupName) || t("category.ungrouped");
   const statusTextStyle =
     status === "available"
       ? [styles.caption, editStyles.available]

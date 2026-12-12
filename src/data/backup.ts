@@ -130,9 +130,7 @@ type BackupStreamHeader = {
   counts: Record<BackupTable["key"], number>;
 };
 export class BackupError extends Error {
-  constructor(
-    message = t("备份格式无效或数据不完整，请选择静看 TV 导出的备份。"),
-  ) {
+  constructor(message = t("backup.error.invalid")) {
     super(message);
   }
 }
@@ -334,11 +332,11 @@ function readPreferences(value: unknown): Record<string, boolean> {
 /** 严格限制大小并带版本的本地数据；不从文件执行 SQL 或任意设置。 */
 export function parseBackup(text: string): LocalBackup {
   if (text.length > MAX_BACKUP_BYTES || utf8ByteLength(text) > MAX_BACKUP_BYTES)
-    throw new BackupError(t("备份文件超过 32 MB。"));
+    throw new BackupError(t("backup.error.tooLarge"));
   try {
     const data = object(JSON.parse(text));
     if (data.format !== "jingkan-backup" || data.version !== 1)
-      throw new BackupError(t("备份版本不受支持，请更新静看 TV 后重试。"));
+      throw new BackupError(t("backup.error.unsupportedVersion"));
     const validator = createRowValidator(data.m3uGroupingVersion);
     const sources = rows(data.sources).map(validator.sources);
     const channels = rows(data.channels).map(validator.channels);

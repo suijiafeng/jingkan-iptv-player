@@ -45,19 +45,17 @@ export class M3UParseError extends Error {
   constructor(public readonly code: M3UErrorCode) {
     super(
       {
-        empty: t("文件内容为空。"),
-        missing_header: t(
-          "无法识别节目单格式，请使用 M3U 或“频道名,地址”格式的 TXT。",
-        ),
-        invalid_encoding: t("无法识别文件编码，请另存为 UTF-8 后导入。"),
-        too_large: t("节目单超过 {value0} MB，请拆分后导入。", {
-          value0: MAX_MIB,
+        empty: t("playlist.parse.empty"),
+        missing_header: t("playlist.parse.format"),
+        invalid_encoding: t("playlist.parse.encoding"),
+        too_large: t("playlist.parse.tooLarge", {
+          maxMiB: MAX_MIB,
         }),
-        line_too_long: t("节目单中有过长的行，无法导入。"),
-        too_many_entries: t("节目单超过 20,000 条，请拆分后导入。"),
-        hls_playlist: t("这是单个频道的播放地址，请改用节目单链接。"),
-        no_channels: t("节目单中没有可导入的有效频道。"),
-        cancelled: t("已取消导入。"),
+        line_too_long: t("playlist.parse.lineTooLong"),
+        too_many_entries: t("playlist.parse.tooManyEntries"),
+        hls_playlist: t("playlist.parse.streamInsteadOfPlaylist"),
+        no_channels: t("playlist.parse.noChannels"),
+        cancelled: t("playlist.parse.cancelled"),
       }[code],
     );
     this.name = "M3UParseError";

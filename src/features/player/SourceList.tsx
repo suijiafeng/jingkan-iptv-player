@@ -39,11 +39,13 @@ export function SourceList({
             key={source.id}
             accessibilityRole="button"
             accessibilityState={{ selected }}
-            accessibilityLabel={t("线路 {value0}，{value1}{value2}{value3}", {
-              value0: index + 1,
-              value1: quality,
-              value2: manySources ? `, ${source.sourceName}` : "",
-              value3: selected ? t("，当前来源") : "",
+            accessibilityLabel={t("player.routes.entryLabel", {
+              position: index + 1,
+              quality,
+              sourceSuffix: manySources
+                ? `${t("common.clauseSeparator")}${source.sourceName}`
+                : "",
+              currentSuffix: selected ? t("player.routes.currentSuffix") : "",
             })}
             style={({ pressed }) => [
               styles.sourceRow,
@@ -64,7 +66,7 @@ export function SourceList({
                   style={[styles.sourceText, selected && styles.accent]}
                   numberOfLines={1}
                 >
-                  {t("线路 {value0}", { value0: index + 1 })}
+                  {t("player.routes.numbered", { position: index + 1 })}
                   {manySources ? ` · ${source.sourceName}` : ""}
                 </Text>
               </View>
@@ -79,8 +81,10 @@ export function SourceList({
             {isConfirmedUnavailable(source, now) && (
               // 点击行会开始播放，本身就相当于一次新检测。
               <Text style={styles.sourceWarning}>
-                {t("{value0}检测未连通，点选可再试", {
-                  value0: daysAgo(source.checkedAt, now) || t("上次"),
+                {t("player.routes.failedAt", {
+                  time:
+                    daysAgo(source.checkedAt, now) ||
+                    t("player.routes.lastCheck"),
                 })}
               </Text>
             )}

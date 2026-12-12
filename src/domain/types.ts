@@ -1,3 +1,4 @@
+import type { MessageKey } from "../i18n/zhHans";
 /** UTC 时间戳使用 Unix 毫秒。URL 和文件内容属于私密数据。 */
 export type SourceKind = "url" | "file";
 
@@ -92,15 +93,15 @@ export type ImportIssueReason =
   | "relative_without_base"
   | "duplicate";
 
-export const IMPORT_ISSUE_LABELS: Record<ImportIssueReason, string> = {
-  dangling_extinf: "频道信息后缺少播放地址",
-  missing_extinf: "地址前缺少频道信息",
-  invalid_extinf: "频道信息格式错误",
-  invalid_url: "地址格式错误",
-  unsafe_url: "不支持的本机、局域网或特殊地址",
-  unsupported_protocol: "不支持的地址类型",
-  relative_without_base: "本地文件中无法解析的相对地址",
-  duplicate: "重复线路",
+export const IMPORT_ISSUE_LABELS: Record<ImportIssueReason, MessageKey> = {
+  dangling_extinf: "playlist.parse.missingUrl",
+  missing_extinf: "playlist.parse.missingMetadata",
+  invalid_extinf: "playlist.parse.invalidMetadata",
+  invalid_url: "playlist.parse.invalidUrl",
+  unsafe_url: "playlist.parse.unsafeUrl",
+  unsupported_protocol: "playlist.parse.unsupportedUrl",
+  relative_without_base: "playlist.parse.relativeUrl",
+  duplicate: "playlist.parse.duplicateRoute",
 };
 
 export interface ImportIssue {

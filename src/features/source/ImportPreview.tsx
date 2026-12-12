@@ -12,7 +12,7 @@ import {
 import { Button } from "../../components/ui";
 import { channelRowHeight } from "../../components/ChannelRow";
 import { displayGroups } from "../../domain/channelLabels";
-import { uniqueStreams } from "../../domain/channelSources";
+import { qualityName, uniqueStreams } from "../../domain/channelSources";
 import {
   IMPORT_ISSUE_LABELS,
   type ImportIssueReason,
@@ -109,12 +109,14 @@ export function ImportPreviewBody({
               {header}
               {grouped.total > channels.length && (
                 <Text style={styles.muted}>
-                  {t("共 {value0} 条线路", { value0: grouped.total })}
+                  {t("player.routes.count", { count: grouped.total })}
                 </Text>
               )}
               {grouped.http > 0 && (
                 <Text style={previewStyles.warnText}>
-                  {t("{value0} 条线路未加密（HTTP）", { value0: grouped.http })}
+                  {t("playlist.import.insecureRouteCount", {
+                    count: grouped.http,
+                  })}
                 </Text>
               )}
               {unlabelled > 0 && (
@@ -122,13 +124,16 @@ export function ImportPreviewBody({
                   <View style={previewStyles.fillText}>
                     {/* 知情许可提示只放在标题行。 */}
                     <Text style={styles.body}>
-                      {t("自动补全语言")}
-                      <Text style={styles.muted}> {t(" · 联网约 8 MB")}</Text>
+                      {t("playlist.import.enrichLanguages")}
+                      <Text style={styles.muted}>
+                        {" "}
+                        {t("playlist.import.downloadSizeHint")}
+                      </Text>
                     </Text>
                   </View>
                   <Switch
-                    accessibilityLabel={t("导入后自动补全语言")}
-                    accessibilityHint={t("从 iptv-org 公开数据库下载约 8 MB")}
+                    accessibilityLabel={t("playlist.import.enableEnrichment")}
+                    accessibilityHint={t("playlist.import.enrichmentDownload")}
                     value={fillLanguages}
                     disabled={busy}
                     onValueChange={onFillLanguages}
@@ -144,21 +149,21 @@ export function ImportPreviewBody({
                   style={previewStyles.skippedToggle}
                 >
                   <Text style={styles.muted}>
-                    {t("{value0} 条未导入", { value0: skipped })}
+                    {t("playlist.import.skippedCount", { count: skipped })}
                   </Text>
                   <Text style={styles.muted}>
-                    {skippedOpen ? t("收起") : "›"}
+                    {skippedOpen ? t("playlist.import.collapse") : "›"}
                   </Text>
                 </Pressable>
               )}
               {skippedOpen &&
                 Object.entries(preview.issueCounts).map(([reason, count]) => (
                   <Text key={reason} style={styles.muted}>
-                    {t("{value0}：{value1}", {
-                      value0: t(
+                    {t("common.labelValue", {
+                      label: t(
                         IMPORT_ISSUE_LABELS[reason as ImportIssueReason],
                       ),
-                      value1: count,
+                      value: count,
                     })}
                   </Text>
                 ))}
@@ -169,16 +174,16 @@ export function ImportPreviewBody({
       <View style={previewStyles.footer}>
         <Button
           style={previewStyles.footerButton}
-          label={t("返回修改")}
+          label={t("playlist.import.back")}
           secondary
           disabled={busy}
           onPress={onBack}
         />
         <Button
           style={previewStyles.footerButton}
-          label={busy ? t("正在保存…") : t("导入")}
-          accessibilityLabel={t("导入 {value0} 个频道", {
-            value0: channels.length,
+          label={busy ? t("playlist.edit.saving") : t("playlist.import.import")}
+          accessibilityLabel={t("playlist.import.importCount", {
+            count: channels.length,
           })}
           disabled={busy || !stats.valid}
           onPress={onSave}
@@ -206,13 +211,13 @@ function PreviewRow({
           {channel.name}
         </Text>
         {channel.qualityLabel && (
-          <Text style={previewStyles.tag}>{t(channel.qualityLabel)}</Text>
+          <Text style={previewStyles.tag}>{qualityName(channel)}</Text>
         )}
       </View>
       <Text style={styles.caption} numberOfLines={1}>
         {[
           displayGroups(channel.groupName),
-          routeCount > 1 && t("共 {value0} 条线路", { value0: routeCount }),
+          routeCount > 1 && t("player.routes.count", { count: routeCount }),
         ]
           .filter(Boolean)
           .join(" · ")}

@@ -96,24 +96,27 @@ export const ChannelRow = memo(function ChannelRow({
   const availabilityNow = useAvailabilityNow(availabilityEvidence);
   const unreachable =
     channel.active && isChannelUnavailable(channel, availabilityNow);
-  const spokenLabels = [...tags, ...(unreachable ? [t("暂时无法连接")] : [])];
+  const spokenLabels = [
+    ...tags,
+    ...(unreachable ? [t("channel.unreachable")] : []),
+  ];
   const { fontScale } = useWindowDimensions();
   const rowHeight = channelRowHeight(fontScale);
   const playbackDisabled = !channel.active;
   const caption = channel.active
     ? [displayGroups(channel.groupName, hiddenGroup), ...spokenLabels]
         .filter(Boolean)
-        .join(t("、"))
-    : t("节目单里已没有这个频道");
+        .join(t("common.listSeparator"))
+    : t("channel.removed");
   const showRecentActions = () => {
     if (!onRemoveRecent || recentBusy) return;
     Alert.alert(
       title,
       undefined,
       [
-        { text: t("取消"), style: "cancel" },
+        { text: t("common.cancel"), style: "cancel" },
         {
-          text: t("删除"),
+          text: t("common.delete"),
           style: "destructive",
           onPress: () => onRemoveRecent(channel),
         },
@@ -131,13 +134,13 @@ export const ChannelRow = memo(function ChannelRow({
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${title}${current ? t("，当前频道") : ""}${spokenLabels.length ? `${t("，")}${spokenLabels.join(t("、"))}` : ""}${t("，")}${channel.active ? t("播放") : t("节目单里已没有这个频道")}`}
+        accessibilityLabel={`${title}${current ? t("player.currentChannelSuffix") : ""}${spokenLabels.length ? `${t("common.clauseSeparator")}${spokenLabels.join(t("common.listSeparator"))}` : ""}${t("common.clauseSeparator")}${channel.active ? t("player.play") : t("channel.removed")}`}
         accessibilityActions={
           onRemoveRecent && !recentBusy
             ? [
                 {
                   name: "delete",
-                  label: t("删除{value0}的观看记录", { value0: title }),
+                  label: t("history.deleteEntry", { channelName: title }),
                 },
               ]
             : undefined
@@ -199,8 +202,8 @@ export const ChannelRow = memo(function ChannelRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t(
-          channel.favorite ? "取消收藏{value0}" : "收藏{value0}",
-          { value0: title },
+          channel.favorite ? "favorite.removeNamed" : "favorite.addNamed",
+          { channelName: title },
         )}
         accessibilityState={{ selected: channel.favorite }}
         onPressIn={beginPress}

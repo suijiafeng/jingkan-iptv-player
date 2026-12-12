@@ -35,7 +35,11 @@ export interface FacetFiltersProps {
   testID?: string;
 }
 
-const LABELS = { country: "国家/地区", language: "语言", content: "内容" };
+const LABELS = {
+  country: "filter.country",
+  language: "filter.language",
+  content: "filter.content",
+} as const;
 const OPTION_KEYS = {
   country: "countries",
   language: "languages",
@@ -159,7 +163,7 @@ export function FacetFilters({
               <Pressable
                 style={StyleSheet.absoluteFill}
                 accessibilityRole="button"
-                accessibilityLabel={t("关闭筛选菜单")}
+                accessibilityLabel={t("filter.close")}
                 onPress={dismiss}
               />
               <View
@@ -196,7 +200,7 @@ export function FacetFilters({
                         key={value === null ? "all" : `value:${value}`}
                         testID={`${testID}-option-${index}`}
                         accessibilityRole="radio"
-                        accessibilityLabel={`${label}${value === "全部" ? t("（内容分类）") : ""}`}
+                        accessibilityLabel={`${label}${value === "全部" ? t("filter.contentSuffix") : ""}`}
                         accessibilityState={{ checked: isSelected }}
                         onPress={() => choose(value)}
                         style={({ pressed }) => [
@@ -212,7 +216,7 @@ export function FacetFilters({
                           ]}
                         >
                           {label}
-                          {value === "全部" ? t("（内容分类）") : ""}
+                          {value === "全部" ? t("filter.contentSuffix") : ""}
                         </Text>
                         {isSelected && <Text style={styles.chosenText}>✓</Text>}
                       </Pressable>

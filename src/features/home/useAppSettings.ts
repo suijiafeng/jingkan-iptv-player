@@ -93,7 +93,7 @@ export function useAppSettings({
         }
       })
       .catch(() => {
-        if (active) setError(t("本地资料未能打开，数据未清空"));
+        if (active) setError(t("library.openFailed"));
       });
     return () => {
       active = false;
@@ -105,7 +105,7 @@ export function useAppSettings({
     if (signal?.aborted) return false;
     if (remoteRef.current) return true;
     if (revokePending) {
-      setError(t("请先在设置中完成撤销联网许可"));
+      setError(t("consent.network.finishRevocation"));
       return false;
     }
     const epoch = permissionEpoch.current;
@@ -126,7 +126,7 @@ export function useAppSettings({
     try {
       await repo.setSetting("remoteAllowed", true);
     } catch {
-      setError(t("联网许可未保存，请重试"));
+      setError(t("consent.network.saveFailed"));
       return false;
     }
     if (epoch !== permissionEpoch.current || !mounted.current) return false;
@@ -139,7 +139,7 @@ export function useAppSettings({
     const network = await Network.getNetworkStateAsync();
     if (signal?.aborted) return false;
     if (isOffline(network))
-      throw new ImportIOError(t("当前没有可用网络，请连接后重试"));
+      throw new ImportIOError(t("consent.network.offline"));
     return true;
   };
 
@@ -172,7 +172,9 @@ export function useAppSettings({
     } catch {
       if (mounted.current)
         setError(
-          enabled ? t("台标开启未保存，请重试") : t("台标关闭未保存，请重试"),
+          enabled
+            ? t("settings.error.enableLogos")
+            : t("settings.error.disableLogos"),
         );
     } finally {
       artworkMutation.current = false;
@@ -189,7 +191,7 @@ export function useAppSettings({
     setValue(value);
     void repo?.setSetting(key, value).catch(() => {
       setValue(!value);
-      setError(t("设置未保存，请重试"));
+      setError(t("settings.error.save"));
     });
   };
 

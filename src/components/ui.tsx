@@ -150,7 +150,7 @@ export function ErrorNotice({
     <>
       <Notice title={message} error />
       {onDismiss && (
-        <Button label={t("关闭提示")} secondary onPress={onDismiss} />
+        <Button label={t("common.dismiss")} secondary onPress={onDismiss} />
       )}
     </>
   );
@@ -163,7 +163,7 @@ export function ErrorNotice({
 export function BackBar({
   onBack,
   title,
-  accessibilityLabel = t("返回"),
+  accessibilityLabel = t("common.back"),
 }: {
   onBack: () => void;
   title?: string;

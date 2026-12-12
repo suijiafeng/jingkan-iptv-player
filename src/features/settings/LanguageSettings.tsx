@@ -1,5 +1,6 @@
 import type { Repository } from "../../data/repository";
 import { t, type LanguagePreference } from "../../i18n/core";
+import { languagePack, supportedLocales } from "../../i18n/catalog";
 import { saveLanguagePreference } from "../../i18n/preferences";
 import { useLanguage } from "../../i18n/react";
 import { SettingChoice } from "./SettingChoice";
@@ -13,25 +14,19 @@ export function LanguageSettings({
   const { preference } = useLanguage();
   return (
     <SettingChoice<LanguagePreference>
-      title={t("界面语言")}
+      title={t("settings.appearance.language")}
       icon={<SettingIcon name="language" />}
       preference={preference}
       choices={[
-        { value: "system", label: t("跟随系统") },
-        {
-          value: "zh-Hans",
-          label: "简体中文",
-          accessibilityLanguage: "zh-Hans",
-        },
-        {
-          value: "zh-Hant",
-          label: "繁體中文",
-          accessibilityLanguage: "zh-Hant",
-        },
-        { value: "en", label: "English", accessibilityLanguage: "en" },
+        { value: "system", label: t("settings.appearance.system") },
+        ...supportedLocales.map((locale) => ({
+          value: locale,
+          label: languagePack(locale).label,
+          accessibilityLanguage: locale,
+        })),
       ]}
       onSave={repo ? (value) => saveLanguagePreference(repo, value) : undefined}
-      saveError={t("语言设置未保存，请重试")}
+      saveError={t("settings.appearance.languageSaveFailed")}
     />
   );
 }

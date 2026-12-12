@@ -59,8 +59,8 @@ export async function lookupIptvOrgLanguages(
     });
     if (!response.ok || !response.body)
       throw new LanguageLookupError(
-        t("语言数据库暂时无法访问（错误码 {value0}），请稍后再试", {
-          value0: response.status,
+        t("playlist.languages.serverError", {
+          statusCode: response.status,
         }),
       );
     const text = await readBoundedStream(
@@ -73,10 +73,10 @@ export async function lookupIptvOrgLanguages(
     if (error instanceof LanguageLookupError) throw error;
     throw new LanguageLookupError(
       signal.aborted
-        ? t("已停止补全语言")
+        ? t("playlist.languages.stopped")
         : deadline.timedOut
-          ? t("语言数据库下载超时，请检查网络后重试")
-          : t("语言数据库读取未完成，请检查网络后重试"),
+          ? t("playlist.languages.timeout")
+          : t("playlist.languages.readFailed"),
     );
   } finally {
     deadline.close();

@@ -1,3 +1,4 @@
+import { zhHans } from "../../i18n/zhHans";
 import { createTvStyles, useTvTheme } from "./tvTheme";
 import {
   Children,
@@ -274,9 +275,9 @@ export const TvSourceManager = forwardRef<TvSourceManagerHandle, Props>(
             "放弃修改",
           ),
         confirmSaveWhileChecking: (title, message, acceptLabel, cancelLabel) =>
-          askConfirmation(title, message, acceptLabel, {
+          askConfirmation(zhHans[title], zhHans[message], zhHans[acceptLabel], {
             restoreFocusKey: "save",
-            cancelLabel,
+            cancelLabel: zhHans[cancelLabel],
             danger: false,
           }),
       },

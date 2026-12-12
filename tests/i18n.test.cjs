@@ -4,8 +4,9 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { test, afterEach } = require("node:test");
 require("./register.cjs");
+const { zhHans } = require("../src/i18n/zhHans.ts");
 const { en } = require("../src/i18n/en.ts");
-const { zhHant } = require("../src/i18n/zhHant.ts");
+const { languagePack, supportedLocales } = require("../src/i18n/catalog.ts");
 const core = require("../src/i18n/core.ts");
 const { saveLanguagePreference } = require("../src/i18n/preferences.ts");
 const {
@@ -57,6 +58,15 @@ test("系统语言匹配、回退与手动选择相互独立", () => {
     assert.equal(core.resolveLocale(value), "zh-Hant");
   for (const value of ["en-GB", "de-DE", "ar", "zhx", "", null])
     assert.equal(core.resolveLocale(value), "en");
+  assert.equal(core.resolveLocale(["de-DE", "zh_HK"]), "zh-Hant");
+  assert.equal(core.resolveLocale(["en-US", "zh-TW"]), "en");
+  assert.equal(core.resolveLocale([]), "en");
+  for (const locale of supportedLocales) {
+    assert.equal(core.parseLanguagePreference(locale), locale);
+    for (const tag of [locale, ...(languagePack(locale).aliases ?? [])])
+      assert.equal(core.resolveLocale(tag), locale);
+  }
+  assert.equal(core.parseLanguagePreference("__proto__"), "system");
   assert.equal(core.parseLanguagePreference({ locale: "en" }), "system");
   core.setSystemLanguage("zh-CN");
   assert.equal(core.getLocale(), "zh-Hans");
@@ -108,51 +118,163 @@ test("语言保存失败保持原状态，成功后才切换", async () => {
   assert.equal(core.getLocale(), "en");
 });
 
-test("完整句子插值、单复数和未知键回退", () => {
+test("完整句子插值、单复数和数字格式", () => {
   core.setLanguagePreference("en");
-  assert.equal(core.t("{value0} 个频道", { value0: 1 }), "1 channel");
-  assert.equal(core.t("{value0} 个频道", { value0: 2 }), "2 channels");
-  assert.equal(core.t("{value0} 个频道", { value0: 0 }), "0 channels");
   assert.equal(
-    core.t("删除“{value0}”？", { value0: "我的源 $1 {token}" }),
+    core.t("playlist.import.channelCount", { count: 1 }),
+    "1 channel",
+  );
+  assert.equal(
+    core.t("playlist.import.channelCount", { count: 2 }),
+    "2 channels",
+  );
+  assert.equal(
+    core.t("playlist.import.channelCount", { count: 0 }),
+    "0 channels",
+  );
+  assert.equal(
+    core.t("source.deleteTitle", { sourceName: "我的源 $1 {token}" }),
     "Delete “我的源 $1 {token}”?",
   );
-  assert.equal(core.t("unknown {value0}", { value0: 1234 }), "unknown 1,234");
-  assert.equal(core.t("toString", { value0: 1 }), "toString");
-  assert.equal(core.t("__proto__"), "__proto__");
+  assert.equal(
+    core.t("playlist.import.channelCount", { count: 1234 }),
+    "1,234 channels",
+  );
+  assert.equal(
+    core.t("source.disabledCount", { count: 1 }),
+    "Disabled · 1 channel",
+  );
+  assert.equal(
+    core.t("source.disabledCount", { count: 2 }),
+    "Disabled · 2 channels",
+  );
+  assert.equal(core.t("date.daysAgo", { count: 1 }), "1 day ago");
   core.setLanguagePreference("zh-Hans");
-  assert.equal(core.t("{value0} 个频道", { value0: 1 }), "1 个频道");
+  assert.equal(
+    core.t("playlist.import.channelCount", { count: 1 }),
+    "1 个频道",
+  );
 });
 
 test("英文资源保留所有插值，不包含未翻译中文", () => {
   const placeholders = (text) =>
     [...new Set(text.match(/\{\w+\}/g) ?? [])].sort();
   for (const [key, value] of Object.entries(en)) {
+    assert.match(key, /^[a-z][a-zA-Z]*(\.[a-z][a-zA-Z]*)+$/);
     assert.ok(value.trim().length, key);
-    assert.deepEqual(placeholders(value), placeholders(key), key);
+    assert.deepEqual(placeholders(value), placeholders(zhHans[key]), key);
     assert.ok(!/[\u3400-\u9fff]/.test(value), key);
   }
 });
 
-test("繁体覆盖每条文案，完整保留插值和自定义名称", () => {
-  assert.deepEqual(Object.keys(zhHant).sort(), Object.keys(en).sort());
-  for (const [key, value] of Object.entries(zhHant)) {
-    assert.ok(value.trim(), key);
+test("每种译文和数量变体均保留完整占位符", () => {
+  const placeholders = (text) => (text.match(/\{\w+\}/g) ?? []).sort();
+  const enCountries = Object.keys(languagePack("en").countries ?? {}).sort();
+  const enLanguages = Object.keys(languagePack("en").languages ?? {}).sort();
+  for (const locale of supportedLocales) {
+    const { messages, plurals, countries, languages } = languagePack(locale);
     assert.deepEqual(
-      (value.match(/\{\w+\}/g) ?? []).sort(),
-      (key.match(/\{\w+\}/g) ?? []).sort(),
-      key,
+      Object.keys(messages).sort(),
+      Object.keys(en).sort(),
+      locale,
     );
+    assert.deepEqual(
+      Object.keys(countries ?? {}).sort(),
+      enCountries,
+      `${locale}: countries`,
+    );
+    assert.deepEqual(
+      Object.keys(languages ?? {}).sort(),
+      enLanguages,
+      `${locale}: languages`,
+    );
+    for (const forms of [messages, ...Object.values(plurals ?? {})]) {
+      for (const [key, value] of Object.entries(forms)) {
+        assert.ok(Object.hasOwn(en, key), key);
+        assert.ok(value.trim(), key);
+        assert.deepEqual(placeholders(value), placeholders(zhHans[key]), key);
+      }
+    }
   }
+});
+
+test("地区语言标签匹配新增语言，菜单、分类和用户名称使用各自的显示规则", () => {
+  for (const [tag, locale, stop, news, country, language] of [
+    ["es-MX", "es", "Detener y guardar", "Noticias", "Francia", "ruso"],
+    ["fr-CA", "fr", "Arrêter et enregistrer", "Actualités", "France", "russe"],
+    ["ru-KZ", "ru", "Остановить и сохранить", "Новости", "Франция", "русский"],
+  ]) {
+    core.setSystemLanguage(["ar-EG", tag]);
+    assert.equal(core.getLocale(), locale);
+    assert.equal(core.t("playlist.check.stopAndSave"), stop);
+    assert.equal(groupLabel("新闻"), news);
+    assert.equal(countryLabel("FR"), country);
+    assert.equal(languageLabel("ru"), language);
+    assert.equal(
+      groupLabel("playlist.check.stopAndSave"),
+      "playlist.check.stopAndSave",
+    );
+    assert.deepEqual(channelTitle("Demo [constructor]").tags, ["constructor"]);
+  }
+});
+
+test("设备缺少复数规则和地区名称 API 时三种新语言仍可离线显示", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "-r",
+      "./tests/register.cjs",
+      "-e",
+      `
+    Intl.PluralRules = undefined;
+    Intl.DisplayNames = undefined;
+    const core = require("./src/i18n/core.ts");
+    const { countryLabel, languageLabel } = require("./src/domain/channelFacets.ts");
+    const result = ["es", "fr", "ru"].map(locale => {
+      core.setLanguagePreference(locale);
+      return [countryLabel("FR"), languageLabel("ru"), ...[0,1,2,5,11,21,22].map(count =>
+        core.t("playlist.import.channelCount", { count }))];
+    });
+    process.stdout.write(JSON.stringify(result));
+  `,
+    ],
+    { cwd: process.cwd(), encoding: "utf8", timeout: 10000 },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const [spanish, french, russian] = JSON.parse(result.stdout);
+  assert.deepEqual(spanish.slice(0, 5), [
+    "Francia",
+    "ruso",
+    "0 canales",
+    "1 canal",
+    "2 canales",
+  ]);
+  assert.deepEqual(french.slice(0, 5), [
+    "France",
+    "russe",
+    "0 chaîne",
+    "1 chaîne",
+    "2 chaînes",
+  ]);
+  assert.deepEqual(russian, [
+    "Франция",
+    "русский",
+    "0 каналов",
+    "1 канал",
+    "2 канала",
+    "5 каналов",
+    "11 каналов",
+    "21 канал",
+    "22 канала",
+  ]);
+});
+
+test("繁体插值和自定义名称保持原样", () => {
   const saved = core.parseLanguagePreference("zh-Hant");
   core.setLanguagePreference(saved);
-  assert.equal(core.t("界面语言"), "介面語言");
+  assert.equal(core.t("settings.appearance.language"), "介面語言");
   assert.equal(
-    core.t("删除「{value0}」", { value0: "我的频道" }),
-    "删除「我的频道」",
-  );
-  assert.equal(
-    core.t("删除“{value0}”？", { value0: "我的频道" }),
+    core.t("source.deleteTitle", { sourceName: "我的频道" }),
     "刪除「我的频道」？",
   );
   assert.equal(countryLabel("US"), "美國");
@@ -344,7 +466,17 @@ test("Expo 原生语言资源可解析为双平台应用名称", async () => {
   const {
     getResolvedLocalesAsync,
   } = require("@expo/config-plugins/build/utils/locales");
-  const configuration = require("../app.json").expo;
+  const configuration = require("../app.config.js")({
+    config: require("../app.json").expo,
+  });
+  assert.deepEqual(
+    Object.keys(configuration.locales).sort(),
+    [...supportedLocales].sort(),
+  );
+  assert.deepEqual(
+    configuration.ios.infoPlist.CFBundleLocalizations,
+    Object.keys(configuration.locales),
+  );
   for (const platform of ["android", "ios"]) {
     const { localesMap } = await getResolvedLocalesAsync(
       process.cwd(),
@@ -352,6 +484,8 @@ test("Expo 原生语言资源可解析为双平台应用名称", async () => {
       platform,
     );
     const key = platform === "ios" ? "CFBundleDisplayName" : "app_name";
+    for (const locale of supportedLocales)
+      assert.ok(localesMap[locale][key]?.trim(), locale);
     assert.equal(localesMap.en[key], "Jingkan TV");
     assert.equal(localesMap["zh-Hans"][key], "静看 TV");
     assert.equal(localesMap["zh-Hant"][key], "靜看 TV");

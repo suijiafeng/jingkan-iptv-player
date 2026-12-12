@@ -17,10 +17,10 @@ import {
 import type { Tab } from "./ChannelListParts";
 
 const TABS = [
-  ["all", "频道", TvIcon],
-  ["favorites", "收藏", StarIcon],
-  ["recent", "最近", ClockIcon],
-  ["settings", "设置", SlidersIcon],
+  ["all", "navigation.channels", TvIcon],
+  ["favorites", "navigation.favorites", StarIcon],
+  ["recent", "navigation.recent", ClockIcon],
+  ["settings", "navigation.settings", SlidersIcon],
 ] as const;
 
 /**

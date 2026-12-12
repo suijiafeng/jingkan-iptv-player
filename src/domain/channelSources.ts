@@ -1,3 +1,4 @@
+import type { MessageKey } from "../i18n/zhHans";
 import { t } from "../i18n/core";
 import { normalizeRemoteUrl } from "./url";
 import { splitPlaylistRoutes } from "./txtPlaylist";
@@ -24,7 +25,7 @@ export function isQualityTag(tag: string): boolean {
   return (
     parseDeclaredQuality(tag) !== null ||
     Object.values(QUALITY).some(
-      (quality) => quality.label === tag || t(quality.label) === tag,
+      (quality) => quality.label === tag || qualityLabel(quality.label) === tag,
     )
   );
 }
@@ -204,10 +205,24 @@ export function compareChannelSources(
   );
 }
 
+const qualityKeys = new Map<string, MessageKey>([
+  ["低清", "quality.low"],
+  ["标清", "quality.sd"],
+  ["高清", "quality.hd"],
+  ["超高清", "quality.uhd"],
+  ["未知清晰度", "quality.unknown"],
+]);
+
+export function qualityLabel(label: string | null | undefined): string {
+  if (label == null) return t("quality.unknown");
+  const key = qualityKeys.get(label);
+  return key ? t(key) : label;
+}
+
 export function qualityName(
   channel: Pick<Channel | ParsedChannel, "qualityLabel">,
 ): string {
-  return t(channel.qualityLabel ?? "未知清晰度");
+  return qualityLabel(channel.qualityLabel);
 }
 
 /** 旧资料可能留下空片段或把备用地址附加在 "#https://" 后。

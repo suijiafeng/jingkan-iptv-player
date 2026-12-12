@@ -19,7 +19,7 @@ export function FacetToggle({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={
-        active ? t("筛选，已启用条件") : t("按国家/地区或语言筛选")
+        active ? t("filter.active") : t("filter.countryOrLanguage")
       }
       accessibilityState={{ expanded: open, selected: active }}
       onPress={onPress}

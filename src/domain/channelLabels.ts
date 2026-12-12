@@ -1,19 +1,19 @@
-import { getLocale, t } from "../i18n/core";
-import { parseDeclaredQuality } from "./channelSources";
+import type { MessageKey } from "../i18n/zhHans";
+import { languagePack, supportedLocales } from "../i18n/catalog";
+import { t } from "../i18n/core";
+import { qualityLabel, parseDeclaredQuality } from "./channelSources";
 /** 分组经过翻译和去重后，用 ";" 连接保存。 */
 export const UNGROUPED = "未分组";
 export const GROUP_SEPARATOR = ";";
 
 /** 历史中文分组值是稳定标识；仅在展示时本地化，不改写资料。 */
 export function groupLabel(value: string): string {
-  return value === UNGROUPED ||
-    Object.values(GROUP_TRANSLATIONS).includes(value)
-    ? t(value)
-    : value;
+  const key = groupKeys.get(value);
+  return key ? t(key) : value;
 }
 
 // iptv-org 内容分类词表（https://github.com/iptv-org/database）。
-const GROUP_TRANSLATIONS: Record<string, string> = {
+const GROUP_TRANSLATIONS = {
   animation: "动画",
   auto: "汽车",
   business: "财经",
@@ -44,6 +44,13 @@ const GROUP_TRANSLATIONS: Record<string, string> = {
   travel: "旅游",
   weather: "天气",
 };
+type Category = keyof typeof GROUP_TRANSLATIONS;
+const groupKeys = new Map<string, MessageKey>([
+  [UNGROUPED, "category.ungrouped"],
+]);
+for (const slug of Object.keys(GROUP_TRANSLATIONS) as Category[])
+  groupKeys.set(GROUP_TRANSLATIONS[slug], `category.${slug}`);
+const groupsBySlug = new Map(Object.entries(GROUP_TRANSLATIONS));
 const NO_GROUP = new Set(["", "undefined", "other", "others", "未分组"]);
 
 /** "Culture;Documentary;Travel" → "文化;纪录片;旅游"；空值或 Undefined → 未分组。 */
@@ -52,7 +59,7 @@ export function normalizeGroups(raw: string | undefined | null): string {
   for (const part of (raw ?? "").split(/[;；]/)) {
     const trimmed = part.trim();
     if (NO_GROUP.has(trimmed.toLowerCase())) continue;
-    seen.add(GROUP_TRANSLATIONS[trimmed.toLowerCase()] ?? trimmed);
+    seen.add(groupsBySlug.get(trimmed.toLowerCase()) ?? trimmed);
   }
   return seen.size ? [...seen].join(GROUP_SEPARATOR) : UNGROUPED;
 }
@@ -76,7 +83,7 @@ export function displayGroups(
   return splitGroups(groupName)
     .filter((group) => group !== hidden && !NO_GROUP.has(group.toLowerCase()))
     .map(groupLabel)
-    .join(getLocale() === "en" ? ", " : "、");
+    .join(t("common.listSeparator"));
 }
 
 /**
@@ -106,10 +113,16 @@ export function channelMonogram(title: string): string {
   return Array.from(name)[0] || "台";
 }
 
-const TAG_TRANSLATIONS: Record<string, string> = {
-  "geo-blocked": "地区限制",
-  "not 24/7": "非全天",
-};
+const tagKeys = new Map<string, MessageKey>([
+  ["geo-blocked", "channel.geoBlocked"],
+  ["not 24/7", "channel.partTime"],
+]);
+
+const hiddenTitleTags = new Set(
+  (["quality.unknown", "category.ungrouped"] as const).flatMap((key) =>
+    supportedLocales.map((locale) => languagePack(locale).messages[key]),
+  ),
+);
 
 /**
  * 为显示而从频道名称末尾拆出“[Geo-blocked]”“[Not 24/7]”等标记，
@@ -123,30 +136,17 @@ export function channelTitle(name: string): { title: string; tags: string[] } {
   for (;;) {
     if ((match = title.match(/\s*\[([^\]\n]{1,40})\]$/))) {
       const tag = match[1].trim();
-      tags.unshift(
-        TAG_TRANSLATIONS[tag.toLowerCase()]
-          ? t(TAG_TRANSLATIONS[tag.toLowerCase()])
-          : tag,
-      );
+      const key = tagKeys.get(tag.toLowerCase());
+      tags.unshift(key ? t(key) : tag);
     } else if ((match = title.match(/\s*[(（]([^)）\n]{1,10})[)）]$/))) {
       // 只提取可识别的画质标记；"(Beijing)" 仍属于频道名。
       const quality = parseDeclaredQuality(match[1]);
       if (!quality) break;
-      tags.unshift(t(quality.label));
+      tags.unshift(qualityLabel(quality.label));
     } else break;
     title = title.slice(0, title.length - match[0].length).trim();
   }
   // 如果名称完全由方括号内容构成，它就是频道名称，不视作标记。
-  const usefulTags = tags.filter(
-    (tag) =>
-      ![
-        "未知清晰度",
-        "未知畫質",
-        "Unknown quality",
-        "未分组",
-        "未分組",
-        "Ungrouped",
-      ].includes(tag),
-  );
+  const usefulTags = tags.filter((tag) => !hiddenTitleTags.has(tag));
   return title ? { title, tags: usefulTags } : { title: name.trim(), tags: [] };
 }

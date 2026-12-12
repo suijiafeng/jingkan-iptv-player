@@ -20,9 +20,11 @@ export function LanguageRuntime({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const refresh = () => {
       try {
-        setSystemLanguage(Localization.getLocales()[0]?.languageTag);
+        setSystemLanguage(
+          Localization.getLocales().map((locale) => locale.languageTag),
+        );
       } catch {
-        setSystemLanguage("en");
+        setSystemLanguage(null);
       }
     };
     refresh();

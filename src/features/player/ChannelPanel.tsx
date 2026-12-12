@@ -119,7 +119,7 @@ export function ChannelPanel(props: ChannelPanelProps) {
       {props.fullscreen && (
         <View style={styles.heading}>
           <Text accessibilityRole="header" style={styles.headingTitle}>
-            {t("频道列表")}
+            {t("player.channels.title")}
           </Text>
           <View style={styles.flex} />
           <Pressable
@@ -128,7 +128,7 @@ export function ChannelPanel(props: ChannelPanelProps) {
               pressed && styles.headingActionPressed,
             ]}
             accessibilityRole="button"
-            accessibilityLabel={t("关闭频道列表")}
+            accessibilityLabel={t("player.channels.close")}
             onPress={props.onClose}
           >
             <CloseIcon color={colors.text} />
@@ -146,7 +146,7 @@ export function ChannelPanel(props: ChannelPanelProps) {
           <Notice title={props.error} error />
           <Button
             secondary
-            label={t("关闭选台提示")}
+            label={t("player.channels.dismissHint")}
             onPress={() => props.onDismissError?.()}
           />
         </View>
@@ -222,21 +222,21 @@ export function ChannelPanel(props: ChannelPanelProps) {
           sheet.loadError ? undefined : sheet.loading ? (
             <View style={styles.emptyLoading} accessibilityLiveRegion="polite">
               <LoadingTitle
-                title={t("正在载入频道")}
+                title={t("player.channels.loading")}
                 style={styles.emptyLoadingText}
               />
             </View>
           ) : (
             <Text style={styles.empty}>
               {searchActive
-                ? t("没有匹配频道，试试清除搜索{value0}", {
-                    value0: "",
+                ? t("player.channels.noMatches", {
+                    filterHint: "",
                   })
                 : scope === "recent"
-                  ? t("还没有最近观看记录")
+                  ? t("player.channels.noHistory")
                   : scope === "favorites"
-                    ? t("还没有收藏的可用频道")
-                    : t("没有可用频道")}
+                    ? t("player.channels.noFavorites")
+                    : t("library.noAvailableChannels")}
             </Text>
           )
         }

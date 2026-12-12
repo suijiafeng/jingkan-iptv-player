@@ -30,11 +30,11 @@ export function ChannelLoadNotice({
             !!error && noticeStyles.error,
           ]}
         >
-          {error || t("正在读取其余频道…")}
+          {error || t("library.loadingMore")}
         </Text>
       </View>
       {!!error && onRetry && (
-        <Button secondary label={t("重新读取频道")} onPress={onRetry} />
+        <Button secondary label={t("library.retry")} onPress={onRetry} />
       )}
     </View>
   );

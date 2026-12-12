@@ -1,4 +1,5 @@
 import { t } from "../i18n/core";
+import { useLanguage } from "../i18n/react";
 import React, { Component, type ReactNode } from "react";
 import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -45,19 +46,20 @@ export class AppErrorBoundary extends Component<
 function RecoveryScreen({ onRetry }: { onRetry: () => void }) {
   const { styles } = useTheme();
   const recoveryStyles = useRecoveryStyles();
+  useLanguage();
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView
         contentContainerStyle={recoveryStyles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Heading title={t("静看 TV")} />
+        <Heading title={t("app.name")} />
         <Notice
-          title={t("页面暂时无法显示")}
-          body={t("请重新打开页面。节目源与收藏保留在本机，重试不会清空资料。")}
+          title={t("app.screenFailed")}
+          body={t("app.screenFailedHint")}
           error
         />
-        <Button label={t("重新打开页面")} onPress={onRetry} />
+        <Button label={t("app.reopen")} onPress={onRetry} />
       </ScrollView>
     </SafeAreaView>
   );
