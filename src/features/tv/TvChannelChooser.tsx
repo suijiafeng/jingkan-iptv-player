@@ -117,6 +117,7 @@ export function TvChannelChooser({
     [],
   );
   const rowHeight = Math.round((compact ? 45 : 52) * scale);
+  const hintStyle = [styles.hint, { fontSize: (compact ? 13 : 14) * scale }];
   const categoryButtonStyle = [
     styles.categoryButton,
     { minHeight: Math.round(35 * scale) },
@@ -156,7 +157,7 @@ export function TvChannelChooser({
         </Text>
         <Text
           numberOfLines={1}
-          style={[styles.headerHint, { fontSize: 12 * scale }]}
+          style={[hintStyle, styles.headerHint]}
         >
           {rows.length} 个频道
         </Text>
@@ -300,9 +301,9 @@ export function TvChannelChooser({
         )}
       </View>
       <TvPanelFooter>
-        <Text style={styles.footerText}>方向键 浏览</Text>
-        <Text style={styles.footerText}>OK 播放</Text>
-        <Text style={styles.footerText}>长按 OK 收藏</Text>
+        <Text style={hintStyle}>方向键 浏览</Text>
+        <Text style={hintStyle}>OK 播放</Text>
+        <Text style={hintStyle}>长按 OK 收藏</Text>
       </TvPanelFooter>
     </TVFocusGuideView>
   );
@@ -357,6 +358,7 @@ function ChannelRow({
   const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
   const status = unavailable ? "，暂不可用" : playing ? "，正在播放" : "";
+  const statusSize = { fontSize: 13 * scale };
   return (
     <Pressable
       accessibilityRole="button"
@@ -384,7 +386,7 @@ function ChannelRow({
             numberOfLines={1}
             style={[
               styles.number,
-              { fontSize: 11 * scale },
+              statusSize,
               focused && styles.focusedText,
             ]}
           >
@@ -410,7 +412,7 @@ function ChannelRow({
               numberOfLines={1}
               style={[
                 styles.playingText,
-                { fontSize: 11 * scale },
+                statusSize,
                 focused && styles.focusedText,
               ]}
             >
@@ -422,7 +424,7 @@ function ChannelRow({
               numberOfLines={1}
               style={[
                 styles.unavailableBadge,
-                { fontSize: 11 * scale },
+                statusSize,
                 focused && styles.focusedText,
               ]}
             >
@@ -436,7 +438,7 @@ function ChannelRow({
 }
 const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   panel: { flex: 1 },
-  footerText: { color: tvColors.secondary, fontSize: 12 },
+  hint: { color: tvColors.secondary },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -448,7 +450,7 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
     borderColor: tvColors.subtleBorder,
   },
   headerTitle: { color: tvColors.text, fontWeight: "600", flexShrink: 0 },
-  headerHint: { color: tvColors.secondary, flexShrink: 1, textAlign: "right" },
+  headerHint: { flexShrink: 1, textAlign: "right" },
   compactHeader: { paddingVertical: 6 },
   body: { flex: 1, minHeight: 0, flexDirection: "row" },
   list: { flex: 1, minHeight: 0 },

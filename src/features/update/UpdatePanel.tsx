@@ -85,13 +85,20 @@ export type UpdatePanelBackMode =
 interface UpdatePanelProps {
   tv?: boolean;
   compactTv?: boolean;
+  tvPreview?: boolean;
   onVersionPress?: () => void;
   onBackModeChange?: (mode: UpdatePanelBackMode) => void;
 }
 
 export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
   function UpdatePanel(
-    { tv = false, compactTv = false, onVersionPress, onBackModeChange },
+    {
+      tv = false,
+      compactTv = false,
+      tvPreview = false,
+      onVersionPress,
+      onBackModeChange,
+    },
     ref,
   ) {
     const { styles: appStyles, colors } = useTheme();
@@ -120,6 +127,8 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     );
     const android = Platform.OS === "android";
     useEffect(() => {
+      // Browsing TV settings groups should not start an update check.
+      if (tvPreview) return;
       controller.activate();
       if (android) void controller.check();
       const listener = AppState.addEventListener("change", (next) => {
@@ -129,7 +138,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
         listener.remove();
         controller.dispose();
       };
-    }, [android, controller]);
+    }, [android, controller, tvPreview]);
     const phase = state.phase;
     const cancelLabel =
       phase === "checking" || phase === "downloading" || phase === "verifying"
@@ -318,7 +327,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
               style={styles.compactAction}
               compactAction
               titleLines={2}
-              preferred
+              preferred={!tvPreview}
               onPress={action}
             />
           )}

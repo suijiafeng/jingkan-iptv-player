@@ -144,6 +144,13 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       useThemePreference();
     const { compact } = useContext(TvLayoutContext);
     const [section, setSection] = useState<Section>("sources");
+    // Only request focus when crossing columns. Reasserting it on each
+    // preview can pull focus back to an older row during rapid key repeats.
+    const [focusArea, setFocusArea] = useState<
+      "toSidebar" | "sidebar" | "toContent" | "content"
+    >(initialPage === "add" ? "content" : "toSidebar");
+    const inSidebar = focusArea === "sidebar" || focusArea === "toSidebar";
+    const [aboutEntered, setAboutEntered] = useState(false);
     const diagnosticsVisible = useDiagnosticAccess();
     useEffect(() => {
       if (section === "about") return resetDiagnosticVersionPresses;
@@ -152,7 +159,9 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       initialPage === "add" ? "add" : "list",
     );
     const addOpenedFromWelcome = useRef(initialPage === "add");
-    const [focusAddEntry, setFocusAddEntry] = useState(false);
+    const [sourceFocus, setSourceFocus] = useState<"add" | "source" | null>(
+      null,
+    );
     const [expandedSource, setExpandedSource] = useState<string | null>(null);
     const subscriptions = useMemo(
       () => groupSourceSubscriptions(sources),
@@ -168,7 +177,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const sleepStatus = useSleepStatus(sleepTimer.deadline);
     const closeSleep = () => {
       setSleepOpen(false);
-      restoreFocus();
+      setFocusArea("toContent");
     };
     const [themePickerOpen, setThemePickerOpen] = useState(false);
     const [busy, setBusy] = useState("");
@@ -180,7 +189,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       useState<UpdatePanelBackMode>("navigate");
     const sourceManager = useRef<TvSourceManagerHandle>(null);
     const [managerModal, setManagerModal] = useState(false);
-    const [preferenceFocus, setPreferenceFocus] = useState("first");
     const [focusVersion, setFocusVersion] = useState(0);
     const [focusedInput, setFocusedInput] = useState<"name" | "url" | null>(
       null,
@@ -238,11 +246,15 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       setError("");
       setNotice("");
     };
-    const restoreFocus = () => setFocusVersion((value) => value + 1);
+    const restoreFocus = () => {
+      // Keep Android from picking the first group while the dialog unmounts.
+      setFocusArea("toContent");
+      setFocusVersion((value) => value + 1);
+    };
     const closeThemePicker = () => {
       setThemePickerOpen(false);
       clearMessage();
-      restoreFocus();
+      setFocusArea("toContent");
     };
     const beginInput = (field: "name" | "url") => {
       if (blurFrame.current !== null) cancelAnimationFrame(blurFrame.current);
@@ -277,7 +289,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     };
 
     const run = (
-      label: string,
+      label: string | null,
       action: (context: TaskContext) => Promise<void>,
       suffix = "",
     ) => {
@@ -288,7 +300,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       };
       task.current = owned;
       clearMessage();
-      setBusy(label);
+      if (label) setBusy(label);
       const current = () =>
         alive.current &&
         task.current === owned &&
@@ -299,8 +311,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         commit: () => {
           if (!current()) return false;
           owned.committing = true;
-          setCommitting(true);
-          setBusy("正在保存…");
+          if (label) {
+            setCommitting(true);
+            setBusy("正在保存…");
+          }
           return true;
         },
         refreshSource: (id) => {
@@ -341,7 +355,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         onClose();
         return;
       }
-      setFocusAddEntry(true);
+      setSourceFocus("add");
       setPage("list");
       clearMessage();
       restoreFocus();
@@ -383,21 +397,20 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       if (section === "about" && updatePanel.current?.back()) return true;
       if (section === "sources" && page === "add") {
         navigate(closeForm);
+      } else if (!inSidebar) {
+        setFocusArea("toSidebar");
       } else onClose();
       return true;
     };
     useImperativeHandle(ref, () => ({ back }));
 
-    const selectSection = (next: Section) => {
-      if (section === next && (next !== "sources" || page === "list")) return;
-      navigate(() => {
-        setSection(next);
-        setPreferenceFocus("first");
-        setFocusAddEntry(false);
-        setPage("list");
-        clearMessage();
-        restoreFocus();
-      });
+    const previewSection = (next: Section) => {
+      setFocusArea("sidebar");
+      setSourceFocus(null);
+      if (section === next) return;
+      setSection(next);
+      setAboutEntered(false);
+      clearMessage();
     };
 
     const openAdd = () => {
@@ -410,7 +423,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       clearMessage();
     };
     const openSource = (source: Source) => {
-      setFocusAddEntry(false);
+      setSourceFocus("source");
       setSourceSnapshot(source);
       setPage("channels");
       clearMessage();
@@ -470,7 +483,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         }
         setSourceSnapshot(source);
         setOriginal({ name: draftName, url: draftUrl });
-        setFocusAddEntry(false);
+        setSourceFocus("source");
         setPage("list");
         if (!onImported) setNotice(`已添加 ${source.channelCount} 个频道。`);
         onChanged();
@@ -479,7 +492,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     };
 
     const savePreference = (patch: Partial<TvPreferences>) => {
-      run("正在保存设置…", async (context) => {
+      // Local writes must not move focus to a transient progress indicator.
+      run(null, async (context) => {
         if (!context.commit()) return;
         await onPreferencesChange(patch);
       });
@@ -506,11 +520,17 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               ? "日志"
               : "关于静看 TV";
     const bodyText = { fontSize: 16 * scale, lineHeight: 24 * scale };
-    const smallText = { fontSize: 13 * scale, lineHeight: 20 * scale };
+    const smallText = { fontSize: 14 * scale, lineHeight: 21 * scale };
+    const settingDetail = { fontSize: (compact ? 15 : 16) * scale };
     const panelInset = compact ? 12 : 16;
     const dialogOpen = !!confirmation || themePickerOpen || sleepOpen;
     const baseDisabled = !!busy || dialogOpen || managerModal;
     const addingSource = section === "sources" && page === "add";
+    const lockSidebar =
+      baseDisabled ||
+      addingSource ||
+      (section === "about" && updateBackMode !== "navigate");
+    const sidebarDisabled = lockSidebar || focusArea === "toContent";
     const backAction = keyboardVisible
       ? "收起键盘"
       : busy
@@ -519,7 +539,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             updateBackMode !== "navigate" &&
             updateBackMode !== "blocked"
           ? zhHans[updateBackMode]
-          : undefined;
+          : page === "list"
+            ? inSidebar
+              ? "关闭设置"
+              : "回到分组"
+            : undefined;
     const hideBackHint =
       dialogOpen ||
       managerModal ||
@@ -536,7 +560,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         subtitle={`${source.channelCount} 个频道`}
         detail={source.enabled ? "已启用" : "已停用"}
         preferred={
-          !focusAddEntry && (initial || source.id === sourceSnapshot?.id)
+          sourceFocus === "source" &&
+          (initial || source.id === sourceSnapshot?.id)
         }
         disabled={baseDisabled}
         onPress={() => openSource(source)}
@@ -561,6 +586,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           {!managingSource && (
             <TVFocusGuideView
               style={[styles.sidebar, compact && styles.compactSidebar]}
+              autoFocus
+              focusable={!sidebarDisabled}
               trapFocusUp
               trapFocusDown
             >
@@ -576,8 +603,14 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     key={item.id}
                     title={item.label}
                     active={section === item.id}
-                    disabled={baseDisabled}
-                    onPress={() => selectSection(item.id)}
+                    preferred={focusArea === "toSidebar" && section === item.id}
+                    disabled={sidebarDisabled}
+                    onFocus={
+                      sidebarDisabled
+                        ? undefined
+                        : () => previewSection(item.id)
+                    }
+                    onPress={() => setFocusArea("toContent")}
                   />
                 ))}
             </TVFocusGuideView>
@@ -590,6 +623,12 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               managingSource && styles.managerMain,
             ]}
             autoFocus
+            hasTVPreferredFocus={focusArea === "toContent"}
+            onFocusEnter={() => {
+              setFocusArea("content");
+              if (section === "about") setAboutEntered(true);
+            }}
+            trapFocusLeft={lockSidebar}
             trapFocusRight
           >
             {!managingSource && !listingSources && (
@@ -682,7 +721,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       <TvButton
                         title="添加播放源"
                         compactAction
-                        preferred={focusAddEntry || !sources.length}
+                        preferred={
+                          sourceFocus === "add" ||
+                          (sourceFocus === "source" && !sources.length)
+                        }
                         disabled={baseDisabled}
                         onPress={openAdd}
                       />
@@ -828,7 +870,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     <TvButton
                       title="画面比例"
                       style={styles.settingRow}
-                      preferred={preferenceFocus === "first"}
+                      detailStyle={settingDetail}
                       disabled={baseDisabled}
                       detail={
                         {
@@ -838,7 +880,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         }[preferences.contentFit]
                       }
                       onPress={() => {
-                        setPreferenceFocus("first");
                         const choices = ["contain", "cover", "fill"] as const;
                         savePreference({
                           contentFit:
@@ -853,11 +894,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       <TvButton
                         title="睡眠定时"
                         style={styles.settingRow}
+                        detailStyle={settingDetail}
                         detail={sleepStatus}
-                        preferred={preferenceFocus === "sleep"}
                         disabled={baseDisabled}
                         onPress={() => {
-                          setPreferenceFocus("sleep");
                           setSleepOpen(true);
                         }}
                       />
@@ -865,11 +905,13 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     <TvButton
                       title="线路故障自动切换"
                       style={styles.settingRow}
-                      preferred={preferenceFocus === "second"}
                       disabled={baseDisabled}
                       detail={preferences.autoFallback ? "开启" : "关闭"}
+                      detailStyle={[
+                        settingDetail,
+                        preferences.autoFallback && styles.enabled,
+                      ]}
                       onPress={() => {
-                        setPreferenceFocus("second");
                         savePreference({
                           autoFallback: !preferences.autoFallback,
                         });
@@ -878,11 +920,13 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     <TvButton
                       title="隐藏暂不可用频道"
                       style={styles.settingRow}
-                      preferred={preferenceFocus === "third"}
                       disabled={baseDisabled}
                       detail={preferences.hideUnavailable ? "开启" : "关闭"}
+                      detailStyle={[
+                        settingDetail,
+                        preferences.hideUnavailable && styles.enabled,
+                      ]}
                       onPress={() => {
-                        setPreferenceFocus("third");
                         savePreference({
                           hideUnavailable: !preferences.hideUnavailable,
                         });
@@ -896,11 +940,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     <TvButton
                       title="界面主题"
                       style={styles.settingRow}
-                      preferred={preferenceFocus === "first"}
+                      detailStyle={settingDetail}
                       disabled={baseDisabled}
                       detail={zhHans[themeLabels[themePreference]]}
                       onPress={() => {
-                        setPreferenceFocus("first");
                         clearMessage();
                         setThemePickerOpen(true);
                       }}
@@ -908,11 +951,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     <TvButton
                       title="文字大小"
                       style={styles.settingRow}
-                      preferred={preferenceFocus === "second"}
+                      detailStyle={settingDetail}
                       disabled={baseDisabled}
                       detail={preferences.fontSize === "large" ? "大" : "标准"}
                       onPress={() => {
-                        setPreferenceFocus("second");
                         savePreference({
                           fontSize:
                             preferences.fontSize === "large"
@@ -924,7 +966,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     <TvButton
                       title="浮框背景"
                       style={styles.settingRow}
-                      preferred={preferenceFocus === "third"}
+                      detailStyle={settingDetail}
                       disabled={baseDisabled}
                       detail={
                         { light: "浅", medium: "中", dark: "深" }[
@@ -932,7 +974,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         ]
                       }
                       onPress={() => {
-                        setPreferenceFocus("third");
                         const choices = ["light", "medium", "dark"] as const;
                         savePreference({
                           background:
@@ -976,6 +1017,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       ref={updatePanel}
                       tv
                       compactTv
+                      tvPreview={!aboutEntered}
                       onBackModeChange={setUpdateBackMode}
                       onVersionPress={
                         hasDiagnostics ? pressDiagnosticVersion : undefined
@@ -1030,10 +1072,22 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         </View>
 
         {!managingSource && (
-          <TvPanelFooter action={backAction} hidden={hideBackHint} />
+          <TvPanelFooter action={backAction} hidden={hideBackHint}>
+            {!lockSidebar ? (
+              <Text style={[styles.secondary, smallText]} numberOfLines={1}>
+                {inSidebar
+                  ? "上下 预览分组　向右 进入"
+                  : section === "playback" || section === "display"
+                    ? "上下 移动　OK 切换"
+                    : "上下 移动　OK 确认"}
+              </Text>
+            ) : null}
+          </TvPanelFooter>
         )}
 
-        {sleepOpen && <SleepTimerPanel tv timer={sleepTimer} close={closeSleep} />}
+        {sleepOpen && (
+          <SleepTimerPanel tv timer={sleepTimer} close={closeSleep} />
+        )}
         {themePickerOpen && (
           <TvDialog
             inset
@@ -1173,10 +1227,11 @@ const useStyles = createTvStyles(({ tvColors, tvFocusOutline }) => ({
   scroll: { flex: 1, minHeight: 0 },
   content: { gap: 12, paddingBottom: 16 },
   settingRow: {
-    minHeight: 52,
-    borderColor: tvColors.subtleBorder,
+    minHeight: 56,
+    borderColor: tvColors.border,
     backgroundColor: tvColors.panel,
   },
+  enabled: { color: tvColors.accent, fontWeight: "500" },
   sourceContent: { gap: 0 },
   sourceHeader: {
     flexDirection: "row",

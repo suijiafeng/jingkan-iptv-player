@@ -82,7 +82,7 @@ export function TvPanelFooter({
   const { compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
   const inset = compact ? 12 : 16;
-  const lineHeight = 20 * scale;
+  const lineHeight = 21 * scale;
   const hasHelp = children != null;
 
   return (
@@ -103,7 +103,7 @@ export function TvPanelFooter({
         <Text
           testID="tv-panel-back-hint"
           numberOfLines={1}
-          style={[styles.backHint, { fontSize: 13 * scale, lineHeight }]}
+          style={[styles.backHint, { fontSize: 14 * scale, lineHeight }]}
         >
           {`返回键 · ${action}`}
         </Text>
@@ -255,6 +255,7 @@ export function TvButton({
                   subtitleStyle,
                   compactAction ? styles.actionDetail : styles.buttonDetail,
                   detailStyle,
+                  focused && styles.focusedSubtitle,
                 ]}
               >
                 {detail}
