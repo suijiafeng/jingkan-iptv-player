@@ -11,7 +11,7 @@ import { clampVolume, isAutoplayBlockedError } from '../lib/audioPolicy';
 import { createMediaRecoveryBudget } from '../lib/mediaRecovery';
 import { IS_STATIC_PREVIEW } from '../previewMode';
 
-export type StreamPlaybackStatus = 'idle' | 'loading' | 'playing' | 'error';
+export type StreamPlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
 interface UseHlsPlaybackOptions {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -98,6 +98,7 @@ export function useHlsPlayback({
     let failureHandled = false;
     let playbackRequested = false;
     let hasPlayed = false;
+    let sourceAttempt = 0;
     let recorded = false;
     let lastMediaTime = 0;
     let connectionTimeoutId: number | null = null;
@@ -129,6 +130,7 @@ export function useHlsPlayback({
     };
 
     setPlaybackStatus('loading');
+    setIsPlaying(false);
     setIsBuffering(false);
     setCurrentTime(0);
     setDuration(NaN);
@@ -139,6 +141,7 @@ export function useHlsPlayback({
       clearConnectionTimeout();
       clearStallTimeout();
       destroyHls();
+      resetNativeVideoElement();
       attemptedRoutes.current.add(activeStreamUrl);
 
       const selectFallback = (delay: boolean): boolean => {
@@ -179,36 +182,69 @@ export function useHlsPlayback({
       videoElement.load();
     };
 
+    const pausePlayback = () => {
+      playbackRequested = false;
+      mediaRecovery.interrupt();
+      clearConnectionTimeout();
+      clearStallTimeout();
+      setIsPlaying(false);
+      setIsBuffering(false);
+      setPlaybackStatus('paused');
+    };
+
     const attemptPlayback = async () => {
-      if (isDisposed) return;
+      const attempt = sourceAttempt;
+      const current = () => !isDisposed && !failureHandled && attempt === sourceAttempt;
+      if (!current()) return;
       const requestedMuted = isMutedRef.current;
       videoElement.volume = clampVolume(volumeRef.current);
       videoElement.muted = requestedMuted;
 
       try {
         await videoElement.play();
-        if (!isDisposed && !requestedMuted && videoElement.muted) {
+        if (current() && !requestedMuted && videoElement.muted) {
           onAutoplayMutedRef.current?.();
         }
       } catch (error) {
-        if (isDisposed) return;
-        if (!videoElement.muted && isAutoplayBlockedError(error)) {
+        if (!current() || !isAutoplayBlockedError(error)) return;
+        if (!videoElement.muted) {
           videoElement.muted = true;
           onAutoplayMutedRef.current?.();
           try {
             await videoElement.play();
-          } catch {
-            // Still blocked until direct user interaction
+            return;
+          } catch (retryError) {
+            if (!current() || !isAutoplayBlockedError(retryError)) return;
           }
         }
+        // A gesture is required. A different route cannot fix this.
+        pausePlayback();
       }
+    };
+
+    // HAVE_CURRENT_DATA and canplay can both precede a stalled first frame.
+    // Keep a single deadline through play/waiting until playing is observed.
+    const watchStartup = () => {
+      if (hasPlayed || connectionTimeoutId !== null) return;
+      connectionTimeoutId = window.setTimeout(() => {
+        connectionTimeoutId = null;
+        if (isDisposed || failureHandled || hasPlayed) return;
+        if (!hasAttemptedProxy) {
+          hasAttemptedProxy = true;
+          attachSource(true);
+        } else {
+          handleRouteFailure();
+        }
+      }, timeoutMs);
     };
 
     const attachSource = (useProxy: boolean) => {
       if (isDisposed || failureHandled) return;
       clearConnectionTimeout();
       clearStallTimeout();
+      sourceAttempt++;
       hasPlayed = false;
+      playbackRequested = false;
       mediaRecovery.reset();
       destroyHls();
       resetNativeVideoElement();
@@ -217,16 +253,7 @@ export function useHlsPlayback({
         ? buildStreamProxyPath(activeStreamUrl)
         : activeStreamUrl;
 
-      connectionTimeoutId = window.setTimeout(() => {
-        if (!isDisposed && videoElement.readyState < 2) {
-          if (!hasAttemptedProxy) {
-            hasAttemptedProxy = true;
-            attachSource(true);
-          } else {
-            handleRouteFailure();
-          }
-        }
-      }, timeoutMs);
+      watchStartup();
 
       if (tryHlsEngine && Hls.isSupported()) {
         const hls = new Hls({
@@ -295,16 +322,14 @@ export function useHlsPlayback({
       }
     };
 
-    const onCanPlay = () => {
-      if (isDisposed || failureHandled) return;
-      clearConnectionTimeout();
-      setFailoverTarget(null);
-      if (stallTimeoutId === null) setIsBuffering(false);
-      setPlaybackStatus('playing');
-    };
     const onPlay = () => {
+      if (isDisposed || failureHandled) return;
       playbackRequested = true;
       setIsPlaying(true);
+      if (!hasPlayed) {
+        setPlaybackStatus('loading');
+        watchStartup();
+      }
     };
     const onPlaying = () => {
       if (isDisposed || failureHandled) return;
@@ -337,11 +362,8 @@ export function useHlsPlayback({
       }, timeoutMs);
     };
     const onPause = () => {
-      playbackRequested = false;
-      mediaRecovery.interrupt();
-      clearStallTimeout();
-      setIsPlaying(false);
-      setIsBuffering(false);
+      if (isDisposed || failureHandled || !playbackRequested) return;
+      pausePlayback();
     };
     const onSeeking = () => {
       mediaRecovery.interrupt();
@@ -376,7 +398,6 @@ export function useHlsPlayback({
       }
     };
 
-    videoElement.addEventListener('canplay', onCanPlay);
     videoElement.addEventListener('play', onPlay);
     videoElement.addEventListener('playing', onPlaying);
     videoElement.addEventListener('waiting', onWaiting);
@@ -399,7 +420,6 @@ export function useHlsPlayback({
       clearConnectionTimeout();
       clearStallTimeout();
       if (failoverTimeoutId !== null) window.clearTimeout(failoverTimeoutId);
-      videoElement.removeEventListener('canplay', onCanPlay);
       videoElement.removeEventListener('play', onPlay);
       videoElement.removeEventListener('playing', onPlaying);
       videoElement.removeEventListener('waiting', onWaiting);

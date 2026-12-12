@@ -514,7 +514,7 @@ export function VideoPlayer({
       isTapOverlayOpen ||
       isControlsHovered ||
       hasControlsFocus ||
-      (!isPlaying && playbackStatus === 'playing'));
+      (!isPlaying && playbackStatus === 'paused'));
 
   const isChannelLoading =
     Boolean(channel) &&
