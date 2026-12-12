@@ -1,3 +1,4 @@
+import { SLEEP_TIMER_ENTRY_ENABLED } from "../player/sleepTimer";
 import { SleepTimerPanel, useSleepStatus } from "../player/SleepTimerPanel";
 import type { SleepTimer } from "../player/useSleepTimer";
 import { createTvStyles, useTvTheme } from "./tvTheme";
@@ -848,17 +849,19 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         });
                       }}
                     />
-                    <TvButton
-                      title="睡眠定时"
-                      style={styles.settingRow}
-                      detail={sleepStatus}
-                      preferred={preferenceFocus === "sleep"}
-                      disabled={baseDisabled}
-                      onPress={() => {
-                        setPreferenceFocus("sleep");
-                        setSleepOpen(true);
-                      }}
-                    />
+                    {SLEEP_TIMER_ENTRY_ENABLED && (
+                      <TvButton
+                        title="睡眠定时"
+                        style={styles.settingRow}
+                        detail={sleepStatus}
+                        preferred={preferenceFocus === "sleep"}
+                        disabled={baseDisabled}
+                        onPress={() => {
+                          setPreferenceFocus("sleep");
+                          setSleepOpen(true);
+                        }}
+                      />
+                    )}
                     <TvButton
                       title="线路故障自动切换"
                       style={styles.settingRow}

@@ -1,3 +1,4 @@
+import { SLEEP_TIMER_ENTRY_ENABLED } from "../player/sleepTimer";
 import { SleepTimerPanel, useSleepStatus } from "../player/SleepTimerPanel";
 import type { SleepTimer } from "../player/useSleepTimer";
 import { useTheme } from "../../theme";
@@ -119,13 +120,15 @@ export function SettingsScreen(props: Props) {
         />
       )}
       <SettingSection label={t("settings.network.playback")}>
-        <SettingRow
-          title={t("sleep.title")}
-          icon={<SettingIcon name="sleep" />}
-          value={sleepStatus}
-          trailing={<Chevron />}
-          onPress={() => setSleepOpen(true)}
-        />
+        {SLEEP_TIMER_ENTRY_ENABLED && (
+          <SettingRow
+            title={t("sleep.title")}
+            icon={<SettingIcon name="sleep" />}
+            value={sleepStatus}
+            trailing={<Chevron />}
+            onPress={() => setSleepOpen(true)}
+          />
+        )}
         <SettingRow
           title={t("settings.network.sourceAccess")}
           icon={<SettingIcon name="network" />}

@@ -1,5 +1,6 @@
 import type { VideoPlayer } from "expo-video";
 
+export const SLEEP_TIMER_ENTRY_ENABLED = false;
 export const SLEEP_PRESETS = [15, 30, 60, 90];
 export const MAX_SLEEP_MINUTES = 8 * 60;
 export const SLEEP_WARNING_MS = 60_000;
