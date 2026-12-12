@@ -8,7 +8,7 @@ import {
   shouldProxyStreamUrl,
 } from '../domain/streamProxy';
 import { clampVolume, isAutoplayBlockedError } from '../lib/audioPolicy';
-import { createMediaRecoveryBudget } from '../lib/mediaRecovery';
+import { createMediaRecoveryBudget, createPlaybackDeadline } from '../lib/mediaRecovery';
 import { IS_STATIC_PREVIEW } from '../previewMode';
 
 export type StreamPlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
@@ -40,7 +40,8 @@ export function useHlsPlayback({
 }: UseHlsPlaybackOptions) {
   const hlsInstanceRef = useRef<Hls | null>(null);
   const attemptedRoutes = useRef(new Set<string>());
-  const latest = useRef({ channel, onSelectRouteIndex, onPlaybackStarted });
+  const latest = useRef({ channel, onSelectRouteIndex, onPlaybackStarted, preferences });
+  const deadlineRef = useRef<ReturnType<typeof createPlaybackDeadline> | null>(null);
   const volumeRef = useRef(volume);
   const isMutedRef = useRef(isMuted);
   const onAutoplayMutedRef = useRef(onAutoplayMuted);
@@ -50,7 +51,7 @@ export function useHlsPlayback({
   isMutedRef.current = isMuted;
   onAutoplayMutedRef.current = onAutoplayMuted;
   onNativeAudioChangeRef.current = onNativeAudioChange;
-  latest.current = { channel, onSelectRouteIndex, onPlaybackStarted };
+  latest.current = { channel, onSelectRouteIndex, onPlaybackStarted, preferences };
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -81,7 +82,11 @@ export function useHlsPlayback({
     videoElement.muted = isMuted;
   }, [videoRef, volume, isMuted]);
 
-  // Attach HLS or native playback without depending on locale so language switch never remounts media
+  useEffect(() => {
+    deadlineRef.current?.resize(Math.max(3, preferences.failoverTimeoutSec) * 1000);
+  }, [preferences.failoverTimeoutSec]);
+
+  // Only route changes or an explicit retry should reattach the video.
   useEffect(() => {
     const videoElement = videoRef.current;
     if (!videoElement || !channelId || !activeStreamUrl) {
@@ -101,26 +106,10 @@ export function useHlsPlayback({
     let sourceAttempt = 0;
     let recorded = false;
     let lastMediaTime = 0;
-    let connectionTimeoutId: number | null = null;
-    let stallTimeoutId: number | null = null;
     let failoverTimeoutId: number | null = null;
     const mediaRecovery = createMediaRecoveryBudget();
     const requiresProxy = shouldProxyStreamUrl(activeStreamUrl, IS_STATIC_PREVIEW ? 'https:' : undefined);
     let hasAttemptedProxy = IS_STATIC_PREVIEW || requiresProxy;
-
-    const clearConnectionTimeout = () => {
-      if (connectionTimeoutId !== null) {
-        window.clearTimeout(connectionTimeoutId);
-        connectionTimeoutId = null;
-      }
-    };
-
-    const clearStallTimeout = () => {
-      if (stallTimeoutId !== null) {
-        window.clearTimeout(stallTimeoutId);
-        stallTimeoutId = null;
-      }
-    };
 
     const destroyHls = () => {
       if (hlsInstanceRef.current) {
@@ -138,15 +127,14 @@ export function useHlsPlayback({
     const handleRouteFailure = () => {
       if (isDisposed || failureHandled) return;
       failureHandled = true;
-      clearConnectionTimeout();
-      clearStallTimeout();
+      deadline.clear();
       destroyHls();
       resetNativeVideoElement();
       attemptedRoutes.current.add(activeStreamUrl);
 
       const selectFallback = (delay: boolean): boolean => {
         const current = latest.current;
-        if (!preferences.autoFailover || current.channel?.id !== channelId) return false;
+        if (!current.preferences.autoFailover || current.channel?.id !== channelId) return false;
         const nextIndex = current.channel.routes.findIndex((route) => !attemptedRoutes.current.has(route.url));
         if (nextIndex === -1) return false;
         if (delay) {
@@ -169,7 +157,7 @@ export function useHlsPlayback({
       setPlaybackStatus('error');
     };
 
-    const timeoutMs = Math.max(3, preferences.failoverTimeoutSec) * 1000;
+    const timeoutMs = () => Math.max(3, latest.current.preferences.failoverTimeoutSec) * 1000;
     const explicitHls = isExplicitHlsUrl(activeStreamUrl);
     let tryHlsEngine = shouldPreferHlsPlayback(activeStreamUrl);
     let hasFallbackToNativeElement = false;
@@ -185,8 +173,7 @@ export function useHlsPlayback({
     const pausePlayback = () => {
       playbackRequested = false;
       mediaRecovery.interrupt();
-      clearConnectionTimeout();
-      clearStallTimeout();
+      deadline.clear();
       setIsPlaying(false);
       setIsBuffering(false);
       setPlaybackStatus('paused');
@@ -224,24 +211,24 @@ export function useHlsPlayback({
 
     // HAVE_CURRENT_DATA and canplay can both precede a stalled first frame.
     // Keep a single deadline through play/waiting until playing is observed.
-    const watchStartup = () => {
-      if (hasPlayed || connectionTimeoutId !== null) return;
-      connectionTimeoutId = window.setTimeout(() => {
-        connectionTimeoutId = null;
-        if (isDisposed || failureHandled || hasPlayed) return;
-        if (!hasAttemptedProxy) {
-          hasAttemptedProxy = true;
-          attachSource(true);
-        } else {
+    const deadline = createPlaybackDeadline(() => {
+      if (isDisposed || failureHandled) return;
+      if (hasPlayed) {
+        if (playbackRequested && !videoElement.paused && !videoElement.seeking) {
           handleRouteFailure();
         }
-      }, timeoutMs);
-    };
+      } else if (!hasAttemptedProxy) {
+        hasAttemptedProxy = true;
+        attachSource(true);
+      } else {
+        handleRouteFailure();
+      }
+    });
+    deadlineRef.current = deadline;
 
     const attachSource = (useProxy: boolean) => {
       if (isDisposed || failureHandled) return;
-      clearConnectionTimeout();
-      clearStallTimeout();
+      deadline.clear();
       sourceAttempt++;
       hasPlayed = false;
       playbackRequested = false;
@@ -253,15 +240,15 @@ export function useHlsPlayback({
         ? buildStreamProxyPath(activeStreamUrl)
         : activeStreamUrl;
 
-      watchStartup();
+      deadline.start(timeoutMs());
 
       if (tryHlsEngine && Hls.isSupported()) {
         const hls = new Hls({
           enableWorker: true,
           lowLatencyMode: false,
           backBufferLength: 30,
-          manifestLoadingTimeOut: timeoutMs,
-          levelLoadingTimeOut: timeoutMs,
+          manifestLoadingTimeOut: timeoutMs(),
+          levelLoadingTimeOut: timeoutMs(),
         });
         hlsInstanceRef.current = hls;
 
@@ -284,7 +271,7 @@ export function useHlsPlayback({
             }
           }
 
-          clearConnectionTimeout();
+          deadline.clear();
           destroyHls();
 
           // If an extensionless URL turned out to be progressive media rather than #EXTM3U, try <video> directly
@@ -328,13 +315,12 @@ export function useHlsPlayback({
       setIsPlaying(true);
       if (!hasPlayed) {
         setPlaybackStatus('loading');
-        watchStartup();
+        deadline.start(timeoutMs());
       }
     };
     const onPlaying = () => {
       if (isDisposed || failureHandled) return;
-      clearConnectionTimeout();
-      clearStallTimeout();
+      deadline.clear();
       playbackRequested = true;
       hasPlayed = true;
       lastMediaTime = videoElement.currentTime;
@@ -353,13 +339,7 @@ export function useHlsPlayback({
       if (isDisposed || failureHandled || !playbackRequested) return;
       mediaRecovery.interrupt();
       setIsBuffering(true);
-      if (!hasPlayed || stallTimeoutId !== null || videoElement.seeking) return;
-      stallTimeoutId = window.setTimeout(() => {
-        stallTimeoutId = null;
-        if (playbackRequested && !videoElement.paused && !videoElement.seeking) {
-          handleRouteFailure();
-        }
-      }, timeoutMs);
+      if (hasPlayed && !videoElement.seeking) deadline.start(timeoutMs());
     };
     const onPause = () => {
       if (isDisposed || failureHandled || !playbackRequested) return;
@@ -367,12 +347,12 @@ export function useHlsPlayback({
     };
     const onSeeking = () => {
       mediaRecovery.interrupt();
-      clearStallTimeout();
+      if (hasPlayed) deadline.clear();
     };
     const onTimeUpdate = () => {
       const time = videoElement.currentTime;
-      if (time !== lastMediaTime && !videoElement.seeking && stallTimeoutId !== null) {
-        clearStallTimeout();
+      if (hasPlayed && deadline.active && time !== lastMediaTime && !videoElement.seeking) {
+        deadline.clear();
         setIsBuffering(false);
       }
       if (hlsInstanceRef.current && hasPlayed && !videoElement.paused && !videoElement.seeking) {
@@ -417,8 +397,8 @@ export function useHlsPlayback({
 
     return () => {
       isDisposed = true;
-      clearConnectionTimeout();
-      clearStallTimeout();
+      deadlineRef.current = null;
+      deadline.clear();
       if (failoverTimeoutId !== null) window.clearTimeout(failoverTimeoutId);
       videoElement.removeEventListener('play', onPlay);
       videoElement.removeEventListener('playing', onPlaying);
@@ -438,8 +418,6 @@ export function useHlsPlayback({
     channelId,
     activeStreamUrl,
     retryCounter,
-    preferences.autoFailover,
-    preferences.failoverTimeoutSec,
   ]);
 
   const togglePlayPause = useCallback(() => {
