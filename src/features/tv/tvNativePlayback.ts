@@ -1,5 +1,6 @@
 import type { VideoPlayer, VideoPlayerEvents, VideoSource } from "expo-video";
 import type { PlaybackController } from "../player/playbackController";
+import { setNativeSleepDeadline } from "../player/sleepTimer";
 import { classifyPlayerError } from "../player/sourceFailover";
 import type { createStreamFormatCache } from "../player/streamFormat";
 
@@ -22,6 +23,7 @@ const STOP_CONFIRM_MS = 400;
 
 export class TvNativePlayback {
   private player?: VideoPlayer;
+  private sleepDeadline: number | null = null;
   private stopAttempt?: () => void;
   private queue: Promise<void> = Promise.resolve();
   private generation = 0;
@@ -31,6 +33,11 @@ export class TvNativePlayback {
     private readonly formats: ReturnType<typeof createStreamFormatCache>,
     private readonly present: (surface: TvVideoSurface | null) => void,
   ) {}
+
+  setSleepDeadline(deadline: number | null) {
+    this.sleepDeadline = deadline;
+    if (this.player) setNativeSleepDeadline(this.player, deadline);
+  }
 
   private enqueue(task: () => Promise<void>) {
     const result = this.queue.then(task);
@@ -67,7 +74,9 @@ export class TvNativePlayback {
     const abort = new AbortController();
     const subscriptions: { remove: () => void }[] = [];
     const current = () =>
-      !abort.signal.aborted && controller.isCurrentAttempt(attemptId);
+      !abort.signal.aborted &&
+      controller.isCurrentAttempt(attemptId) &&
+      (this.sleepDeadline === null || Date.now() < this.sleepDeadline);
     let player: VideoPlayer | undefined;
     let stopTimer: ReturnType<typeof setTimeout> | undefined;
     const cancelStop = () => clearTimeout(stopTimer);
@@ -120,6 +129,7 @@ export class TvNativePlayback {
       });
     };
     this.stopAttempt = stop;
+    if (!current()) return stop;
 
     void this.formats
       .resolve(uri, abort.signal)
@@ -129,6 +139,7 @@ export class TvNativePlayback {
           if (!this.player) {
             controller.diagnostic("player_create_begin", attemptId, channelId);
             this.player = this.createPlayer();
+            setNativeSleepDeadline(this.player, this.sleepDeadline);
             controller.diagnostic("player_created", attemptId);
           } else {
             controller.diagnostic("tv_player_reused", attemptId);

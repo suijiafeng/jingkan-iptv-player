@@ -26,6 +26,8 @@ export interface ChannelSheetProps {
 }
 
 export interface PlayerScreenProps {
+  sleepDeadline?: number | null;
+  onOpenSleepTimer?: () => void;
   channel: Channel;
   channels: Channel[];
   /** 同一逻辑频道的其它播放地址。 */

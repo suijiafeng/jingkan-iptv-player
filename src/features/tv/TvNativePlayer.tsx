@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useState,
   type ReactNode,
@@ -72,9 +73,11 @@ function TvNativeSurface({
 export function TvNativePlayer({
   children,
   contentFit,
+  sleepDeadline = null,
 }: {
   children: ReactNode;
   contentFit: VideoContentFit;
+  sleepDeadline?: number | null;
 }) {
   const [surface, setSurface] = useState<TvVideoSurface | null>(null);
   const [playback] = useState(
@@ -85,6 +88,9 @@ export function TvNativePlayer({
         setSurface,
       ),
   );
+  useEffect(() => {
+    playback.setSleepDeadline(sleepDeadline);
+  }, [playback, sleepDeadline]);
   useLayoutEffect(() => {
     const appState = AppState.addEventListener("change", (state) => {
       if (state !== "active") playback.dispose();

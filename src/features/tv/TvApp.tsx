@@ -1,3 +1,4 @@
+import { zhHans } from "../../i18n/zhHans";
 import { createTvStyles, useTvTheme } from "./tvTheme";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -44,6 +45,8 @@ import {
   TvStartScreen,
 } from "./TvStartScreen";
 import { channelTitle } from "../../domain/channelLabels";
+import { SleepTimerPanel } from "../player/SleepTimerPanel";
+import { useSleepTimer } from "../player/useSleepTimer";
 import { TvSettings, type TvSettingsHandle } from "./TvSettings";
 import {
   TvButton,
@@ -70,7 +73,7 @@ import {
   type TvPreferences,
 } from "./tvPreferences";
 
-type Layer = "closed" | "channels" | "search" | "settings" | "routes" | "exit";
+type Layer = "closed" | "channels" | "search" | "settings" | "routes" | "sleep" | "exit";
 const TV_CHANNEL_SEARCH_ENABLED = false;
 
 export default function TvApp() {
@@ -174,6 +177,14 @@ export default function TvApp() {
     },
     [setLayer],
   );
+  const sleepTimer = useSleepTimer(!!playback, () => {
+    selectionGeneration.current++;
+    setChannel(undefined);
+    setLayer("closed");
+    setNotice(zhHans["sleep.stopped"]);
+  }, (event) => setNotice(zhHans[`sleep.${event}`]), repo);
+  const [dismissedWarning, setDismissedWarning] = useState<number | null>(null);
+  const sleepWarning = sleepTimer.warning && dismissedWarning !== sleepTimer.deadline;
   const resetIdle = useCallback(() => {
     if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
     if (layerRef.current !== "channels" || AppState.currentState !== "active")
@@ -430,6 +441,7 @@ export default function TvApp() {
   };
 
   useTVEventHandler((event) => {
+    if (sleepWarning && layerRef.current === "closed") return;
     // Use the native key classification even while the player is starting.
     if (
       layerRef.current === "closed" &&
@@ -581,6 +593,10 @@ export default function TvApp() {
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
+        if (sleepWarning && layerRef.current === "closed") {
+          setDismissedWarning(sleepTimer.deadline);
+          return true;
+        }
         if (layerRef.current === "settings")
           return settingsRef.current?.back() ?? true;
         if (layerRef.current === "search")
@@ -588,6 +604,7 @@ export default function TvApp() {
         if (
           layerRef.current === "channels" ||
           layerRef.current === "routes" ||
+          layerRef.current === "sleep" ||
           layerRef.current === "exit"
         ) {
           setLayer("closed");
@@ -598,7 +615,7 @@ export default function TvApp() {
       },
     );
     return () => subscription.remove();
-  }, [setLayer]);
+  }, [setLayer, sleepWarning, sleepTimer.deadline]);
 
   const play = (channel: Channel) => {
     logDiagnostic("channel_selected", playbackRef.current?.id, channel.id);
@@ -710,7 +727,8 @@ export default function TvApp() {
           <TvPlayer
             channel={playback}
             repository={repo}
-            overlayVisible={layer !== "closed" || retryAvailable || !!notice}
+            overlayVisible={layer !== "closed" || retryAvailable || !!notice || sleepWarning}
+            sleepDeadline={sleepTimer.deadline}
             retryKey={retryKey}
             manualRoute={manualRoute}
             startImmediately={!ready}
@@ -855,6 +873,7 @@ export default function TvApp() {
                   onPlay={play}
                   onFavorite={favorite}
                   onSettings={() => openSettings()}
+                  onOpenSleepTimer={playback ? () => setLayer("sleep") : undefined}
                   onSearch={TV_CHANNEL_SEARCH_ENABLED ? openSearch : undefined}
                   onActivity={resetIdle}
                 />
@@ -913,6 +932,17 @@ export default function TvApp() {
               setRetryKey((value) => value + 1);
             }}
           />
+        )}
+        {layer === "sleep" && playback && (
+          <SleepTimerPanel tv timer={sleepTimer} close={() => setLayer("channels")} />
+        )}
+        {layer === "closed" && sleepWarning && (
+          <TvDialog title="播放将在 1 分钟后停止。" actions={
+            <>
+              <TvButton title="延长 30 分钟" preferred compactAction onPress={sleepTimer.extend} />
+              <TvButton title="取消定时" compactAction onPress={sleepTimer.cancel} />
+            </>
+          } />
         )}
         {layer === "exit" && (
           <TvDialog

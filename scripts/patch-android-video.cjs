@@ -397,6 +397,217 @@ function patchVideoPlayerKeepAwake(source) {
   );
 }
 
+function patchPlayerSleepDeadline(source) {
+  let patched = replaceExact(source, "  private val closing = AtomicBoolean()\n", `  private val closing = AtomicBoolean()
+  private val sleepHandler = android.os.Handler(android.os.Looper.getMainLooper())
+  private var sleepDeadlineElapsed = 0L
+  private val sleepAlarmManager by lazy {
+    context.getSystemService(android.app.AlarmManager::class.java)
+  }
+  private val sleepAlarmListener = android.app.AlarmManager.OnAlarmListener {
+    sleepHandler.post { checkSleepDeadline() }
+  }
+  private val sleepStop = Runnable { checkSleepDeadline() }
+
+  private fun cancelSleepTimers() {
+    sleepHandler.removeCallbacks(sleepStop)
+    runCatching { sleepAlarmManager?.cancel(sleepAlarmListener) }
+  }
+
+  private fun checkSleepDeadline() {
+    if (isClosed) return
+    val target = sleepDeadlineElapsed
+    if (target <= 0L) return
+    val remaining = target - android.os.SystemClock.elapsedRealtime()
+    if (remaining <= 0L) {
+      cancelSleepTimers()
+      close()
+    } else {
+      sleepHandler.removeCallbacks(sleepStop)
+      sleepHandler.postDelayed(sleepStop, remaining)
+    }
+  }
+
+  fun setSleepDeadline(timestamp: Long) {
+    sleepHandler.post {
+      if (isClosed) return@post
+      val elapsedNow = android.os.SystemClock.elapsedRealtime()
+      if (sleepDeadlineElapsed > 0L && sleepDeadlineElapsed <= elapsedNow) {
+        cancelSleepTimers()
+        close()
+        return@post
+      }
+      cancelSleepTimers()
+      if (timestamp <= 0L) {
+        sleepDeadlineElapsed = 0L
+        return@post
+      }
+      val delayMs = timestamp - System.currentTimeMillis()
+      if (delayMs <= 0L) {
+        sleepDeadlineElapsed = elapsedNow
+        close()
+        return@post
+      }
+      val target = elapsedNow + delayMs
+      sleepDeadlineElapsed = target
+      sleepHandler.postDelayed(sleepStop, delayMs)
+      runCatching {
+        sleepAlarmManager?.set(
+          android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+          target,
+          "expo-video-sleep",
+          sleepAlarmListener,
+          sleepHandler,
+        )
+      }
+    }
+  }
+`);
+  return replaceExact(patched,
+    "    if (!closing.compareAndSet(false, true)) return\n",
+    "    if (!closing.compareAndSet(false, true)) return\n    cancelSleepTimers()\n");
+}
+
+function patchModuleSleepDeadline(source) {
+  return replaceExact(source, '      Property("staysActiveInBackground")\n', `      Function("setSleepTimerDeadline") { ref: VideoPlayer, timestamp: Double ->
+        ref.setSleepDeadline(timestamp.toLong())
+      }
+
+      Property("staysActiveInBackground")
+`);
+}
+
+function patchApplePlayerSleepDeadline(source) {
+  return replaceExact(source, "  private let didRelease = Mutex(false)\n", `  private let didRelease = Mutex(false)
+  private var sleepDeadlineUptime: TimeInterval = 0
+  private var sleepStop: DispatchWorkItem?
+
+  func setSleepDeadline(_ timestamp: Double) {
+    runOnMainThread { [weak self] in
+      guard let self, !self.hasBeenReleased else { return }
+      let uptimeNow = ProcessInfo.processInfo.systemUptime
+      self.sleepStop?.cancel()
+      self.sleepStop = nil
+      if self.sleepDeadlineUptime > 0 && self.sleepDeadlineUptime <= uptimeNow {
+        self.releasePlayer()
+        return
+      }
+      guard timestamp > 0 else {
+        self.sleepDeadlineUptime = 0
+        return
+      }
+      let delaySeconds = (timestamp - Date().timeIntervalSince1970 * 1000) / 1000
+      if delaySeconds <= 0 {
+        self.sleepDeadlineUptime = uptimeNow
+        self.releasePlayer()
+        return
+      }
+      self.sleepDeadlineUptime = uptimeNow + delaySeconds
+      let stop = DispatchWorkItem { [weak self] in self?.releasePlayer() }
+      self.sleepStop = stop
+      DispatchQueue.main.asyncAfter(deadline: .now() + delaySeconds, execute: stop)
+    }
+  }
+`).replace(
+    "    observer?.notifyPlayerDeinit(player: self)\n",
+    "    sleepStop?.cancel()\n    observer?.notifyPlayerDeinit(player: self)\n",
+  );
+}
+
+function patchAppleModuleSleepDeadline(source) {
+  return replaceExact(source, '      Property("staysActiveInBackground") { player -> Bool in\n', `      Function("setSleepTimerDeadline") { (player: VideoPlayer, timestamp: Double) in
+        player.setSleepDeadline(timestamp)
+      }
+
+      Property("staysActiveInBackground") { player -> Bool in
+`);
+}
+
+const OLD_ANDROID_SLEEP_BLOCK = `  private val closing = AtomicBoolean()
+  private val sleepHandler = android.os.Handler(android.os.Looper.getMainLooper())
+  private var sleepDeadline = 0L
+  private val sleepStop = Runnable { close() }
+
+  fun setSleepDeadline(timestamp: Long) {
+    sleepHandler.post {
+      if (isClosed) return@post
+      val now = System.currentTimeMillis()
+      if (sleepDeadline > 0L && sleepDeadline <= now) {
+        close()
+        return@post
+      }
+      sleepHandler.removeCallbacks(sleepStop)
+      sleepDeadline = timestamp
+      if (timestamp > 0L) {
+        if (timestamp <= now) close()
+        else sleepHandler.postDelayed(sleepStop, timestamp - now)
+      }
+    }
+  }
+`;
+
+function upgradePlayerSleepDeadline(source) {
+  const reverted = replaceExact(
+    replaceExact(
+      source,
+      OLD_ANDROID_SLEEP_BLOCK,
+      "  private val closing = AtomicBoolean()\n",
+    ),
+    "    if (!closing.compareAndSet(false, true)) return\n    sleepHandler.removeCallbacks(sleepStop)\n",
+    "    if (!closing.compareAndSet(false, true)) return\n",
+  );
+  return patchPlayerSleepDeadline(reverted);
+}
+
+const OLD_APPLE_SLEEP_BLOCK = `  private let didRelease = Mutex(false)
+  private var sleepDeadline: Double = 0
+  private var sleepStop: DispatchWorkItem?
+
+  func setSleepDeadline(_ timestamp: Double) {
+    runOnMainThread { [weak self] in
+      guard let self, !self.hasBeenReleased else { return }
+      let now = Date().timeIntervalSince1970 * 1000
+      self.sleepStop?.cancel()
+      if (self.sleepDeadline > 0 && self.sleepDeadline <= now) || (timestamp > 0 && timestamp <= now) {
+        self.releasePlayer()
+        return
+      }
+      self.sleepDeadline = timestamp
+      guard timestamp > 0 else { return }
+      let stop = DispatchWorkItem { [weak self] in self?.releasePlayer() }
+      self.sleepStop = stop
+      DispatchQueue.main.asyncAfter(deadline: .now() + (timestamp - now) / 1000, execute: stop)
+    }
+  }
+`;
+
+function upgradeApplePlayerSleepDeadline(source) {
+  const reverted = replaceExact(
+    replaceExact(
+      source,
+      OLD_APPLE_SLEEP_BLOCK,
+      "  private let didRelease = Mutex(false)\n",
+    ),
+    "    sleepStop?.cancel()\n    observer?.notifyPlayerDeinit(player: self)\n",
+    "    observer?.notifyPlayerDeinit(player: self)\n",
+  );
+  return patchApplePlayerSleepDeadline(reverted);
+}
+
+const applePatches = [
+  {
+    file: "VideoPlayer.swift",
+    original: "4a5f6498f6a4fca5e70ff92e9d4edd04b789d08fc72ad66c9622d4d3dbe75bc3",
+    previous: {
+      "3a5adabd8a4b2dc965cef9792e3c92d564258d9abbfc623626d9107deb7ba193":
+        upgradeApplePlayerSleepDeadline,
+    },
+    patched: "b8ddfbccfe93a5dc1ff19b5493f248d6b08d7171fc8bc2d8f67660b545234be8",
+    update: patchApplePlayerSleepDeadline,
+  },
+  { file: "VideoModule.swift", original: "f9cfae4f0e09e8587c8c6b2052ae7cc97f7d0e31dca689acd3301160b6a8ce05", patched: "bea3f4bcd3c1f4349fb99ef000637bc236e1af6aadccc0a997d8eb8a128802b3", update: patchAppleModuleSleepDeadline },
+];
+
 const patches = [
   {
     file: "managers/AudioFocusManager.kt",
@@ -425,15 +636,22 @@ const patches = [
     file: "player/VideoPlayer.kt",
     original:
       "1d56ccd1c5483ff4d9148a926a84dd6a7d421a62fb76b3c0df5b6442cf7ae5a9",
-    patched: "1e99b09c29066935b43c4c3014ef6f9a27e236324c6ff116993a31418412daa0",
-    update: patchPlayerLifetime,
+    previous: {
+      "1e99b09c29066935b43c4c3014ef6f9a27e236324c6ff116993a31418412daa0":
+        patchPlayerSleepDeadline,
+      "66e8ae3d31d2af3ba452d597c318c634cef2b7a7f0f67c786ec57a3682d806b4":
+        upgradePlayerSleepDeadline,
+    },
+    patched: "8c08a6ead184c5851dc9cbbd87746ee9fcab83140988fec332fc861d30ec86d5",
+    update: (source) => patchPlayerSleepDeadline(patchPlayerLifetime(source)),
   },
   {
     file: "VideoModule.kt",
     original:
       "85f677d7ea0697813050949ded63cf2bd7d4322538fc4ebfd0cdf93efa466d6e",
-    patched: "340f2204eff07215ad4431f5695f456683bd118ffa4f6f7241191483723f8ed0",
-    update: patchQueuedPlayerCommands,
+    previous: { "340f2204eff07215ad4431f5695f456683bd118ffa4f6f7241191483723f8ed0": patchModuleSleepDeadline },
+    patched: "2e0ac3063c5bae334ab687eeeb9fe5852d76670de76bcd1042e9d0e9961e5124",
+    update: (source) => patchModuleSleepDeadline(patchQueuedPlayerCommands(source)),
   },
   {
     file: "playbackService/PlaybackServiceConnection.kt",
@@ -460,7 +678,7 @@ const patches = [
 
 module.exports = { patchAndroidVideo };
 
-/** Called after dependency installation for both Android targets; iOS code is untouched. */
+/** Called after dependency installation for Android and iOS playback builds. */
 function patchAndroidVideo() {
   let packageFilename;
   try {
@@ -475,8 +693,11 @@ function patchAndroidVideo() {
     );
   const sourceRoot = path.join(path.dirname(packageFilename), ANDROID_SOURCE);
   const changes = [];
-  for (const patch of patches) {
-    const filename = path.join(sourceRoot, patch.file);
+  for (const patch of [
+    ...patches.map((entry) => ({ ...entry, root: sourceRoot })),
+    ...applePatches.map((entry) => ({ ...entry, root: path.join(path.dirname(packageFilename), "ios") })),
+  ]) {
+    const filename = path.join(patch.root, patch.file);
     const source = fs.readFileSync(filename, "utf8");
     const digest = hash(source);
     if (digest === patch.patched) continue;
@@ -499,7 +720,7 @@ if (require.main === module) {
   try {
     const changed = patchAndroidVideo();
     console.log(
-      `Android video playback patch: ${changed ? "applied" : "already applied"}.`,
+      `Native video playback patch: ${changed ? "applied" : "already applied"}.`,
     );
   } catch (error) {
     console.error(

@@ -15,12 +15,15 @@ import { PlaybackController } from "./playbackController";
 import { classifyPlayerError } from "./sourceFailover";
 import { resolveContentType } from "./streamFormat";
 
+import { setNativeSleepDeadline } from "./sleepTimer";
+
 interface Props {
   audioOnly?: boolean;
   muted?: boolean;
   /** 播放器音量，范围为 0 到 1；由全屏右侧边缘拖动设置。 */
   volume?: number;
   backgroundAllowed?: boolean;
+  sleepDeadline?: number | null;
   title?: string;
   contentFit?: VideoContentFit;
   uri: string;
@@ -57,6 +60,7 @@ export function NativeAttempt({
   media,
   onVideoSize,
   backgroundAllowed = false,
+  sleepDeadline = null,
   title = t("app.shortName"),
   contentFit = "contain",
   muted = false,
@@ -79,6 +83,12 @@ export function NativeAttempt({
   const alive = useRef(false);
   const firstFrameReported = useRef(false);
   const currentInstance = useRef<VideoPlayer | null>(null);
+  const deadlineRef = useRef(sleepDeadline);
+  useEffect(() => {
+    deadlineRef.current = sleepDeadline;
+    const instance = currentInstance.current;
+    if (instance) setNativeSleepDeadline(instance, sleepDeadline);
+  }, [sleepDeadline]);
   useEffect(() => {
     audioPolicy.current = audioOnly;
     const native = currentInstance.current;
@@ -157,6 +167,7 @@ export function NativeAttempt({
         }, STOP_CONFIRM_MS);
       };
       currentInstance.current = instance;
+      setNativeSleepDeadline(ownedPlayer, deadlineRef.current);
       ownedPlayer.audioMixingMode = "doNotMix";
       ownedPlayer.muted = mutePolicy.current;
       ownedPlayer.volume = volumePolicy.current;
@@ -290,12 +301,14 @@ export function NativeAttempt({
       // 这个 effect 持有外部原生资源，因此不能在
       // 不能在渲染过程中创建；构造完成后再向 VideoView 提供句柄。
       setPlayer(ownedPlayer);
-      if (current()) {
+      const canLoad = () =>
+        current() && (deadlineRef.current === null || Date.now() < deadlineRef.current);
+      if (canLoad()) {
         // 对没有后缀的地址，先做一次限制为 1 KiB 的格式探测；
         // 否则 ExoPlayer 会把无扩展名的 HLS 当作普通文件打开。
         void resolveContentType(uri, sniff.signal)
           .then((contentType) => {
-            if (!current()) return;
+            if (!canLoad()) return;
             const source: VideoSource = {
               uri,
               useCaching: false,
@@ -304,7 +317,7 @@ export function NativeAttempt({
             };
             controller.diagnostic("player_load_begin", attemptId, contentType);
             return ownedPlayer.replaceAsync(source).then(() => {
-              if (current()) ownedPlayer.play();
+              if (canLoad()) ownedPlayer.play();
             });
           })
           .catch((reason: unknown) => {

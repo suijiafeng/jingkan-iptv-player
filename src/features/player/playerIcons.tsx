@@ -11,6 +11,26 @@ interface IconProps {
   color?: string;
 }
 
+export function ClockIcon({ size = 20, color = colors.text }: IconProps) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{ width: size, height: size, borderRadius: size / 2, borderColor: color, borderWidth: 1.5 }}
+    >
+      <View style={{
+        position: "absolute",
+        top: "18%",
+        left: "48%",
+        width: "28%",
+        height: "33%",
+        borderLeftWidth: 1.5,
+        borderBottomWidth: 1.5,
+        borderColor: color,
+      }} />
+    </View>
+  );
+}
+
 /** 带声波的扬声器；静音时显示划线扬声器。 */
 export function VolumeIcon({
   muted,

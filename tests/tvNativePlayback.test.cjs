@@ -254,3 +254,22 @@ test("TV format cache keeps only confirmed results and expires or invalidates th
   await cache.resolve(unknown, signal);
   assert.equal(probes, 6);
 });
+
+test("TV arms the native sleep deadline and avoids reconnecting after expiry", async () => {
+  const playbackFixture = fixture();
+  const deadlines = [];
+  playbackFixture.player.setSleepTimerDeadline = (deadline) => deadlines.push(deadline);
+  const deadline = Date.now() + 60_000;
+  playbackFixture.playback.setSleepDeadline(deadline);
+  playbackFixture.start("first");
+  await flush();
+  await playbackFixture.confirm(playbackFixture.loads[0]);
+  assert.deepEqual(deadlines, [deadline]);
+
+  playbackFixture.playback.setSleepDeadline(Date.now() - 1);
+  playbackFixture.start("retry");
+  await flush();
+  assert.equal(playbackFixture.loads.filter(({ source }) => source).length, 1);
+  assert.equal(playbackFixture.counts().plays, 1);
+  playbackFixture.playback.dispose();
+});

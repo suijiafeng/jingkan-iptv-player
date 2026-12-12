@@ -24,7 +24,7 @@ import {
   useRegionPreference,
 } from "./features/region/useRegionPreference";
 import { ErrorNotice } from "./components/ui";
-import { hideToast, ToastHost } from "./components/Toast";
+import { hideToast, showToast, ToastHost } from "./components/Toast";
 import { ConsentHost } from "./features/common/ConsentDialog";
 
 import { useChannelFilters } from "./features/channel/useChannelFilters";
@@ -45,6 +45,8 @@ import { useSourceTasks } from "./features/home/useSourceTasks";
 import { useChannelActions } from "./features/home/useChannelActions";
 import { useDataControls } from "./features/home/useDataControls";
 import { ChannelListPage } from "./features/home/ChannelListPage";
+import { useSleepTimer } from "./features/player/useSleepTimer";
+import { SleepWarning } from "./features/player/SleepTimerPanel";
 import { HomePlayer } from "./features/home/HomePlayer";
 import { SourceDialogs } from "./features/home/SourceDialogs";
 import { StartupScreen } from "./features/home/StartupScreen";
@@ -117,6 +119,10 @@ export default function App() {
     fullList: list.fullList,
   });
   const { playing, playerMini } = playback;
+  const sleepTimer = useSleepTimer(!!playing, () => {
+    playback.closePlayer();
+    showToast(t("sleep.stopped"));
+  }, (event) => showToast(t(`sleep.${event}`)), repo);
   const actions = useChannelActions({
     repo,
     setError,
@@ -455,6 +461,7 @@ export default function App() {
         <HomePlayer
           playing={playing}
           playback={playback}
+          sleepTimer={sleepTimer}
           settings={settings}
           tabsHeight={tabsHeight}
           error={error}
@@ -489,6 +496,7 @@ export default function App() {
         />
       )}
       <ConsentHost />
+      {playing && sleepTimer.warning && <SleepWarning timer={sleepTimer} />}
       <ToastHost />
     </SafeAreaView>
   );

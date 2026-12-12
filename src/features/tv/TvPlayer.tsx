@@ -56,6 +56,7 @@ export interface TvPlayerProps {
   startImmediately?: boolean;
   contentFit: VideoContentFit;
   autoFallback: boolean;
+  sleepDeadline?: number | null;
   sourcesRevision?: number;
   routeEvidence?: (url: string) => Partial<Channel> | undefined;
   onStarted?: (actualChannel: Channel) => void;
@@ -94,7 +95,10 @@ const playbackMessages: Partial<Record<PlaybackPhase, string>> = {
 export function TvPlayer(props: TvPlayerProps) {
   const { channel, retryKey } = props;
   return (
-    <TvNativePlayer contentFit={props.contentFit}>
+    <TvNativePlayer
+      contentFit={props.contentFit}
+      sleepDeadline={props.sleepDeadline}
+    >
       <TvChannelPlayer
         key={JSON.stringify([
           channel.id,

@@ -3,7 +3,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { darkColors as colors, type } from "../../theme";
 import { MediaStatus, OverlayButton } from "./overlayWidgets";
-import { ChevronLeftIcon, ExitFullscreenIcon, MenuIcon } from "./playerIcons";
+import { ChevronLeftIcon, ClockIcon, ExitFullscreenIcon, MenuIcon } from "./playerIcons";
 import type { SessionProps } from "./ChannelSession";
 import type { SessionView } from "./useChannelSession";
 
@@ -61,6 +61,14 @@ export function FullscreenBars({
         {/* 来源放在右侧控件组的最前面。 */}
         {props.fullscreen && sourceButton}
         {props.fullscreen && favoriteButton}
+        {props.fullscreen && props.onOpenSleepTimer && (
+          <OverlayButton
+            label={t("sleep.title")}
+            icon={<ClockIcon color={props.sleepDeadline ? colors.accent : colors.text} />}
+            variant="quiet"
+            onPress={props.onOpenSleepTimer}
+          />
+        )}
         {/* 与竖屏一样，将收听/观看按钮放在右上角。 */}
         {props.fullscreen && view.audioButton}
       </View>

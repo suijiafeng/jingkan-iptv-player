@@ -132,6 +132,7 @@ export function ChannelSession(props: SessionProps) {
             controller={controller}
             media={media}
             backgroundAllowed={props.backgroundAllowed}
+            sleepDeadline={props.sleepDeadline}
             title={title}
             muted={props.muted}
             volume={props.volume}
@@ -331,6 +332,9 @@ export function ChannelSession(props: SessionProps) {
           </View>
           <View style={sessionStyles.infoRow}>
             {sourceButton}
+            {props.onOpenSleepTimer && (
+              <OverlayButton label={t("sleep.title")} variant="solid" onPress={props.onOpenSleepTimer} />
+            )}
             {/* 点击后打开的确认框中会说明风险。 */}
             {props.audioOnly &&
               !props.backgroundAllowed &&
