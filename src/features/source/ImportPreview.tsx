@@ -8,7 +8,6 @@ import {
   View,
 } from "react-native";
 import { Button } from "../../components/ui";
-import { MobileSwitch } from "../../components/MobileSwitch";
 import { channelRowHeight } from "../../components/ChannelRow";
 import { displayGroups } from "../../domain/channelLabels";
 import { qualityName, uniqueStreams } from "../../domain/channelSources";
@@ -21,21 +20,16 @@ import { controls, createThemedStyles, useTheme, sizes, type } from "../../theme
 import { mobileColors } from "../../mobileTheme";
 import type { SourceFormState } from "./form";
 import type { SourceDraftChannel } from "./sourceChannelSelection";
-import { needsLanguageLookup } from "./iptvOrgLanguages";
 
 /**
  * 保存前的节目单解析预览。惰性渲染并列出全部频道，支持滚动；
  * 统计和警告位于列表开头，“导入”固定在底部，无需滚动寻找。
- * iptv-org 频道缺少语言时，可通过默认开启的开关在保存后补全；
- * 开关标题注明该操作需联网下载约 8 MB。
  */
 export function ImportPreviewBody({
   preview,
   channels,
   header,
   busy,
-  fillLanguages,
-  onFillLanguages,
   onSave,
   onBack,
 }: {
@@ -44,8 +38,6 @@ export function ImportPreviewBody({
   /** 页面标题及错误信息，显示在统计数字上方。 */
   header: React.ReactNode;
   busy: boolean;
-  fillLanguages: boolean;
-  onFillLanguages: (on: boolean) => void;
   onSave: () => void;
   onBack: () => void;
 }) {
@@ -72,15 +64,10 @@ export function ImportPreviewBody({
     }
     return { rows, total, http };
   }, [channels]);
-  const unlabelled = useMemo(
-    () => preview.channels.filter(needsLanguageLookup).length,
-    [preview.channels],
-  );
   const showSummary =
     Boolean(header) ||
     grouped.total > channels.length ||
     grouped.http > 0 ||
-    unlabelled > 0 ||
     skipped > 0;
   return (
     <View style={previewStyles.root}>
@@ -118,27 +105,6 @@ export function ImportPreviewBody({
                     count: grouped.http,
                   })}
                 </Text>
-              )}
-              {unlabelled > 0 && (
-                <View style={previewStyles.fillRow}>
-                  <View style={previewStyles.fillText}>
-                    {/* 知情许可提示只放在标题行。 */}
-                    <Text style={styles.body}>
-                      {t("playlist.import.enrichLanguages")}
-                      <Text style={styles.muted}>
-                        {" "}
-                        {t("playlist.import.downloadSizeHint")}
-                      </Text>
-                    </Text>
-                  </View>
-                  <MobileSwitch
-                    accessibilityLabel={t("playlist.import.enableEnrichment")}
-                    accessibilityHint={t("playlist.import.enrichmentDownload")}
-                    value={fillLanguages}
-                    disabled={busy}
-                    onValueChange={onFillLanguages}
-                  />
-                </View>
               )}
               {skipped > 0 && (
                 <Pressable
@@ -233,13 +199,6 @@ const usePreviewStyles = createThemedStyles(({ colors, mode }) => ({
   content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
   header: { gap: 8, paddingBottom: 12 },
   warnText: { ...type.body, color: colors.warn },
-  fillRow: {
-    minHeight: sizes.touch,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  fillText: { flex: 1, gap: 2 },
   skippedToggle: {
     minHeight: sizes.touch,
     flexDirection: "row",

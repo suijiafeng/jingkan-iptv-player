@@ -1,6 +1,6 @@
 import { useTheme } from "../../theme";
 import { useLanguage } from "../../i18n/react";
-import React, { useMemo, useRef, useState, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import {
   PanResponder,
   StyleSheet,

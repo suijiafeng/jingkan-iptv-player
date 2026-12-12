@@ -64,6 +64,19 @@ https://example.com/backup.m3u8`),
   return { raw, tv: createTvRepository(raw), primary, backup };
 }
 
+test("旧地区偏好和界面语言不会限制手机端的频道搜索", async (context) => {
+  const { raw } = await fixture(context);
+  const core = require("../src/i18n/core.ts");
+  const original = core.getLanguageSnapshot().preference;
+  context.after(() => core.setLanguagePreference(original));
+  await raw.setSetting("countryPreference", { mode: "manual", countryCode: "CN" });
+  for (const locale of ["zh-Hans", "en"]) {
+    core.setLanguagePreference(locale);
+    const matches = await raw.listChannels({ mode: "all", search: "备用专名" });
+    assert.deepEqual(matches.map((row) => row.name), ["粤语备用专名"]);
+  }
+});
+
 for (const platform of ["raw", "tv"]) {
   test(`${platform}: 多线路先筛选再合并，备用元数据可搜索且不跨线路拼接条件`, async (context) => {
     const fixtureData = await fixture(context);

@@ -24,8 +24,8 @@ const SECTIONS: { title: MessageKey; paragraphs: MessageKey[] }[] = [
   },
   { title: "about.network", paragraphs: ["consent.network.disclosure"] },
   {
-    title: "about.logosAndLanguages",
-    paragraphs: ["about.logosDescription", "about.languageEnrichment"],
+    title: "settings.network.logos",
+    paragraphs: ["about.logosDescription"],
   },
   {
     title: "about.openSource",

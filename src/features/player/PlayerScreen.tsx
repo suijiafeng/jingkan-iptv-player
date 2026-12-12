@@ -1,5 +1,5 @@
 import { t } from "../../i18n/core";
-import React, {
+import {
   useCallback,
   useEffect,
   useMemo,

@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/react";
 import { t } from "../i18n/core";
-import React, { memo, useMemo, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import {
   View,
   Alert,

@@ -2,7 +2,7 @@ import { useTheme } from "../../theme";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { ClockIcon, PictureInPictureIcon } from "../player/playerIcons";
+import { ClockIcon, HeadphonesIcon, PictureInPictureIcon } from "../player/playerIcons";
 
 type SettingIconName =
   | "sleep"
@@ -12,6 +12,7 @@ type SettingIconName =
   | "theme"
   | "network"
   | "artwork"
+  | "background"
   | "floating"
   | "backup"
   | "version"
@@ -97,6 +98,9 @@ export function SettingIcon({
           <View style={[iconStyles.mountain, line]} />
         </>
       );
+      break;
+    case "background":
+      shape = <HeadphonesIcon size={20} color={color} />;
       break;
     case "floating":
       shape = <PictureInPictureIcon size={20} color={color} />;

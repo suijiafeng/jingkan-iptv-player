@@ -1,5 +1,4 @@
 import { t } from "../../i18n/core";
-import React from "react";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";

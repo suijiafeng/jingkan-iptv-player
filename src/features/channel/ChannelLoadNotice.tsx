@@ -1,6 +1,5 @@
 import { createThemedStyles, useTheme } from "../../theme";
 import { t } from "../../i18n/core";
-import React from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { Button } from "../../components/ui";
 

@@ -173,19 +173,29 @@ export function pushRecentEntry(
 }
 
 export function clearAllStoredData(): boolean {
+  const removed = new Map<string, string>();
   try {
-    const { data, migrated } = readAppData();
-    // Keep one complete snapshot until every legacy key and sidecar is gone.
-    if (!migrated || localStorage.getItem(KEYS.activity) !== null) {
-      if (!updateAppData(() => data)) return false;
+    // Validate before deleting anything. A full store must not need space for a new snapshot.
+    readAppData();
+    const keys = Object.values(KEYS).filter((key) => key !== KEYS.channels);
+    // Keep the authoritative library until all old keys and activity are gone.
+    for (const key of [...keys, KEYS.channels]) {
+      const value = localStorage.getItem(key);
+      if (value === null) continue;
+      localStorage.removeItem(key);
+      removed.set(key, value);
     }
-    for (const key of Object.values(KEYS)) {
-      if (key !== KEYS.channels) localStorage.removeItem(key);
-    }
-    localStorage.removeItem(KEYS.channels);
     parsedLibrary = undefined;
     return true;
   } catch {
+    // Restore exact values on a partial failure without replacing newer writes from another tab.
+    for (const [key, value] of removed) {
+      try {
+        if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
+      } catch {
+        // The browser may have revoked access. Still try the remaining keys.
+      }
+    }
     return false;
   }
 }

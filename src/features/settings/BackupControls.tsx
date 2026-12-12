@@ -1,6 +1,6 @@
 import { useTheme } from "../../theme";
 import { t } from "../../i18n/core";
-import React, { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Platform, Text } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";

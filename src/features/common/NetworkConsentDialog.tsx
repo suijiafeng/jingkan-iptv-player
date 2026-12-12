@@ -1,4 +1,3 @@
-import React from "react";
 import { ConsentDialog, type ConsentRequest } from "./ConsentDialog";
 
 /** 联网知情许可分为两层：先用三条短说明涵盖服务器可见 IP、HTTP 可被查看或篡改，以及许可可撤销；完整说明再点一下即可展开，内容从未删减，只是折叠。使用移动数据时增加第四条，使同一次确认同时涵盖流量提醒，首次播放只问一次。 */

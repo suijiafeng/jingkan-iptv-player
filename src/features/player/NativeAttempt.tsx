@@ -1,5 +1,5 @@
 import { t } from "../../i18n/core";
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, StyleSheet } from "react-native";
 import {
   createVideoPlayer,

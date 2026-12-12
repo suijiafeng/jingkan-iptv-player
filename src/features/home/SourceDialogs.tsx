@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Repository } from "../../data/repository";
 import type { Source } from "../../domain/types";
 import { t } from "../../i18n/core";
@@ -60,7 +60,6 @@ export function SourceDialogs({
       busy={importer.busy}
       error={importer.formError || error}
       onUpdate={importer.updateForm}
-      onFillLanguages={importer.setFillLanguages}
       onChooseFile={() => void importer.chooseFile()}
       onPreview={() => void importer.preview()}
       onSave={() => void importer.save()}
@@ -77,7 +76,6 @@ export function SourceDialogs({
         onDismissError={() => setError("")}
         sources={sources}
         onClose={() => setManaging(false)}
-        onDismiss={importer.onManagementDismiss}
         onShow={onManagementShow}
         onAdd={(kind) => importer.startForm(kind, true)}
         onOpen={(source) => {

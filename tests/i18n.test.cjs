@@ -27,11 +27,6 @@ const {
 } = require("../src/domain/channelSources.ts");
 const { daysAgo } = require("../src/domain/timeAgo.ts");
 const { parseM3U } = require("../src/domain/m3u.ts");
-const {
-  resolveRegion,
-  regionBasis,
-  DEFAULT_COUNTRY_PREFERENCE,
-} = require("../src/features/region/policy.ts");
 afterEach(() => {
   core.setSystemLanguage("en-US");
   core.setLanguagePreference("system");
@@ -428,21 +423,6 @@ test("菜单排序随界面语言更新，但选项代码保持一致", () => {
     [...chinese.countries].sort(),
   );
   assert.deepEqual(english.contents, chinese.contents);
-});
-
-test("已解析的地区状态在切换语言后重新显示，不改变地区判断", () => {
-  core.setLanguagePreference("zh-Hans");
-  const result = resolveRegion({
-    region: "CN",
-    timeZone: "Asia/Shanghai",
-    language: "en",
-  });
-  core.setLanguagePreference("en");
-  assert.equal(
-    regionBasis(DEFAULT_COUNTRY_PREFERENCE, result, "CN"),
-    "Based on device region and time zone",
-  );
-  assert.equal(result.countryCode, "CN");
 });
 
 test("相对日期按界面语言显示，跨夏令时按自然日计算", () => {

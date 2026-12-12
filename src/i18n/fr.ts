@@ -103,13 +103,10 @@ export const fr = {
   "update.releaseNotes": "Notes de version",
   "update.notificationTitle": "Mise à jour de Jingkan",
   "update.notificationDescription": "Téléchargement du paquet d’installation",
-  "filter.active": "Filtres actifs",
   "favorite.removeNamed": "Retirer {channelName} des favoris",
   "favorite.addNamed": "Ajouter {channelName} aux favoris",
   "history.removeFailed":
     "Impossible de supprimer cette entrée de l’historique. Réessayez.",
-  "region.showingAll":
-    "Toutes les régions sont affichées temporairement. Sélectionnez une région pour rétablir le filtre.",
   "history.clearFailed": "Impossible d’effacer l’historique. Réessayez.",
   "app.name": "Jingkan TV",
   "app.screenFailed": "Impossible d’afficher cette page",
@@ -128,12 +125,7 @@ export const fr = {
   "common.delete": "Supprimer",
   "favorite.remove": "Retirer des favoris",
   "navigation.favorites": "Favoris",
-  "filter.country": "Pays ou région",
-  "filter.language": "Langue",
-  "filter.content": "Contenu",
-  "filter.close": "Fermer les filtres",
   "filter.all": "Tout",
-  "filter.contentSuffix": " (catégorie)",
   "filter.allGroups": "Tout (groupe)",
   "common.dismiss": "Fermer le message",
   "common.back": "Retour",
@@ -250,8 +242,6 @@ export const fr = {
   "library.viewAll": "Voir toutes les chaînes",
   "library.loadingList": "Chargement des chaînes",
   "library.loadingMore": "Lecture des chaînes restantes…",
-  "filter.countryOrLanguage": "Filtrer par pays, région ou langue",
-  "filter.clearCondition": "Effacer le filtre {filterName} : {filterValue}",
   "consent.collapse": "Réduire",
   "consent.details": "Explication complète ›",
   "consent.network.title": "Autoriser l’accès des sources au réseau ?",
@@ -268,7 +258,7 @@ export const fr = {
   "common.decline": "Non merci",
   "common.allow": "Autoriser",
   "consent.network.disclosure":
-    "L’application se connecte directement aux sources choisies. Leurs serveurs reçoivent votre adresse IP et vos requêtes. Le trafic HTTP peut être lu ou modifié. Même avec un lien HTTPS, les requêtes multimédias et les redirections peuvent ne pas être chiffrées. La résolution des noms et les redirections peuvent mener à d’autres adresses ou à des appareils du réseau local. Utilisez uniquement des sources fiables auxquelles vous avez le droit d’accéder. Cette autorisation couvre l’importation en ligne, la lecture, la vérification des adresses et, si vous l’activez, la recherche de langues dans la base publique d’iptv-org. Les logos nécessitent une autorisation distincte. Le retrait de l’autorisation dans les réglages arrête la lecture et les tâches réseau associées.",
+    "L’application se connecte directement aux sources choisies. Leurs serveurs reçoivent votre adresse IP et vos requêtes. Le trafic HTTP peut être lu ou modifié. Même avec un lien HTTPS, les requêtes multimédias et les redirections peuvent ne pas être chiffrées. La résolution des noms et les redirections peuvent mener à d’autres adresses ou à des appareils du réseau local. Utilisez uniquement des sources fiables auxquelles vous avez le droit d’accéder. Cette autorisation couvre l’importation en ligne, la lecture et la vérification des adresses. Les logos nécessitent une autorisation distincte. Le retrait de l’autorisation dans les réglages arrête la lecture et les tâches réseau associées.",
   "common.confirm": "Confirmer",
   "common.cancel": "Annuler",
   "consent.logos.title": "Afficher les logos des chaînes ?",
@@ -366,10 +356,6 @@ export const fr = {
     "Échec de l’enregistrement. Les données précédentes sont intactes.",
   "playlist.import.sourceBusy":
     "La source est en cours d’actualisation ou a été supprimée. Réessayez plus tard.",
-  "playlist.import.languageError":
-    "Chaînes importées. Langues non complétées : {reason}",
-  "playlist.import.languageIncomplete":
-    "Chaînes importées. Les langues n’ont pas encore été complétées.",
   "playlist.check.incomplete": "Test incomplet. Vous pouvez le relancer.",
   "player.channels.title": "Liste des chaînes",
   "player.channels.close": "Fermer la liste des chaînes",
@@ -469,16 +455,6 @@ export const fr = {
   "player.mute": "Couper le son",
   "player.watchVideo": "Regarder la vidéo",
   "player.listenAudio": "Écouter l’audio",
-  "region.unknown": "Région indéterminée",
-  "region.deviceBasis": "Selon la région et le fuseau horaire de l’appareil",
-  "region.inconsistent": "La région et le fuseau horaire ne concordent pas",
-  "region.noChannels":
-    "Région détectée : {region}. La liste ne contient aucune chaîne de cette région.",
-  "region.preferenceReadFailed":
-    "Impossible de lire la préférence régionale. Toutes les régions sont affichées.",
-  "region.unavailable":
-    "Cette région est indisponible. Choisissez-en une autre.",
-  "region.saveFailed": "La région n’a pas été enregistrée. Réessayez.",
   "common.unknown": "Inconnu",
   "about.version": "Version {version}",
   "about.player": "À propos du lecteur",
@@ -490,7 +466,7 @@ export const fr = {
   "about.localStorage":
     "Aucun compte requis. Les sources, adresses complètes (pouvant contenir des jetons d’accès), chaînes, favoris, réglages et l’historique sont stockés sur l’appareil. L’historique conserve au maximum 100 chaînes.",
   "about.externalRequests":
-    "La lecture, l’importation et les vérifications contactent les serveurs concernés. Les logos et les recherches de langues utilisent aussi des services externes qui peuvent recevoir votre IP et vos requêtes.",
+    "La lecture, l’importation et les vérifications contactent les serveurs concernés. Les logos utilisent aussi des services externes qui peuvent recevoir votre IP et vos requêtes.",
   "about.deletion":
     "Gérez l’historique dans Récents ou effacez les données locales dans Réglages. Les fichiers de listes d’origine et les sauvegardes exportées sont conservés.",
   "about.backups":
@@ -499,11 +475,8 @@ export const fr = {
   "about.backgroundDescription":
     "La lecture en arrière-plan est activée par défaut. Elle peut continuer lorsque vous changez d’application ou verrouillez l’écran, avec les commandes du système. Elle consomme de la batterie et des données et dépend des restrictions système.",
   "about.network": "Accès au réseau",
-  "about.logosAndLanguages": "Logos et langues",
   "about.logosDescription":
     "Les logos sont désactivés par défaut et nécessitent une autorisation distincte. Seules les adresses HTTPS sont acceptées, mais les redirections peuvent ne pas être chiffrées. Si un logo manque ou ne se charge pas, l’initiale de la chaîne s’affiche.",
-  "about.languageEnrichment":
-    "Si vous activez la recherche automatique des langues, la base publique d’iptv-org (environ 8 Mo) sera consultée après l’enregistrement pour compléter les langues des chaînes compatibles. Cette base ne fournit aucune source à l’application.",
   "about.openSource": "Composants libres",
   "about.licenses":
     "Utilise Expo, React Native, Expo Video, SQLite et d’autres composants libres. Les licences figurent dans THIRD_PARTY_NOTICES.txt du paquet.",
@@ -593,8 +566,6 @@ export const fr = {
     "L’enregistrement masquera toutes les chaînes de cette source.",
   "favorite.updatedCountDelayed":
     "Favoris mis à jour. Le total sera actualisé plus tard.",
-  "history.recordedRefreshFailed":
-    "Lecture enregistrée. La liste des chaînes récentes n’a pas pu être actualisée.",
   "playlist.check.stop": "Arrêter la vérification",
   "playlist.check.resume": "Poursuivre la vérification",
   "playlist.check.stopAndSave": "Arrêter et enregistrer",
@@ -636,12 +607,6 @@ export const fr = {
   "playlist.edit.writing":
     "Écriture sur l’appareil. Vous pourrez revenir en arrière une fois l’opération terminée.",
   "playlist.import.insecureChannelsSuffix": " chaînes non chiffrées (HTTP)",
-  "playlist.import.enrichLanguages": "Compléter les langues automatiquement",
-  "playlist.import.downloadSizeHint": " · environ 8 Mo à télécharger",
-  "playlist.import.enableEnrichment":
-    "Compléter les langues après l’importation",
-  "playlist.import.enrichmentDownload":
-    "Télécharge environ 8 Mo depuis la base publique d’iptv-org",
   "playlist.import.skippedSuffix": " entrées ignorées",
   "playlist.import.collapse": "Réduire",
   "playlist.import.back": "Revenir à la modification",
@@ -678,13 +643,6 @@ export const fr = {
   "playlist.import.noSources": "Aucune source pour le moment",
   "playlist.check.resultSaveFailed":
     "Résultats non enregistrés. Vous pouvez relancer le test.",
-  "playlist.languages.serverError":
-    "Base des langues indisponible (code {statusCode}). Réessayez plus tard.",
-  "playlist.languages.stopped": "Recherche des langues arrêtée",
-  "playlist.languages.timeout":
-    "Le téléchargement de la base des langues a expiré. Vérifiez votre connexion.",
-  "playlist.languages.readFailed":
-    "Lecture de la base des langues inachevée. Vérifiez votre connexion.",
   "playlist.edit.readStopped":
     "Lecture arrêtée. Vos modifications sont conservées et vous pouvez réessayer de les enregistrer.",
   "playlist.edit.discardTitle": "Abandonner les modifications ?",

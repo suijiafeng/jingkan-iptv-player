@@ -44,7 +44,6 @@ export function useChannelListData({
     [disabledFavoritesError, setDisabledFavoritesError] = useState(""),
     [listIncomplete, setListIncomplete] = useState(false),
     [listTailError, setListTailError] = useState(""),
-    [recent, setRecent] = useState<Channel[]>([]),
     [groups, setGroups] = useState<string[]>([]),
     [revision, setRevision] = useState(0);
   const loadGeneration = useRef(0);
@@ -184,12 +183,11 @@ export function useChannelListData({
         groupName: tab === "all" ? (group ?? undefined) : undefined,
         search: query,
       };
-      const [nextSources, nextGroups, firstRows, recentRows, disabledRows] =
+      const [nextSources, nextGroups, firstRows, disabledRows] =
         await Promise.all([
           sourceRead.pending,
           groupRead?.pending,
           repo.listChannels(paged ? { ...filter, limit: FIRST_PAGE } : filter),
-          repo.listChannels({ mode: "recent" }),
           tab === "favorites"
             ? repo.listFavoritesFromDisabledSources(query).catch(() => null)
             : [],
@@ -208,7 +206,6 @@ export function useChannelListData({
       publishedRows = firstRows;
       setListIncomplete(partial);
       if (nextGroups) setGroups(nextGroups);
-      setRecent(recentRows);
       const offset = restoring ? (tabOffsets.current[tab] ?? 0) : 0;
       setLoaded({ request: loadRequest, offset });
       if (restoring) {
@@ -312,8 +309,6 @@ export function useChannelListData({
     disabledFavoritesError,
     listIncomplete,
     listTailError,
-    recent,
-    setRecent,
     groups,
     listRef,
     fullList,

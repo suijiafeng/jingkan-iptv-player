@@ -1,7 +1,7 @@
 import { useTheme } from "./theme";
 import { useLanguage } from "./i18n/react";
 import { t, subscribeLanguage } from "./i18n/core";
-import React, {
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -38,7 +38,6 @@ import { useChannelListData } from "./features/home/useChannelListData";
 import { usePlayback } from "./features/home/usePlayback";
 import { useSourceImport } from "./features/home/useSourceImport";
 import { sourceChoiceLabels } from "./features/source/sourceChoiceLabels";
-import { useSourceTasks } from "./features/home/useSourceTasks";
 import { useChannelActions } from "./features/home/useChannelActions";
 import { useDataControls } from "./features/home/useDataControls";
 import { ChannelListPage } from "./features/home/ChannelListPage";
@@ -127,15 +126,6 @@ export default function App() {
       setError(t("playlist.edit.savedReopen"));
     },
   };
-  const sourceTasks = useSourceTasks({
-    repo,
-    setError,
-    mounted,
-    permissionEpoch: settings.permissionEpoch,
-    guardRemote: settings.guardRemote,
-    checkNetwork: settings.checkNetwork,
-    changed,
-  });
   const pendingSourceEditor = useRef<Source | null>(null);
   const importer = useSourceImport({
     repo,
@@ -158,7 +148,6 @@ export default function App() {
       }
     },
     onReturnToManagement: () => setManage(true),
-    onFillLanguages: (sourceId) => void sourceTasks.runLanguageLookup(sourceId),
   });
   const controls = useDataControls({
     repo,
@@ -167,7 +156,6 @@ export default function App() {
     list,
     playback,
     importer,
-    sourceTasks,
     filters,
     setTab: (next) => {
       settingsPage.close();
@@ -177,15 +165,13 @@ export default function App() {
 
   // 进入后台时停止网络任务。iOS 的临时失焦不影响导入和检测。
   const { cancelTask, taskRunning } = importer;
-  const { stopLanguageLookup } = sourceTasks;
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "background") return;
       if (taskRunning()) cancelTask();
-      stopLanguageLookup();
     });
     return () => subscription.remove();
-  }, [cancelTask, taskRunning, stopLanguageLookup]);
+  }, [cancelTask, taskRunning]);
 
   const changeTab = (key: Tab) => {
     if (key === tab) return;
@@ -439,6 +425,10 @@ export default function App() {
                 onManageSources={openSources}
                 onRevoke={() => void controls.revoke()}
                 onAllowRemote={() => void settings.guardRemote()}
+                backgroundPlayback={settings.backgroundPlayback}
+                onBackgroundPlaybackChange={(value) =>
+                  settings.saveToggle("backgroundPlayback", value)
+                }
                 miniPlayer={settings.miniPlayer}
                 onMiniPlayerChange={(value) =>
                   settings.saveToggle("miniPlayer", value)

@@ -1,5 +1,5 @@
 import { t } from "../../i18n/core";
-import React, { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   FlatList,
   Pressable,

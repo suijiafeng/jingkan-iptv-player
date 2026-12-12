@@ -41,3 +41,34 @@ export function createMediaRecoveryBudget() {
     },
   };
 }
+
+/** Recalculate the deadline from the start of the current wait without reloading media. */
+export function createPlaybackDeadline(onTimeout: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let startedAt = 0;
+
+  const clear = () => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const schedule = (timeoutMs: number) => {
+    clear();
+    timer = setTimeout(() => {
+      timer = undefined;
+      onTimeout();
+    }, Math.max(0, startedAt + timeoutMs - Date.now()));
+  };
+
+  return {
+    clear,
+    get active() { return timer !== undefined; },
+    start(timeoutMs: number) {
+      if (timer !== undefined) return;
+      startedAt = Date.now();
+      schedule(timeoutMs);
+    },
+    resize(timeoutMs: number) {
+      if (timer !== undefined) schedule(timeoutMs);
+    },
+  };
+}

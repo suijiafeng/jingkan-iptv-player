@@ -1,5 +1,5 @@
 import { t } from "../../i18n/core";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BackHandler,
   Keyboard,

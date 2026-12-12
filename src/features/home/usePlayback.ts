@@ -31,8 +31,7 @@ export function usePlayback({
   fullList: MutableRefObject<Promise<Channel[]>>;
 }) {
   const [playing, setPlaying] = useState<Channel | null>(null),
-    // 停靠在频道页上的小条；流继续播放（仅前台，
-    // 仅限前台，离开应用仍会暂停）。
+    // 应用内浮窗独立于切到后台或锁屏时的播放偏好。
     [playerMini, setPlayerMini] = useState(false),
     [playingSources, setPlayingSources] = useState<Channel[]>([]),
     [playQueue, setPlayQueue] = useState<Channel[]>([]);

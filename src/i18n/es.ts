@@ -104,13 +104,10 @@ export const es = {
   "update.releaseNotes": "Novedades de la versión",
   "update.notificationTitle": "Actualización de Jingkan",
   "update.notificationDescription": "Descargando paquete de instalación",
-  "filter.active": "Filtros activos",
   "favorite.removeNamed": "Quitar {channelName} de favoritos",
   "favorite.addNamed": "Añadir {channelName} a favoritos",
   "history.removeFailed":
     "No se pudo eliminar la entrada del historial. Inténtalo de nuevo.",
-  "region.showingAll":
-    "Se muestran todas las regiones temporalmente. Selecciona una región para volver a filtrar.",
   "history.clearFailed": "No se pudo borrar el historial. Inténtalo de nuevo.",
   "app.name": "Jingkan TV",
   "app.screenFailed": "No se puede mostrar la página",
@@ -129,12 +126,7 @@ export const es = {
   "common.delete": "Eliminar",
   "favorite.remove": "Quitar de favoritos",
   "navigation.favorites": "Favoritos",
-  "filter.country": "País o región",
-  "filter.language": "Idioma",
-  "filter.content": "Contenido",
-  "filter.close": "Cerrar filtros",
   "filter.all": "Todos",
-  "filter.contentSuffix": " (categoría)",
   "filter.allGroups": "Todos (grupo)",
   "common.dismiss": "Cerrar aviso",
   "common.back": "Volver",
@@ -250,8 +242,6 @@ export const es = {
   "library.viewAll": "Ver todos los canales",
   "library.loadingList": "Cargando canales",
   "library.loadingMore": "Leyendo los demás canales…",
-  "filter.countryOrLanguage": "Filtrar por país, región o idioma",
-  "filter.clearCondition": "Quitar filtro {filterName}: {filterValue}",
   "consent.collapse": "Mostrar menos",
   "consent.details": "Ver detalles ›",
   "consent.network.title": "¿Permitir el acceso de las fuentes a la red?",
@@ -266,7 +256,7 @@ export const es = {
   "common.decline": "Ahora no",
   "common.allow": "Permitir",
   "consent.network.disclosure":
-    "La aplicación se conecta directamente a las fuentes que elijas. Sus servidores reciben tu IP y tus solicitudes. El tráfico HTTP puede leerse o modificarse. Incluso con un enlace HTTPS, el contenido y las redirecciones pueden no estar cifrados. La resolución de nombres y las redirecciones pueden llevar a otras direcciones o a dispositivos de tu red local. Usa solo fuentes de confianza que tengas derecho a utilizar. Este permiso cubre la importación en línea, la reproducción, la comprobación de direcciones y, si la activas, la consulta de idiomas en la base pública de iptv-org. Los logotipos requieren un permiso aparte. Si retiras el permiso en los ajustes, la reproducción y las tareas de red se detendrán.",
+    "La aplicación se conecta directamente a las fuentes que elijas. Sus servidores reciben tu IP y tus solicitudes. El tráfico HTTP puede leerse o modificarse. Incluso con un enlace HTTPS, el contenido y las redirecciones pueden no estar cifrados. La resolución de nombres y las redirecciones pueden llevar a otras direcciones o a dispositivos de tu red local. Usa solo fuentes de confianza que tengas derecho a utilizar. Este permiso cubre la importación en línea, la reproducción y la comprobación de direcciones. Los logotipos requieren un permiso aparte. Si retiras el permiso en los ajustes, la reproducción y las tareas de red se detendrán.",
   "common.confirm": "Confirmar",
   "common.cancel": "Cancelar",
   "consent.logos.title": "¿Mostrar logotipos de canales?",
@@ -365,10 +355,6 @@ export const es = {
     "No se pudo guardar. Se conservaron los datos anteriores.",
   "playlist.import.sourceBusy":
     "La fuente se está actualizando o se ha eliminado. Inténtalo más tarde.",
-  "playlist.import.languageError":
-    "Canales importados. No se completaron los idiomas: {reason}",
-  "playlist.import.languageIncomplete":
-    "Canales importados. Quedan idiomas por completar.",
   "playlist.check.incomplete": "Prueba incompleta. Puedes volver a intentarlo.",
   "player.channels.title": "Lista de canales",
   "player.channels.close": "Cerrar lista de canales",
@@ -468,15 +454,6 @@ export const es = {
   "player.mute": "Silenciar",
   "player.watchVideo": "Ver vídeo",
   "player.listenAudio": "Escuchar audio",
-  "region.unknown": "No se pudo determinar la región",
-  "region.deviceBasis": "Según la región y la zona horaria del dispositivo",
-  "region.inconsistent": "La región y la zona horaria no coinciden",
-  "region.noChannels":
-    "Región detectada: {region}. La lista no contiene canales de esta región.",
-  "region.preferenceReadFailed":
-    "No se pudo leer la región preferida. Se muestran todas.",
-  "region.unavailable": "Región no disponible. Elige otra.",
-  "region.saveFailed": "No se guardó la región. Inténtalo de nuevo.",
   "common.unknown": "Desconocido",
   "about.version": "Versión {version}",
   "about.player": "Acerca del reproductor",
@@ -488,7 +465,7 @@ export const es = {
   "about.localStorage":
     "No hace falta una cuenta. Las fuentes, direcciones completas (que pueden incluir tokens de acceso), canales, favoritos, historial y preferencias se guardan en el dispositivo. El historial conserva hasta 100 canales.",
   "about.externalRequests":
-    "La reproducción, la importación y las pruebas contactan con los servidores correspondientes. Los logotipos y la consulta de idiomas también usan servicios externos que pueden recibir tu IP y tus solicitudes.",
+    "La reproducción, la importación y las pruebas contactan con los servidores correspondientes. Los logotipos también usan servicios externos que pueden recibir tu IP y tus solicitudes.",
   "about.deletion":
     "Gestiona el historial en Recientes o borra todos los datos locales en Ajustes. Los archivos de listas originales y las copias exportadas se conservan.",
   "about.backups":
@@ -497,11 +474,8 @@ export const es = {
   "about.backgroundDescription":
     "La reproducción en segundo plano está activada de forma predeterminada. Al cambiar de aplicación o bloquear la pantalla, la reproducción puede continuar con los controles del sistema y consumir batería y datos. Depende de las restricciones del sistema.",
   "about.network": "Acceso a la red",
-  "about.logosAndLanguages": "Logotipos e idiomas",
   "about.logosDescription":
     "Los logotipos están desactivados de forma predeterminada y requieren un permiso aparte. Solo se aceptan direcciones HTTPS, aunque las redirecciones pueden no estar cifradas. Si un logotipo no carga, se muestra la inicial del canal.",
-  "about.languageEnrichment":
-    "Si activas la búsqueda automática de idiomas, tras guardar se consultará la base pública de iptv-org (unos 8 MB) para completar los idiomas de los canales compatibles. Esta base no proporciona fuentes a la aplicación.",
   "about.openSource": "Componentes de código abierto",
   "about.licenses":
     "Utiliza Expo, React Native, Expo Video, SQLite y otros componentes de código abierto. Consulta THIRD_PARTY_NOTICES.txt en el paquete.",
@@ -593,8 +567,6 @@ export const es = {
     "Al guardar, se ocultarán todos los canales de esta fuente.",
   "favorite.updatedCountDelayed":
     "Favoritos actualizados. El total se actualizará más tarde.",
-  "history.recordedRefreshFailed":
-    "Reproducción registrada. No se pudo actualizar la lista de recientes.",
   "playlist.check.stop": "Detener comprobación",
   "playlist.check.resume": "Continuar comprobación",
   "playlist.check.stopAndSave": "Detener y guardar",
@@ -635,12 +607,6 @@ export const es = {
   "playlist.edit.writing":
     "Guardando los datos en el dispositivo. Podrás volver cuando termine.",
   "playlist.import.insecureChannelsSuffix": " canales sin cifrar (HTTP)",
-  "playlist.import.enrichLanguages": "Completar idiomas automáticamente",
-  "playlist.import.downloadSizeHint": " · unos 8 MB de descarga",
-  "playlist.import.enableEnrichment":
-    "Completar los idiomas tras la importación",
-  "playlist.import.enrichmentDownload":
-    "Descarga unos 8 MB de la base pública de iptv-org",
   "playlist.import.skippedSuffix": " entradas omitidas",
   "playlist.import.collapse": "Contraer",
   "playlist.import.back": "Volver a editar",
@@ -677,13 +643,6 @@ export const es = {
   "playlist.import.noSources": "Aún no hay fuentes",
   "playlist.check.resultSaveFailed":
     "No se guardaron los resultados. Puedes repetir la prueba.",
-  "playlist.languages.serverError":
-    "Base de idiomas no disponible (código {statusCode}). Inténtalo más tarde.",
-  "playlist.languages.stopped": "Búsqueda de idiomas detenida",
-  "playlist.languages.timeout":
-    "La descarga de la base de idiomas ha tardado demasiado. Comprueba la conexión.",
-  "playlist.languages.readFailed":
-    "No se terminó de leer la base de idiomas. Comprueba la conexión.",
   "playlist.edit.readStopped":
     "Lectura detenida. Los cambios siguen aquí y puedes volver a guardarlos.",
   "playlist.edit.discardTitle": "¿Descartar los cambios?",

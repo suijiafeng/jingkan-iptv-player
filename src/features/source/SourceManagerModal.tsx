@@ -1,5 +1,5 @@
 import { t } from "../../i18n/core";
-import React, { type ReactNode, useState, useMemo } from "react";
+import { type ReactNode, useState, useMemo } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
@@ -20,7 +20,6 @@ interface ManagerProps {
   error?: string;
   onDismissError?: () => void;
   onClose: () => void;
-  onDismiss: () => void;
   onShow: () => void;
   onAdd: (kind: SourceKind) => void;
   onOpen: (source: Source) => void;
@@ -80,7 +79,6 @@ export function SourceManagerModal(props: ManagerProps) {
         setGroupOrder(order);
         props.onShow();
       }}
-      onDismiss={props.onDismiss}
     >
       <SafeAreaView style={styles.screen}>
         <BackBar title={t("source.title")} onBack={close} />
