@@ -52,7 +52,7 @@ Actions 使用其官方仓库的稳定 release，并固定完整 commit SHA：[c
 
 ## 自动版本号
 
-`version-policy.json` 保存基准提交与三个平台的基准版本。`main` 构建设置 `JINGKAN_AUTO_VERSION=1`，依据相对基准新增的 first-parent 提交数，同时增加补丁版本与 Android `versionCode` / iOS `buildNumber`。第一条新 `main` 提交生成手机与 iOS `1.0.6`、电视 `1.1.8`，内部编号分别为 `8`、`6`、`16`。
+`version-policy.json` 保存基准提交与三个平台的基准版本。`main` 构建设置 `JINGKAN_AUTO_VERSION=1`，依据相对基准新增的 first-parent 提交数，同时增加补丁版本与 Android `versionCode` / iOS `buildNumber`。当 `startsAfterBase` 为 `true` 时，`baseCommit` 填升版前的提交。紧接它的第一条提交生成 1.3.0，手机、电视与 iOS 内部编号分别为 61、69、59，后一条提交生成 1.3.1。
 
 相同源码提交重跑仍是相同版本，Android 和 iOS 的独立工作流也得到相同增量。失败的提交可能留下编号空缺；不会回写版本提交或产生构建循环。不要重写基准之后的 `main` 历史；工作流使用 `fetch-depth: 0`，浅克隆或找不到基准会明确失败。
 

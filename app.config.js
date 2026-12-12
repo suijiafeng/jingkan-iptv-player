@@ -29,7 +29,7 @@ module.exports = ({ config }) => {
     ...(isTV
       ? {
           name: isTvQA ? "静看电视版测试" : "静看电视版",
-          version: versions?.tv.version ?? "1.1.7",
+          version: versions?.tv.version ?? config.version,
           scheme: isTvQA ? "jingkan-tv-qa" : "jingkan-tv",
           orientation: "landscape",
           icon: "./assets/tv-icon.png",
@@ -38,7 +38,7 @@ module.exports = ({ config }) => {
             package: isTvQA
               ? "com.jingkan.television.qa"
               : "com.jingkan.television",
-            versionCode: versions?.tv.versionCode ?? 15,
+            versionCode: versions?.tv.versionCode ?? 69,
             adaptiveIcon: {
               ...config.android.adaptiveIcon,
               foregroundImage: "./assets/tv-adaptive-icon.png",

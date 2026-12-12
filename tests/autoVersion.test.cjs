@@ -34,8 +34,10 @@ function repository(context) {
     git(cwd, "commit", "--quiet", "-m", name);
     return git(cwd, "rev-parse", "HEAD");
   };
+  const parent = commit("previous release");
+  const policy = { ...structuredClone(baseline), baseCommit: parent };
+  fs.writeFileSync(path.join(cwd, "version-policy.json"), JSON.stringify(policy));
   const base = commit("baseline");
-  const policy = { ...structuredClone(baseline), baseCommit: base };
   return { cwd, base, policy, addCommit: commit };
 }
 
@@ -234,11 +236,11 @@ test("real config and CLI agree across phone, TV and iOS while local versions st
   assert.ok(tv.plugins.includes("./plugins/withAppUpdate"));
   const localPhone = loadConfig(false, false);
   const localTv = loadConfig(true, false);
-  assert.equal(localPhone.version, "1.0.5");
-  assert.equal(localPhone.android.versionCode, 7);
-  assert.equal(localPhone.ios.buildNumber, "5");
-  assert.equal(localTv.version, "1.1.7");
-  assert.equal(localTv.android.versionCode, 15);
+  assert.equal(localPhone.version, baseline.phone.version);
+  assert.equal(localPhone.android.versionCode, baseline.phone.versionCode);
+  assert.equal(localPhone.ios.buildNumber, baseline.ios.buildNumber);
+  assert.equal(localTv.version, baseline.tv.version);
+  assert.equal(localTv.android.versionCode, baseline.tv.versionCode);
   const preview = JSON.parse(
     execFileSync(process.execPath, ["scripts/auto-version.cjs"], {
       cwd: repo.cwd,

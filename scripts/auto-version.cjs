@@ -115,10 +115,9 @@ function git(cwd, args) {
 
 function versionsForCommit({
   cwd = root,
-  policy = readPolicy(),
+  policy,
   commit = "HEAD",
 } = {}) {
-  deriveVersions(policy, 0);
   assert(
     commit === "HEAD" || COMMIT.test(commit),
     "Preview commit must be HEAD or a full lowercase 40-character SHA.",
@@ -129,8 +128,13 @@ function versionsForCommit({
   );
   const sha = git(cwd, ["rev-parse", "--verify", `${commit}^{commit}`]);
   assert(COMMIT.test(sha), "Cannot resolve the version commit.");
+  policy ??= commit === "HEAD"
+    ? readPolicy(path.join(cwd, "version-policy.json"))
+    : JSON.parse(git(cwd, ["show", `${sha}:version-policy.json`]));
+  deriveVersions(policy, 0);
   const history = git(cwd, ["rev-list", "--first-parent", sha]).split("\n");
-  const increment = history.indexOf(policy.baseCommit);
+  const distance = history.indexOf(policy.baseCommit);
+  const increment = policy.startsAfterBase ? distance - 1 : distance;
   assert(
     increment >= 0,
     "Version baseline must appear on the complete first-parent history; do not rewrite main history.",

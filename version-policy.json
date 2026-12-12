@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
-  "baseCommit": "3d06ab793dad85d3eda85e301c16facdbe82c558",
-  "phone": { "version": "1.2.0", "versionCode": 44 },
-  "tv": { "version": "1.2.0", "versionCode": 52 },
-  "ios": { "version": "1.2.0", "buildNumber": "42" }
+  "baseCommit": "99cdbd3b7be9fe47292e2a24b4c8936cc6aa995a",
+  "startsAfterBase": true,
+  "phone": { "version": "1.3.0", "versionCode": 61 },
+  "tv": { "version": "1.3.0", "versionCode": 69 },
+  "ios": { "version": "1.3.0", "buildNumber": "59" }
 }

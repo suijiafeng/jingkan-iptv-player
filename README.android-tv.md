@@ -55,6 +55,6 @@ npm run typecheck
 npm run build:android-tv
 ```
 
-脚本从 Expo 配置重新生成 `android/`，编译带离线 JavaScript 的 `armeabi-v7a` release APK，适用于当前 32 位 ARM 电视。输出：`android/app/build/outputs/apk/release/app-release.apk`。默认本地构建使用回退版本 1.1.7（versionCode 15）。启用 `JINGKAN_AUTO_VERSION=1` 时按提交历史计算版本，可通过 `node scripts/auto-version.cjs` 预览。沿用原签名密钥，使用 `adb install -r` 覆盖安装保留本地数据。统一构建入口 `node scripts/ci-android.cjs tv` 生成 ARMv7 + ARM64 双架构 APK，详情见 [统一构建说明](./BUILDING.md)。
+脚本从 Expo 配置重新生成 `android/`，编译带离线 JavaScript 的 `armeabi-v7a` release APK，适用于当前 32 位 ARM 电视。输出：`android/app/build/outputs/apk/release/app-release.apk`。默认本地构建使用回退版本 1.3.0（versionCode 69）。启用 `JINGKAN_AUTO_VERSION=1` 时按提交历史计算版本，可通过 `node scripts/auto-version.cjs` 预览。沿用原签名密钥，使用 `adb install -r` 覆盖安装保留本地数据。统一构建入口 `node scripts/ci-android.cjs tv` 生成 ARMv7 + ARM64 双架构 APK，详情见 [统一构建说明](./BUILDING.md)。
 
 全面验收可设置 `EXPO_TV_QA=1 npm run build:android-tv` 构建独立测试包 `com.jingkan.television.qa`，与正式版数据隔离。正式构建应取消该环境变量或设置为 `0`。
