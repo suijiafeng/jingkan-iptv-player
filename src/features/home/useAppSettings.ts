@@ -22,6 +22,13 @@ import {
 /** 布尔设置立即显示新值，保存失败时回退。 */
 export type SavedToggleKey = "miniPlayer" | "backgroundPlayback";
 
+function toggleState(backgroundPlayback = true, miniPlayer = true) {
+  return {
+    backgroundPlayback: { saved: backgroundPlayback, revision: 0 },
+    miniPlayer: { saved: miniPlayer, revision: 0 },
+  };
+}
+
 /**
  * 打开本地数据库，并持有设置与网络许可；
  * 首页的其它部分在联网之前都会检查这些状态。
@@ -47,6 +54,7 @@ export function useAppSettings({
     [artworkSaving, setArtworkSaving] = useState(false),
     [artworkRevokePending, setArtworkRevokePending] = useState(false),
     [guideVisible, setGuideVisible] = useState(false);
+  const toggles = useRef(toggleState());
   const mounted = useRef(true),
     preserveTabOnReload = useRef(false),
     remoteRef = useRef(false),
@@ -75,6 +83,7 @@ export function useAppSettings({
           applyPreference(theme);
           remoteRef.current = allowed;
           setRemoteAllowed(allowed);
+          toggles.current = toggleState(background, docking);
           setBackgroundPlayback(background);
           setMiniPlayer(docking);
           setArtworkAllowed(artwork);
@@ -190,12 +199,27 @@ export function useAppSettings({
     miniPlayer: setMiniPlayer,
   };
   const saveToggle = (key: SavedToggleKey, value: boolean) => {
+    if (!repo) return;
     const setValue = toggleSetters[key];
+    const state = toggles.current[key];
+    const revision = ++state.revision;
     setValue(value);
-    void repo?.setSetting(key, value).catch(() => {
-      setValue(!value);
-      setError(t("settings.error.save"));
-    });
+    // 仓库按提交顺序写入。中间成功的值也要保留，供最后一次失败时恢复。
+    void repo.setSetting(key, value).then(
+      () => {
+        state.saved = value;
+      },
+      () => {
+        if (
+          !mounted.current ||
+          toggles.current[key] !== state ||
+          state.revision !== revision
+        )
+          return;
+        setValue(state.saved);
+        setError(t("settings.error.save"));
+      },
+    );
   };
 
   /** 先在内存中撤销联网许可，阻止任何新联网操作。 */
@@ -229,6 +253,7 @@ export function useAppSettings({
     setLanguagePreference("system");
     applyPreference(DEFAULT_THEME_PREFERENCE);
     setRevokePending(false);
+    toggles.current = toggleState();
     setBackgroundPlayback(true);
     setMiniPlayer(true);
     setArtworkAllowed(false);
