@@ -104,6 +104,52 @@ test('history and favorites preserve the channel snapshot and survive a new read
   assert.deepEqual(loadAppData().recentEntries, []);
 });
 
+test('clear works at quota and restores removed records if the final deletion fails', (context) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const values = new Map([['unrelated', 'keep']]);
+  let full = false;
+  let blockRemoval = false;
+  let writes = 0;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem(key: string, value: string) {
+        writes++;
+        if (full) throw new DOMException('Full', 'QuotaExceededError');
+        values.set(key, value);
+      },
+      removeItem(key: string) {
+        if (blockRemoval && key === 'jingkan_tv_channels_v1') throw new Error('Deletion denied');
+        values.delete(key);
+      },
+    },
+  });
+  context.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+
+  assert.ok(updateAppData(() => ({ channels: [], favoriteIds: ['before'] })));
+  const saved = updateAppData(() => ({
+    favoriteIds: ['after'], recentEntries: [{ channelId: 'after', playedAt: 1 }],
+  }));
+  blockRemoval = true;
+  assert.equal(clearAllStoredData(), false);
+  assert.deepEqual(loadAppData(), saved);
+
+  full = true;
+  blockRemoval = false;
+  writes = 0;
+  assert.equal(clearAllStoredData(), true);
+  assert.deepEqual([...values], [['unrelated', 'keep']]);
+  assert.deepEqual(loadAppData().recentEntries, []);
+  values.set('jingkan_tv_favorites_v1', JSON.stringify(['legacy']));
+  assert.equal(clearAllStoredData(), true);
+  assert.deepEqual([...values], [['unrelated', 'keep']]);
+  assert.equal(writes, 0);
+});
+
 test('backup excludes recent history, permissions, and UI language, and sanitizes invalid logos', () => {
   const sources: PlaylistSource[] = [
     {
