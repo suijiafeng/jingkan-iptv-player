@@ -261,7 +261,7 @@ export const en = {
   "common.decline": "Not now",
   "common.allow": "Allow",
   "consent.network.disclosure":
-    "The app connects directly to your chosen source servers, which receive your IP address and requests. Unencrypted HTTP content may be viewed or modified in transit. Even with an HTTPS link, subsequent media requests or redirects may be unencrypted. The app cannot fully prevent DNS resolution or redirects from sending requests to other addresses or private-network devices. Only use sources you trust and are authorized to use. This permission covers online imports, playback, availability checks and optional language lookup, which accesses the public iptv-org database. Channel logos require separate consent. You can revoke network access in Settings at any time; playback and related network tasks will stop.",
+    "The app connects directly to your chosen source servers, which receive your IP address and requests. Unencrypted HTTP content may be viewed or modified in transit. Even with an HTTPS link, subsequent media requests or redirects may be unencrypted. The app cannot fully prevent DNS resolution or redirects from sending requests to other addresses or private-network devices. Only use sources you trust and are authorized to use. This permission covers online imports, playback and availability checks. Channel logos require separate consent. You can revoke network access in Settings at any time; playback and related network tasks will stop.",
   "common.confirm": "Confirm",
   "common.cancel": "Cancel",
   "consent.logos.title": "Show channel logos?",
@@ -353,10 +353,6 @@ export const en = {
   "playlist.import.saveFailed": "Could not save. Existing data is unchanged.",
   "playlist.import.sourceBusy":
     "This source is being refreshed or has been deleted. Try again later.",
-  "playlist.import.languageError":
-    "Channels imported, but language lookup failed: {reason}",
-  "playlist.import.languageIncomplete":
-    "Channels imported. Language lookup is currently unavailable.",
   "playlist.check.incomplete": "The check did not finish. You can try again.",
   "player.channels.title": "Channel list",
   "player.channels.close": "Close channel list",
@@ -472,7 +468,7 @@ export const en = {
   "about.localStorage":
     "No account is required. Sources, full URLs (which may contain access tokens), channels, favorites, recent playback and preferences are stored on this device. Recent history keeps up to 100 channels.",
   "about.externalRequests":
-    "Playback, imports and availability checks connect directly to the relevant servers. Logos and language lookup also access external services, whose servers may receive your IP address and request information.",
+    "Playback, imports and availability checks connect directly to the relevant servers. Loading logos also accesses external services, whose servers may receive your IP address and request information.",
   "about.deletion":
     "Manage watch history on the Recent tab or clear all local data in Settings. Clearing data does not delete your original playlist files or previously exported backups.",
   "about.backups":
@@ -481,11 +477,8 @@ export const en = {
   "about.backgroundDescription":
     "Background playback is enabled by default. Playback and system media controls can continue when switching apps or locking the screen, using battery and network data. System restrictions may affect behavior.",
   "about.network": "Network access",
-  "about.logosAndLanguages": "Logos and languages",
   "about.logosDescription":
     "Logos are off by default and require separate consent. Only HTTPS logo URLs are accepted, but server redirects may use unencrypted connections. Missing or failed logos show channel initials.",
-  "about.languageEnrichment":
-    "Enabling automatic language lookup when importing accesses the public iptv-org database (about 8 MB) after saving, to look up eligible channels. This database does not supply the app's content sources.",
   "about.openSource": "Open-source components",
   "about.licenses":
     "Built with Expo, React Native, Expo Video, SQLite and other open-source components. See THIRD_PARTY_NOTICES.txt in the release distribution for licenses.",
@@ -609,11 +602,6 @@ export const en = {
   "playlist.edit.writing":
     "Writing local data. You can go back when it finishes.",
   "playlist.import.insecureChannelsSuffix": " channels use unencrypted HTTP",
-  "playlist.import.enrichLanguages": "Look up missing languages",
-  "playlist.import.downloadSizeHint": " · About 8 MB download",
-  "playlist.import.enableEnrichment": "Look up missing languages after import",
-  "playlist.import.enrichmentDownload":
-    "Download about 8 MB from the public iptv-org database",
   "playlist.import.skippedSuffix": " entries skipped",
   "playlist.import.collapse": "Collapse",
   "playlist.import.back": "Back to edit",
@@ -650,13 +638,6 @@ export const en = {
   "playlist.import.noSources": "No sources yet",
   "playlist.check.resultSaveFailed":
     "Check results were not saved. You can check again.",
-  "playlist.languages.serverError":
-    "The language database is unavailable (status {statusCode}). Try again later.",
-  "playlist.languages.stopped": "Language lookup stopped",
-  "playlist.languages.timeout":
-    "Language database download timed out. Check your connection and try again.",
-  "playlist.languages.readFailed":
-    "Could not read the language database. Check your connection and try again.",
   "playlist.edit.readStopped":
     "Reading stopped. Your edits are kept; save again to retry.",
   "playlist.edit.discardTitle": "Discard these changes?",

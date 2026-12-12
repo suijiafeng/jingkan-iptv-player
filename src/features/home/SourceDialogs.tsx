@@ -60,7 +60,6 @@ export function SourceDialogs({
       busy={importer.busy}
       error={importer.formError || error}
       onUpdate={importer.updateForm}
-      onFillLanguages={importer.setFillLanguages}
       onChooseFile={() => void importer.chooseFile()}
       onPreview={() => void importer.preview()}
       onSave={() => void importer.save()}
@@ -77,7 +76,6 @@ export function SourceDialogs({
         onDismissError={() => setError("")}
         sources={sources}
         onClose={() => setManaging(false)}
-        onDismiss={importer.onManagementDismiss}
         onShow={onManagementShow}
         onAdd={(kind) => importer.startForm(kind, true)}
         onOpen={(source) => {

@@ -10,7 +10,6 @@ import type { AppSettings } from "./useAppSettings";
 import type { ChannelListData } from "./useChannelListData";
 import type { Playback } from "./usePlayback";
 import type { SourceImport } from "./useSourceImport";
-import type { useSourceTasks } from "./useSourceTasks";
 
 /** 破坏性操作：删除来源、撤销联网许可、清空全部本地资料。每项操作都会停止所有仍可能使用待移除数据的运行中任务。 */
 export function useDataControls({
@@ -20,7 +19,6 @@ export function useDataControls({
   list,
   playback,
   importer,
-  sourceTasks,
   filters,
   setTab,
 }: {
@@ -30,7 +28,6 @@ export function useDataControls({
   list: ChannelListData;
   playback: Playback;
   importer: SourceImport;
-  sourceTasks: ReturnType<typeof useSourceTasks>;
   filters: ReturnType<typeof useChannelFilters>;
   setTab: (tab: ListTab) => void;
 }) {
@@ -39,7 +36,6 @@ export function useDataControls({
     const restorePermission = settings.withdrawRemote();
     playback.stopPlayback();
     importer.cancelTask();
-    sourceTasks.stopLanguageLookup();
     return restorePermission;
   };
 
@@ -54,7 +50,6 @@ export function useDataControls({
     )
       return false;
     importer.cancelTask();
-    sourceTasks.stopForSource(source.id);
     repo.cancelRefresh(source.id);
     setError("");
     try {
@@ -81,7 +76,6 @@ export function useDataControls({
     setError("");
     if (!enabled) {
       importer.cancelTask();
-      sourceTasks.stopForSource(source.id);
       repo.cancelRefresh(source.id);
     }
     try {

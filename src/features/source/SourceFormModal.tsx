@@ -24,8 +24,6 @@ interface Props {
   busy: boolean;
   error: string;
   onUpdate: (patch: Partial<SourceFormState>) => void;
-  /** 预览中的“自动补全语言”开关。 */
-  onFillLanguages: (on: boolean) => void;
   onChooseFile: () => void;
   onPreview: () => void;
   onSave: () => void;
@@ -41,7 +39,6 @@ export function SourceFormModal({
   busy,
   error,
   onUpdate,
-  onFillLanguages,
   onChooseFile,
   onPreview,
   onSave,
@@ -94,8 +91,6 @@ export function SourceFormModal({
               channels={previewChannels}
               header={error ? <Notice title={error} error /> : null}
               busy={busy}
-              fillLanguages={form.fillLanguages}
-              onFillLanguages={onFillLanguages}
               onSave={onSave}
               onBack={() => onUpdate({ preview: null })}
             />

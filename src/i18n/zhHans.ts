@@ -216,7 +216,7 @@ export const zhHans = {
   "common.decline": "不用了",
   "common.allow": "允许",
   "consent.network.disclosure":
-    "本应用直接连接你选择的节目来源服务器，服务器会收到你的 IP 地址与访问请求。未加密（HTTP）内容可能被查看或篡改；即使主链接为 HTTPS，后续媒体请求或重定向也可能未加密。应用尚不能完全防止域名解析或重定向将请求引向其他地址或局域网设备。请仅使用你信任且有权使用的节目来源。此许可适用于联网导入、播放、地址检测，以及你选择的语言补全；语言补全会访问 iptv-org 公开数据库。频道台标会另行征求同意。可随时在设置中撤销联网许可，撤销后将停止播放和相关联网任务。",
+    "本应用直接连接你选择的节目来源服务器，服务器会收到你的 IP 地址与访问请求。未加密（HTTP）内容可能被查看或篡改；即使主链接为 HTTPS，后续媒体请求或重定向也可能未加密。应用尚不能完全防止域名解析或重定向将请求引向其他地址或局域网设备。请仅使用你信任且有权使用的节目来源。此许可适用于联网导入、播放和地址检测。频道台标会另行征求同意。可随时在设置中撤销联网许可，撤销后将停止播放和相关联网任务。",
   "common.confirm": "确认",
   "common.cancel": "取消",
   "consent.logos.title": "显示频道台标？",
@@ -294,8 +294,6 @@ export const zhHans = {
   "playlist.import.savedReopen": "已保存，请重新打开频道",
   "playlist.import.saveFailed": "保存失败，原数据未变",
   "playlist.import.sourceBusy": "该来源正在刷新或已删除，请稍后重试",
-  "playlist.import.languageError": "频道已导入，语言未补全：{reason}",
-  "playlist.import.languageIncomplete": "频道已导入，语言暂未补全",
   "playlist.check.incomplete": "测试未完成，可重新测试",
   "player.channels.title": "频道列表",
   "player.channels.close": "关闭频道列表",
@@ -404,7 +402,7 @@ export const zhHans = {
   "about.localStorage":
     "无需注册账号。节目来源、完整地址（可能含访问令牌）、频道、收藏、最近播放记录与偏好保存在设备本地。最近列表最多保留 100 个频道。",
   "about.externalRequests":
-    "播放、导入和地址检测会直接访问相应服务器；台标与语言补全也会访问外部服务，服务器可能收到你的 IP 地址和请求信息。",
+    "播放、导入和地址检测会直接访问相应服务器。加载台标也会访问外部服务，服务器可能收到你的 IP 地址和请求信息。",
   "about.deletion":
     "可在最近页管理观看记录，或在设置中清除所有本地资料。清除资料不会删除你原来的节目单文件，也不会删除此前导出的备份文件。",
   "about.backups":
@@ -413,11 +411,8 @@ export const zhHans = {
   "about.backgroundDescription":
     "后台播放默认开启。播放时切换应用或锁屏后，仍可继续播放并显示系统媒体控制，会持续耗电并消耗网络流量。实际行为受系统限制影响。",
   "about.network": "联网说明",
-  "about.logosAndLanguages": "台标与语言",
   "about.logosDescription":
     "台标默认关闭，开启前会单独征求同意。应用仅接受 HTTPS 台标地址；服务器重定向后无法保证全程加密。台标缺失或加载失败时显示频道首字。",
-  "about.languageEnrichment":
-    "导入时开启“自动补全语言”，保存后会访问 iptv-org 的公开数据库（约 8 MB），查询符合条件的频道语言信息。该数据库不提供本应用的节目来源。",
   "about.openSource": "开源组件",
   "about.licenses":
     "基于 Expo、React Native、Expo Video、SQLite 等开源组件，许可证见发行包 THIRD_PARTY_NOTICES.txt。",
@@ -532,10 +527,6 @@ export const zhHans = {
   "common.save": "保存",
   "playlist.edit.writing": "正在写入本地资料，完成后即可返回",
   "playlist.import.insecureChannelsSuffix": " 个频道未加密（HTTP）",
-  "playlist.import.enrichLanguages": "自动补全语言",
-  "playlist.import.downloadSizeHint": " · 联网约 8 MB",
-  "playlist.import.enableEnrichment": "导入后自动补全语言",
-  "playlist.import.enrichmentDownload": "从 iptv-org 公开数据库下载约 8 MB",
   "playlist.import.skippedSuffix": " 条未导入",
   "playlist.import.collapse": "收起",
   "playlist.import.back": "返回修改",
@@ -569,11 +560,6 @@ export const zhHans = {
   "playlist.import.addSource": "添加节目来源",
   "playlist.import.noSources": "还没有节目来源",
   "playlist.check.resultSaveFailed": "测试结果未保存，可重新测试",
-  "playlist.languages.serverError":
-    "语言数据库暂时无法访问（错误码 {statusCode}），请稍后再试",
-  "playlist.languages.stopped": "已停止补全语言",
-  "playlist.languages.timeout": "语言数据库下载超时，请检查网络后重试",
-  "playlist.languages.readFailed": "语言数据库读取未完成，请检查网络后重试",
   "playlist.edit.readStopped": "读取已停止，修改仍保留；可重新保存",
   "playlist.edit.discardTitle": "放弃这次修改？",
   "playlist.edit.discardDescription":

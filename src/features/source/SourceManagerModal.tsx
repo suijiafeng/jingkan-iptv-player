@@ -20,7 +20,6 @@ interface ManagerProps {
   error?: string;
   onDismissError?: () => void;
   onClose: () => void;
-  onDismiss: () => void;
   onShow: () => void;
   onAdd: (kind: SourceKind) => void;
   onOpen: (source: Source) => void;
@@ -80,7 +79,6 @@ export function SourceManagerModal(props: ManagerProps) {
         setGroupOrder(order);
         props.onShow();
       }}
-      onDismiss={props.onDismiss}
     >
       <SafeAreaView style={styles.screen}>
         <BackBar title={t("source.title")} onBack={close} />

@@ -18,7 +18,6 @@ import {
 } from "../../data/importIO";
 import { confirm } from "../common/confirm";
 import { initialForm, type SourceFormState } from "../source/form";
-import { needsLanguageLookup } from "../source/iptvOrgLanguages";
 
 /**
  * 添加或刷新节目单的表单：选择文件或下载，预览解析结果，
@@ -36,7 +35,6 @@ export function useSourceImport({
   onImported,
   onExistingSource,
   onReturnToManagement,
-  onFillLanguages,
 }: {
   repo: Repository | null;
   setError: (message: string) => void;
@@ -51,8 +49,6 @@ export function useSourceImport({
   onExistingSource: (source: Source) => void;
   /** 从来源管理打开的表单被取消后，应返回来源管理。 */
   onReturnToManagement: () => void;
-  /** 保存后的列表若在预览中请求补全，则继续补全其语言。 */
-  onFillLanguages: (sourceId: string) => void;
 }) {
   const [form, setForm] = useState<SourceFormState | null>(null),
     [busy, setBusy] = useState(false),
@@ -61,12 +57,8 @@ export function useSourceImport({
     generation = useRef(0),
     saving = useRef(false),
     fromManagement = useRef(false),
-    pendingImport = useRef<{
-      sourceId: string;
-      fillLanguages: boolean;
-    } | null>(null),
-    pendingExistingSource = useRef<Source | null>(null),
-    pendingLanguageSource = useRef<string | null>(null);
+    pendingImport = useRef(false),
+    pendingExistingSource = useRef<Source | null>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -88,16 +80,10 @@ export function useSourceImport({
       return;
     }
     const imported = pendingImport.current;
-    pendingImport.current = null;
+    pendingImport.current = false;
     if (!imported || !mounted.current) return;
-    const waitForManagement = Platform.OS === "ios" && fromManagement.current;
     fromManagement.current = false;
-    // 语言补全可能请求联网许可，也要等下方管理页关闭后再呈现。
-    if (imported.fillLanguages && waitForManagement)
-      pendingLanguageSource.current = imported.sourceId;
     onImported();
-    if (imported.fillLanguages && !waitForManagement)
-      onFillLanguages(imported.sourceId);
   };
 
   const openExisting = (source: Source) => {
@@ -105,12 +91,6 @@ export function useSourceImport({
     setForm(null);
     // iOS notifies us once its sheet has closed. Android removes the host on the next render.
     if (Platform.OS !== "ios") requestAnimationFrame(onFormDismiss);
-  };
-
-  const onManagementDismiss = () => {
-    const sourceId = pendingLanguageSource.current;
-    pendingLanguageSource.current = null;
-    if (sourceId && mounted.current) onFillLanguages(sourceId);
   };
 
   const startForm = (kind: SourceKind, openedFromManagement = false) => {
@@ -127,10 +107,6 @@ export function useSourceImport({
       current ? { ...current, ...patch, preview: null } : current,
     );
   };
-  /** 预览中的语言开关；与 updateForm 不同，它不会清除预览。 */
-  const setFillLanguages = (fillLanguages: boolean) =>
-    setForm((current) => (current ? { ...current, fillLanguages } : current));
-
   const closeForm = async () => {
     if (saving.current) return;
     if (
@@ -262,9 +238,7 @@ export function useSourceImport({
     setBusy(true);
     const submitted = form;
     try {
-      let sourceId: string;
       if (submitted.refresh) {
-        sourceId = submitted.refresh.sourceId;
         await repo.refreshSource(
           submitted.refresh.sourceId,
           submitted.refresh.revision,
@@ -302,14 +276,8 @@ export function useSourceImport({
           openExisting(source);
           return;
         }
-        sourceId = source.id;
       }
-      pendingImport.current = {
-        sourceId,
-        fillLanguages:
-          submitted.fillLanguages &&
-          submitted.preview!.channels.some(needsLanguageLookup),
-      };
+      pendingImport.current = true;
       setForm(null);
       changed();
       // Android 不提供 onDismiss，保存后的跳转直接执行。
@@ -367,14 +335,12 @@ export function useSourceImport({
     formError,
     startForm,
     updateForm,
-    setFillLanguages,
     closeForm,
     backForm,
     chooseFile,
     preview,
     save,
     onFormDismiss,
-    onManagementDismiss,
     refresh,
     cancelTask,
     taskRunning,
