@@ -274,10 +274,106 @@ class AndroidOnlyReleaseTests(unittest.TestCase):
         api.pages = lambda path, key=None: api.jobs if "/jobs?" in path else pages(path, key)
         return api
 
+    def single_build(self, target):
+        api = self.active_build()
+        api.jobs = [job for job in api.jobs if job["name"].endswith(" " + target)]
+        api.builds["android"]["display_title"] = "Android / build " + target
+        dest = PublicDestination()
+        old = FakeGitHub()
+        original = release.collect_bundle(old, COMMIT, 7, {"android": old.builds["android"]}, dest.repository)
+        for name, data in original.assets.items():
+            old.upload(5, name, data)
+        old_release = {"id": 5, "tag_name": "builds-" + COMMIT, "draft": False}
+        request, pages = dest.request, dest.pages
+
+        def get(path, *args, **kwargs):
+            if path in ("releases/latest", "releases/tags/" + old_release["tag_name"]):
+                return old_release
+            return request(path, *args, **kwargs)
+
+        dest.request = get
+        dest.pages = lambda path, key=None: (list(old.assets.values()) if path == "releases/5/assets"
+                                            else pages(path, key))
+        dest.download = old.download
+        return api, dest, old
+
+    def test_single_publish_preserves_other_link_and_uploads_only_selected_apk(self):
+        for target, other in (("phone", "tv"), ("tv", "phone")):
+            with self.subTest(target=target):
+                api, dest, old = self.single_build(target)
+                self.assertIn("Published", release.run(api, COMMIT, release_api=dest, release_run_id="10"))
+                tag = "builds-" + COMMIT + "-" + target
+                self.assertEqual(dest.existing_release["tag_name"], tag)
+                self.assertEqual("true", dest.writes[-1][2]["make_latest"])
+                self.assertEqual([payload(target)[0]["filename"]], [n for n in dest.assets if n.endswith(".apk")])
+                def rows(repo):
+                    return json.loads(repo.asset_bytes[repo.assets["update-manifest.json"]["id"]])["targets"]
+                self.assertEqual(rows(old)[other], rows(dest)[other])
+                self.assertIn("/" + tag + "/", rows(dest)[target]["apkUrl"])
+                self.assertIn(rows(old)[other]["apkUrl"], dest.existing_release["body"])
+                api.builds["android"].update(status="completed", conclusion="failure")
+                with self.assertRaises(release.Pending):
+                    release.select_runs(api, COMMIT, 7, scope=other)
+                self.assertEqual(target, release.select_runs(api, COMMIT, 7, scope=target)["android"]["scope"])
+
+    def test_single_rejects_retained_apk_digest_mismatch(self):
+        api, dest, old = self.single_build("tv")
+        old.assets[payload("phone")[0]["filename"]]["digest"] = "sha256:" + "0" * 64
+        with self.assertRaisesRegex(release.ReleaseError, "verification failed"):
+            release.run(api, COMMIT, release_api=dest, release_run_id="10")
+        self.assertFalse(dest.writes)
+
+    def test_single_rejects_different_signing_certificate(self):
+        api, dest, old = self.single_build("phone")
+        asset = old.assets["android-tv-BUILD_INFO.json"]
+        info = json.loads(old.asset_bytes[asset["id"]])
+        info["certificateSha256"] = "d" * 64
+        data = release.json_bytes(info)
+        old.asset_bytes[asset["id"]] = data
+        asset.update(size=len(data), digest="sha256:" + release.sha256(data))
+        with self.assertRaisesRegex(release.ReleaseError, "verification failed"):
+            release.run(api, COMMIT, release_api=dest, release_run_id="10")
+        self.assertFalse(dest.writes)
+
+    def test_older_dual_release_cannot_replace_newer_single(self):
+        api, dest, old = self.single_build("phone")
+        api = self.active_build()
+        api.builds["android"]["display_title"] = "Android / build all"
+        request = dest.request
+
+        def get(path, *args, **kwargs):
+            if path == "releases/latest":
+                return {"id": 5, "tag_name": "builds-" + NEW_MAIN + "-phone"}
+            if path == "releases/tags/builds-" + COMMIT:
+                return None
+            return request(path, *args, **kwargs)
+
+        dest.request = get
+        asset = old.assets["update-manifest.json"]
+        update = json.loads(old.asset_bytes[asset["id"]])
+        update["targets"]["phone"]["versionCode"] += 1
+        data = release.json_bytes(update)
+        old.asset_bytes[asset["id"]] = data
+        asset.update(size=len(data), digest="sha256:" + release.sha256(data))
+        release.run(api, COMMIT, release_api=dest, release_run_id="10")
+        self.assertEqual("false", dest.writes[-1][2]["make_latest"])
+
+    def test_single_rejects_rollback(self):
+        api, dest, old = self.single_build("phone")
+        asset = old.assets["update-manifest.json"]
+        update = json.loads(old.asset_bytes[asset["id"]])
+        update["targets"]["phone"]["versionCode"] += 1
+        data = release.json_bytes(update)
+        old.asset_bytes[asset["id"]] = data
+        asset.update(size=len(data), digest="sha256:" + release.sha256(data))
+        with self.assertRaisesRegex(release.ReleaseError, "newer Android version"):
+            release.run(api, COMMIT, release_api=dest, release_run_id="10")
+        self.assertFalse(any(method == "PATCH" for _, method, _ in dest.writes))
+
     def test_active_build_requires_both_successful_jobs(self):
         api = self.active_build()
         api.jobs.append(dict(api.jobs[1], run_attempt=2, conclusion="failure"))
-        with self.assertRaisesRegex(release.ReleaseError, "Both signed"):
+        with self.assertRaisesRegex(release.ReleaseError, "Selected signed"):
             release.run(api, COMMIT, release_run_id="10")
         self.assertFalse(api.writes)
 

@@ -219,6 +219,19 @@ def verify_run(run, commit, repository_id, workflow_id, path):
     )
 
 
+PLANS = {"Android / publish": "all", "Android / build all": "all",
+         "Android / build phone": "phone", "Android / build tv": "tv"}
+BUILD_TAG = re.compile(r"builds-([a-f0-9]{40})(?:-(phone|tv))?")
+
+
+def build_tag(commit, scope):
+    return "builds-" + commit + ("" if scope == "all" else "-" + scope)
+
+
+def bundle_scope(bundle):
+    return bundle.runs.get("android", {}).get("scope", "all")
+
+
 def verify_android_jobs(api, run, *, allow_duplicate=False):
     # The parent run cannot finish until this publisher returns. Only trust
     # completed matrix jobs, including their upload and signing-key cleanup.
@@ -231,16 +244,19 @@ def verify_android_jobs(api, run, *, allow_duplicate=False):
         name = job["name"]
         if name not in latest or job["run_attempt"] > latest[name]["run_attempt"]:
             latest[name] = job
-    require(len(latest) == 2 and all(job.get("conclusion") == "success"
+    scope = PLANS[run["display_title"]]
+    run["scope"] = scope
+    expected = PACKAGES if scope == "all" else [scope]
+    require(set(latest) == {"Signed Android " + t for t in expected} and all(job.get("conclusion") == "success"
             and job.get("status") == "completed" and job.get("completed_at")
-            for job in latest.values()), "Both signed Android jobs must succeed.")
+            for job in latest.values()), "Selected signed Android jobs must succeed.")
     # Keep release metadata identical when only the publisher is retried.
     run["updated_at"] = max(job["completed_at"] for job in latest.values())
     run["run_attempt"] = max(job["run_attempt"] for job in latest.values())
     return True
 
 
-def select_runs(api, commit, repository_id, *, include_ios=False, release_run_id=None):
+def select_runs(api, commit, repository_id, *, include_ios=False, release_run_id=None, scope="all"):
     runs = {}
     for target in (("android", "ios") if include_ios else ("android",)):
         path = WORKFLOWS[target]
@@ -251,7 +267,7 @@ def select_runs(api, commit, repository_id, *, include_ios=False, release_run_id
             require(re.fullmatch(r"[1-9][0-9]*", release_run_id), "Invalid release run ID.")
             run = api.request(f"actions/runs/{release_run_id}")
             verify_run(run, commit, repository_id, workflow["id"], path)
-            require(str(run["id"]) == release_run_id and run.get("display_title") == "Android / publish"
+            require(str(run["id"]) == release_run_id and run.get("display_title") in PLANS
                     and run.get("status") == "in_progress", "Release trigger does not match active build.")
             verify_android_jobs(api, run)
             run["release_run_id"] = release_run_id
@@ -264,16 +280,16 @@ def select_runs(api, commit, repository_id, *, include_ios=False, release_run_id
                       and r.get("head_branch") == "main"
                       and r.get("event") in ("push", "workflow_dispatch")]
         if target == "android":
-            # Checks and single-target runs cannot supply a release bundle.
-            # Older workflows have commit titles and remain eligible for manual retries.
+            # Historical dual builds used the commit title. Never combine separate runs.
             candidates = [r for r in candidates if r.get("display_title") not in (
-                "Android / checks", "Android / phone", "Android / tv")]
+                "Android / checks", "Android / phone", "Android / tv")
+                and PLANS.get(r.get("display_title"), "all") == scope]
         for candidate in sorted(candidates, key=lambda r: (r.get("run_number", 0), r.get("id", 0)), reverse=True):
             run = api.request(f"actions/runs/{candidate['id']}")
             verify_run(run, commit, repository_id, workflow["id"], path)
             if run.get("status") != "completed":
                 raise Pending(f"Waiting for the trusted {target} main build to complete.")
-            if target == "android" and run.get("display_title") == "Android / publish":
+            if target == "android" and run.get("display_title") in PLANS:
                 if not verify_android_jobs(api, run, allow_duplicate=True):
                     continue
             else:
@@ -393,7 +409,9 @@ class Bundle:
 
 def collect_bundle(api, commit, repository_id, runs, release_repository=None):
     assets, infos, provenance = {}, {}, {}
-    builds = [("android", ("phone", "tv"))]
+    scope = runs["android"].get("scope", "all")
+    selected = tuple(PACKAGES) if scope == "all" else (scope,)
+    builds = [("android", selected)]
     if "ios" in runs:
         builds.append(("ios", ("ios",)))
     for platform, targets in builds:
@@ -423,7 +441,7 @@ def collect_bundle(api, commit, repository_id, runs, release_repository=None):
             assets.update(product_assets)
             provenance[target] = {"id": artifact["id"], "name": name, "digest": digest,
                                   "runId": run["id"], "runAttempt": run.get("run_attempt", 1)}
-    require(infos["phone"]["certificateSha256"] == infos["tv"]["certificateSha256"],
+    require(scope != "all" or infos["phone"]["certificateSha256"] == infos["tv"]["certificateSha256"],
             "Phone and TV APKs have different signing certificates.")
     manifest = {
         "schemaVersion": 1, "commit": commit, "repositoryId": repository_id,
@@ -439,7 +457,7 @@ def collect_bundle(api, commit, repository_id, runs, release_repository=None):
     }
     if release_repository:
         targets = {}
-        for target in ("phone", "tv"):
+        for target in selected:
             info = infos[target]
             minimum = info.get("minSdkVersion")
             # These original main APKs were independently inspected with aapt.
@@ -453,7 +471,7 @@ def collect_bundle(api, commit, repository_id, runs, release_repository=None):
                 "abis": info["abis"], "sha256": info["sha256"],
                 "sizeBytes": len(assets[info["filename"]]),
                 "apkUrl": (f"https://github.com/{release_repository}/releases/download/"
-                           f"builds-{commit}/{urllib.parse.quote(info['filename'], safe='')}"),
+                           f"{build_tag(commit, scope)}/{urllib.parse.quote(info['filename'], safe='')}"),
             }
         completed = [run.get("updated_at", "") for run in runs.values()]
         require(all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", date)
@@ -582,6 +600,19 @@ def repair_draft_starters(api, release, expected, dry_run=False):
 def release_text(api, source_api, bundle, tag):
     run_url = f"https://github.com/{source_api.repository}/actions/runs/"
     download_url = f"https://github.com/{api.repository}/releases/download/{tag}/"
+    scope = bundle_scope(bundle)
+    if scope != "all":
+        update = parse_json(bundle.assets["update-manifest.json"], "Android update manifest")
+        labels = {"phone": "手机", "tv": "电视"}
+        links = []
+        for target, label in labels.items():
+            row = update["targets"][target]
+            status = "本次更新" if target == scope else "沿用已发布版本"
+            links.append(f"- {label} v{row['version']}（{status}）[下载 APK]({row['apkUrl']})")
+        return {
+            "name": f"静看 · {labels[scope]} v{bundle.infos[scope]['version']}（{bundle.commit[:12]}）",
+            "body": "\n".join(links) + f"\n\n[本次构建]({run_url}{bundle.runs['android']['id']})",
+        }
     ios = bundle.infos.get("ios")
     ios_name, ios_body, ios_run = "", "", ""
     if ios:
@@ -612,7 +643,7 @@ def release_text(api, source_api, bundle, tag):
 
 def publish(api, bundle, dry_run=False, source_api=None):
     source_api = source_api or api
-    tag = "builds-" + bundle.commit
+    tag = build_tag(bundle.commit, bundle_scope(bundle))
     release = find_release(api, tag)
     target_commit = bundle.commit
     if api.repository != source_api.repository:
@@ -641,7 +672,7 @@ def publish(api, bundle, dry_run=False, source_api=None):
     current_main = verify_main(source_api, bundle.commit)
     fresh_runs = select_runs(source_api, bundle.commit, bundle.repository_id,
                              include_ios="ios" in bundle.runs,
-                             release_run_id=bundle.runs["android"].get("release_run_id"))
+                             release_run_id=bundle.runs["android"].get("release_run_id"), scope=bundle_scope(bundle))
     require(run_identity(fresh_runs) == run_identity(bundle.runs),
             "Build runs changed during validation; retry after they complete.")
     if dry_run:
@@ -662,7 +693,7 @@ def publish(api, bundle, dry_run=False, source_api=None):
                 "GitHub returned an unexpected draft release.")
     actual, _ = repair_draft_starters(api, release, bundle.assets)
     upload_names = sorted(bundle.assets)
-    if any(name.endswith(".jkd") for name in upload_names):
+    if bundle_scope(bundle) != "all" or any(name.endswith(".jkd") for name in upload_names):
         # Save the selected base before any other assets, while the release is a draft.
         upload_names.remove("update-manifest.json")
         upload_names.insert(0, "update-manifest.json")
@@ -682,21 +713,35 @@ def publish(api, bundle, dry_run=False, source_api=None):
     current_main = verify_main(source_api, bundle.commit)
     fresh_runs = select_runs(source_api, bundle.commit, bundle.repository_id,
                              include_ios="ios" in bundle.runs,
-                             release_run_id=bundle.runs["android"].get("release_run_id"))
+                             release_run_id=bundle.runs["android"].get("release_run_id"), scope=bundle_scope(bundle))
     require(run_identity(fresh_runs) == run_identity(bundle.runs),
             "Build runs changed during upload; draft retained for review.")
     promote = current_main == bundle.commit
-    if not promote and bundle.runs["android"].get("release_run_id"):
+    if bundle_scope(bundle) != "all":
+        # Two independent builds can finish out of order. Compare each platform
+        # against Latest, including the row pinned in a retried draft.
+        latest = api.request("releases/latest")
+        live = published_update(api, latest)
+        update = parse_json(bundle.assets["update-manifest.json"], "Android update manifest")
+        promote = all(update["targets"][key]["versionCode"] >= live["targets"][key]["versionCode"]
+                      for key in PACKAGES)
+        if bundle.runs["android"].get("release_run_id"):
+            require(promote, "A newer Android version is already live. Refusing to replace it.")
+    elif not promote and bundle.runs["android"].get("release_run_id"):
         # Ordinary pushes can advance main while a release is compiling.
         # Only advance Latest along source history, never across divergent builds.
         previous = api.request("releases/latest", allow_404=True)
         if previous is None:
             promote = True
         else:
-            match = re.fullmatch(r"builds-([a-f0-9]{40})", previous.get("tag_name", ""))
-            if match:
+            match = BUILD_TAG.fullmatch(previous.get("tag_name", ""))
+            if match and match[2]:
+                live = published_update(api, previous)
+                promote = all(bundle.infos[key]["versionCode"] >= live["targets"][key]["versionCode"]
+                              for key in PACKAGES)
+            elif match:
                 comparison = source_api.request(f"compare/{match[1]}...{bundle.commit}")
-                promote = (comparison.get("status") == "ahead" and
+                promote = (comparison.get("status") in ("ahead", "identical") and
                            comparison.get("merge_base_commit", {}).get("sha") == match[1])
     result = api.request(f"releases/{release['id']}", "PATCH", {
         "draft": False, "target_commitish": target_commit,
@@ -720,11 +765,69 @@ def update_manifest_asset(api, assets):
     return parse_json(data, "Android update manifest")
 
 
+def published_update(api, release):
+    require(release and not release.get("draft") and not release.get("prerelease")
+            and BUILD_TAG.fullmatch(release.get("tag_name", "")), "Expected a published Android release.")
+    update = update_manifest_asset(api, listed_assets(api, release["id"]))
+    require(update and update.get("schemaVersion") == 1 and isinstance(update.get("targets"), dict)
+            and all(isinstance(update["targets"].get(t), dict)
+                    and update["targets"][t].get("package") == PACKAGES[t]
+                    and type(update["targets"][t].get("versionCode")) is int for t in PACKAGES),
+            "Published Android update manifest is incomplete.")
+    return update
+
+
+def inherit_other_target(api, bundle):
+    scope = bundle_scope(bundle)
+    other = "tv" if scope == "phone" else "phone"
+    current = find_release(api, build_tag(bundle.commit, scope))
+    # Pin the carried link on retry, even after another release goes live.
+    saved = update_manifest_asset(api, listed_assets(api, current["id"])) if current else None
+    prior = saved or published_update(api, api.request("releases/latest"))
+    row = prior["targets"][other]
+    prefix = f"https://github.com/{api.repository}/releases/download/"
+    url = row.get("apkUrl", "")
+    require(isinstance(url, str) and url.startswith(prefix), "Unexpected APK download repository.")
+    tag, _, filename = url[len(prefix):].partition("/")
+    match = BUILD_TAG.fullmatch(tag)
+    require(match and match[2] in (None, other) and SAFE_NAME.fullmatch(filename)
+            and filename.endswith(".apk"), "Invalid retained APK location.")
+    origin = find_release(api, tag)
+    require(origin and origin.get("tag_name") == tag and not origin.get("draft")
+            and not origin.get("prerelease"), "Retained APK release is unavailable.")
+    assets = listed_assets(api, origin["id"])
+    original = update_manifest_asset(api, assets)
+    require(original and original.get("targets", {}).get(other) == row, "Retained update metadata changed.")
+    name = f"android-{other}-BUILD_INFO.json"
+    metadata = assets.get(name)
+    require(metadata and metadata.get("size", 0) <= MAX_METADATA, "Missing retained build metadata.")
+    data = api.download(f"releases/assets/{metadata['id']}")
+    verify_asset(api, metadata, name, data)
+    info = parse_json(data, name)
+    apk = assets.get(filename)
+    require(apk and type(apk.get("size")) is int and 0 < apk["size"] <= MAX_ARCHIVE
+            and apk.get("state") == "uploaded" and apk["size"] == row.get("sizeBytes"),
+            "Retained APK is missing or incomplete.")
+    digest = apk.get("digest")
+    if not digest:
+        digest = "sha256:" + sha256(api.download(f"releases/assets/{apk['id']}"))
+    require(info.get("commit") == match[1] and info.get("target") == other
+            and info.get("filename") == filename and info.get("package") == PACKAGES[other]
+            and info.get("certificateSha256") == bundle.infos[scope]["certificateSha256"]
+            and all(info.get(k) == row.get(k) for k in ("package", "version", "versionCode", "sha256", "abis"))
+            and digest == "sha256:" + row["sha256"], "Retained Android APK verification failed.")
+    update = parse_json(bundle.assets["update-manifest.json"], "Android update manifest")
+    update["targets"][other] = row
+    bundle.manifest["retained"] = {other: {"tag": tag, "sha256": row["sha256"]}}
+    refresh_assets(bundle, {"update-manifest.json": json_bytes(update)})
+
+
 def add_apk_deltas(api, bundle):
     from apk_delta import make_delta
 
     update = parse_json(bundle.assets["update-manifest.json"], "Android update manifest")
-    current = find_release(api, "builds-" + bundle.commit)
+    tag = build_tag(bundle.commit, bundle_scope(bundle))
+    current = find_release(api, tag)
     current_assets = listed_assets(api, current["id"]) if current else {}
     existing = update_manifest_asset(api, current_assets)
     if existing is None and any(name != "update-manifest.json" for name in current_assets):
@@ -735,15 +838,15 @@ def add_apk_deltas(api, bundle):
         base_tag = existing.get("deltaBaseTag")
         if base_tag is None:
             return
-        require(isinstance(base_tag, str) and re.fullmatch(r"builds-[a-f0-9]{40}", base_tag),
+        require(isinstance(base_tag, str) and BUILD_TAG.fullmatch(base_tag),
                 "Invalid archived patch base tag.")
         previous = find_release(api, base_tag)
         require(previous and not previous.get("draft"), "Archived patch base release is unavailable.")
     else:
         candidates = [row for row in api.pages("releases")
                       if not row.get("draft") and not row.get("prerelease")
-                      and re.fullmatch(r"builds-[a-f0-9]{40}", row.get("tag_name") or "")
-                      and row["tag_name"] != "builds-" + bundle.commit
+                      and BUILD_TAG.fullmatch(row.get("tag_name") or "")
+                      and row["tag_name"] != tag
                       and isinstance(row.get("published_at"), str)
                       and row["published_at"] < update["publishedAt"]]
         if not candidates:
@@ -764,7 +867,7 @@ def add_apk_deltas(api, bundle):
 
     patches = {}
     for target, row in update["targets"].items():
-        if existing is not None and "delta" not in existing.get("targets", {}).get(target, {}):
+        if target not in bundle.infos or (existing is not None and "delta" not in existing.get("targets", {}).get(target, {})):
             continue
         base = prior["targets"].get(target)
         if not isinstance(base, dict) or base.get("package") != row["package"]:
@@ -776,10 +879,22 @@ def add_apk_deltas(api, bundle):
             continue
         prefix = f"https://github.com/{api.repository}/releases/download/{base_tag}/"
         url = base.get("apkUrl")
-        if not isinstance(url, str) or not url.startswith(prefix):
+        source_assets = prior_assets
+        if not isinstance(url, str):
             continue
+        if not url.startswith(prefix):
+            # A single-target release can reference an earlier APK.
+            root = f"https://github.com/{api.repository}/releases/download/"
+            origin_tag = url[len(root):].partition("/")[0]
+            if not url.startswith(root) or not BUILD_TAG.fullmatch(origin_tag):
+                continue
+            origin = find_release(api, origin_tag)
+            if not origin or origin.get("draft") or origin.get("prerelease"):
+                continue
+            source_assets = listed_assets(api, origin["id"])
+            prefix = root + origin_tag + "/"
         name = urllib.parse.unquote(url[len(prefix):])
-        asset = prior_assets.get(name)
+        asset = source_assets.get(name)
         if not SAFE_NAME.fullmatch(name) or not name.endswith(".apk") or not asset or asset.get("size") != size:
             continue
         try:
@@ -813,6 +928,10 @@ def add_apk_deltas(api, bundle):
     if not patches:
         return
     patches["update-manifest.json"] = json_bytes(update)
+    refresh_assets(bundle, patches)
+
+
+def refresh_assets(bundle, patches):
     bundle.assets.update(patches)
     bundle.manifest["assets"].update({
         name: {"sha256": sha256(data), "size": len(data)} for name, data in patches.items()
@@ -823,16 +942,20 @@ def add_apk_deltas(api, bundle):
     ).encode()
 
 
-def run(api, commit, dry_run=False, release_api=None, *, include_ios=False, release_run_id=None):
+def run(api, commit, dry_run=False, release_api=None, *, include_ios=False, release_run_id=None, scope="all"):
     require(isinstance(commit, str) and SHA.fullmatch(commit), "--commit requires a full lowercase 40-character SHA.")
     if release_api:
         require(release_api.repository.casefold() != api.repository.casefold(),
                 "Explicit download repository must be separate from the source repository.")
     repository_id = api.request("")["id"]
     verify_main(api, commit)
-    runs = select_runs(api, commit, repository_id, include_ios=include_ios, release_run_id=release_run_id)
+    runs = select_runs(api, commit, repository_id, include_ios=include_ios, release_run_id=release_run_id, scope=scope)
+    scope = runs["android"].get("scope", "all")
+    require(scope == "all" or (release_api and not include_ios), "Single APK requires the Android download repository.")
     bundle = collect_bundle(api, commit, repository_id, runs,
                             release_api.repository if release_api else None)
+    if scope != "all":
+        inherit_other_target(release_api, bundle)
     if release_api and release_api.repository == "suijiafeng/jingkan-releases":
         add_apk_deltas(release_api, bundle)
     return publish(release_api or api, bundle, dry_run, source_api=api)
@@ -841,6 +964,7 @@ def run(api, commit, dry_run=False, release_api=None, *, include_ios=False, rele
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--target", choices=("phone", "tv", "all"), default="all")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--include-ios", action="store_true", help="Verify or retry legacy combined releases")
     args = parser.parse_args()
@@ -850,7 +974,7 @@ def main():
         destination = os.environ.get("RELEASE_REPOSITORY")
         release_api = GitHub(destination, os.environ.get("RELEASE_TOKEN", "")) if destination else None
         print(run(api, args.commit, args.dry_run, release_api, include_ios=args.include_ios,
-                  release_run_id=os.environ.get("RELEASE_RUN_ID")))
+                  release_run_id=os.environ.get("RELEASE_RUN_ID"), scope=args.target))
     except Pending as error:
         print(f"Release not ready: {error}", file=sys.stderr)
         return 1

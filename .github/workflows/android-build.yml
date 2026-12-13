@@ -1,15 +1,10 @@
 name: Android phone and TV
 # Keep the plan stable for job verification and manual retries.
 run-name: &android_plan >-
-  ${{ github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && (inputs.target == 'all' || inputs.target == 'release')) ||
-       startsWith(github.event.head_commit.message, '[release]') ||
-       startsWith(github.event.head_commit.message, '[build-all]')) && 'Android / publish' ||
-      github.event_name == 'workflow_dispatch' && format('Android / {0}', inputs.target) ||
-      startsWith(github.event.head_commit.message, '[release]') && 'Android / release' ||
-      startsWith(github.event.head_commit.message, '[build-all]') && 'Android / all' ||
-      startsWith(github.event.head_commit.message, '[build-phone]') && 'Android / phone' ||
-      startsWith(github.event.head_commit.message, '[build-tv]') && 'Android / tv' ||
+  ${{ github.event_name == 'workflow_dispatch' && format('Android / build {0}', inputs.target) ||
+      startsWith(github.event.head_commit.message, '[build-all]') && 'Android / build all' ||
+      startsWith(github.event.head_commit.message, '[build-phone]') && 'Android / build phone' ||
+      startsWith(github.event.head_commit.message, '[build-tv]') && 'Android / build tv' ||
       'Android / checks' }}
 
 on:
@@ -24,11 +19,11 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "APK target (all publishes both APKs on main, release requires main)"
+        description: "Build target (main automatically publishes selected APKs)"
         type: choice
         required: true
         default: all
-        options: [phone, tv, all, release]
+        options: [phone, tv, all]
 
 permissions:
   contents: read
@@ -43,8 +38,7 @@ concurrency:
     android-${{ github.ref }}-${{
       (inputs.target == 'phone' || startsWith(github.event.head_commit.message, '[build-phone]')) && format('phone-{0}', github.sha) ||
       (inputs.target == 'tv' || startsWith(github.event.head_commit.message, '[build-tv]')) && format('tv-{0}', github.sha) ||
-      (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[build-all]') ||
-       startsWith(github.event.head_commit.message, '[release]')) && format('both-{0}', github.sha) || 'checks' }}
+      (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[build-all]')) && format('both-{0}', github.sha) || 'checks' }}
   cancel-in-progress: ${{ github.event_name == 'push' && !startsWith(github.event.head_commit.message, '[') }}
 
 jobs:
@@ -69,15 +63,9 @@ jobs:
           set -euo pipefail
           case "$PLAN" in
             'Android / checks') targets='[]' ;;
-            'Android / phone') targets='["phone"]' ;;
-            'Android / tv') targets='["tv"]' ;;
-            'Android / all') targets='["phone","tv"]' ;;
-            'Android / publish'|'Android / release')
-              if [[ "$GITHUB_REF" != refs/heads/main ]]; then
-                echo "::error::Android releases require main"
-                exit 1
-              fi
-              targets='["phone","tv"]' ;;
+            'Android / build phone') targets='["phone"]' ;;
+            'Android / build tv') targets='["tv"]' ;;
+            'Android / build all') targets='["phone","tv"]' ;;
             *) echo "::error::Invalid Android build plan"; exit 1 ;;
           esac
           if [[ "$targets" != '[]' ]]; then
@@ -97,7 +85,7 @@ jobs:
               fi
             done
           fi
-          if [[ "$PLAN" == 'Android / publish' && "$targets" != '[]' ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/main && "$targets" != '[]' ]]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
           echo "targets=$targets" >> "$GITHUB_OUTPUT"

@@ -40,12 +40,11 @@ JINGKAN_UPLOAD_KEY_PASSWORD
 | 提交标题前缀 | 手动目标 | 检查通过后 |
 | --- | --- | --- |
 | 无 | — | 不打包 |
-| `[build-phone]` | `phone` | 仅手机 APK |
-| `[build-tv]` | `tv` | 仅 TV APK |
+| `[build-phone]` | `phone` | 手机 APK，`main` 自动发布手机版 |
+| `[build-tv]` | `tv` | TV APK，`main` 自动发布电视版 |
 | `[build-all]` | `all` | 两个 APK，`main` 成功后自动发布，其他分支仅打包 |
-| `[release]` | `release` | 仅限 `main`，两个 APK 均成功后触发正式发布 |
 
-例如 `[build-phone] 调整来源设置` 只打手机包。一次推送多个提交时，之前提交的标记不生效。后续普通推送不会取消已请求的打包。相同分支、提交和目标的构建串行执行，已有成功运行且对应 APK 仍在保留期时跳过重复打包。发布期间若有普通推送，自动发布仍可将比现有 Latest 更新的提交设为最新版本，不回退至旧提交。
+例如 `[build-phone] 调整来源设置` 只构建手机包，在 `main` 上同步发布。一次推送多个提交时，之前提交的标记不生效。后续普通推送不会取消已请求的打包。相同分支、提交和目标的构建串行执行，已有成功运行且对应 APK 仍在保留期时跳过重复打包。发布期间若有普通推送，自动发布仍可将比现有 Latest 更新的提交设为最新版本，不回退至旧提交。
 
 手机与电视各自在隔离的任务中构建，复用 npm 和 Gradle 依赖缓存。签名 APK 和校验文件在对应运行的 Artifacts 中保留 14 天。缓存键使用 Expo 原生工程生成前已存在的依赖锁文件、应用配置和插件文件。
 
@@ -74,23 +73,19 @@ Actions 使用其官方仓库的稳定 release，并固定完整 commit SHA：[c
 
 ## Releases 下载与自动发布
 
-[Publish Android release](.github/workflows/publish-release.yml) 由 `main` 的 `all` 或 `release` 双端任务在同一工作流中调用，不再为每次检查单独启动。自动发布核对触发运行的 ID 和两项签名任务的结果。只有同一次构建的手机和电视签名 APK 都成功，且产物信息、签名证书摘要和 SHA-256 均通过校验，才发布。iOS 模拟器独立按需构建，不阻塞 Android。
+[Publish Android release](.github/workflows/publish-release.yml) 由 `main` 上的构建自动调用。选择 `phone` 或 `tv` 只编译并发布对应端，选择 `all` 时同一次构建的两个签名任务均须成功。普通推送只检查代码。其他分支只构建。iOS 模拟器独立按需构建。
 
-每次发布使用独立的 `builds-<完整提交 SHA>` 标签，同一个 Release 中包含：
+双端标签为 `builds-<完整提交 SHA>`，单端追加 `-phone` 或 `-tv`。每次发布包含新构建的签名 APK、构建信息、`RELEASE_INFO.json`、`SHA256SUMS` 和双端更新清单。单端发布要求已有完整的公开版本，检查另一端原包的签名证书摘要、包名和校验和，保留原下载链接。不要删除仍被引用的历史版本。首次发布选择 `all`。
 
-- Android 手机签名 APK。
-- Android TV 签名 APK。
-- 两个平台各自的构建信息、汇总发布信息和 `SHA256SUMS` 校验文件。
+打开公开下载仓库的 [Releases](https://github.com/suijiafeng/jingkan-releases/releases)，通过发布说明中的链接下载对应端的安装包。源码仓库保持私有，公开仓库仅保存下载说明、安装包和公开构建元数据。公开标签指向下载仓库自己的说明文件提交，私有源码的提交编号仅记录在发布信息中，不会推送源码到公开仓库。
 
-打开公开下载仓库的 [Releases](https://github.com/suijiafeng/jingkan-releases/releases)，在对应版本的 Assets 中直接下载适合设备的文件。源码仓库保持私有，公开仓库仅保存下载说明、安装包和公开构建元数据。公开标签指向下载仓库自己的说明文件提交，私有源码的提交编号仅记录在发布信息中，不会推送源码到公开仓库。
+Release 附件不受 Actions 的 14 天 artifact 保留期限影响。手机与电视分别保留自己的版本系列，只有双端同时构建时才要求两个 APK 来自相同源码提交。每个 Release 还包括 `update-manifest.json`，应用无需 GitHub 登录即可读取当前版本和下载信息。
 
-Release 附件不受 Actions 的 14 天 artifact 保留期限影响。手机与电视分别保留自己的版本系列，同一发布的两个 APK 来自相同源码提交。每个 Release 还包括 `update-manifest.json`，应用无需 GitHub 登录即可读取当前版本和下载信息。
-
-可在 Actions → **Publish Android release** → **Run workflow** 中选择 `main` 手动运行。`commit` 留空表示当前 `main`；填入完整提交 SHA 可为历史 `main` 提交补发，须确保最近一次实际双端构建的两个签名任务成功且原 Artifacts 尚未过期。即使仅发布步骤失败，也可以复用这两个安装包。无可用构建或构建尚未结束时补发会报错。单端和仅检查的运行不会覆盖双端构建，也不能拼成一次发布。对旧的三端合并发布进行历史验证或重试时，手动选择 `include_legacy_ios`，严格使用原来的发布范围。分支或 fork 的构建不能用于发布。
+发布失败时，可在 Actions → **Publish Android release** → **Run workflow** 选择 `main`，选择与原构建一致的 `target`。默认使用当前提交，补发其他提交请填写完整 SHA。原签名任务须成功且 Artifacts 尚未过期。单端补发仍会核验另一端的已发布版本。分支或 fork 构建不能用于发布。
 
 发布器使用 Python 3 标准库，无新增 npm 依赖。源仓库的 GitHub 自带 token 仅用于读取构建；跨仓发布凭据保存在私有源码仓库的加密 Secret `JINGKAN_RELEASES_TOKEN`，仅发布步骤使用，应用中不包含 token。更换发布凭据时，目标仓库需要 Contents 写权限。
 
-它先验证所有文件，再创建草稿并上传，全部核验成功后才公开；失败保留草稿供重试，重跑不会覆盖已经发布的安装包，也不会把历史补发设为最新版本。
+它先验证所有文件，再创建草稿并上传，全部核验成功后才公开；失败保留草稿供重试，重跑不会覆盖已经发布的安装包，单端补发会比较两端内部版本号，防止 Latest 回退。
 
 ## 应用内检查更新
 
