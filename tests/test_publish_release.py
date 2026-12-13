@@ -7,6 +7,8 @@ import struct
 import importlib.util
 import io
 import json
+import os
+import tempfile
 from pathlib import Path
 import sys
 import unittest
@@ -412,6 +414,7 @@ class AndroidOnlyReleaseTests(unittest.TestCase):
 
     def test_pending_cli_reports_failure(self):
         with patch.object(release, "GitHub", return_value=FakeGitHub()), \
+                patch.object(release, "report_failure"), \
                 patch.object(release, "run", side_effect=release.Pending("waiting")), \
                 patch.object(sys, "argv", ["publish", "--commit", COMMIT]), \
                 patch.object(sys, "stderr", io.StringIO()):
@@ -603,6 +606,68 @@ class ReleaseBoundaryTests(unittest.TestCase):
         with self.assertRaises(release.Pending):
             legacy_run(api, COMMIT)
         self.assertFalse(api.writes)
+
+    def invoke_release(self, api, *options):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "summary"
+            env = {"GITHUB_STEP_SUMMARY": str(path), "GITHUB_REPOSITORY": api.repository}
+            with patch.dict(os.environ, env, clear=True), \
+                    patch.object(release, "GitHub", return_value=api), \
+                    patch.object(sys, "argv", ["publish", "--commit", COMMIT, *options]), \
+                    patch.object(sys, "stderr", io.StringIO()):
+                result = release.main()
+            return result, path.read_text() if path.exists() else ""
+
+    def test_main_preflight_only_reads_ancestry_and_accepts_fast_forward(self):
+        api = FakeGitHub()
+        with patch.object(release, "run") as publish:
+            self.assertEqual(self.invoke_release(api, "--check-main"), (0, ""))
+            publish.assert_not_called()
+        self.assertFalse(api.writes)
+
+    def test_rewritten_main_explains_how_to_rebuild_the_selected_target(self):
+        api = FakeGitHub()
+        api.compare_status = "diverged"
+        for options in ([], ["--check-main"]):
+            code, text = self.invoke_release(api, "--target", "phone", *options)
+            self.assertEqual(code, 1)
+            self.assertIn(COMMIT, text)
+            self.assertIn("`phone`", text)
+            self.assertIn("android-build.yml", text)
+            self.assertNotIn("publish-release.yml", text)
+        self.assertFalse(api.writes)
+        self.assertFalse(api.uploads)
+
+    def test_main_rewritten_during_validation_blocks_draft(self):
+        api = FakeGitHub()
+        original = api.request
+        def request(path, *args, **kwargs):
+            if path.startswith("actions/artifacts/"):
+                api.compare_status = "diverged"
+            return original(path, *args, **kwargs)
+        api.request = request
+        with self.assertRaises(release.RebuildRequired):
+            release.run(api, COMMIT)
+        self.assertFalse(api.writes)
+
+    def test_expired_artifacts_have_rebuild_guidance(self):
+        api = FakeGitHub()
+        api.artifacts[100]["expired"] = True
+        code, text = self.invoke_release(api)
+        self.assertEqual(code, 1)
+        self.assertIn("android-build.yml", text)
+        self.assertNotIn("publish-release.yml", text)
+        self.assertFalse(api.writes)
+
+    def test_transient_failure_shows_retry_link_without_leaking_api_data(self):
+        api = FakeGitHub()
+        with patch.object(release, "run", side_effect=release.ReleaseError("private-api-data")):
+            code, text = self.invoke_release(api, "--target", "tv")
+        self.assertEqual(code, 1)
+        self.assertIn("publish-release.yml", text)
+        self.assertIn(COMMIT, text)
+        self.assertIn("`tv`", text)
+        self.assertNotIn("private-api-data", text)
 
     def test_non_main_ancestry_and_short_sha_are_rejected(self):
         api = FakeGitHub()

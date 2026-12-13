@@ -23,6 +23,8 @@ import zipfile
 import zlib
 from dataclasses import dataclass
 
+from release_feedback import report_failure
+
 
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 HASH = re.compile(r"[0-9a-f]{64}\Z")
@@ -40,6 +42,10 @@ ABIS = {"phone": ["arm64-v8a"], "tv": ["armeabi-v7a", "arm64-v8a"]}
 
 class ReleaseError(Exception):
     """A deliberately sanitized error safe to print in CI."""
+
+
+class RebuildRequired(ReleaseError):
+    """The old build cannot be published by retrying this run."""
 
 
 class Pending(Exception):
@@ -195,15 +201,18 @@ class GitHub:
 
 
 def verify_main(api, commit):
+    require(isinstance(commit, str) and SHA.fullmatch(commit), "Invalid build commit.")
     main = api.request("branches/main")["commit"]["sha"]
     require(isinstance(main, str) and SHA.fullmatch(main), "Invalid main commit.")
-    comparison = api.request(f"compare/{commit}...{main}")
-    require(
+    comparison = api.request(f"compare/{commit}...{main}", allow_404=True)
+    if comparison is None or not (
         comparison.get("status") in ("identical", "ahead")
         and comparison.get("base_commit", {}).get("sha") == commit
-        and comparison.get("merge_base_commit", {}).get("sha") == commit,
-        "Requested commit is not on main's history.",
-    )
+        and comparison.get("merge_base_commit", {}).get("sha") == commit
+    ):
+        raise RebuildRequired(
+            "Requested commit is not on main's history. Start a new Android build on current main."
+        )
     return main
 
 
@@ -421,8 +430,12 @@ def collect_bundle(api, commit, repository_id, runs, release_repository=None):
             name = (f"jingkan-android-{target}-{commit}" if platform == "android"
                     else f"jingkan-ios-simulator-{commit}")
             matches = [a for a in artifacts if a.get("name") == name]
-            require(len(matches) == 1, f"{target}: missing or ambiguous build artifact.")
-            artifact = api.request(f"actions/artifacts/{matches[0]['id']}")
+            if not matches:
+                raise RebuildRequired(f"{target}: missing build artifact.")
+            require(len(matches) == 1, f"{target}: ambiguous build artifact.")
+            artifact = api.request(f"actions/artifacts/{matches[0]['id']}", allow_404=True)
+            if artifact is None or artifact.get("expired") is True:
+                raise RebuildRequired(f"{target}: build artifact expired or was deleted.")
             identity = artifact.get("workflow_run") or {}
             require(artifact.get("id") == matches[0]["id"] and artifact.get("name") == name
                     and artifact.get("expired") is False
@@ -966,23 +979,31 @@ def main():
     parser.add_argument("--commit", required=True)
     parser.add_argument("--target", choices=("phone", "tv", "all"), default="all")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--check-main", action="store_true", help="Only verify main ancestry before building")
     parser.add_argument("--include-ios", action="store_true", help="Verify or retry legacy combined releases")
     args = parser.parse_args()
     try:
         api = GitHub(os.environ.get("GITHUB_REPOSITORY", ""),
                      os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", ""))
+        if args.check_main:
+            verify_main(api, args.commit)
+            return 0
         destination = os.environ.get("RELEASE_REPOSITORY")
         release_api = GitHub(destination, os.environ.get("RELEASE_TOKEN", "")) if destination else None
         print(run(api, args.commit, args.dry_run, release_api, include_ios=args.include_ios,
                   release_run_id=os.environ.get("RELEASE_RUN_ID"), scope=args.target))
     except Pending as error:
+        report_failure(args.commit, args.target, pending=True)
         print(f"Release not ready: {error}", file=sys.stderr)
         return 1
     except ReleaseError as error:
+        report_failure(args.commit, args.target, rebuild=isinstance(error, RebuildRequired),
+                       preflight=args.check_main)
         print(f"Release failed: {error}", file=sys.stderr)
         return 1
     except Exception:
         # Do not print urllib request objects, signed URLs, tokens or raw responses.
+        report_failure(args.commit, args.target, preflight=args.check_main)
         print("Release failed unexpectedly; no error details containing credentials were printed.", file=sys.stderr)
         return 1
     return 0

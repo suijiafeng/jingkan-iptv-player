@@ -1,0 +1,60 @@
+name: Android checks
+run-name: Android / push checks
+
+on:
+  push:
+    branches: [unified-platforms, main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "apps/web/**"
+      - ".github/workflows/web-build.yml"
+      - ".github/workflows/ios-build.yml"
+
+permissions:
+  contents: read
+
+# A newer ordinary push may supersede checks, never an explicit build request.
+concurrency:
+  group: android-push-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[build-') && github.sha || 'checks' }}
+  cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[build-') }}
+
+jobs:
+  plan:
+    name: Check Android build request
+    if: github.event.deleted == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      target: ${{ steps.plan.outputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/android-dispatch.py
+          sparse-checkout-cone-mode: false
+      - id: plan
+        name: Read build marker from commit body
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/android-dispatch.py
+
+  checks:
+    name: Shared TypeScript, lint and tests
+    needs: plan
+    if: needs.plan.outputs.target == 'checks'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI: "true"
+      EXPO_TV: "0"
+      JINGKAN_AUTO_VERSION: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/android-checks

@@ -1,29 +1,20 @@
 name: Android phone and TV
-# Keep the plan stable for job verification and manual retries.
-run-name: &android_plan >-
-  ${{ github.event_name == 'workflow_dispatch' && format('Android / build {0}', inputs.target) ||
-      startsWith(github.event.head_commit.message, '[build-all]') && 'Android / build all' ||
-      startsWith(github.event.head_commit.message, '[build-phone]') && 'Android / build phone' ||
-      startsWith(github.event.head_commit.message, '[build-tv]') && 'Android / build tv' ||
-      'Android / checks' }}
+# The publisher and duplicate detection both use this exact display title.
+run-name: Android / build ${{ inputs.target }}
 
 on:
-  push:
-    branches: [unified-platforms, main]
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - "apps/web/**"
-      - ".github/workflows/web-build.yml"
-      - ".github/workflows/ios-build.yml"
   workflow_dispatch:
     inputs:
       target:
-        description: "Build target (main automatically publishes selected APKs)"
+        description: "构建目标，选择 main 时会自动发布所选 APK"
         type: choice
         required: true
         default: all
         options: [phone, tv, all]
+      expected_sha:
+        description: "自动触发时校验提交号，手动构建请留空"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -33,13 +24,8 @@ env:
   JINGKAN_AUTO_VERSION: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
 
 concurrency:
-  # A routine push must never cancel a requested APK or release.
-  group: >-
-    android-${{ github.ref }}-${{
-      (inputs.target == 'phone' || startsWith(github.event.head_commit.message, '[build-phone]')) && format('phone-{0}', github.sha) ||
-      (inputs.target == 'tv' || startsWith(github.event.head_commit.message, '[build-tv]')) && format('tv-{0}', github.sha) ||
-      (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[build-all]')) && format('both-{0}', github.sha) || 'checks' }}
-  cancel-in-progress: ${{ github.event_name == 'push' && !startsWith(github.event.head_commit.message, '[') }}
+  group: android-build-${{ github.ref }}-${{ github.sha }}-${{ inputs.target }}
+  cancel-in-progress: false
 
 jobs:
   checks:
@@ -56,35 +42,38 @@ jobs:
       - name: Select Android targets
         id: plan
         env:
-          PLAN: *android_plan
+          PLAN: Android / build ${{ inputs.target }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -n "$EXPECTED_SHA" && "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::分支在调度前已更新，已停止构建。"
+            echo "请打开 Android phone and TV → Run workflow，重新确认分支和目标，留空 expected_sha。不要重跑本次任务。" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           case "$PLAN" in
-            'Android / checks') targets='[]' ;;
             'Android / build phone') targets='["phone"]' ;;
             'Android / build tv') targets='["tv"]' ;;
             'Android / build all') targets='["phone","tv"]' ;;
             *) echo "::error::Invalid Android build plan"; exit 1 ;;
           esac
-          if [[ "$targets" != '[]' ]]; then
-            # A queued duplicate can reuse a successful run while its APKs are retained.
-            previous=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/android-build.yml/runs" \
-              -f branch="$GITHUB_REF_NAME" -f head_sha="$GITHUB_SHA" -f status=success -F per_page=100 |
-              jq -r --arg plan "$PLAN" '.workflow_runs[] | select(.display_title == $plan) | .id')
-            for id in $previous; do
-              if [[ "$id" == "$GITHUB_RUN_ID" ]]; then continue; fi
-              names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" |
-                jq -c '[.artifacts[] | select(.expired == false) | .name]')
-              if jq -e --argjson names "$names" --arg sha "$GITHUB_SHA" \
-                'all(.[]; . as $t | $names | index("jingkan-android-" + $t + "-" + $sha) != null)' <<< "$targets" >/dev/null; then
-                echo "Using existing APKs from run $id" >> "$GITHUB_STEP_SUMMARY"
-                targets='[]'
-                break
-              fi
-            done
-          fi
+          # A queued duplicate can reuse a successful run while its APKs are retained.
+          previous=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/android-build.yml/runs" \
+            -f branch="$GITHUB_REF_NAME" -f head_sha="$GITHUB_SHA" -f status=success -F per_page=100 |
+            jq -r --arg plan "$PLAN" '.workflow_runs[] | select(.display_title == $plan) | .id')
+          for id in $previous; do
+            if [[ "$id" == "$GITHUB_RUN_ID" ]]; then continue; fi
+            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" |
+              jq -c '[.artifacts[] | select(.expired == false) | .name]')
+            if jq -e --argjson names "$names" --arg sha "$GITHUB_SHA" \
+              'all(.[]; . as $t | $names | index("jingkan-android-" + $t + "-" + $sha) != null)' <<< "$targets" >/dev/null; then
+              echo "已有构建产物，跳过重复打包。[查看原构建]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id)" >> "$GITHUB_STEP_SUMMARY"
+              targets='[]'
+              break
+            fi
+          done
           if [[ "$GITHUB_REF" == refs/heads/main && "$targets" != '[]' ]]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
@@ -93,14 +82,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24.13.0"
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
+      - name: Verify build commit before signing
+        if: github.ref == 'refs/heads/main' && steps.plan.outputs.targets != '[]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+        run: python3 scripts/publish-release.py --check-main --commit "$GITHUB_SHA" --target "$TARGET"
+      - uses: ./.github/actions/android-checks
 
   android:
     name: Signed Android ${{ matrix.target }}
@@ -192,5 +180,6 @@ jobs:
     uses: ./.github/workflows/publish-release.yml
     with:
       build_run_id: ${{ format('{0}', github.run_id) }}
+      build_target: ${{ inputs.target }}
     secrets:
       JINGKAN_RELEASES_TOKEN: ${{ secrets.JINGKAN_RELEASES_TOKEN }}

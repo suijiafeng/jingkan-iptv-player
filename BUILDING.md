@@ -33,18 +33,33 @@ JINGKAN_UPLOAD_KEY_PASSWORD
 
 ## GitHub Actions
 
-[Android phone and TV](.github/workflows/android-build.yml) 在推送到 `main` 或 `unified-platforms` 时默认只执行 TypeScript、ESLint 和测试。仅修改 Markdown、`docs/`、`apps/web/`、Web 或 iOS 工作流时，仍跳过 Android 流程。需要为这些提交打包时，请手动运行。
+### 普通推送
 
-需要 APK 时，在本次推送最后一条提交的标题开头放一个标记。也可在 Actions → **Android phone and TV** → **Run workflow** 选择目标。手动运行只使用所选目标，默认 `all`（在 `main` 会正式发布），不读取提交标记。
+[Android checks](.github/workflows/android-checks.yml) 处理推送到 `main` 和 `unified-platforms` 的提交。普通推送只运行共享检查，包括 TypeScript、ESLint、应用测试及构建发布脚本的离线测试。任务列表中不会出现签名和发布。仅改动 Markdown、`docs/`、`apps/web/`、Web 或 iOS 工作流时，跳过 Android 流程。如需打包可手动运行。
 
-| 提交标题前缀 | 手动目标 | 检查通过后 |
+### 打包和发布
+
+打开 Actions → [Android phone and TV](.github/workflows/android-build.yml) → **Run workflow**，确认分支，选择目标，手动构建时留空 `expected_sha`。默认目标为 `all`。**选择 `main` 会正式发布所选 APK。** 其他分支只打包。
+
+也可以在本次推送最后一条提交的正文里单独写一行构建标记。标题保持 Conventional Commits 格式，标题里的旧前缀、行内引用和之前提交的标记均不会触发打包。多个不同标记会使请求失败，避免误发。
+
+| 构建目标 | 提交正文独立行 | 手动选择 |
 | --- | --- | --- |
-| 无 | — | 不打包 |
-| `[build-phone]` | `phone` | 手机 APK，`main` 自动发布手机版 |
-| `[build-tv]` | `tv` | TV APK，`main` 自动发布电视版 |
-| `[build-all]` | `all` | 两个 APK，`main` 成功后自动发布，其他分支仅打包 |
+| 仅手机 | `[build-phone]` | `phone` |
+| 仅电视 | `[build-tv]` | `tv` |
+| 手机和电视 | `[build-all]` | `all` |
 
-例如 `[build-phone] 调整来源设置` 只构建手机包，在 `main` 上同步发布。一次推送多个提交时，之前提交的标记不生效。后续普通推送不会取消已请求的打包。相同分支、提交和目标的构建串行执行，已有成功运行且对应 APK 仍在保留期时跳过重复打包。发布期间若有普通推送，自动发布仍可将比现有 Latest 更新的提交设为最新版本，不回退至旧提交。
+例如，以下提交在推送到 `main` 时会请求手机构建和正式发布。
+
+```text
+feat(mobile): 支持停止订阅读取
+
+[build-phone]
+```
+
+带标记的推送会请求一次独立的 **Android phone and TV** 运行，由它执行同一套检查并按目标打包。**Android checks** 的成功表示请求已发出，打包和发布结果以独立构建为准。自动请求携带原始提交号。如果分支在调度前已经前移，构建会停止，避免误发另一版代码。若请求超时，先核对 Actions 中是否已有相应运行。
+
+后续普通推送不会取消打包。同一分支、提交和目标的构建串行执行，已有成功运行且相应安装包未过期时跳过重复打包。发布任务独立排队，防止两个目标同时修改最新版本。
 
 手机与电视各自在隔离的任务中构建，复用 npm 和 Gradle 依赖缓存。签名 APK 和校验文件在对应运行的 Artifacts 中保留 14 天。缓存键使用 Expo 原生工程生成前已存在的依赖锁文件、应用配置和插件文件。
 
@@ -81,11 +96,19 @@ Actions 使用其官方仓库的稳定 release，并固定完整 commit SHA：[c
 
 Release 附件不受 Actions 的 14 天 artifact 保留期限影响。手机与电视分别保留自己的版本系列，只有双端同时构建时才要求两个 APK 来自相同源码提交。每个 Release 还包括 `update-manifest.json`，应用无需 GitHub 登录即可读取当前版本和下载信息。
 
-发布失败时，可在 Actions → **Publish Android release** → **Run workflow** 选择 `main`，选择与原构建一致的 `target`。默认使用当前提交，补发其他提交请填写完整 SHA。原签名任务须成功且 Artifacts 尚未过期。单端补发仍会核验另一端的已发布版本。分支或 fork 构建不能用于发布。
+### 发布失败后如何恢复
 
-发布器使用 Python 3 标准库，无新增 npm 依赖。源仓库的 GitHub 自带 token 仅用于读取构建；跨仓发布凭据保存在私有源码仓库的加密 Secret `JINGKAN_RELEASES_TOKEN`，仅发布步骤使用，应用中不包含 token。更换发布凭据时，目标仓库需要 Contents 写权限。
+先看运行摘要中的构建目标、完整提交号和失败步骤。发布前会验证提交仍在 `main` 历史中。后续正常提交不会阻止在途发布。维护主分支前请先检查正在排队、构建和发布的任务，避免改写其提交历史。主分支强制推送触发检查时，运行摘要会提示检查在途任务。
 
-它先验证所有文件，再创建草稿并上传，全部核验成功后才公开；失败保留草稿供重试，重跑不会覆盖已经发布的安装包，单端补发会比较两端内部版本号，防止 Latest 回退。
+| 情况 | 操作 |
+| --- | --- |
+| 签名成功，安装包仍有效，提交仍在 `main` 历史中 | 修复发布错误并确认版本尚未发布后，打开 [Publish Android release](.github/workflows/publish-release.yml) → **Run workflow**，选择 `main` 和原目标。填入构建的完整提交号，留空时使用当前 `main`。 |
+| 主分支历史已改写、安装包已删除或过期 | 在 **Android phone and TV** 中选择当前 `main` 和原目标，清空 `expected_sha`，重新构建。重跑旧任务仍会使用旧提交。 |
+| 签名任务未完成或失败 | 等待任务完成，或修复构建错误后重新构建。补发流程只接受已验证的安装包。 |
+
+单端补发仍会核验另一端的已发布版本。分支或 fork 构建不能用于正式发布。只有推送入口的构建请求任务使用 `actions: write` 发起工作流，应用检查和打包任务不需要写权限。跨仓发布凭据保存在私有源码仓库的加密 Secret `JINGKAN_RELEASES_TOKEN`，仅发布步骤使用，应用中不包含 token。更换发布凭据时，目标仓库需要 Contents 写权限。
+
+发布器使用 Python 3 标准库。所有文件验证通过后才创建草稿，上传并核验成功后才公开。失败时保留草稿供重试。重跑不会覆盖已发布的安装包，单端补发还会比较两端内部版本号，防止 Latest 回退。
 
 ## 应用内检查更新
 

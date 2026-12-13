@@ -1,9 +1,13 @@
 name: Publish Android release
+run-name: Android / retry ${{ inputs.target }} on ${{ inputs.commit || github.sha }}
 
 on:
   workflow_call:
     inputs:
       build_run_id:
+        type: string
+        required: true
+      build_target:
         type: string
         required: true
     secrets:
@@ -12,11 +16,11 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: "Main build commit SHA (empty = current main)"
+        description: "原构建的完整提交号，留空使用当前 main。提交已失效时请重新构建"
         required: false
         type: string
       target:
-        description: "Retry the original build target"
+        description: "选择原构建目标，仅补发已有安装包"
         type: choice
         options: [phone, tv, all]
         default: all
@@ -31,7 +35,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish verified phone and TV downloads
+    name: Publish verified Android downloads
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -56,5 +60,5 @@ jobs:
           RELEASE_TOKEN: ${{ secrets.JINGKAN_RELEASES_TOKEN }}
           RELEASE_RUN_ID: ${{ inputs.build_run_id }}
           RELEASE_COMMIT: ${{ inputs.commit || github.sha }}
-          RETRY_TARGET: ${{ inputs.target || 'all' }}
+          RETRY_TARGET: ${{ inputs.build_target || inputs.target || 'all' }}
         run: python3 scripts/publish-release.py --commit "$RELEASE_COMMIT" --target "$RETRY_TARGET"
