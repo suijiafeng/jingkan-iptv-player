@@ -399,7 +399,7 @@ export const en = {
   "player.routes.close": "Close streams",
   "player.routes.currentSuffix": ", current source",
   "player.routes.entryLabel":
-    "Stream {position}, {quality}{sourceSuffix}{currentSuffix}",
+    "Stream {position}{qualitySuffix}{sourceSuffix}{currentSuffix}",
   "player.routes.routesSuffix": " Stream ",
   "player.routes.lastCheck": "Last",
   "player.routes.failedHint": " check failed · Tap to retry",
@@ -444,8 +444,8 @@ export const en = {
   "player.interrupted": "Playback was interrupted",
   "player.switchRoute": "Switch stream",
   "player.switchRouteHint":
-    "Stream: {quality} · {sourceName}, {count} available. Tap to switch.",
-  "player.showRouteHint": "Stream: {quality} · {sourceName}. Tap to view URL.",
+    "Stream: {sourceName}, {count} available. Tap to switch.",
+  "player.showRouteHint": "Stream: {sourceName}. Tap to view URL.",
   "player.unfavorite": "Remove current channel from favorites",
   "player.favorite": "Add current channel to favorites",
   "player.pictureInPicture": "Picture in picture",

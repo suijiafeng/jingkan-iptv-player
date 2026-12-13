@@ -338,7 +338,7 @@ export const zhHans = {
   "player.routes.close": "关闭线路",
   "player.routes.currentSuffix": "，当前来源",
   "player.routes.entryLabel":
-    "线路 {position}，{quality}{sourceSuffix}{currentSuffix}",
+    "线路 {position}{qualitySuffix}{sourceSuffix}{currentSuffix}",
   "player.routes.routesSuffix": " 线路",
   "player.routes.lastCheck": "上次",
   "player.routes.failedHint": "测试未连通 · 点选可再试",
@@ -381,8 +381,8 @@ export const zhHans = {
   "player.interrupted": "播放已中断",
   "player.switchRoute": "切换线路",
   "player.switchRouteHint":
-    "线路：{quality} · {sourceName}，共 {count} 个，点击切换",
-  "player.showRouteHint": "线路：{quality} · {sourceName}，点击查看地址",
+    "线路：{sourceName}，共 {count} 个，点击切换",
+  "player.showRouteHint": "线路：{sourceName}，点击查看地址",
   "player.unfavorite": "取消收藏当前频道",
   "player.favorite": "收藏当前频道",
   "player.pictureInPicture": "画中画",

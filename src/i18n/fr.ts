@@ -413,7 +413,7 @@ export const fr = {
   "player.routes.close": "Fermer la sélection de flux",
   "player.routes.currentSuffix": ", source actuelle",
   "player.routes.entryLabel":
-    "Flux {position}, {quality}{sourceSuffix}{currentSuffix}",
+    "Flux {position}{qualitySuffix}{sourceSuffix}{currentSuffix}",
   "player.routes.routesSuffix": " flux",
   "player.routes.lastCheck": "Dernière fois",
   "player.routes.failedHint": "Test échoué. Touchez pour réessayer.",
@@ -460,9 +460,9 @@ export const fr = {
   "player.interrupted": "Lecture interrompue",
   "player.switchRoute": "Changer de flux",
   "player.switchRouteHint":
-    "Flux : {quality} · {sourceName}. Total : {count}. Touchez pour changer.",
+    "Flux : {sourceName}. Total : {count}. Touchez pour changer.",
   "player.showRouteHint":
-    "Flux : {quality} · {sourceName}. Touchez pour voir l’adresse.",
+    "Flux : {sourceName}. Touchez pour voir l’adresse.",
   "player.unfavorite": "Retirer la chaîne actuelle des favoris",
   "player.favorite": "Ajouter la chaîne actuelle aux favoris",
   "player.pictureInPicture": "Image dans l’image",

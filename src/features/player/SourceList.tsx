@@ -2,7 +2,7 @@ import { t } from "../../i18n/core";
 import { Pressable, Text, View } from "react-native";
 import { createThemedStyles, controls, type } from "../../theme";
 import type { Channel } from "../../domain/types";
-import { streamQualityLabel } from "./streamQuality";
+import { routeQuality } from "../../domain/channelSources";
 import { displayStreamAddress } from "../../domain/url";
 import { daysAgo } from "../../domain/timeAgo";
 import { isConfirmedUnavailable } from "../../domain/channelAvailability";
@@ -11,12 +11,10 @@ import { useAvailabilityNow } from "../../lib/useAvailabilityNow";
 export function SourceList({
   current,
   sources,
-  observedQualities,
   onSelect,
 }: {
   current: Channel;
   sources: Channel[];
-  observedQualities: ReadonlyMap<string, string>;
   onSelect: (source: Channel) => void;
 }) {
   const styles = useStyles();
@@ -32,7 +30,7 @@ export function SourceList({
     >
       {sources.map((source, index) => {
         const selected = source.id === current.id;
-        const quality = streamQualityLabel(source, observedQualities);
+        const quality = routeQuality(source);
         return (
           <Pressable
             key={source.id}
@@ -40,7 +38,9 @@ export function SourceList({
             accessibilityState={{ selected }}
             accessibilityLabel={t("player.routes.entryLabel", {
               position: index + 1,
-              quality,
+              qualitySuffix: quality
+                ? `${t("common.clauseSeparator")}${quality}`
+                : "",
               sourceSuffix: manySources
                 ? `${t("common.clauseSeparator")}${source.sourceName}`
                 : "",
@@ -69,9 +69,11 @@ export function SourceList({
                   {manySources ? ` · ${source.sourceName}` : ""}
                 </Text>
               </View>
-              <Text style={[styles.qualityLabel, selected && styles.accent]}>
-                {quality}
-              </Text>
+              {quality && (
+                <Text style={[styles.qualityLabel, selected && styles.accent]}>
+                  {quality}
+                </Text>
+              )}
             </View>
             {/* 地址隐藏可能含令牌的查询参数；长地址最多显示两行，保持列表紧凑。 */}
             <Text style={styles.sourceAddress} numberOfLines={2}>

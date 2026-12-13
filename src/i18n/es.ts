@@ -411,7 +411,7 @@ export const es = {
   "player.routes.close": "Cerrar selector de transmisión",
   "player.routes.currentSuffix": ", fuente actual",
   "player.routes.entryLabel":
-    "Transmisión {position}, {quality}{sourceSuffix}{currentSuffix}",
+    "Transmisión {position}{qualitySuffix}{sourceSuffix}{currentSuffix}",
   "player.routes.routesSuffix": " transmisiones",
   "player.routes.lastCheck": "Última vez",
   "player.routes.failedHint": "Prueba fallida. Toca para reintentar.",
@@ -459,9 +459,9 @@ export const es = {
   "player.interrupted": "Reproducción interrumpida",
   "player.switchRoute": "Cambiar transmisión",
   "player.switchRouteHint":
-    "Transmisión: {quality} · {sourceName}. Total: {count}. Toca para cambiar.",
+    "Transmisión: {sourceName}. Total: {count}. Toca para cambiar.",
   "player.showRouteHint":
-    "Transmisión: {quality} · {sourceName}. Toca para ver la dirección.",
+    "Transmisión: {sourceName}. Toca para ver la dirección.",
   "player.unfavorite": "Quitar el canal actual de favoritos",
   "player.favorite": "Añadir el canal actual a favoritos",
   "player.pictureInPicture": "Imagen en imagen",

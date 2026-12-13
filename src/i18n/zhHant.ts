@@ -343,7 +343,7 @@ export const zhHant = {
   "player.routes.close": "關閉線路",
   "player.routes.currentSuffix": "，目前來源",
   "player.routes.entryLabel":
-    "線路 {position}，{quality}{sourceSuffix}{currentSuffix}",
+    "線路 {position}{qualitySuffix}{sourceSuffix}{currentSuffix}",
   "player.routes.routesSuffix": " 線路",
   "player.routes.lastCheck": "上次",
   "player.routes.failedHint": "測試未連通 · 點選可再試",
@@ -386,8 +386,8 @@ export const zhHant = {
   "player.interrupted": "播放已中斷",
   "player.switchRoute": "切換線路",
   "player.switchRouteHint":
-    "線路：{quality} · {sourceName}，共 {count} 個，點選切換",
-  "player.showRouteHint": "線路：{quality} · {sourceName}，點選查看網址",
+    "線路：{sourceName}，共 {count} 個，點選切換",
+  "player.showRouteHint": "線路：{sourceName}，點選查看網址",
   "player.unfavorite": "取消收藏目前頻道",
   "player.favorite": "收藏目前頻道",
   "player.pictureInPicture": "子母畫面",

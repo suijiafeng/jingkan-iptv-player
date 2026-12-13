@@ -1,67 +1,44 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 require("./register.cjs");
-const { t } = require("../src/i18n/core.ts");
-const {
-  rememberStreamQuality,
-  streamQualityLabel,
-} = require("../src/features/player/streamQuality.ts");
+const { parseM3U } = require("../src/domain/m3u.ts");
+const { routeQuality } = require("../src/domain/channelSources.ts");
 
-const route = {
-  id: "1",
-  streamUrl: "https://example.test/live",
-  qualityLabel: "720p",
-};
-const unlabelled = { id: "2", streamUrl: "https://example.test/backup" };
-
-test("线路清晰度优先用播放轨道，未播放时回退到节目单或未知", () => {
-  const empty = new Map();
-  assert.equal(streamQualityLabel(route, empty), "720p");
-  assert.equal(streamQualityLabel(unlabelled, empty), t("quality.unknown"));
-  const hd = rememberStreamQuality(empty, route, { width: 1920, height: 1080 });
-  assert.equal(streamQualityLabel(route, hd), "1080p");
-  assert.equal(streamQualityLabel(unlabelled, hd), t("quality.unknown"));
-  const adaptive = rememberStreamQuality(hd, route, {
-    width: 640,
-    height: 360,
-  });
-  assert.equal(streamQualityLabel(route, adaptive), "360p");
-  assert.equal(streamQualityLabel(route, hd), "1080p");
-});
-
-test("地址更新不继承旧线路清晰度，无效尺寸不覆盖实测值", () => {
-  const size = { width: 3840, height: 2160 };
-  const observed = rememberStreamQuality(new Map(), route, size);
-  assert.equal(streamQualityLabel(route, observed), "2160p");
-  assert.equal(
-    streamQualityLabel(
-      { ...route, streamUrl: route.streamUrl + "?new=1" },
-      observed,
-    ),
+test("线路使用文件标注，显式属性优先于名称，尺寸不改变原有排序权重", async () => {
+  const { channels } = await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-quality="720p",新闻 (1080p)
+https://example.com/news
+#EXTINF:-1 resolution="1920x1080",电影
+https://example.com/movie
+#EXTINF:-1 tvg-id="Demo.cn@HD" resolution="3840 × 2160",体育
+https://example.com/sport`);
+  assert.deepEqual(channels.map(routeQuality), [
     "720p",
+    "1920×1080",
+    "3840×2160",
+  ]);
+  assert.deepEqual(
+    channels.map((row) => row.qualityRank),
+    [720, null, 720],
   );
-  for (const ignored of [
-    undefined,
-    null,
-    { width: 0, height: 1080 },
-    { width: 1920, height: NaN },
-    size,
-  ])
-    assert.equal(rememberStreamQuality(observed, route, ignored), observed);
 });
 
-test("临时清晰度只保留最近有变化的 64 条线路", () => {
-  let observed = new Map();
-  for (let index = 0; index < 65; index++) {
-    observed = rememberStreamQuality(
-      observed,
-      { ...route, id: String(index + 1) },
-      {
-        width: 1920,
-        height: 1080,
-      },
-    );
-  }
-  assert.equal(observed.size, 64);
-  assert.equal(streamQualityLabel(route, observed), "720p");
+test("TXT 频道名中的分辨率仅用于展示", async () => {
+  const { channels } = await parseM3U(`新闻（1080p）,https://example.com/news
+电影 [4K],https://example.com/movie
+体育 1280x720,https://example.com/sport`);
+  assert.deepEqual(channels.map(routeQuality), ["1080p", "4K", "1280×720"]);
+  assert.ok(channels.every((row) => row.qualityRank == null));
+});
+
+test("没有明确标注时省略清晰度，不从链接或频道编号推测", async () => {
+  const { channels } = await parseM3U(`#EXTM3U
+#EXTINF:-1,频道 1080
+https://example.com/1080p.m3u8?quality=4K`);
+  assert.equal(channels.length, 1);
+  assert.equal(routeQuality(channels[0]), undefined);
+  assert.equal(
+    routeQuality({ name: "新闻", qualityLabel: "未知清晰度" }),
+    undefined,
+  );
 });

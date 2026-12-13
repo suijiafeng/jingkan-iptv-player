@@ -22,7 +22,7 @@ import * as Network from "expo-network";
 import type { Channel } from "../../domain/types";
 import { isChannelUnavailable } from "../../domain/channelAvailability";
 import { useAvailabilityNow } from "../../lib/useAvailabilityNow";
-import { qualityName } from "../../domain/channelSources";
+import { routeQuality } from "../../domain/channelSources";
 import { channelTitle } from "../../domain/channelLabels";
 import { MediaHandle } from "./mediaHandle";
 import {
@@ -413,9 +413,10 @@ export function useChannelSession(props: SessionProps) {
   // 显示正在播放频道的第几个地址（2/3）；点击按钮打开
   // 显示每个地址的列表，全屏使用浮层、竖屏使用底部面板，
   // 因此即使只有一个来源也能打开；TalkBack 还会播报清晰度与名称。
-  const activeQualityLabel = props.channel.qualityLabel
-    ? qualityName(props.channel)
-    : null;
+  const activeQualityLabel = routeQuality(props.channel);
+  const routeDescription = [activeQualityLabel, props.channel.sourceName]
+    .filter(Boolean)
+    .join(" · ");
   const sourceButton = (
     <SourceChip
       position={sourcePosition(props.sources, props.channel)?.index ?? 1}
@@ -424,13 +425,11 @@ export function useChannelSession(props: SessionProps) {
       accessibilityLabel={
         props.sources.length > 1
           ? t("player.switchRouteHint", {
-              quality: qualityName(props.channel),
-              sourceName: props.channel.sourceName,
+              sourceName: routeDescription,
               count: props.sources.length,
             })
           : t("player.showRouteHint", {
-              quality: qualityName(props.channel),
-              sourceName: props.channel.sourceName,
+              sourceName: routeDescription,
             })
       }
       solid={!props.fullscreen}

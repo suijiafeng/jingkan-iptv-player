@@ -1,7 +1,7 @@
 import { createTvStyles } from "./tvTheme";
 import { useContext } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { qualityName } from "../../domain/channelSources";
+import { routeQuality } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
 import {
   TvButton,
@@ -198,7 +198,7 @@ export function TvRoutePicker({
         )}
         {routes.map((route, index) => {
           const current = route.id === currentRouteId;
-          const quality = route.qualityLabel ? qualityName(route) : undefined;
+          const quality = routeQuality(route);
           return (
             <TvButton
               key={route.id}

@@ -225,6 +225,25 @@ export function qualityName(
   return qualityLabel(channel.qualityLabel);
 }
 
+/** 文件明确写出的像素尺寸，保留宽高，不推断扫描方式或改变排序权重。 */
+export function declaredDimensions(value?: string): string | undefined {
+  const match = value?.trim().match(/^(\d{3,5})\s*[x×]\s*(\d{3,5})$/i);
+  if (!match || !Number(match[1]) || !Number(match[2])) return undefined;
+  return `${match[1]}×${match[2]}`;
+}
+
+/** 名称里明确标出的分辨率仅用于线路展示，不改变频道身份、排序或选线。 */
+export function routeQuality(
+  channel: Pick<ParsedChannel, "qualityLabel" | "name">,
+): string | undefined {
+  const label = channel.qualityLabel?.trim();
+  if (label && label !== "未知清晰度") return qualityLabel(label);
+  const token = channel.name.match(
+    /(?:^|[\s（(【[])(\d{3,5}\s*[x×]\s*\d{3,5}|\d{3,4}p|[48]k)(?=$|[\s）)】\]])/i,
+  )?.[1];
+  return declaredDimensions(token) ?? parseDeclaredQuality(token)?.label;
+}
+
 /** 旧资料可能留下空片段或把备用地址附加在 "#https://" 后。
  * 比较地址时保留签名参数、非空媒体片段、路径大小写和传输协议。 */
 export function streamAddressKey(address: string): string {

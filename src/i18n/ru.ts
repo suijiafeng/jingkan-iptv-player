@@ -398,7 +398,7 @@ export const ru = {
   "player.routes.close": "Закрыть выбор потока",
   "player.routes.currentSuffix": ", текущий источник",
   "player.routes.entryLabel":
-    "Поток {position}, {quality}{sourceSuffix}{currentSuffix}",
+    "Поток {position}{qualitySuffix}{sourceSuffix}{currentSuffix}",
   "player.routes.routesSuffix": " потоков",
   "player.routes.lastCheck": "В прошлый раз",
   "player.routes.failedHint":
@@ -447,9 +447,9 @@ export const ru = {
   "player.interrupted": "Воспроизведение прервано",
   "player.switchRoute": "Сменить поток",
   "player.switchRouteHint":
-    "Поток: {quality} · {sourceName}. Всего: {count}. Нажмите для выбора.",
+    "Поток: {sourceName}. Всего: {count}. Нажмите для выбора.",
   "player.showRouteHint":
-    "Поток: {quality} · {sourceName}. Нажмите для просмотра адреса.",
+    "Поток: {sourceName}. Нажмите для просмотра адреса.",
   "player.unfavorite": "Удалить текущий канал из избранного",
   "player.favorite": "Добавить текущий канал в избранное",
   "player.pictureInPicture": "Картинка в картинке",

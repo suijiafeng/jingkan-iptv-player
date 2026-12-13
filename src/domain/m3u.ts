@@ -12,7 +12,11 @@ import {
   normalizeCountries,
   normalizeLanguages,
 } from "./channelFacets";
-import { parseDeclaredQuality, qualityFromIptvOrgId } from "./channelSources";
+import {
+  declaredDimensions,
+  parseDeclaredQuality,
+  qualityFromIptvOrgId,
+} from "./channelSources";
 import {
   isPlaylistUpdateTimestamp,
   looksLikeTxtPlaylist,
@@ -139,13 +143,13 @@ function parseExtinf(line: string, lineNumber: number): PendingChannel | null {
       .trim();
   }
   const tvgId = attributes["tvg-id"] || null;
-  const quality =
-    parseDeclaredQuality(
-      attributes["tvg-quality"] ||
-        attributes["video-quality"] ||
-        attributes.resolution ||
-        attributes.quality,
-    ) ?? qualityFromIptvOrgId(tvgId);
+  const declared =
+    attributes["tvg-quality"] ||
+    attributes["video-quality"] ||
+    attributes.resolution ||
+    attributes.quality;
+  // 尺寸只用于展示，保留原有的元数据排序规则。
+  const quality = parseDeclaredQuality(declared) ?? qualityFromIptvOrgId(tvgId);
   return {
     name:
       line.slice(comma + 1).trim() || attributes["tvg-name"] || "未命名频道",
@@ -162,7 +166,7 @@ function parseExtinf(line: string, lineNumber: number): PendingChannel | null {
     languages: normalizeLanguages(
       attributes["tvg-language"] || attributes.language,
     ),
-    qualityLabel: quality?.label ?? null,
+    qualityLabel: declaredDimensions(declared) ?? quality?.label ?? null,
     qualityRank: quality?.rank ?? null,
     line: lineNumber,
   };
