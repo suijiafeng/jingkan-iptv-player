@@ -332,3 +332,31 @@ test("replacing a preview uses the newest unsaved URL result and does not revive
     "unknown",
   );
 });
+
+test("新链接按地址统计线路，未确认不计入暂不可用", async () => {
+  const { summarizeSourceCheck } = require("../src/features/source/sourceDraftCheck.ts");
+  const check = await checkSourceDraft(
+    [group("one", ["a", "b"]), group("two", ["a", "c"])],
+    { signal: signal(), check: async (url) => ({a:good,b:bad,c:unknown})[url] },
+  );
+  assert.deepEqual(summarizeSourceCheck(check), {
+    channels: 2, total: 3, available: 1, unavailable: 1, canReplace: true,
+  });
+  const failed = await checkSourceDraft([group("one", ["a"])], {
+    signal: signal(), check: async () => bad,
+  });
+  assert.equal(summarizeSourceCheck(failed).canReplace, false);
+});
+
+test("停止新链接检测后，部分成功的结果不能替换原来源", async () => {
+  const { summarizeSourceCheck } = require("../src/features/source/sourceDraftCheck.ts");
+  const controller = new AbortController();
+  const check = await checkSourceDraft([group("one", ["a", "b"])], {
+    signal: controller.signal,
+    concurrency: 1,
+    check: async () => good,
+    onProgress: (done) => { if (done === 1) controller.abort(); },
+  });
+  assert.equal(summarizeSourceCheck(check).available, 1);
+  assert.equal(summarizeSourceCheck(check).canReplace, false);
+});

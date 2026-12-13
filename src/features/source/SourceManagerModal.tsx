@@ -1,6 +1,12 @@
 import { t } from "../../i18n/core";
 import { type ReactNode, useState, useMemo } from "react";
-import { ScrollView, Text, View } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
 import { BackBar, ErrorNotice } from "../../components/ui";
@@ -10,7 +16,7 @@ import {
 } from "../../domain/sourceSubscriptions";
 import type { Source, SourceKind } from "../../domain/types";
 import { createThemedStyles, useTheme, type } from "../../theme";
-import { Chevron, SettingRow, SettingSection } from "../settings/SettingRows";
+import { SettingRow } from "../settings/SettingRows";
 import { sourceChoiceLabels } from "./sourceChoiceLabels";
 import { SourceCard } from "./SourceCard";
 
@@ -29,14 +35,13 @@ interface ManagerProps {
   children?: ReactNode;
 }
 
-/**
- * 来源管理采用与入口设置页一致的布局：一行用于添加来源，
- * 随后每个来源各占一张卡片。
- */
+/** 顶栏添加来源，同一订阅地址的其他配置可展开。 */
 export function SourceManagerModal(props: ManagerProps) {
   const { styles } = useTheme();
   const managerStyles = useManagerStyles();
   const { sources } = props;
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / Math.max(fontScale, 1) < 360;
   const [groupOrder, setGroupOrder] = useState<ReadonlyMap<string, number>>();
   const subscriptions = useMemo(
     () => groupSourceSubscriptions(sources, groupOrder),
@@ -81,19 +86,38 @@ export function SourceManagerModal(props: ManagerProps) {
       }}
     >
       <SafeAreaView style={styles.screen}>
-        <BackBar title={t("source.title")} onBack={close} />
+        <View style={managerStyles.top}>
+          <View style={{ flex: 1 }}>
+            <BackBar
+              title={
+                sources.length && !compact
+                  ? `${t("source.title")} (${sources.length})`
+                  : t("source.title")
+              }
+              onBack={close}
+            />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("playlist.import.addSource")}
+            onPress={() => props.onAdd("url")}
+            style={managerStyles.add}
+          >
+            <Text style={compact ? managerStyles.plus : managerStyles.addLabel}>
+              {compact ? "＋" : `＋ ${t("playlist.import.addSource")}`}
+            </Text>
+          </Pressable>
+        </View>
         <ScrollView
           contentContainerStyle={[styles.content, managerStyles.content]}
         >
           <ErrorNotice message={props.error} onDismiss={props.onDismissError} />
-          {/* 在表单内选择链接或文件，不要重复选择两次。 */}
-          <SettingSection label={t("playlist.import.add")}>
-            <SettingRow
-              title={t("playlist.import.addSource")}
-              trailing={<Chevron />}
-              onPress={() => props.onAdd("url")}
-            />
-          </SettingSection>
+
+          {compact && sources.length > 0 && (
+            <Text style={styles.caption}>
+              {t("source.count", { count: sources.length })}
+            </Text>
+          )}
           {sources.length === 0 ? (
             <View style={managerStyles.emptyCard}>
               <View style={managerStyles.emptyMark} accessible={false}>
@@ -143,8 +167,19 @@ export function SourceManagerModal(props: ManagerProps) {
 }
 
 const useManagerStyles = createThemedStyles(({ colors }) => ({
+  top: { flexDirection: "row", alignItems: "center" },
+  add: {
+    minWidth: 48,
+    maxWidth: "48%",
+    minHeight: 48,
+    justifyContent: "center",
+    paddingRight: 20,
+    paddingTop: 8,
+  },
+  plus: { ...type.title, color: colors.accent },
+  addLabel: { ...type.chip, color: colors.accent },
   content: { gap: 16 },
-  list: { gap: 10 },
+  list: { gap: 12 },
   group: { gap: 2 },
   secondary: { marginLeft: 12, gap: 2 },
   emptyCard: {

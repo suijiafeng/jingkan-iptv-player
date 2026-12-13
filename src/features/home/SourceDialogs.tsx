@@ -36,7 +36,7 @@ export function SourceDialogs({
   setError: (message: string) => void;
   importer: SourceImport;
   onRemoveSource: (source: Source) => Promise<boolean>;
-  onSetSourceEnabled: (source: Source, enabled: boolean) => Promise<void>;
+  onSetSourceEnabled: (source: Source, enabled: boolean) => Promise<boolean>;
   changed: () => void;
   /** 编辑页保存操作使用的联网许可和播放相关接口。 */
   editDeps: SourceEditDeps;
@@ -111,6 +111,8 @@ export function SourceDialogs({
           close={() => setRenaming(null)}
           changed={changed}
           deps={editDeps}
+          onSaved={setRenaming}
+          onEnabledChange={onSetSourceEnabled}
           onRemove={onRemoveSource}
           operationError={error}
           dismissOperationError={() => setError("")}

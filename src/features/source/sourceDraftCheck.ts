@@ -30,6 +30,23 @@ export interface SourceDraftCheckSummary {
   stopped: boolean;
 }
 
+/** checkSourceDraft 已按地址去重。同一频道只要有一条可用线路就可以播放。 */
+export function summarizeSourceCheck(check: SourceDraftCheckSummary) {
+  let available = 0;
+  let unavailable = 0;
+  for (const result of check.results) {
+    if (result.ok) available++;
+    else if (result.failureKind === "definite") unavailable++;
+  }
+  return {
+    channels: check.statuses.size,
+    total: check.results.length,
+    available,
+    unavailable,
+    canReplace: !check.stopped && available > 0,
+  };
+}
+
 export const SOURCE_DRAFT_CACHE_TTL_MS = SOURCE_DRAFT_STORED_FAILURE_TTL_MS;
 export {
   SOURCE_DRAFT_STORED_OK_TTL_MS,

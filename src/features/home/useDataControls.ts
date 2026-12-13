@@ -72,7 +72,20 @@ export function useDataControls({
   };
 
   const setSourceEnabled = async (source: Source, enabled: boolean) => {
-    if (!repo) return;
+    if (!repo) return false;
+    if (
+      !enabled &&
+      playback.playing?.sourceId === source.id &&
+      !playback.playingSources.some(
+        (row) => row.sourceId !== source.id && row.active,
+      ) &&
+      !(await confirm(
+        t("source.disableAction"),
+        t("source.stopWarning"),
+        t("source.disableAction"),
+      ))
+    )
+      return false;
     setError("");
     if (!enabled) {
       importer.cancelTask();
@@ -90,8 +103,10 @@ export function useDataControls({
           setError(t("source.disabledPlaybackStopped"));
         }
       }
+      return true;
     } catch {
       setError(enabled ? t("source.enableFailed") : t("source.disableFailed"));
+      return false;
     }
   };
 

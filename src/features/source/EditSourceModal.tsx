@@ -11,7 +11,6 @@ import {
 } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -22,28 +21,33 @@ import {
   TextInput,
   useWindowDimensions,
   View,
-  type ListRenderItemInfo,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ConsentDialog, type ConsentRequest } from "../common/ConsentDialog";
+import { confirm } from "../common/confirm";
+import { MobileSwitch } from "../../components/MobileSwitch";
+import { SettingRow, SettingSection, Chevron } from "../settings/SettingRows";
+import { SettingIcon } from "../settings/SettingIcon";
+import { ScreenIcon, RefreshIcon } from "../player/playerIcons";
+import { sourceDate } from "./SourceCard";
 import { ScreenModal } from "../common/ScreenModal";
 import { BackBar, Button, ErrorNotice } from "../../components/ui";
 import { channelRowHeight } from "../../components/ChannelRow";
 import { displayGroups, groupLabel } from "../../domain/channelLabels";
 import type { Source } from "../../domain/types";
-import { createThemedStyles, useTheme, controls, type } from "../../theme";
+import { createThemedStyles, useTheme, type } from "../../theme";
 import { mobileColors } from "../../mobileTheme";
 import type { Repository } from "../../data/repository";
-import { useSourceEdit, type SourceEditDeps } from "./useSourceEdit";
 import {
-  categorySelectionState,
+  useSourceEdit,
+  type SourceEdit,
+  type SourceEditDeps,
+} from "./useSourceEdit";
+import {
+  type SourceDraftChannel,
+  sameSourceChannelSelection,
   filterBySourceCategories,
   groupSourceChannelChoices,
-  retainValidCategories,
   toggleCategorySelection,
-  type SourceCategorySelectionState,
-  type SourceChannelCategory,
-  type SourceChannelChoice,
 } from "./sourceChannelSelection";
 import type { SourceDraftStatus } from "./sourceDraftCheck";
 
@@ -53,6 +57,8 @@ interface Props {
   close: () => void;
   changed: () => void;
   deps: SourceEditDeps;
+  onSaved: (source: Source) => void;
+  onEnabledChange: (source: Source, enabled: boolean) => Promise<boolean>;
   onRemove: (source: Source) => Promise<boolean>;
   operationError: string;
   dismissOperationError: () => void;
@@ -60,21 +66,27 @@ interface Props {
 
 const DETECTION_STATUS_LABELS = {
   available: "playlist.check.available",
-  unavailable: "playlist.check.unavailable",
+  unavailable: "playlist.check.temporarilyUnavailable",
 } as const;
 
 function getDetectionStatusText(status: SourceDraftStatus): string {
   if (status === "available") return t(DETECTION_STATUS_LABELS.available);
   if (status === "unavailable") return t(DETECTION_STATUS_LABELS.unavailable);
-  return "";
+  return t("playlist.check.unknown");
 }
 
-function extractChannelKey(channel: SourceChannelChoice): string {
+function extractChannelKey(channel: SourceDraftChannel): string {
   return channel.groupKey;
 }
 
 export function EditSourceModal(props: Props) {
   const requestCloseRef = useRef(props.close);
+  const [saved, setSaved] = useState<Source>();
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(undefined), 2500);
+    return () => clearTimeout(timer);
+  }, [saved]);
   const handleRequestClose = useCallback(() => {
     requestCloseRef.current();
   }, []);
@@ -89,7 +101,12 @@ export function EditSourceModal(props: Props) {
       {props.source && (
         <EditSourceScreen
           {...props}
-          key={props.source.id}
+          saved={saved === props.source}
+          onSaved={(row) => {
+            setSaved(row);
+            props.onSaved(row);
+          }}
+          key={props.source.id + ":" + props.source.revision}
           source={props.source}
           requestCloseRef={requestCloseRef}
         />
@@ -101,6 +118,7 @@ export function EditSourceModal(props: Props) {
 function EditSourceScreen(
   props: Omit<Props, "source"> & {
     source: Source;
+    saved: boolean;
     requestCloseRef: MutableRefObject<() => void>;
   },
 ) {
@@ -114,645 +132,616 @@ function EditSourceScreen(
     dismissOperationError,
     requestCloseRef,
   } = props;
-  const [savePrompt, setSavePrompt] = useState<{
-    request: ConsentRequest;
-    resolve: (save: boolean) => void;
-  } | null>(null);
-  useEffect(() => () => savePrompt?.resolve(false), [savePrompt]);
-  const sourceEdit = useSourceEdit({
-    ...props,
-    deps: {
-      ...props.deps,
-      confirmSaveWhileChecking: (title, message, action, cancel) =>
-        new Promise<boolean>((resolve) => {
-          setSavePrompt({
-            request: {
-              title,
-              points: [message],
-              actions: [
-                { label: cancel, value: "continue" },
-                { label: action, value: "save" },
-              ],
-              dismissValue: "continue",
-            },
-            resolve,
-          });
-        }),
-    },
-  });
-  const { fontScale } = useWindowDimensions();
-  const rowHeight = channelRowHeight(fontScale);
-  const shouldScrollHeaderWithList =
-    fontScale >= 1.25 || Dimensions.get("screen").height < 600;
-
-  const [isOptionsView, setIsOptionsView] = useState(false);
-  const [isRemovingSource, setIsRemovingSource] = useState(false);
-  const [selectedCategories, setSelectedCategories] = useState<
-    ReadonlySet<string>
-  >(() => new Set());
-  const isRemovalPendingRef = useRef(false);
-
-  const handleCloseOptions = () => {
+  const [channelDraft, setChannelDraft] = useState<{
+    hidden: ReadonlySet<string>;
+    nested: boolean;
+  }>();
+  const [changing, setChanging] = useState(false);
+  const [enabled, setEnabled] = useState(source.enabled);
+  const [field, setField] = useState<"name" | "url">();
+  const [confirming, setConfirming] = useState(false);
+  const edit = useSourceEdit(props);
+  const locked = changing || confirming || edit.busy;
+  const changedChannels =
+    channelDraft &&
+    !sameSourceChannelSelection(channelDraft.hidden, edit.hiddenGroupKeys);
+  const handleBack = async () => {
+    if (changing || edit.committing || confirming) return;
     Keyboard.dismiss();
-    setIsOptionsView(false);
-  };
-  const handleBack = () => {
-    if (isRemovalPendingRef.current) return;
-    if (isOptionsView) handleCloseOptions();
-    else sourceEdit.cancel();
-  };
-
-  useEffect(() => {
-    requestCloseRef.current = handleBack;
-  });
-
-  const handleRemoveSource = async () => {
-    if (
-      isRemovalPendingRef.current ||
-      sourceEdit.phase ||
-      sourceEdit.committing
-    )
+    if (field) {
+      setField(undefined);
       return;
-    isRemovalPendingRef.current = true;
-    setIsRemovingSource(true);
+    }
+    if (channelDraft) {
+      if (
+        changedChannels &&
+        !(await confirm(
+          t("playlist.edit.discardTitle"),
+          t("playlist.edit.discardChanges"),
+          t("playlist.edit.discard"),
+        ))
+      )
+        return;
+      edit.restoreHidden(channelDraft.hidden);
+      setChannelDraft(undefined);
+      return;
+    }
+    if (edit.phase) {
+      edit.stopTask();
+      return;
+    }
+    edit.cancel();
+  };
+  useEffect(() => {
+    requestCloseRef.current = () => void handleBack();
+  });
+  const change = async (next?: boolean) => {
+    if (locked) return;
+    setChanging(true);
     try {
-      const removed = await onRemove(source);
-      if (removed) close();
+      if (next === undefined) {
+        if (await onRemove(source)) close();
+      } else if (await props.onEnabledChange({ ...source, enabled }, next))
+        setEnabled(next);
     } finally {
-      isRemovalPendingRef.current = false;
-      setIsRemovingSource(false);
+      setChanging(false);
     }
   };
-
-  const isChannelListReady =
-    !sourceEdit.channelsLoading && !sourceEdit.channelsError;
-  const allCategories = useMemo(
-    () => groupSourceChannelChoices(sourceEdit.channels),
-    [sourceEdit.channels],
-  );
-  const activeSelectedCategories = useMemo(
-    () => retainValidCategories(selectedCategories, allCategories),
-    [allCategories, selectedCategories],
-  );
-  const visibleChannels = useMemo(
-    () =>
-      filterBySourceCategories(
-        sourceEdit.filteredChannels,
-        activeSelectedCategories,
-      ),
-    [sourceEdit.filteredChannels, activeSelectedCategories],
-  );
-  const handleOpenOptions = useCallback(() => setIsOptionsView(true), []);
-  const handleClearCategoryFilters = useCallback(
-    () => setSelectedCategories(new Set()),
-    [],
-  );
-  const handleToggleCategoryFilter = useCallback((categoryName: string) => {
-    setSelectedCategories((previous) =>
-      toggleCategorySelection(previous, categoryName),
-    );
-  }, []);
-  const handleToggleCategoryVisibility = useCallback(
-    (category: SourceChannelCategory, visible: boolean) => {
-      sourceEdit.setChannelKeysVisible(
-        category.channels.map((channel) => channel.groupKey),
-        visible,
-      );
-    },
-    [sourceEdit],
-  );
-  const handleChooseReplacementFile = () => {
-    setIsOptionsView(false);
-    sourceEdit.chooseFile();
-  };
-  const handleRemoveButtonPress = () => {
-    void handleRemoveSource();
-  };
-  const handleDetect = () => {
+  const save = async () => {
+    if (locked || !edit.canSave) return;
+    if (edit.replacingLink) {
+      setConfirming(true);
+      try {
+        if (
+          !(await confirm(
+            t("source.replaceTitle"),
+            t("source.replaceBody"),
+            t("common.save"),
+          ))
+        )
+          return;
+      } finally {
+        setConfirming(false);
+      }
+    }
     Keyboard.dismiss();
-    sourceEdit.detect(() => setIsOptionsView(false));
+    edit.save();
   };
-  const displayError = sourceEdit.error || operationError;
-  const dismissError = sourceEdit.error
-    ? sourceEdit.dismissError
-    : dismissOperationError;
-
-  const getChannelItemLayout = shouldScrollHeaderWithList
-    ? undefined
-    : (
-        _rows: ArrayLike<SourceChannelChoice> | null | undefined,
-        index: number,
-      ) => ({
-        index,
-        length: rowHeight,
-        offset: rowHeight * index,
-      });
-
-  const renderChannelItem = ({
-    item,
-  }: ListRenderItemInfo<SourceChannelChoice>) => (
-    <SourceChannelRow
-      channel={item}
-      selected={!sourceEdit.hiddenGroupKeys.has(item.groupKey)}
-      status={sourceEdit.channelStatus.get(item.groupKey) ?? "unknown"}
-      disabled={sourceEdit.busy}
-      height={rowHeight}
-      onToggle={sourceEdit.toggleChannel}
+  const error = (
+    <ErrorNotice
+      message={edit.error || operationError}
+      onDismiss={edit.error ? edit.dismissError : dismissOperationError}
     />
   );
-
-  const screenTitle = isOptionsView
-    ? t("playlist.edit.options")
-    : t("playlist.edit.channels");
-  const sourceDisplayName = sourceEdit.name || source.name;
-  const selectedSummaryText = t("playlist.selection.selectedCount", {
-    selected: sourceEdit.selectedCount,
-    count: sourceEdit.channels.length,
-  });
-  const showSourceMeta = isChannelListReady || sourceEdit.dirty;
-  const showMissingNameHint = !sourceEdit.name.trim();
-  const isOptionsButtonDisabled = sourceEdit.busy;
-  const emptyListMessage = t(
-    sourceEdit.channels.length
-      ? "playlist.selection.noMatches"
-      : "playlist.selection.empty",
-  );
-  const isRefreshing = sourceEdit.phase === "refreshing";
-  const updateAction = {
-    label: t(isRefreshing ? "update.cancel" : "playlist.check.updateAndCheck"),
-    disabled: isRefreshing ? sourceEdit.committing : !sourceEdit.canRefresh,
-    onPress: isRefreshing
-      ? sourceEdit.stopTask
-      : () => {
-          Keyboard.dismiss();
-          sourceEdit.refreshAndDetect();
-        },
-  };
-  const saveButtonLabel = t(
-    sourceEdit.committing ? "playlist.edit.saving" : "common.save",
-  );
-  const listData = isChannelListReady ? visibleChannels : [];
-  const headerContainerStyle = shouldScrollHeaderWithList
-    ? [editStyles.header, editStyles.headerFlush]
-    : editStyles.header;
   const keyboardBehavior = Platform.OS === "ios" ? "padding" : undefined;
-
-  const headerControls = (
-    <View style={headerContainerStyle}>
-      <View style={editStyles.sourceLine}>
-        <View style={editStyles.sourceTitle}>
-          <Text numberOfLines={1} style={styles.heading}>
-            {sourceDisplayName}
-          </Text>
-          {showSourceMeta && (
-            <View style={editStyles.sourceMeta}>
-              {isChannelListReady && (
-                <Text style={styles.caption} accessibilityLiveRegion="polite">
-                  {selectedSummaryText}
-                </Text>
-              )}
-              {sourceEdit.dirty && (
-                <Text style={styles.caption}>{t("playlist.edit.unsaved")}</Text>
-              )}
-            </View>
-          )}
-        </View>
-        <Button
-          label={t("playlist.edit.options")}
-          secondary
-          compact
-          disabled={isOptionsButtonDisabled}
-          onPress={handleOpenOptions}
-        />
-      </View>
-      {isChannelListReady &&
-        sourceEdit.channels.length > 0 &&
-        sourceEdit.selectedCount === 0 && (
-          <Text style={styles.caption}>
-            {t("playlist.check.hideAllWarning")}
-          </Text>
-        )}
-      {showMissingNameHint && (
-        <Text style={styles.caption}>{t("playlist.edit.missingName")}</Text>
-      )}
-      {sourceEdit.channelsError ? (
-        <>
-          <ErrorNotice message={sourceEdit.channelsError} />
-          {sourceEdit.channelsRetryable && (
-            <Button
-              label={t("library.retry")}
-              secondary
-              onPress={sourceEdit.reloadChannels}
-            />
-          )}
-        </>
-      ) : sourceEdit.channelsLoading ? (
-        <View style={editStyles.line}>
-          <ActivityIndicator color={colors.accent} />
-          <Text style={styles.caption}>{t("library.loading")}</Text>
-        </View>
-      ) : (
-        <SourceCategoryFilterBar
-          categories={allCategories}
-          selectedCategories={activeSelectedCategories}
-          hiddenGroupKeys={sourceEdit.hiddenGroupKeys}
-          disabled={sourceEdit.busy}
-          onClearAll={handleClearCategoryFilters}
-          onToggleCategoryFilter={handleToggleCategoryFilter}
-          onToggleCategoryVisibility={handleToggleCategoryVisibility}
-        />
-      )}
-    </View>
-  );
-
-  const emptyListElement = isChannelListReady ? (
-    <Text style={[styles.muted, editStyles.empty]}>{emptyListMessage}</Text>
-  ) : undefined;
-
+  const ready = !edit.channelsLoading && !edit.channelsError;
+  const checking = edit.phase === "checking";
+  const summary = edit.summary;
+  const total = summary?.total ?? source.addressCount;
+  const available = summary?.available ?? source.reachableCount;
+  const unavailable = summary?.unavailable ?? source.unreachableCount;
+  const stats = [
+    {
+      label: t("playlist.check.available"),
+      count: available,
+      color: colors.accent,
+    },
+    {
+      label: t("playlist.check.temporarilyUnavailable"),
+      count: unavailable,
+      color: colors.warn,
+    },
+    {
+      label: t("playlist.check.unknown"),
+      count: Math.max(0, total - available - unavailable),
+      color: colors.muted,
+    },
+  ];
+  const openChannels = () => {
+    Keyboard.dismiss();
+    setField(undefined);
+    edit.setQuery("");
+    setChannelDraft({ hidden: edit.hiddenGroupKeys, nested: edit.dirty });
+  };
+  const finishChannels = () => {
+    if (channelDraft?.nested || !changedChannels) setChannelDraft(undefined);
+    else edit.save();
+  };
+  const blurredUrl = () => {
+    try {
+      return new URL(edit.url).hostname + "/••••";
+    } catch {
+      return "••••";
+    }
+  };
+  const validated =
+    edit.replacingLink && summary?.canReplace && !edit.needsLinkUpdate;
+  const task = edit.phase && !edit.committing;
+  const run = (action: () => void) => {
+    Keyboard.dismiss();
+    setField(undefined);
+    action();
+  };
+  const editable = !locked && ready;
   return (
     <SafeAreaView style={styles.screen}>
-      <BackBar title={screenTitle} onBack={handleBack} />
+      <BackBar
+        title={t(channelDraft ? "playlist.edit.channels" : "source.settings")}
+        onBack={() => void handleBack()}
+      />
       <KeyboardAvoidingView style={editStyles.root} behavior={keyboardBehavior}>
-        {isOptionsView ? (
-          <SourceOptionsForm
-            sourceKind={source.kind}
-            name={sourceEdit.name}
-            url={sourceEdit.url}
-            fileName={sourceEdit.fileName}
-            operationError={displayError}
-            statusMessage={sourceEdit.statusMessage}
-            canDetect={sourceEdit.canDetect}
-            isRemoving={isRemovingSource}
-            isLocked={
-              isRemovingSource ||
-              Boolean(sourceEdit.phase) ||
-              sourceEdit.committing
-            }
-            onDismissError={dismissError}
-            onChangeName={sourceEdit.setName}
-            onChangeUrl={sourceEdit.setUrl}
-            onChooseFile={handleChooseReplacementFile}
-            onDetect={handleDetect}
-            onBack={handleCloseOptions}
-            onRemove={handleRemoveButtonPress}
+        {channelDraft ? (
+          <ChannelSelection
+            edit={edit}
+            error={error}
+            nested={channelDraft.nested}
+            changed={!!changedChannels}
+            finish={finishChannels}
           />
         ) : (
           <>
-            {!shouldScrollHeaderWithList && headerControls}
-            <FlatList
-              testID="source-edit-channel-list"
-              style={editStyles.root}
-              data={listData}
-              keyExtractor={extractChannelKey}
-              ListHeaderComponent={
-                shouldScrollHeaderWithList ? headerControls : undefined
-              }
-              getItemLayout={getChannelItemLayout}
-              renderItem={renderChannelItem}
-              initialNumToRender={16}
-              maxToRenderPerBatch={16}
-              windowSize={9}
+            <ScrollView
               keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-              contentContainerStyle={editStyles.content}
-              ListEmptyComponent={emptyListElement}
-            />
-            <View style={editStyles.footer}>
-              {Boolean(displayError) && (
-                <View style={editStyles.errorBanner}>
-                  <Text
-                    accessibilityRole="alert"
-                    accessibilityLiveRegion="polite"
-                    style={editStyles.errorMessage}
-                  >
-                    {displayError}
-                  </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t("common.dismiss")}
-                    onPress={dismissError}
-                    style={({ pressed }) => [
-                      editStyles.dismissError,
-                      pressed && editStyles.pressed,
-                    ]}
-                  >
-                    <Text style={editStyles.dismissMark}>×</Text>
-                  </Pressable>
-                </View>
-              )}
-              {!sourceEdit.committing && Boolean(sourceEdit.statusMessage) && (
-                <Text style={styles.caption} accessibilityLiveRegion="polite">
-                  {sourceEdit.statusMessage}
+              contentContainerStyle={styles.content}
+            >
+              <SettingSection label={t("source.basic")}>
+                {field === "name" ? (
+                  <TextInput
+                    autoFocus
+                    accessibilityLabel={t("playlist.edit.sourceName")}
+                    style={styles.input}
+                    value={edit.name}
+                    editable={!locked}
+                    maxLength={100}
+                    onChangeText={edit.setName}
+                    onEndEditing={() =>
+                      setField((current) =>
+                        current === "name" ? undefined : current,
+                      )
+                    }
+                  />
+                ) : (
+                  <SettingRow
+                    title={t("playlist.edit.sourceName")}
+                    value={edit.name || t("playlist.edit.missingName")}
+                    trailing={<Chevron />}
+                    onPress={editable ? () => setField("name") : undefined}
+                  />
+                )}
+                {source.kind === "file" ? (
+                  <SettingRow
+                    title={t("playlist.edit.file")}
+                    caption={edit.fileName}
+                    trailing={<Chevron />}
+                    onPress={editable ? edit.chooseFile : undefined}
+                  />
+                ) : field === "url" ? (
+                  <TextInput
+                    autoFocus
+                    accessibilityLabel={t("playlist.edit.url")}
+                    style={styles.input}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                    value={edit.url}
+                    editable={!locked}
+                    onChangeText={edit.setUrl}
+                    onEndEditing={() =>
+                      setField((current) =>
+                        current === "url" ? undefined : current,
+                      )
+                    }
+                  />
+                ) : (
+                  <SettingRow
+                    title={t("playlist.edit.url")}
+                    value={
+                      edit.url ? blurredUrl() : t("playlist.edit.missingUrl")
+                    }
+                    trailing={<Chevron />}
+                    onPress={editable ? () => setField("url") : undefined}
+                  />
+                )}
+                <SettingRow
+                  title={t("source.enable")}
+                  trailing={
+                    <MobileSwitch
+                      accessibilityLabel={t("source.enableNamed", {
+                        sourceName: source.name,
+                      })}
+                      value={enabled}
+                      disabled={locked}
+                      onValueChange={(next) => void change(next)}
+                    />
+                  }
+                />
+              </SettingSection>
+              {!edit.name.trim() && (
+                <Text style={styles.muted}>
+                  {t("playlist.edit.missingName")}
                 </Text>
               )}
-              <View style={[editStyles.line, editStyles.footerActions]}>
-                {sourceEdit.phase === "checking" ? (
-                  <Button
-                    label={t("playlist.check.stop")}
-                    secondary
-                    style={editStyles.footerAction}
-                    onPress={sourceEdit.stopTask}
-                  />
-                ) : source.kind === "url" ? (
-                  <Button
-                    secondary
-                    style={editStyles.footerAction}
-                    {...updateAction}
-                  />
-                ) : null}
+              {edit.channelsLoading && (
+                <ActivityIndicator color={colors.accent} />
+              )}
+              {!!edit.channelsError && (
+                <ErrorNotice message={edit.channelsError} />
+              )}
+              {!!edit.channelsError && edit.channelsRetryable && (
                 <Button
-                  label={saveButtonLabel}
-                  style={editStyles.footerAction}
-                  disabled={!sourceEdit.canSave}
-                  onPress={sourceEdit.save}
+                  secondary
+                  label={t("library.retry")}
+                  onPress={edit.reloadChannels}
+                />
+              )}
+              {edit.needsLinkUpdate && !locked && (
+                <Button
+                  label={t("source.validate")}
+                  disabled={!edit.canRefresh}
+                  onPress={() => run(edit.refreshAndDetect)}
+                />
+              )}
+              {error}
+              {props.saved && !edit.dirty && !locked && (
+                <Text
+                  style={[styles.muted, { color: colors.accent }]}
+                  accessibilityLiveRegion="polite"
+                >
+                  {t("source.saved")}
+                </Text>
+              )}
+              {!validated && !!edit.statusMessage && (
+                <Text style={styles.muted} accessibilityLiveRegion="polite">
+                  {edit.statusMessage}
+                </Text>
+              )}
+              {task && (
+                <Button
+                  secondary
+                  label={t(checking ? "playlist.check.stop" : "common.cancel")}
+                  onPress={edit.stopTask}
+                />
+              )}
+              <SettingSection label={t("source.channels")}>
+                <SettingRow
+                  title={t("playlist.edit.channels")}
+                  icon={<ScreenIcon size={20} color={colors.muted} />}
+                  value={
+                    ready
+                      ? t("source.shown", {
+                          visible: edit.selectedCount,
+                          count: edit.channels.length,
+                        })
+                      : undefined
+                  }
+                  trailing={<Chevron />}
+                  dimmed={!editable || edit.needsLinkUpdate}
+                  onPress={
+                    editable && !edit.needsLinkUpdate ? openChannels : undefined
+                  }
+                />
+                {source.kind === "url" && !edit.replacingLink && (
+                  <SettingRow
+                    title={t("source.refresh")}
+                    icon={<RefreshIcon size={20} color={colors.muted} />}
+                    trailing={<View style={editStyles.arrowSpace} />}
+                    value={sourceDate(source.lastSuccessAt)}
+                    dimmed={locked || !edit.canRefresh || edit.dirty}
+                    onPress={
+                      !locked && edit.canRefresh && !edit.dirty
+                        ? () => run(edit.refresh)
+                        : undefined
+                    }
+                  />
+                )}
+                {!edit.replacingLink && (
+                  <SettingRow
+                    title={t("playlist.check.checkAvailability")}
+                    icon={<SettingIcon name="diagnostics" />}
+                    trailing={<View style={editStyles.arrowSpace} />}
+                    value={
+                      source.lastCheckedAt && !edit.hasPendingPlaylist
+                        ? sourceDate(source.lastCheckedAt)
+                        : undefined
+                    }
+                    dimmed={locked || !edit.canDetect}
+                    onPress={
+                      !locked && edit.canDetect
+                        ? () => run(() => edit.detect())
+                        : undefined
+                    }
+                  />
+                )}
+              </SettingSection>
+              {source.kind === "url" && !edit.replacingLink && (
+                <Text style={styles.caption}>{t("source.refreshHint")}</Text>
+              )}
+              {(summary || (!edit.replacingLink && !edit.hasPendingPlaylist)) &&
+                total > 0 && (
+                  <SettingSection
+                    label={
+                      t("playlist.import.channelCount", {
+                        count: summary?.channels ?? source.channelCount,
+                      }) +
+                      " · " +
+                      t("player.routes.count", { count: total })
+                    }
+                  >
+                    <View style={editStyles.stats}>
+                      <View style={editStyles.line}>
+                        <Text style={styles.body}>
+                          {t(
+                            edit.replacingLink
+                              ? "source.linkResults"
+                              : "source.availability",
+                          )}
+                        </Text>
+                        <Text style={[styles.heading, editStyles.percentage]}>
+                          {available + unavailable === 0
+                            ? "—"
+                            : `${Math.round((available * 100) / total)}%`}
+                        </Text>
+                      </View>
+                      <View style={editStyles.bar}>
+                        {stats.map(
+                          (item) =>
+                            item.count > 0 && (
+                              <View
+                                key={item.label}
+                                style={{
+                                  flex: item.count,
+                                  backgroundColor: item.color,
+                                }}
+                              />
+                            ),
+                        )}
+                      </View>
+                      <View style={editStyles.line}>
+                        {stats.map((item) => (
+                          <View key={item.label} style={editStyles.legend}>
+                            <View
+                              style={[
+                                editStyles.dot,
+                                { backgroundColor: item.color },
+                              ]}
+                            />
+                            <Text style={[styles.caption, { flexShrink: 1 }]}>
+                              {item.label}
+                            </Text>
+                            <Text style={[styles.muted, editStyles.count]}>
+                              {item.count}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  </SettingSection>
+                )}
+              {!edit.dirty && !locked && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void change()}
+                  style={({ pressed }) => [
+                    editStyles.remove,
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <Text style={[styles.muted, { color: colors.bad }]}>
+                    {t("playlist.edit.deleteSource")}
+                  </Text>
+                </Pressable>
+              )}
+            </ScrollView>
+            {edit.dirty && !edit.needsLinkUpdate && !task && (
+              <View style={[editStyles.footer, editStyles.line]}>
+                {validated && !edit.committing ? (
+                  <View
+                    accessibilityLiveRegion="polite"
+                    style={editStyles.confirmation}
+                  >
+                    <Text style={styles.body}>
+                      {t("source.checkedPending")}
+                    </Text>
+                    <Text style={styles.caption}>
+                      {t("source.replaceHint")}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.muted}>{t("playlist.edit.unsaved")}</Text>
+                )}
+                <Button
+                  label={t(
+                    edit.committing
+                      ? "playlist.edit.saving"
+                      : validated
+                        ? "source.saveLink"
+                        : "common.save",
+                  )}
+                  disabled={!edit.canSave || locked}
+                  onPress={() => void save()}
                 />
               </View>
-            </View>
+            )}
           </>
         )}
       </KeyboardAvoidingView>
-      {savePrompt && (
-        <ConsentDialog
-          visible
-          request={savePrompt.request}
-          onAnswer={(value) => {
-            savePrompt.resolve(value === "save");
-            setSavePrompt(null);
-          }}
-        />
-      )}
     </SafeAreaView>
   );
 }
 
-function getCategoryCheckboxMark(checked: boolean | "mixed"): string {
-  if (checked === true) return "✓";
-  if (checked === "mixed") return "−";
-  return "";
-}
-
-const SourceCategoryFilterBar = memo(function SourceCategoryFilterBar({
-  categories,
-  selectedCategories,
-  hiddenGroupKeys,
-  disabled,
-  onClearAll,
-  onToggleCategoryFilter,
-  onToggleCategoryVisibility,
+function ChannelSelection({
+  edit,
+  error,
+  nested,
+  changed,
+  finish,
 }: {
-  categories: readonly SourceChannelCategory[];
-  selectedCategories: ReadonlySet<string>;
-  hiddenGroupKeys: ReadonlySet<string>;
-  disabled: boolean;
-  onClearAll: () => void;
-  onToggleCategoryFilter: (categoryName: string) => void;
-  onToggleCategoryVisibility: (
-    category: SourceChannelCategory,
-    visible: boolean,
-  ) => void;
+  edit: SourceEdit;
+  error: React.ReactNode;
+  nested: boolean;
+  changed: boolean;
+  finish: () => void;
 }) {
-  const editStyles = useEditStyles();
-  useLanguage();
-  if (categories.length <= 1) return null;
-  const isAllSelected = selectedCategories.size === 0;
-
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={editStyles.categoryChips}
-    >
-      <Button
-        label={t("filter.all")}
-        compact
-        secondary={!isAllSelected}
-        selected={isAllSelected}
-        disabled={disabled}
-        onPress={onClearAll}
+  const { styles, colors } = useTheme();
+  const sheet = useEditStyles();
+  const { fontScale, height } = useWindowDimensions();
+  const rowHeight = channelRowHeight(fontScale);
+  const scrollHeader = fontScale >= 1.25 || height < 600;
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const categories = useMemo(
+    () => groupSourceChannelChoices(edit.channels),
+    [edit.channels],
+  );
+  const visible = useMemo(
+    () => filterBySourceCategories(edit.filteredChannels, selected),
+    [edit.filteredChannels, selected],
+  );
+  const header = (
+    <View style={[sheet.header, scrollHeader && sheet.headerFlush]}>
+      <TextInput
+        style={styles.input}
+        accessibilityLabel={t("channel.search.placeholder")}
+        placeholder={t("channel.search.placeholder")}
+        placeholderTextColor={colors.muted}
+        value={edit.query}
+        onChangeText={edit.setQuery}
+        clearButtonMode="while-editing"
+        autoCorrect={false}
       />
-      {categories.map((category) => (
-        <CategoryFilterChip
-          key={category.name}
-          category={category}
-          selectionState={categorySelectionState(
-            category.channels,
-            (channel) => !hiddenGroupKeys.has(channel.groupKey),
-          )}
-          isFilterActive={selectedCategories.has(category.name)}
-          disabled={disabled}
-          onToggleFilter={onToggleCategoryFilter}
-          onToggleVisibility={onToggleCategoryVisibility}
-        />
-      ))}
-    </ScrollView>
-  );
-});
-
-const CategoryFilterChip = memo(function CategoryFilterChip({
-  category,
-  selectionState,
-  isFilterActive,
-  disabled,
-  onToggleFilter,
-  onToggleVisibility,
-}: {
-  category: SourceChannelCategory;
-  selectionState: SourceCategorySelectionState;
-  isFilterActive: boolean;
-  disabled: boolean;
-  onToggleFilter: (categoryName: string) => void;
-  onToggleVisibility: (
-    category: SourceChannelCategory,
-    visible: boolean,
-  ) => void;
-}) {
-  const editStyles = useEditStyles();
-  useLanguage();
-  const categoryTitle = groupLabel(category.name);
-  const countLabel = `${selectionState.selected}/${selectionState.total}`;
-  const isAnyChannelSelected = selectionState.checked !== false;
-  const checkboxMark = getCategoryCheckboxMark(selectionState.checked);
-  const isDimmed = !isAnyChannelSelected && !isFilterActive;
-
-  const chipContainerStyle = [
-    editStyles.categoryChip,
-    isFilterActive && editStyles.categoryChipActive,
-    isDimmed && editStyles.categoryChipDimmed,
-    disabled && editStyles.categoryChipDisabled,
-  ];
-  const checkboxStyle = isAnyChannelSelected
-    ? [editStyles.chipCheckbox, editStyles.chipCheckboxSelected]
-    : editStyles.chipCheckbox;
-  const labelStyle = isFilterActive
-    ? [editStyles.chipLabel, editStyles.chipLabelActive]
-    : editStyles.chipLabel;
-  const countStyle = isFilterActive
-    ? [editStyles.chipCount, editStyles.chipLabelActive]
-    : editStyles.chipCount;
-
-  const handlePressCheckbox = useCallback(() => {
-    onToggleVisibility(category, selectionState.checked !== true);
-  }, [onToggleVisibility, category, selectionState.checked]);
-
-  const handlePressFilter = useCallback(() => {
-    onToggleFilter(category.name);
-  }, [onToggleFilter, category.name]);
-
-  const getSegmentStyle = useCallback(
-    ({ pressed }: { pressed: boolean }) =>
-      pressed ? editStyles.pressed : undefined,
-    [editStyles.pressed],
-  );
-
-  return (
-    <View style={chipContainerStyle}>
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityLabel={`${categoryTitle} ${countLabel}`}
-        accessibilityState={{ checked: selectionState.checked, disabled }}
-        disabled={disabled}
-        onPress={handlePressCheckbox}
-        style={({ pressed }) => [
-          editStyles.chipCheckArea,
-          pressed && editStyles.pressed,
-        ]}
-      >
-        <View style={checkboxStyle}>
-          {Boolean(checkboxMark) && (
-            <Text style={editStyles.chipCheckmark}>{checkboxMark}</Text>
-          )}
-        </View>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${categoryTitle} ${countLabel}`}
-        accessibilityState={{ selected: isFilterActive, disabled }}
-        disabled={disabled}
-        onPress={handlePressFilter}
-        style={getSegmentStyle}
-      >
-        <View style={editStyles.chipTextArea}>
-          <Text numberOfLines={1} style={labelStyle}>
-            {categoryTitle}
-          </Text>
-          <Text numberOfLines={1} style={countStyle}>
-            {countLabel}
-          </Text>
-        </View>
-      </Pressable>
+      {categories.length > 1 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={sheet.categoryChips}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Button
+            label={t("filter.all")}
+            compact
+            selected={!selected.size}
+            onPress={() => setSelected(new Set())}
+          />
+          {categories.map((category) => (
+            <Button
+              key={category.name}
+              compact
+              selected={selected.has(category.name)}
+              label={groupLabel(category.name)}
+              onPress={() =>
+                setSelected((prev) =>
+                  toggleCategorySelection(prev, category.name),
+                )
+              }
+            />
+          ))}
+        </ScrollView>
+      )}
+      <View style={sheet.line}>
+        <Text style={styles.caption}>
+          {t("playlist.import.channelCount", { count: visible.length })}
+        </Text>
+        {[true, false].map((show) => (
+          <Pressable
+            key={String(show)}
+            accessibilityRole="button"
+            style={({ pressed }) => [sheet.bulk, pressed && { opacity: 0.7 }]}
+            disabled={edit.busy || !visible.length}
+            onPress={() =>
+              edit.setChannelKeysVisible(
+                visible.map((row) => row.groupKey),
+                show,
+              )
+            }
+          >
+            <Text
+              style={[
+                styles.caption,
+                {
+                  color:
+                    edit.busy || !visible.length ? colors.muted : colors.text,
+                },
+              ]}
+            >
+              {t(
+                show
+                  ? "playlist.edit.selectResults"
+                  : "playlist.edit.deselectResults",
+              )}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
-});
-
-function SourceOptionsForm({
-  sourceKind,
-  name,
-  url,
-  fileName,
-  operationError,
-  statusMessage,
-  canDetect,
-  isRemoving,
-  isLocked,
-  onDismissError,
-  onChangeName,
-  onChangeUrl,
-  onChooseFile,
-  onDetect,
-  onBack,
-  onRemove,
-}: {
-  sourceKind: Source["kind"];
-  name: string;
-  url: string;
-  fileName: string;
-  operationError: string;
-  statusMessage: string;
-  canDetect: boolean;
-  isRemoving: boolean;
-  isLocked: boolean;
-  onDismissError: () => void;
-  onChangeName: (value: string) => void;
-  onChangeUrl: (value: string) => void;
-  onChooseFile: () => void;
-  onDetect: () => void;
-  onBack: () => void;
-  onRemove: () => void;
-}) {
-  const { styles, mode } = useTheme();
-  const editStyles = useEditStyles();
-  const locationLabel = t(
-    sourceKind === "file" ? "playlist.edit.file" : "playlist.edit.link",
-  );
-  const replaceFileLabel = t("playlist.edit.replaceNamedFile", {
-    fileName: fileName,
-  });
-  const isEditable = !isLocked;
-
   return (
-    <ScrollView
-      contentContainerStyle={editStyles.options}
-      keyboardShouldPersistTaps="handled"
-    >
-      <ErrorNotice message={operationError} onDismiss={onDismissError} />
-      <Text style={styles.fieldLabel}>{t("playlist.edit.name")}</Text>
-      <TextInput
-        accessibilityLabel={t("playlist.edit.sourceName")}
-        style={styles.input}
-        value={name}
-        editable={isEditable}
-        keyboardAppearance={mode}
-        onChangeText={onChangeName}
-        maxLength={100}
+    <>
+      {!scrollHeader && header}
+      <FlatList
+        testID="source-edit-channel-list"
+        style={sheet.root}
+        data={visible}
+        keyExtractor={extractChannelKey}
+        ListHeaderComponent={scrollHeader ? header : undefined}
+        getItemLayout={
+          scrollHeader
+            ? undefined
+            : (_rows, index) => ({
+                length: rowHeight,
+                offset: index * rowHeight,
+                index,
+              })
+        }
+        renderItem={({ item }) => (
+          <SourceChannelRow
+            channel={item}
+            selected={!edit.hiddenGroupKeys.has(item.groupKey)}
+            status={edit.channelStatus.get(item.groupKey) ?? "unknown"}
+            disabled={edit.busy}
+            height={rowHeight}
+            onToggle={edit.toggleChannel}
+          />
+        )}
+        initialNumToRender={16}
+        maxToRenderPerBatch={16}
+        windowSize={9}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={sheet.content}
+        ListEmptyComponent={
+          <Text style={styles.muted}>
+            {t(
+              edit.channels.length
+                ? "playlist.selection.noMatches"
+                : "playlist.selection.empty",
+            )}
+          </Text>
+        }
       />
-      <Text style={styles.fieldLabel}>{locationLabel}</Text>
-      {sourceKind === "file" ? (
-        <Button
-          label={replaceFileLabel}
-          secondary
-          disabled={isLocked}
-          onPress={onChooseFile}
-        />
-      ) : (
-        <TextInput
-          accessibilityLabel={t("playlist.edit.url")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          keyboardAppearance={mode}
-          style={styles.input}
-          value={url}
-          editable={isEditable}
-          onChangeText={onChangeUrl}
-        />
-      )}
-      {Boolean(statusMessage) && (
-        <Text style={styles.caption} accessibilityLiveRegion="polite">
-          {statusMessage}
-        </Text>
-      )}
-      <View style={editStyles.availabilityAction}>
-        <Button
-          label={t("playlist.check.checkAvailability")}
-          disabled={!canDetect || isRemoving}
-          onPress={onDetect}
-        />
-        <Text style={styles.caption}>{t("playlist.check.progressHint")}</Text>
+      <View style={sheet.footer}>
+        {error}
+        {!edit.selectedCount && !!edit.channels.length && (
+          <Text style={styles.caption}>
+            {t("playlist.check.hideAllWarning")}
+          </Text>
+        )}
+        {nested && (
+          <Text style={styles.caption}>{t("source.saveTogether")}</Text>
+        )}
+        <View style={sheet.line}>
+          <Text style={styles.muted}>
+            {t("playlist.selection.selectedCount", {
+              selected: edit.selectedCount,
+              count: edit.channels.length,
+            })}
+          </Text>
+          <Button
+            label={t(nested ? "common.done" : "common.save")}
+            disabled={edit.busy || !changed}
+            onPress={finish}
+          />
+        </View>
       </View>
-      <Button
-        label={t("playlist.edit.backToChannels")}
-        secondary
-        onPress={onBack}
-        disabled={isRemoving}
-      />
-      <Button
-        label={t("playlist.edit.deleteSource")}
-        secondary
-        danger
-        disabled={isLocked}
-        onPress={onRemove}
-      />
-    </ScrollView>
+    </>
   );
 }
 
@@ -764,26 +753,26 @@ const SourceChannelRow = memo(function SourceChannelRow({
   height,
   onToggle,
 }: {
-  channel: SourceChannelChoice;
+  channel: SourceDraftChannel;
   selected: boolean;
   status: SourceDraftStatus;
   disabled: boolean;
   height: number;
   onToggle: (groupKey: string) => void;
 }) {
-  const { styles } = useTheme();
+  const { styles, colors } = useTheme();
   const editStyles = useEditStyles();
   useLanguage();
   const statusText = getDetectionStatusText(status);
-  const accessibilityLabel = statusText
-    ? `${channel.name} · ${statusText}`
-    : channel.name;
+  const accessibilityLabel = `${channel.name} · ${statusText}`;
   const groupSubtitle =
     displayGroups(channel.groupName) || t("category.ungrouped");
-  const statusTextStyle =
+  const dotColor =
     status === "available"
-      ? [styles.caption, editStyles.available]
-      : [styles.caption, editStyles.unavailable];
+      ? colors.accent
+      : status === "unavailable"
+        ? colors.warn
+        : colors.muted;
   const checkboxStyle = [
     editStyles.checkbox,
     selected && editStyles.checkboxSelected,
@@ -819,10 +808,16 @@ const SourceChannelRow = memo(function SourceChannelRow({
           {channel.name}
         </Text>
         <Text numberOfLines={1} style={styles.caption}>
-          {groupSubtitle}
+          {groupSubtitle} ·{" "}
+          {t("player.routes.count", { count: channel.variants.length })}
         </Text>
       </View>
-      {Boolean(statusText) && <Text style={statusTextStyle}>{statusText}</Text>}
+      <View style={editStyles.status}>
+        <View style={[editStyles.dot, { backgroundColor: dotColor }]} />
+        <Text numberOfLines={2} style={[styles.caption, editStyles.statusText]}>
+          {statusText}
+        </Text>
+      </View>
     </Pressable>
   );
 });
@@ -830,74 +825,26 @@ const SourceChannelRow = memo(function SourceChannelRow({
 const useEditStyles = createThemedStyles(({ colors, mode }) => ({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 16 },
-  header: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8, gap: 8 },
+  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, gap: 8 },
   headerFlush: { paddingHorizontal: 0 },
-  options: { paddingHorizontal: 20, paddingTop: 16, gap: 12 },
-  availabilityAction: { gap: 8 },
-  categoryChips: { flexDirection: "row", alignItems: "center", gap: 8 },
-  categoryChip: {
+  stats: { padding: 16, gap: 12 },
+  bar: {
+    height: 8,
     flexDirection: "row",
-    alignItems: "center",
-    minHeight: 34,
-    borderRadius: controls.radius,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.raised,
-  },
-  categoryChipActive: {
-    backgroundColor: colors.accentSoft,
-    borderColor: colors.accentBorder,
-  },
-  categoryChipDimmed: { opacity: 0.65 },
-  categoryChipDisabled: { opacity: 0.45 },
-  chipCheckArea: {
-    minHeight: 34,
-    paddingLeft: 9,
-    paddingRight: 5,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  chipCheckbox: {
-    width: 17,
-    height: 17,
     borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: colors.muted,
-    alignItems: "center",
-    justifyContent: "center",
+    overflow: "hidden",
+    gap: 2,
   },
-  chipCheckboxSelected: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accentBorder,
-  },
-  chipCheckmark: {
-    fontSize: 12,
-    lineHeight: 14,
-    fontWeight: "700",
-    color: colors.ink,
-  },
-  chipTextArea: {
-    minHeight: 34,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingLeft: 2,
-    paddingRight: 10,
-  },
-  chipLabel: { ...type.chip, color: colors.text },
-  chipCount: { ...type.caption, color: colors.muted },
-  chipLabelActive: { color: colors.accent },
-  pressed: { opacity: controls.pressedOpacity },
+  bulk: { minHeight: 44, justifyContent: "center" },
+  categoryChips: { flexDirection: "row", gap: 8, alignItems: "center" },
   line: {
     flexDirection: "row",
-    alignItems: "center",
     flexWrap: "wrap",
     gap: 8,
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  sourceLine: { flexDirection: "row", alignItems: "center", gap: 8 },
   sourceTitle: { flex: 1, gap: 2 },
-  sourceMeta: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  empty: { paddingVertical: 20 },
   channelRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -915,40 +862,43 @@ const useEditStyles = createThemedStyles(({ colors, mode }) => ({
     justifyContent: "center",
   },
   checkboxSelected: {
-    backgroundColor: colors.accent,
+    backgroundColor: colors.accentSoft,
     borderColor: colors.accentBorder,
   },
   checkboxDisabled: { opacity: 0.5 },
   checkmark: {
     fontSize: 17,
     lineHeight: 20,
-    fontWeight: "700",
-    color: colors.ink,
+    fontWeight: "600",
+    color: colors.accent,
   },
   channelName: { ...type.rowTitle, color: colors.text },
-  available: { color: colors.accent },
-  unavailable: { color: colors.bad },
-  footer: {
+  arrowSpace: { width: 8 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  legend: {
+    flexDirection: "row",
     gap: 6,
+    alignItems: "center",
+    maxWidth: "100%",
+  },
+  count: { fontVariant: ["tabular-nums"], color: colors.text },
+  percentage: { fontVariant: ["tabular-nums"], color: colors.accent },
+  remove: { minHeight: 48, alignItems: "center", justifyContent: "center" },
+  confirmation: { flexGrow: 1, flexBasis: 148, gap: 4 },
+  status: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    maxWidth: "42%",
+  },
+  statusText: { minWidth: 60, flexShrink: 1 },
+  footer: {
+    gap: 8,
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 16,
     borderTopWidth: 1,
     borderTopColor: mobileColors[mode].divider,
-    backgroundColor: colors.bg,
-  },
-  footerActions: { gap: 10 },
-  errorBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingLeft: 12,
-    borderLeftWidth: 3,
-    borderColor: colors.bad,
-    borderRadius: controls.radius,
     backgroundColor: colors.surface,
   },
-  errorMessage: { ...type.muted, flex: 1, paddingVertical: 8, color: colors.text },
-  dismissError: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
-  dismissMark: { ...type.heading, color: colors.muted },
-  footerAction: { flexBasis: 126, flexGrow: 1 },
 }));
