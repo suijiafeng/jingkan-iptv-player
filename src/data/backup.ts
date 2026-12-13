@@ -1,3 +1,10 @@
+import {
+  BackupError,
+  readPreferences,
+  readStoredPreferences,
+  restorePreferences,
+  type BackupPreferences,
+} from "./backupPreferences";
 import { t } from "../i18n/core";
 import { normalizeRemoteUrl } from "../domain/url";
 import {
@@ -16,6 +23,7 @@ import { migrateLegacyTxtGroups } from "./txtGroupMigration";
 import { migrateLegacyM3uGroups } from "./m3uGroupMigration";
 import { rebuildMirrorGroups } from "./mirrorGroups";
 
+export { BackupError };
 export const MAX_BACKUP_BYTES = 32 * 1024 * 1024;
 export const BACKUP_STREAM_MAGIC = "JINGKAN BACKUP 2";
 // Escaped JSON can be larger than the original 8 MiB playlist content.
@@ -54,17 +62,6 @@ const CHANNEL_COLUMNS = [
   "qualityLabel",
   "qualityRank",
 ] as const;
-const PREFERENCES = ["mobileWarning"] as const;
-/**
- * 这些字段是在版本 1 文件发布后添加的，缺少字段时采用默认值。
- * skipUnreachable 不再是可选设置，始终开启，但仍写入备份，
- * 让旧版应用也能恢复新版备份。
- */
-const OPTIONAL_PREFERENCES = { miniPlayer: true } as const;
-const LEGACY_PREFERENCES = {
-  skipUnreachable: true,
-  swipeReverse: false,
-} as const;
 type BackupRow = Record<string, SqlValue>;
 export interface LocalBackup {
   format: "jingkan-backup";
@@ -80,7 +77,7 @@ export interface LocalBackup {
   groupLanguages: BackupRow[];
   /** Missing in older v1 backups means all channels are selected. */
   hiddenSourceGroups: BackupRow[];
-  preferences: Record<string, boolean>;
+  preferences: BackupPreferences;
 }
 export type BackupInput = string | AsyncIterable<string>;
 
@@ -126,14 +123,9 @@ const BACKUP_TABLES = [
 type BackupTable = (typeof BACKUP_TABLES)[number];
 type BackupStreamHeader = {
   createdAt: number;
-  preferences: Record<string, boolean>;
+  preferences: BackupPreferences;
   counts: Record<BackupTable["key"], number>;
 };
-export class BackupError extends Error {
-  constructor(message = t("backup.error.invalid")) {
-    super(message);
-  }
-}
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new BackupError();
@@ -314,21 +306,6 @@ function createRowValidator(m3uGroupingVersion: unknown) {
   };
 }
 
-function readPreferences(value: unknown): Record<string, boolean> {
-  const preferences: Record<string, boolean> = {};
-  const saved = object(value);
-  for (const key of PREFERENCES) {
-    if (typeof saved[key] !== "boolean") throw new BackupError();
-    preferences[key] = saved[key];
-  }
-  for (const [key, fallback] of Object.entries(OPTIONAL_PREFERENCES)) {
-    const value = saved[key] ?? fallback;
-    if (typeof value !== "boolean") throw new BackupError();
-    preferences[key] = value;
-  }
-  return preferences;
-}
-
 /** 严格限制大小并带版本的本地数据；不从文件执行 SQL 或任意设置。 */
 export function parseBackup(text: string): LocalBackup {
   if (text.length > MAX_BACKUP_BYTES || utf8ByteLength(text) > MAX_BACKUP_BYTES)
@@ -347,7 +324,7 @@ export function parseBackup(text: string): LocalBackup {
     const hiddenSourceGroups = rows(data.hiddenSourceGroups ?? []).map(
       validator.hiddenSourceGroups,
     );
-    const preferences = readPreferences(data.preferences);
+    const preferences = readPreferences(object(data.preferences));
     if (
       (data.txtGroupingVersion !== undefined &&
         data.txtGroupingVersion !== 1) ||
@@ -371,26 +348,6 @@ export function parseBackup(text: string): LocalBackup {
     if (error instanceof BackupError) throw error;
     throw new BackupError();
   }
-}
-
-async function readStoredPreferences(tx: SqlExecutor) {
-  const preferences: Record<string, boolean> = {};
-  for (const key of PREFERENCES) {
-    const row = await tx.getFirstAsync<{ value: string }>(
-      "SELECT value FROM settings WHERE key = ?",
-      [key],
-    );
-    preferences[key] = row?.value !== "false";
-  }
-  for (const [key, fallback] of Object.entries(OPTIONAL_PREFERENCES)) {
-    const row = await tx.getFirstAsync<{ value: string }>(
-      "SELECT value FROM settings WHERE key = ?",
-      [key],
-    );
-    preferences[key] = row ? row.value === "true" : fallback;
-  }
-  Object.assign(preferences, LEGACY_PREFERENCES);
-  return preferences;
 }
 
 export async function readBackup(
@@ -458,14 +415,10 @@ async function insertBackupRows(
 
 async function finishBackupRestore(
   tx: SqlExecutor,
-  preferences: Record<string, boolean>,
+  preferences: BackupPreferences,
 ) {
   await rebuildMirrorGroups(tx);
-  for (const key of [...PREFERENCES, ...Object.keys(OPTIONAL_PREFERENCES)])
-    await tx.runAsync("INSERT INTO settings(key,value) VALUES(?,?)", [
-      key,
-      JSON.stringify(preferences[key]),
-    ]);
+  await restorePreferences(tx, preferences);
 }
 
 /** 调用方持有一个独占事务；失败时回滚整个替换操作。 */
@@ -504,7 +457,7 @@ export function parseBackupStreamHeader(
   ) as BackupStreamHeader["counts"];
   return {
     createdAt: integer(header.createdAt),
-    preferences: readPreferences(header.preferences),
+    preferences: readPreferences(object(header.preferences)),
     counts,
   };
 }

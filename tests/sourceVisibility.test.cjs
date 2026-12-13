@@ -505,3 +505,78 @@ test("TV projection keeps hidden identity and library state but only offers visi
     first.id,
   );
 });
+
+test("收藏仅在所有来源都移除频道后显示下架，仍可取消收藏", async (context) => {
+  const { raw, first, second, other, demo, hide } = await fixture(context);
+  await raw.toggleFavorite(other.id);
+  await raw.toggleFavorite(demo.id);
+  const playlist = await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="New.us",New
+https://example.com/new.m3u8`);
+  await raw.refreshSource(first.id, first.revision, playlist);
+  const [removed] = await raw.listUnavailableFavorites();
+  assert.equal(removed.id, other.id);
+  assert.equal(removed.active, false);
+  assert.equal(removed.removedFromPlaylist, true);
+  assert.equal((await raw.listUnavailableFavorites()).length, 1);
+  assert.equal((await raw.listFavorites())[0].sourceId, second.id);
+  await raw.setSourceEnabled(second.id, false);
+  const [disabled] = await raw.listUnavailableFavorites("Demo");
+  assert.equal(disabled.sourceId, second.id);
+  assert.ok(!disabled.removedFromPlaylist);
+  await hide(raw, second.id, [demo.groupKey]);
+  assert.deepEqual(await raw.listUnavailableFavorites("Demo"), []);
+  await raw.toggleFavorite(removed.id);
+  assert.deepEqual(await raw.listUnavailableFavorites(), []);
+  await hide(raw, second.id, []);
+  await raw.setSourceEnabled(second.id, true);
+  assert.equal((await raw.listFavorites())[0].name, "Demo");
+});
+
+test("仅改名保留选择和节目单，旧版本不能覆盖新名称", async (context) => {
+  const { raw, first, demo, hide } = await fixture(context);
+  const previous = await hide(raw, first.id, [demo.groupKey]);
+  await raw.renameSource(first.id, "  News  ", previous.revision);
+  await assert.rejects(raw.renameSource(first.id, "Late", previous.revision), {
+    code: "stale_refresh",
+  });
+  const snapshot = await raw.getSourceDraftSnapshot(first.id);
+  assert.equal(snapshot.source.name, "News");
+  assert.equal(snapshot.source.location, first.location);
+  assert.equal(snapshot.source.lastSuccessAt, first.lastSuccessAt);
+  assert.deepEqual([...snapshot.hiddenGroupKeys], [demo.groupKey]);
+  assert.equal(snapshot.channels.length, 3);
+});
+
+test("节目单变化按频道统计，线路变化不计入新增和下架", async (context) => {
+  const {
+    readSourceSelection,
+    draftWithPreview,
+    playlistChanges,
+    writeSourceSelection,
+  } = require("../src/features/source/sourceSelectionDraft.ts");
+  const { raw, first, demo, hide } = await fixture(context);
+  const source = await hide(raw, first.id, [demo.groupKey]);
+  const selection = await readSourceSelection(raw, source);
+  const playlist = await parseM3U(`#EXTM3U
+#EXTINF:-1 tvg-id="Demo.cn@HD",Demo
+https://example.com/demo-new.m3u8
+#EXTINF:-1 tvg-id="New.us@SD",New
+https://example.com/new.m3u8
+#EXTINF:-1 tvg-id="New.us@HD",New
+https://example.com/new-hd.m3u8`);
+  const draft = draftWithPreview(source, selection, {
+    playlist,
+    location: first.location,
+  });
+  const delta = playlistChanges(selection.channels, draft.channels);
+  assert.deepEqual(delta, {
+    before: 2,
+    after: 2,
+    removed: 1,
+    added: new Set([draft.channels.find((row) => row.name === "New").groupKey]),
+  });
+  const saved = await writeSourceSelection(raw, source, source.name, draft, []);
+  assert.equal(saved.visibleChannelCount, 1);
+  assert.equal((await raw.listChannels({ sourceId: first.id }))[0].name, "New");
+});

@@ -75,14 +75,13 @@ export function SettingsScreen(props: Props) {
   const updatePanel = useRef<UpdatePanelHandle>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const diagnosticsVisible = useDiagnosticAccess();
-  const versionTitle = t("update.currentVersion");
   const version = Constants.expoConfig?.version ?? "—";
   const [backupBusy, setBackupBusy] = useState(false);
   const [clearing, setClearing] = useState(false);
   const closeAppInfo = () => {
     if (appInfoPage === "update" && updatePanel.current?.back()) return;
     resetDiagnosticVersionPresses();
-    setAppInfoPage(null);
+    setAppInfoPage(appInfoPage === "update" ? "about" : null);
   };
   const closeData = () => {
     if (backupBusy || clearing) return;
@@ -93,7 +92,7 @@ export function SettingsScreen(props: Props) {
     props.artworkSaving ||
     props.artworkRevokePending ||
     props.revokePending ||
-    (!props.remoteAllowed && !props.artworkAllowed);
+    !props.remoteAllowed;
   return (
     <ScrollView
       contentContainerStyle={[
@@ -102,9 +101,9 @@ export function SettingsScreen(props: Props) {
         props.reserveMiniBar && { paddingBottom: MINI_WINDOW_SPACE },
       ]}
     >
-      <SettingSection label={t("source.title")}>
+      <SettingSection>
         <SettingRow
-          title={t("source.manage")}
+          title={t("source.title")}
           icon={<SettingIcon name="sources" />}
           value={
             props.sourceCount === undefined
@@ -121,7 +120,7 @@ export function SettingsScreen(props: Props) {
           close={() => setSleepOpen(false)}
         />
       )}
-      <SettingSection label={t("settings.network.playback")}>
+      <SettingSection label={t("settings.playback")}>
         {SLEEP_TIMER_ENTRY_ENABLED && (
           <SettingRow
             title={t("sleep.title")}
@@ -131,6 +130,31 @@ export function SettingsScreen(props: Props) {
             onPress={() => setSleepOpen(true)}
           />
         )}
+        <SettingRow
+          title={t("about.backgroundPlayback")}
+          icon={<SettingIcon name="background" />}
+          trailing={
+            <MobileSwitch
+              accessibilityLabel={t("about.backgroundPlayback")}
+              accessibilityHint={t("settings.network.backgroundHint")}
+              value={props.backgroundPlayback}
+              onValueChange={props.onBackgroundPlaybackChange}
+            />
+          }
+        />
+        <SettingRow
+          title={t("settings.network.miniPlayer")}
+          icon={<SettingIcon name="floating" />}
+          trailing={
+            <MobileSwitch
+              accessibilityLabel={t("settings.network.miniPlayerPlayback")}
+              value={props.miniPlayer}
+              onValueChange={props.onMiniPlayerChange}
+            />
+          }
+        />
+      </SettingSection>
+      <SettingSection label={t("settings.network")}>
         <SettingRow
           title={t("settings.network.sourceAccess")}
           icon={<SettingIcon name="network" />}
@@ -167,6 +191,15 @@ export function SettingsScreen(props: Props) {
         <SettingRow
           title={t("settings.network.logos")}
           icon={<SettingIcon name="artwork" />}
+          caption={
+            props.remoteAllowed
+              ? undefined
+              : t(
+                  props.artworkAllowed
+                    ? "settings.logoPaused"
+                    : "settings.network.requiresPermission",
+                )
+          }
           trailing={
             <MobileSwitch
               accessibilityLabel={t("settings.network.showLogos")}
@@ -175,7 +208,7 @@ export function SettingsScreen(props: Props) {
                   ? undefined
                   : t("settings.network.requiresPermission")
               }
-              value={props.artworkAllowed}
+              value={props.remoteAllowed && props.artworkAllowed}
               disabled={artworkDisabled}
               onValueChange={props.onArtworkChange}
             />
@@ -195,29 +228,6 @@ export function SettingsScreen(props: Props) {
             }
           />
         )}
-        <SettingRow
-          title={t("about.backgroundPlayback")}
-          icon={<SettingIcon name="background" />}
-          trailing={
-            <MobileSwitch
-              accessibilityLabel={t("about.backgroundPlayback")}
-              accessibilityHint={t("settings.network.backgroundHint")}
-              value={props.backgroundPlayback}
-              onValueChange={props.onBackgroundPlaybackChange}
-            />
-          }
-        />
-        <SettingRow
-          title={t("settings.network.miniPlayer")}
-          icon={<SettingIcon name="floating" />}
-          trailing={
-            <MobileSwitch
-              accessibilityLabel={t("settings.network.miniPlayerPlayback")}
-              value={props.miniPlayer}
-              onValueChange={props.onMiniPlayerChange}
-            />
-          }
-        />
       </SettingSection>
       <SettingSection label={t("settings.appearance.title")}>
         <SettingChoice<ThemePreference>
@@ -243,14 +253,6 @@ export function SettingsScreen(props: Props) {
             setDataOpen(true);
           }}
         />
-        <SettingRow
-          title={versionTitle}
-          icon={<SettingIcon name="version" />}
-          value={version}
-          accessibilityLabel={`${versionTitle} ${version}`}
-          trailing={<Chevron />}
-          onPress={() => setAppInfoPage("update")}
-        />
         {diagnosticsVisible && (
           <SettingRow
             title={t("settings.diagnostics.title")}
@@ -261,6 +263,8 @@ export function SettingsScreen(props: Props) {
         )}
         <SettingRow
           title={t("about.title")}
+          value={version}
+          accessibilityLabel={`${t("about.title")} · ${version}`}
           icon={<SettingIcon name="about" />}
           trailing={<Chevron />}
           onPress={() => setAppInfoPage("about")}
@@ -280,7 +284,12 @@ export function SettingsScreen(props: Props) {
             title={t(appInfoPage === "update" ? "update.title" : "about.title")}
             onBack={closeAppInfo}
           />
-          {appInfoPage === "about" && <About />}
+          {appInfoPage === "about" && (
+            <About
+              version={version}
+              onUpdate={() => setAppInfoPage("update")}
+            />
+          )}
           {appInfoPage === "update" && (
             <ScrollView contentContainerStyle={styles.content}>
               <UpdatePanel
@@ -345,5 +354,5 @@ export function SettingsScreen(props: Props) {
 }
 
 const screenStyles = {
-  content: { gap: 20 },
+  content: { gap: 16 },
 } as const;

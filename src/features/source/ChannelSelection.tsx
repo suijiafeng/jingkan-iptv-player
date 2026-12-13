@@ -50,7 +50,13 @@ export function ChannelSelection({
   changed,
   finish,
   cancel,
+  added,
+  showAll,
+  subscription,
 }: {
+  added?: ReadonlySet<string>;
+  showAll: () => void;
+  subscription: boolean;
   edit: SourceEdit;
   changed: boolean;
   finish: () => void;
@@ -66,10 +72,10 @@ export function ChannelSelection({
     () => groupSourceChannelChoices(edit.channels),
     [edit.channels],
   );
-  const visible = useMemo(
-    () => filterBySourceCategories(edit.filteredChannels, selected),
-    [edit.filteredChannels, selected],
-  );
+  const visible = useMemo(() => {
+    const filtered = filterBySourceCategories(edit.filteredChannels, selected);
+    return added ? filtered.filter((row) => added.has(row.groupKey)) : filtered;
+  }, [edit.filteredChannels, selected, added]);
   const allSelected =
     visible.length > 0 &&
     visible.every((row) => !edit.hiddenGroupKeys.has(row.groupKey));
@@ -79,6 +85,18 @@ export function ChannelSelection({
   ];
   const header = (
     <View style={[sheet.header, scrollHeader && sheet.headerFlush]}>
+      {added && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={showAll}
+          style={[sheet.line, { minHeight: 44 }]}
+        >
+          <Text style={styles.muted}>{t("source.addedOnly")}</Text>
+          <Text style={[styles.muted, { color: colors.accent }]}>
+            {t("filter.all")}
+          </Text>
+        </Pressable>
+      )}
       <View style={sheet.search}>
         <TextInput
           style={sheet.searchInput}
@@ -206,9 +224,9 @@ export function ChannelSelection({
         }
       />
       <SourceEditActions
-        onCancel={cancel}
+        onCancel={edit.busy ? undefined : cancel}
         onSubmit={finish}
-        label={t("common.done")}
+        label={t("common.save")}
         disabled={!changed || edit.busy}
       >
         <Text style={styles.muted}>
@@ -219,6 +237,9 @@ export function ChannelSelection({
                 count: edit.channels.length,
               })}
         </Text>
+        {subscription && changed && !edit.busy && (
+          <Text style={styles.caption}>{t("source.saveBeforeRefresh")}</Text>
+        )}
       </SourceEditActions>
     </>
   );

@@ -55,6 +55,7 @@ export interface Channel extends ParsedChannel {
   visible: boolean;
   /** 来源开关；active 还会同时考虑频道状态与展示选择。 */
   sourceEnabled: boolean;
+  removedFromPlaylist?: boolean;
   active: boolean;
   lastSeenRevision: number;
   favorite: boolean;

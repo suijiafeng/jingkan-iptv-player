@@ -251,17 +251,19 @@ export function ChannelListPage({
                 />
               );
             const channel = item;
-            if (favoritesTab && !channel.sourceEnabled)
+            if (favoritesTab && !channel.active)
               return (
                 <DisabledFavoriteRow
                   channel={channel}
                   height={rowHeight}
                   pendingSource={pendingSource}
                   onEnable={enableSource}
+                  onRemove={() => onFavorite(channel)}
                 />
               );
             return (
               <ChannelRow
+                favoritesTab={favoritesTab}
                 channel={channel}
                 current={
                   !!currentChannel && sameChannel(channel, currentChannel)

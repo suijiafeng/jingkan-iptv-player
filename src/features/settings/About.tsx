@@ -1,16 +1,25 @@
-import type { MessageKey } from "../../i18n/zhHans";
-import { ScrollView, Text, View } from "react-native";
-import { mobileColors } from "../../mobileTheme";
+import { useState } from "react";
+import { ScrollView, Text } from "react-native";
 import { t } from "../../i18n/core";
-import { createThemedStyles, type } from "../../theme";
+import { useTheme } from "../../theme";
+import { Button } from "../../components/ui";
+import { BottomSheet } from "../common/BottomSheet";
+import { Chevron, SettingRow, SettingSection } from "./SettingRows";
+import { SettingIcon } from "./SettingIcon";
 
-const SECTIONS: { title: MessageKey; paragraphs: MessageKey[] }[] = [
+const sections = [
   {
     title: "about.player",
-    paragraphs: ["about.introduction", "about.playlistSupport"],
+    icon: "sources",
+    paragraphs: [
+      "about.introduction",
+      "about.playlistSupport",
+      "about.backgroundDescription",
+    ],
   },
   {
     title: "about.privacy",
+    icon: "backup",
     paragraphs: [
       "about.localStorage",
       "about.externalRequests",
@@ -19,48 +28,65 @@ const SECTIONS: { title: MessageKey; paragraphs: MessageKey[] }[] = [
     ],
   },
   {
-    title: "about.backgroundPlayback",
-    paragraphs: ["about.backgroundDescription"],
+    title: "about.network",
+    icon: "network",
+    paragraphs: ["consent.network.disclosure", "about.logosDescription"],
   },
-  { title: "about.network", paragraphs: ["consent.network.disclosure"] },
-  {
-    title: "settings.network.logos",
-    paragraphs: ["about.logosDescription"],
-  },
-  {
-    title: "about.openSource",
-    paragraphs: ["about.licenses"],
-  },
-];
+  { title: "about.openSource", icon: "about", paragraphs: ["about.licenses"] },
+] as const;
 
-export function About() {
-  const aboutStyles = useAboutStyles();
+export function About({
+  version,
+  onUpdate,
+}: {
+  version: string;
+  onUpdate: () => void;
+}) {
+  const { styles } = useTheme();
+  const [section, setSection] = useState<(typeof sections)[number]>();
+  const close = () => setSection(undefined);
   return (
-    <ScrollView contentContainerStyle={aboutStyles.content}>
-      {SECTIONS.map(({ title, paragraphs }) => (
-        <View key={title} style={aboutStyles.section}>
-          <Text accessibilityRole="header" style={aboutStyles.sectionTitle}>
-            {t(title)}
-          </Text>
-          {paragraphs.map((paragraph) => (
-            <Text key={paragraph} style={aboutStyles.paragraph}>
-              {t(paragraph)}
+    <ScrollView contentContainerStyle={styles.content}>
+      <SettingSection>
+        <SettingRow
+          title={t("update.check")}
+          value={version}
+          trailing={<Chevron />}
+          icon={<SettingIcon name="version" />}
+          onPress={onUpdate}
+        />
+      </SettingSection>
+      <SettingSection label={t("about.details")}>
+        {sections.map((item) => (
+          <SettingRow
+            key={item.title}
+            title={t(item.title)}
+            trailing={<Chevron />}
+            icon={<SettingIcon name={item.icon} />}
+            onPress={() => setSection(item)}
+          />
+        ))}
+      </SettingSection>
+      <BottomSheet visible={!!section} close={close}>
+        {section && (
+          <ScrollView contentContainerStyle={styles.content}>
+            <Text accessibilityRole="header" style={styles.heading}>
+              {t(section.title)}
             </Text>
-          ))}
-        </View>
-      ))}
+            {section.paragraphs.map((key) => (
+              <Text key={key} style={styles.muted}>
+                {t(key)}
+              </Text>
+            ))}
+          </ScrollView>
+        )}
+        <Button
+          style={{ margin: 16 }}
+          secondary
+          label={t("common.done")}
+          onPress={close}
+        />
+      </BottomSheet>
     </ScrollView>
   );
 }
-
-const useAboutStyles = createThemedStyles(({ styles, colors, mode }) => ({
-  content: { ...styles.content, gap: 20 },
-  section: {
-    gap: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: mobileColors[mode].divider,
-  },
-  sectionTitle: { ...styles.heading },
-  paragraph: { ...type.muted, color: colors.muted, lineHeight: 22 },
-}));

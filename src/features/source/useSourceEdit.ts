@@ -1,3 +1,11 @@
+import {
+  readSourceSelection,
+  writeSourceSelection,
+  draftWithPreview,
+  playlistChanges,
+  type PlaylistChanges,
+  type Selection,
+} from "./sourceSelectionDraft";
 import type { MessageKey } from "../../i18n/zhHans";
 import { normalizeRemoteUrl, UrlValidationError } from "../../domain/url";
 import { subscriptionUrlKey } from "../../domain/sourceSubscriptions";
@@ -20,23 +28,20 @@ import {
   readPickedFile,
 } from "../../data/importIO";
 import { M3UParseError, parseM3U } from "../../domain/m3u";
-import type { ImportPreview, Source } from "../../domain/types";
+import type { Channel, Source } from "../../domain/types";
 import { untilAborted } from "../../lib/abort";
 import { confirm } from "../common/confirm";
 import { isOffline, mightUseMobileData } from "../player/playbackController";
 import {
   filterSourceChannelChoices,
-  refreshDraftVisibility,
   sameSourceChannelSelection,
   setSourceChannelVisibility,
-  sourceDraftChannels,
   type SourceDraftChannel,
 } from "./sourceChannelSelection";
 import {
   CHECK_CONCURRENCY,
   UNMETERED_CHECK_CONCURRENCY,
   checkSourceDraft,
-  summarizeSourceCheck,
   sourceDraftStatuses,
   SourceDraftCheckCache,
   type SourceDraftStoredCheck,
@@ -45,18 +50,7 @@ import {
 } from "./sourceDraftCheck";
 
 type Phase = "reading" | "refreshing" | "checking";
-type Preview = { playlist: ImportPreview; location: string; content?: string };
 type Progress = { done: number; total: number };
-
-type Selection = {
-  channels: SourceDraftChannel[];
-  originalChannels: SourceDraftChannel[];
-  originalChecks: SourceDraftStoredCheck[];
-  knownM3uGroupKeys: ReadonlySet<string>;
-  originalHidden: ReadonlySet<string>;
-  hidden: ReadonlySet<string>;
-  preview?: Preview;
-};
 
 type Task = {
   controller: AbortController;
@@ -73,6 +67,8 @@ const EMPTY_CHANNELS: SourceDraftChannel[] = [];
 const EMPTY_HIDDEN: ReadonlySet<string> = new Set();
 
 export interface SourceEditDeps {
+  playing?: Channel | null;
+  onRenamed?: (source: Source, name: string) => void;
   mounted: MutableRefObject<boolean>;
   remoteRef: MutableRefObject<boolean>;
   permissionEpoch?: MutableRefObject<number>;
@@ -97,21 +93,21 @@ export function useSourceEdit({
   changed,
   deps,
   onSaved,
+  detailsOnly = false,
 }: {
   repo: Repository;
   source: Source;
   close: () => void;
   changed: () => void;
   deps: SourceEditDeps;
-  /** 移动端保存后留在设置页，由父组件使用新版本重新加载。TV 保留原来的草稿模式。 */
-  onSaved?: (source: Source) => void;
+  /** 手机端分别提交设置和频道选择，TV 仍使用完整草稿。 */
+  onSaved?: (source: Source, changes?: PlaylistChanges) => void;
+  detailsOnly?: boolean;
 }) {
-  const [summary, setSummary] =
-    useState<ReturnType<typeof summarizeSourceCheck>>();
   const [name, setName] = useState(source.name);
   const [url, setUrl] = useState(source.kind === "url" ? source.location : "");
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [channelsLoading, setChannelsLoading] = useState(true);
+  const [channelsLoading, setChannelsLoading] = useState(!detailsOnly);
   const [channelsError, setChannelsError] = useState("");
   const [channelsRetryable, setChannelsRetryable] = useState(true);
   const [error, setError] = useState("");
@@ -164,38 +160,15 @@ export function useSourceEdit({
     setChannelsError("");
     setChannelsRetryable(true);
     try {
-      const snapshot = await repo.getSourceDraftSnapshot(source.id);
-      if (!current()) return;
-      if (snapshot.source.revision !== source.revision)
-        throw new RepositoryError("stale_refresh");
-      const channels = sourceDraftChannels(source.id, snapshot.channels);
-      const stored = snapshot.channels.flatMap((row) =>
-        row.checkedAt !== null
-          ? [
-              {
-                streamUrl: row.streamUrl,
-                checkStatus: row.checkStatus,
-                checkedAt: row.checkedAt,
-                failureKind: row.checkFailureKind,
-              },
-            ]
-          : [],
-      );
-      const hidden = new Set(snapshot.hiddenGroupKeys);
-      setChannelStatus(sourceDraftStatuses(channels, stored));
-      setSelection({
-        channels,
-        originalChannels: channels,
-        originalChecks: stored,
-        knownM3uGroupKeys: new Set(
-          snapshot.knownM3uGroupKeys ?? [
-            ...channels.map((row) => row.groupKey),
-            ...snapshot.hiddenGroupKeys,
-          ],
-        ),
-        originalHidden: hidden,
-        hidden,
+      const draft = await readSourceSelection(repo, {
+        id: source.id,
+        revision: source.revision,
       });
+      if (!current()) return;
+      setChannelStatus(
+        sourceDraftStatuses(draft.channels, draft.originalChecks),
+      );
+      setSelection(draft);
     } catch (failure) {
       if (!current()) return;
       const stale =
@@ -210,9 +183,10 @@ export function useSourceEdit({
   }, [repo, source.id, source.revision]);
 
   useEffect(() => {
+    if (detailsOnly) return;
     const timer = setTimeout(() => void loadChannels(), 0);
     return () => clearTimeout(timer);
-  }, [loadChannels]);
+  }, [loadChannels, detailsOnly]);
 
   const channels = selection?.channels ?? EMPTY_CHANNELS;
   const hiddenGroupKeys = selection?.hidden ?? EMPTY_HIDDEN;
@@ -228,8 +202,6 @@ export function useSourceEdit({
   const needsLinkUpdate =
     source.kind === "url" &&
     url.trim() !== (selection?.preview?.location ?? source.location);
-  const replacingLink =
-    !!onSaved && source.kind === "url" && url.trim() !== source.location;
   const dirty =
     name.trim() !== source.name ||
     needsLinkUpdate ||
@@ -274,8 +246,10 @@ export function useSourceEdit({
     task.flush?.();
     task.controller.abort();
     taskRef.current = null;
-    if (onSaved && task.phase === "refreshing")
-      setNotice(t("playlist.edit.readStopped"));
+    if (onSaved && (task.phase === "refreshing" || task.phase === "reading"))
+      setNotice(
+        t(detailsOnly ? "playlist.edit.readStopped" : "source.refreshStopped"),
+      );
     if (task.phase === "checking") {
       setNotice(
         task.progress
@@ -315,7 +289,7 @@ export function useSourceEdit({
       taskRef.current ||
       saving.current ||
       confirming.current ||
-      !selection ||
+      (!selection && !detailsOnly) ||
       channelsLoading ||
       channelsError
     )
@@ -378,22 +352,7 @@ export function useSourceEdit({
     setHasResults(observations.current.size > 0);
   };
 
-  const draftWithPreview = (draft: Selection, preview: Preview): Selection => {
-    const rows = sourceDraftChannels(
-      source.id,
-      preview.playlist.channels,
-      draft.knownM3uGroupKeys,
-    );
-    return {
-      ...draft,
-      channels: rows,
-      hidden: refreshDraftVisibility(draft.channels, rows, draft.hidden),
-      preview,
-    };
-  };
-
   const chooseFile = async () => {
-    if (!selection) return;
     const task = beginTask("reading");
     if (!task) return;
     try {
@@ -413,35 +372,43 @@ export function useSourceEdit({
       const content = await readPickedFile(asset.uri, signal);
       const playlist = await parseM3U(content, { signal });
       if (!currentTask(task)) return;
-      const draft = draftWithPreview(selection, {
+      const base = selection ?? (await readSourceSelection(repo, source));
+      if (!currentTask(task)) return;
+      const draft = draftWithPreview(source, base, {
         playlist,
         content,
         location: asset.name,
       });
+      if (detailsOnly) {
+        setSelection(draft);
+        return;
+      }
       const stored = await readStored(draft.channels);
       if (!currentTask(task)) return;
-      setSummary(undefined);
       keepObservationsFor(draft.channels);
       setChannelStatus(showDraftStatuses(draft.channels, stored));
       setSelection(draft);
     } catch (failure) {
       if (currentTask(task))
         setError(
-          failure instanceof ImportIOError || failure instanceof M3UParseError
-            ? failure.message
-            : t("playlist.check.readFailed"),
+          failure instanceof RepositoryError && failure.code === "stale_refresh"
+            ? t("playlist.edit.stale")
+            : failure instanceof ImportIOError ||
+                failure instanceof M3UParseError
+              ? failure.message
+              : t("playlist.check.readFailed"),
         );
     } finally {
       finishTask(task);
     }
   };
 
-  const detect = async (
+  const runSourceTask = async (
     operation: "refresh" | "check" | "refreshAndCheck",
     onStarted?: () => void,
   ) => {
     const update = operation !== "check";
-    if (!selection || (update ? !canRefresh : !canDetect)) return;
+    if (update ? !canRefresh : !canDetect) return;
     const location = url.trim();
     if (update && !location) {
       setError(t("playlist.edit.missingUrl"));
@@ -449,7 +416,6 @@ export function useSourceEdit({
     }
     const task = beginTask(update ? "refreshing" : "checking");
     if (!task) return;
-    setSummary(undefined);
     const signal = task.controller.signal;
     const permitted = () => currentTask(task) && deps.remoteRef.current;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -459,7 +425,7 @@ export function useSourceEdit({
       timer = undefined;
       if (!alive.current || taskRef.current !== task) return;
       setHasResults(observations.current.size > 0);
-      if (statuses && !replacingLink) setChannelStatus(new Map(statuses));
+      if (statuses) setChannelStatus(new Map(statuses));
       setProgress(task.progress ?? null);
     };
     task.flush = flush;
@@ -490,46 +456,53 @@ export function useSourceEdit({
 
       let draft = selection;
       if (update) {
-        const downloaded = await downloadPlaylist(location, signal, true);
+        const downloaded = await untilAborted(
+          downloadPlaylist(location, signal, true),
+          signal,
+        );
+        if (!downloaded || !permitted()) return;
         const playlist = await parseM3U(downloaded.text, {
           baseUrl: downloaded.url,
           signal,
         });
         if (!permitted()) return;
-        draft = draftWithPreview(selection, { playlist, location });
+        const base = selection ?? (await readSourceSelection(repo, source));
+        if (!permitted()) return;
+        draft = draftWithPreview(source, base, { playlist, location });
         if (operation === "refresh") {
-          if (!dirty) await commitDraft(draft);
+          // 手机端更新与更换链接只读取节目单，保留频道选择并一次提交。
+          await commitDraft(draft);
           return;
         }
       }
+      if (!draft) return;
       const rows = draft.channels;
-      // 新地址必须实际探测，不复用原地址或其他来源的缓存。
-      const stored = replacingLink ? [] : await readStored(rows);
+      const stored = await readStored(rows);
       if (!permitted()) return;
       const network = await untilAborted(
         Network.getNetworkStateAsync().catch(() => null),
         signal,
       );
       if (!permitted()) return;
-      if (update && !replacingLink) {
+      if (update) {
         keepObservationsFor(rows);
         setSelection(draft);
       }
       statuses = showDraftStatuses(rows, stored);
-      if (!replacingLink) setChannelStatus(new Map(statuses));
+      setChannelStatus(new Map(statuses));
       task.phase = "checking";
       setPhase("checking");
       onStarted?.();
       const result = await checkSourceDraft(rows, {
         signal,
-        cache: replacingLink ? new SourceDraftCheckCache() : cache.current,
+        cache: cache.current,
         stored,
         concurrency:
           network && !isOffline(network) && !mightUseMobileData(network)
             ? UNMETERED_CHECK_CONCURRENCY
             : CHECK_CONCURRENCY,
         onObservation: (result, probed) => {
-          if (!replacingLink && permitted() && probed)
+          if (permitted() && probed)
             observations.current.set(result.streamUrl, result);
         },
         onResult: (key, status) => {
@@ -544,21 +517,9 @@ export function useSourceEdit({
         },
       });
       if (!permitted() || result.stopped) return;
-      if (onSaved) {
-        const completed = summarizeSourceCheck(result);
-        setSummary(completed);
-        if (replacingLink) {
-          if (!completed.canReplace) {
-            setError(t("source.noPlayable"));
-            return;
-          }
-          // 手机端点击保存后才发起替换。验证与写入使用同一份草稿，失败时保留原选择。
-          await commitDraft(draft, result.results);
-          return;
-        } else if (!dirty && observations.current.size) {
-          await commitDraft(draft);
-          return;
-        }
+      if (onSaved && !dirty && observations.current.size) {
+        await commitDraft(draft);
+        return;
       }
       setNotice(t("playlist.check.completed"));
     } catch (failure) {
@@ -580,55 +541,22 @@ export function useSourceEdit({
     }
   };
 
-  const commitDraft = async (
-    draft: Selection,
-    verified?: SourceDraftUrlResult[],
-  ) => {
+  const commitDraft = async (draft: Selection) => {
     saving.current = true;
     setCommitting(true);
     setError("");
     try {
-      const { preview } = draft;
-      let checkResults = verified ?? [...observations.current.values()];
-      if (preview && checkResults.length) {
-        const draftUrls = new Set(
-          draft.channels.flatMap((row) =>
-            row.variants.map((route) => route.streamUrl),
-          ),
-        );
-        checkResults = checkResults.filter((result) =>
-          draftUrls.has(result.streamUrl),
-        );
-      }
-      const options = {
-        name: name.trim(),
-        hiddenGroupKeys: [...draft.hidden],
-        originalGroupKeys: [
-          ...new Set([
-            ...draft.originalChannels.map((row) => row.groupKey),
-            ...draft.channels.map((row) => row.groupKey),
-          ]),
-        ],
-        checkResults,
-      };
-      let saved: Source;
-      if (preview) {
-        saved = await repo.refreshSource(
-          source.id,
-          source.revision,
-          preview.playlist,
-          {
-            ...options,
-            location: preview.location,
-            content: preview.content,
-          },
-        );
-      } else {
-        saved = await repo.saveSourceEdit(source.id, {
-          ...options,
-          expectedRevision: source.revision,
-        });
-      }
+      const changes =
+        onSaved && !detailsOnly && draft.preview
+          ? playlistChanges(draft.originalChannels, draft.channels)
+          : undefined;
+      const saved = await writeSourceSelection(
+        repo,
+        source,
+        name,
+        draft,
+        observations.current.values(),
+      );
       try {
         await latestDeps.current.reconcilePlayingSources();
       } catch {
@@ -636,7 +564,7 @@ export function useSourceEdit({
       }
       if (deps.mounted.current) changed();
       if (alive.current) {
-        if (onSaved) onSaved(saved);
+        if (onSaved) onSaved(saved, changes);
         else close();
       }
     } catch (failure) {
@@ -657,23 +585,21 @@ export function useSourceEdit({
   };
 
   const canSave =
-    !!selection &&
+    (detailsOnly || !!selection) &&
     !channelsLoading &&
     !channelsError &&
     !!name.trim() &&
     !needsLinkUpdate &&
-    (!replacingLink || summary?.canReplace === true) &&
     !committing &&
     (phase === null || phase === "checking");
   const canRefresh =
     source.kind === "url" &&
-    !!selection &&
+    (detailsOnly || !!selection) &&
     !channelsLoading &&
     !channelsError &&
     !!name.trim() &&
     !busy;
   const canDetect =
-    !replacingLink &&
     !!selection &&
     !channelsLoading &&
     !channelsError &&
@@ -681,8 +607,52 @@ export function useSourceEdit({
     !busy;
 
   const save = async () => {
+    // 单独改名不加载全量频道、重写隐藏选择或重建播放队列。
+    if (detailsOnly && !needsLinkUpdate && !selection?.preview) {
+      if (
+        !dirty ||
+        !canSave ||
+        saving.current ||
+        confirming.current ||
+        taskRef.current
+      )
+        return;
+      saving.current = true;
+      setCommitting(true);
+      setError("");
+      try {
+        await repo.renameSource(source.id, name.trim(), source.revision);
+        if (deps.mounted.current) {
+          if (deps.onRenamed) deps.onRenamed(source, name.trim());
+          else changed();
+        }
+        if (alive.current) {
+          if (onSaved)
+            onSaved({
+              ...source,
+              name: name.trim(),
+              revision: source.revision + 1,
+            });
+          else close();
+        }
+      } catch (failure) {
+        if (alive.current)
+          setError(
+            t(
+              failure instanceof RepositoryError &&
+                failure.code === "stale_refresh"
+                ? "playlist.edit.stale"
+                : "playlist.edit.nameSaveFailed",
+            ),
+          );
+      } finally {
+        saving.current = false;
+        if (alive.current) setCommitting(false);
+      }
+      return;
+    }
     if (onSaved && needsLinkUpdate) {
-      await detect("refreshAndCheck");
+      await runSourceTask("refresh");
       return;
     }
     const task = taskRef.current;
@@ -725,8 +695,11 @@ export function useSourceEdit({
 
   let statusMessage =
     needsLinkUpdate && !onSaved ? t("playlist.check.readNewLinkHint") : notice;
-  if (phase === "refreshing") statusMessage = t("playlist.check.updating");
-  else if (committing) statusMessage = t("playlist.edit.saving");
+  if (committing) statusMessage = t("playlist.edit.saving");
+  else if (phase === "refreshing")
+    statusMessage = t(
+      onSaved ? "playlist.check.reading" : "playlist.check.updating",
+    );
   else if (phase === "reading") statusMessage = t("playlist.check.reading");
   else if (phase === "checking")
     statusMessage = progress
@@ -747,27 +720,7 @@ export function useSourceEdit({
     setUrl: (value: string) => {
       if (taskRef.current || saving.current || confirming.current) return;
       setUrl(value);
-      if (onSaved && value.trim() !== url.trim()) {
-        setSummary(undefined);
-        setNotice("");
-        if (selection?.preview && value.trim() !== selection.preview.location) {
-          observations.current.clear();
-          cache.current.clear();
-          setHasResults(false);
-          setSelection({
-            ...selection,
-            channels: selection.originalChannels,
-            hidden: selection.originalHidden,
-            preview: undefined,
-          });
-          setChannelStatus(
-            sourceDraftStatuses(
-              selection.originalChannels,
-              selection.originalChecks,
-            ),
-          );
-        }
-      }
+      if (onSaved && value.trim() !== url.trim()) setNotice("");
       setError("");
       if (onSaved) return;
       if (
@@ -826,13 +779,11 @@ export function useSourceEdit({
     statusMessage,
     dismissError: () => setError(""),
     save: () => void save(),
-    summary,
-    replacingLink,
     refresh: () => {
-      if (onSaved && !dirty) void detect("refresh");
+      if (onSaved && !dirty) void runSourceTask("refresh");
     },
     refreshAndDetect: () => {
-      if (!onSaved || needsLinkUpdate) void detect("refreshAndCheck");
+      if (!onSaved) void runSourceTask("refreshAndCheck");
     },
     confirmLeave,
     cancel: () =>
@@ -840,7 +791,7 @@ export function useSourceEdit({
         if (allowed) close();
       }),
     phase,
-    detect: (onStarted?: () => void) => void detect("check", onStarted),
+    detect: (onStarted?: () => void) => void runSourceTask("check", onStarted),
     stopTask,
     channelStatus,
     dirty,

@@ -1,8 +1,4 @@
-import type {
-  ImportPreview,
-  RefreshToken,
-  SourceKind,
-} from "../../domain/types";
+import type { ImportPreview, SourceKind } from "../../domain/types";
 
 export type SourceFormState = {
   kind: SourceKind;
@@ -11,7 +7,6 @@ export type SourceFormState = {
   fileName: string;
   content: string;
   preview: ImportPreview | null;
-  refresh: RefreshToken | null;
 };
 
 export const initialForm = (kind: SourceKind = "url"): SourceFormState => ({
@@ -21,5 +16,4 @@ export const initialForm = (kind: SourceKind = "url"): SourceFormState => ({
   fileName: "",
   content: "",
   preview: null,
-  refresh: null,
 });

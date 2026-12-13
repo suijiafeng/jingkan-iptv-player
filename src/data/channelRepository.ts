@@ -75,6 +75,7 @@ import {
   queryChannelSourcesBatch,
   queryFacetRows,
   queryFavoritesFromDisabledSources,
+  queryRemovedFavorites,
   queryGroups,
 } from "./channelReads";
 
@@ -292,6 +293,12 @@ export class Repository {
 
   listFavoritesFromDisabledSources(search?: string): Promise<Channel[]> {
     return queryFavoritesFromDisabledSources(this.db, search);
+  }
+
+  async listUnavailableFavorites(search?: string): Promise<Channel[]> {
+    const disabled = await this.listFavoritesFromDisabledSources(search);
+    const removed = await queryRemovedFavorites(this.db, search);
+    return [...disabled, ...removed];
   }
 
   listRecent(): Promise<Channel[]> {
@@ -590,14 +597,23 @@ export class Repository {
     return readChecks(this.db, urls);
   }
 
-  async renameSource(sourceId: string, name: string): Promise<void> {
+  async renameSource(
+    sourceId: string,
+    name: string,
+    expectedRevision?: number,
+  ): Promise<void> {
     if (!name.trim()) throw new RepositoryError("invalid_input");
     await this.serialize(async () => {
       const result = await this.db.runAsync(
-        "UPDATE sources SET name = ? WHERE id = ?",
-        [name.trim(), sourceId],
+        `UPDATE sources SET name = ?, revision = revision + 1 WHERE id = ?${expectedRevision === undefined ? "" : " AND revision = ?"}`,
+        expectedRevision === undefined
+          ? [name.trim(), sourceId]
+          : [name.trim(), sourceId, expectedRevision],
       );
-      if (!result.changes) throw new RepositoryError("source_missing");
+      if (!result.changes)
+        throw new RepositoryError(
+          expectedRevision === undefined ? "source_missing" : "stale_refresh",
+        );
     });
   }
 

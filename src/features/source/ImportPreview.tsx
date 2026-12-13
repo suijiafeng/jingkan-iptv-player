@@ -16,7 +16,13 @@ import {
   type ImportIssueReason,
   type ParsedChannel,
 } from "../../domain/types";
-import { controls, createThemedStyles, useTheme, sizes, type } from "../../theme";
+import {
+  controls,
+  createThemedStyles,
+  useTheme,
+  sizes,
+  type,
+} from "../../theme";
 import { mobileColors } from "../../mobileTheme";
 import type { SourceFormState } from "./form";
 import type { SourceDraftChannel } from "./sourceChannelSelection";
@@ -73,6 +79,7 @@ export function ImportPreviewBody({
     <View style={previewStyles.root}>
       <FlatList
         testID="import-preview-list"
+        style={{ flexGrow: 0, flexShrink: 1 }}
         data={grouped.rows}
         keyExtractor={(row) => row.key}
         renderItem={({ item }) => (
@@ -195,7 +202,7 @@ function PreviewRow({
 }
 
 const usePreviewStyles = createThemedStyles(({ colors, mode }) => ({
-  root: { flex: 1 },
+  root: { flexShrink: 1 },
   content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
   header: { gap: 8, paddingBottom: 12 },
   warnText: { ...type.body, color: colors.warn },

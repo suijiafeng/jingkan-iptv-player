@@ -1,5 +1,5 @@
 import { SettingIcon } from "../settings/SettingIcon";
-import { Chevron } from "../settings/SettingRows";
+import { ScreenIcon } from "../player/playerIcons";
 import { getLocale, t } from "../../i18n/core";
 import { Pressable, Text, View } from "react-native";
 import { MobileSwitch } from "../../components/MobileSwitch";
@@ -20,28 +20,21 @@ export function SourceCard({
   label,
   saving,
   onOpen,
+  onChannels,
   onEnabledChange,
 }: {
   source: Source;
   label: string;
   saving: boolean;
   onOpen: () => void;
+  onChannels: () => void;
   onEnabledChange: (enabled: boolean) => void;
 }) {
   const { styles, colors } = useTheme();
   const cardStyles = useCardStyles();
   return (
     <View style={cardStyles.card}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityHint={t("playlist.edit.title")}
-        disabled={saving}
-        onPress={onOpen}
-        style={({ pressed }) => [
-          cardStyles.details,
-          pressed && { opacity: 0.7 },
-        ]}
-      >
+      <View style={cardStyles.details}>
         <View style={cardStyles.icon}>
           <SettingIcon
             name={source.kind === "file" ? "sources" : "network"}
@@ -60,20 +53,54 @@ export function SourceCard({
                   visible: source.visibleChannelCount ?? source.channelCount,
                   count: source.channelCount,
                 })
-              : t("source.disabledCount", { count: source.channelCount })}
+              : t("source.disabledSelection", {
+                  visible: source.visibleChannelCount ?? source.channelCount,
+                  count: source.channelCount,
+                })}
           </Text>
           <Text style={[styles.caption, cardStyles.numeric]}>
             {t("source.updated", { date: sourceDate(source.lastSuccessAt) })}
           </Text>
         </View>
-        <Chevron />
-      </Pressable>
-      <MobileSwitch
-        accessibilityLabel={t("source.enableNamed", { sourceName: label })}
-        disabled={saving}
-        value={source.enabled}
-        onValueChange={onEnabledChange}
-      />
+
+        <MobileSwitch
+          accessibilityLabel={t("source.enableNamed", { sourceName: label })}
+          disabled={saving}
+          value={source.enabled}
+          onValueChange={onEnabledChange}
+        />
+      </View>
+      <View style={cardStyles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("playlist.edit.channels") + " · " + label}
+          disabled={saving}
+          onPress={onChannels}
+          style={({ pressed }) => [
+            cardStyles.action,
+            (pressed || saving) && { opacity: 0.55 },
+          ]}
+        >
+          <ScreenIcon size={18} color={colors.muted} />
+          <Text style={cardStyles.actionText}>
+            {t("playlist.edit.channels")}
+          </Text>
+        </Pressable>
+        <View style={cardStyles.divider} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("source.editNamed", { sourceName: label })}
+          disabled={saving}
+          onPress={onOpen}
+          style={({ pressed }) => [
+            cardStyles.action,
+            (pressed || saving) && { opacity: 0.55 },
+          ]}
+        >
+          <SettingIcon name="edit" color={colors.muted} />
+          <Text style={cardStyles.actionText}>{t("source.settings")}</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -87,15 +114,29 @@ const useCardStyles = createThemedStyles(({ colors }) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  card: {
+  actions: {
     flexDirection: "row",
     alignItems: "center",
+    marginHorizontal: 12,
+    borderTopWidth: 1,
+    borderColor: colors.line,
+  },
+  action: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    minHeight: 48,
+    padding: 8,
+  },
+  actionText: { ...type.chip, flexShrink: 1, color: colors.text },
+  divider: { height: 16, width: 1, backgroundColor: colors.line },
+  card: {
     borderRadius: 12,
-    paddingRight: 12,
     backgroundColor: colors.surface,
   },
   details: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,

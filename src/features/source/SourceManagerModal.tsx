@@ -1,3 +1,4 @@
+import { ToastHost } from "../../components/Toast";
 import { t } from "../../i18n/core";
 import { type ReactNode, useState, useMemo } from "react";
 import {
@@ -29,6 +30,7 @@ interface ManagerProps {
   onShow: () => void;
   onAdd: (kind: SourceKind) => void;
   onOpen: (source: Source) => void;
+  onChannels: (source: Source) => void;
   sourceSaving: ReadonlyMap<string, { enabled: boolean }>;
   onEnabledChange: (source: Source, enabled: boolean) => void;
   /** 从这里打开的页面；iOS 只能从当前弹层呈现它们。 */
@@ -62,6 +64,7 @@ export function SourceManagerModal(props: ManagerProps) {
         source={pending ? { ...source, enabled: pending.enabled } : source}
         saving={pending !== undefined}
         onOpen={() => props.onOpen(source)}
+        onChannels={() => props.onChannels(source)}
         onEnabledChange={(enabled) => props.onEnabledChange(source, enabled)}
       />
     );
@@ -90,8 +93,8 @@ export function SourceManagerModal(props: ManagerProps) {
           <View style={{ flex: 1 }}>
             <BackBar
               title={
-                sources.length && !compact
-                  ? `${t("source.title")} (${sources.length})`
+                subscriptions.length && !compact
+                  ? `${t("source.title")} (${subscriptions.length})`
                   : t("source.title")
               }
               onBack={close}
@@ -113,12 +116,12 @@ export function SourceManagerModal(props: ManagerProps) {
         >
           <ErrorNotice message={props.error} onDismiss={props.onDismissError} />
 
-          {compact && sources.length > 0 && (
+          {compact && subscriptions.length > 0 && (
             <Text style={styles.caption}>
-              {t("source.count", { count: sources.length })}
+              {t("source.count", { count: subscriptions.length })}
             </Text>
           )}
-          {sources.length === 0 ? (
+          {subscriptions.length === 0 ? (
             <View style={managerStyles.emptyCard}>
               <View style={managerStyles.emptyMark} accessible={false}>
                 <Text style={managerStyles.emptyMarkText}>＋</Text>
@@ -162,6 +165,7 @@ export function SourceManagerModal(props: ManagerProps) {
         </ScrollView>
       </SafeAreaView>
       {props.children}
+      <ToastHost announce={false} />
     </ScreenModal>
   );
 }

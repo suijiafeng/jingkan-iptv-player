@@ -4,6 +4,7 @@ import {
   parseLanguagePreference,
   setLanguagePreference,
 } from "../../i18n/core";
+import { showToast } from "../../components/Toast";
 import { useEffect, useRef, useState } from "react";
 import * as Network from "expo-network";
 import { openRepository, Repository } from "../../data/repository";
@@ -208,6 +209,14 @@ export function useAppSettings({
     void repo.setSetting(key, value).then(
       () => {
         state.saved = value;
+        if (
+          key === "miniPlayer" &&
+          !value &&
+          mounted.current &&
+          toggles.current[key] === state &&
+          state.revision === revision
+        )
+          showToast(t("settings.miniNext"));
       },
       () => {
         if (

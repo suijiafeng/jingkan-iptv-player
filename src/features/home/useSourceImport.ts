@@ -10,6 +10,7 @@ import { Platform } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import type { Repository } from "../../data/repository";
 import type { Source, SourceKind } from "../../domain/types";
+import { normalizeRemoteUrl } from "../../domain/url";
 import { parseM3U } from "../../domain/m3u";
 import {
   downloadPlaylist,
@@ -20,7 +21,7 @@ import { confirm } from "../common/confirm";
 import { initialForm, type SourceFormState } from "../source/form";
 
 /**
- * 添加或刷新节目单的表单：选择文件或下载，预览解析结果，
+ * 添加节目来源：选择文件或下载，预览解析结果，
  * 再通过一次事务保存。只有最新任务可以更新表单。
  */
 export function useSourceImport({
@@ -30,7 +31,6 @@ export function useSourceImport({
   remoteRef,
   guardRemote,
   checkNetwork,
-  reconcilePlayingSources,
   changed,
   onImported,
   onExistingSource,
@@ -40,16 +40,16 @@ export function useSourceImport({
   setError: (message: string) => void;
   mounted: MutableRefObject<boolean>;
   remoteRef: MutableRefObject<boolean>;
-  guardRemote: () => Promise<boolean>;
-  checkNetwork: () => Promise<boolean>;
-  reconcilePlayingSources: () => Promise<void>;
+  guardRemote: (signal?: AbortSignal) => Promise<boolean>;
+  checkNetwork: (signal?: AbortSignal) => Promise<boolean>;
   changed: () => void;
-  /** 导入或刷新保存成功后，重新显示完整频道列表。 */
-  onImported: () => void;
+  /** 从来源管理添加后，留在管理页。 */
+  onImported: (fromManagement: boolean) => void;
   onExistingSource: (source: Source) => void;
   /** 从来源管理打开的表单被取消后，应返回来源管理。 */
   onReturnToManagement: () => void;
 }) {
+  const [stopped, setStopped] = useState(false);
   const [form, setForm] = useState<SourceFormState | null>(null),
     [busy, setBusy] = useState(false),
     [formError, setFormError] = useState("");
@@ -64,6 +64,7 @@ export function useSourceImport({
 
   const cancelTask = useCallback(() => {
     generation.current++;
+    if (controller.current) setStopped(true);
     controller.current?.abort();
     controller.current = null;
     setBusy(false);
@@ -82,8 +83,9 @@ export function useSourceImport({
     const imported = pendingImport.current;
     pendingImport.current = false;
     if (!imported || !mounted.current) return;
+    const stay = fromManagement.current;
     fromManagement.current = false;
-    onImported();
+    onImported(stay);
   };
 
   const openExisting = (source: Source) => {
@@ -96,13 +98,13 @@ export function useSourceImport({
   const startForm = (kind: SourceKind, openedFromManagement = false) => {
     fromManagement.current = openedFromManagement;
     setError("");
+    setStopped(false);
     setForm(initialForm(kind));
     setFormError("");
   };
   const updateForm = (patch: Partial<SourceFormState>) => {
-    // 错误只属于产生它的输入类型；另一个页面
-    // 从干净状态开始。
-    if (patch.kind !== undefined) setFormError("");
+    setFormError("");
+    setStopped(false);
     setForm((current) =>
       current ? { ...current, ...patch, preview: null } : current,
     );
@@ -120,7 +122,6 @@ export function useSourceImport({
     )
       return;
     cancelTask();
-    if (form?.refresh) repo?.cancelRefresh(form.refresh.sourceId);
     setForm(null);
     setFormError("");
     if (fromManagement.current) {
@@ -131,6 +132,7 @@ export function useSourceImport({
 
   const chooseFile = async () => {
     if (busy) return;
+    setStopped(false);
     const task = ++generation.current;
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -173,6 +175,7 @@ export function useSourceImport({
   const preview = async () => {
     if (!form || !repo || busy || controller.current) return;
     const snapshot = form;
+    setStopped(false);
     const task = ++generation.current;
     const abort = new AbortController();
     controller.current = abort;
@@ -183,16 +186,17 @@ export function useSourceImport({
       let text = snapshot.content,
         baseUrl: string | undefined;
       if (snapshot.kind === "url") {
-        if (!snapshot.refresh) {
-          const existing = await repo.findSourceByUrl(snapshot.url.trim());
-          if (task !== generation.current || abort.signal.aborted) return;
-          if (existing) {
-            openExisting(existing);
-            return;
-          }
+        normalizeRemoteUrl(snapshot.url);
+        const existing = await repo.findSourceByUrl(snapshot.url.trim());
+        if (task !== generation.current || abort.signal.aborted) return;
+        if (existing) {
+          openExisting(existing);
+          return;
         }
-        if (!(await guardRemote()) || task !== generation.current) return;
-        if (!(await checkNetwork()) || task !== generation.current) return;
+        if (!(await guardRemote(abort.signal)) || task !== generation.current)
+          return;
+        if (!(await checkNetwork(abort.signal)) || task !== generation.current)
+          return;
         const downloaded = await downloadPlaylist(
           snapshot.url.trim(),
           abort.signal,
@@ -202,6 +206,7 @@ export function useSourceImport({
         baseUrl = downloaded.url;
       } else if (!text)
         throw new ImportIOError(t("playlist.import.selectFileFirst"));
+      if (task !== generation.current || abort.signal.aborted) return;
       const parsed = await parseM3U(text, { baseUrl, signal: abort.signal });
       if (task !== generation.current || abort.signal.aborted) return;
       setForm((current) =>
@@ -214,15 +219,6 @@ export function useSourceImport({
             ? failure.message
             : t("playlist.import.parseFailed"),
         );
-        if (snapshot.refresh && !abort.signal.aborted)
-          void repo
-            ?.setSourceError(
-              snapshot.refresh.sourceId,
-              "refresh_failed",
-              snapshot.refresh.revision,
-            )
-            .then(changed)
-            .catch(() => {});
       }
     } finally {
       if (task === generation.current) {
@@ -238,44 +234,23 @@ export function useSourceImport({
     setBusy(true);
     const submitted = form;
     try {
-      if (submitted.refresh) {
-        await repo.refreshSource(
-          submitted.refresh.sourceId,
-          submitted.refresh.revision,
-          submitted.preview!,
-          {
-            generation: submitted.refresh.generation,
-            content: submitted.kind === "file" ? submitted.content : undefined,
-            location:
-              submitted.kind === "file" ? submitted.fileName : undefined,
-          },
-        );
-        try {
-          await reconcilePlayingSources();
-        } catch {
-          if (mounted.current) setError(t("playlist.import.savedReopen"));
-        }
-      } else {
-        const name =
-          submitted.name.trim() ||
-          (submitted.kind === "file"
-            ? submitted.fileName
-            : new URL(submitted.url).hostname);
-        const source = await repo.importSource({
-          name,
-          kind: submitted.kind,
-          location:
-            submitted.kind === "file"
-              ? submitted.fileName
-              : submitted.url.trim(),
-          preview: submitted.preview!,
-          content: submitted.kind === "file" ? submitted.content : undefined,
-        });
-        if (source.alreadyExists) {
-          changed();
-          openExisting(source);
-          return;
-        }
+      const name =
+        submitted.name.trim() ||
+        (submitted.kind === "file"
+          ? submitted.fileName
+          : new URL(submitted.url).hostname);
+      const source = await repo.importSource({
+        name,
+        kind: submitted.kind,
+        location:
+          submitted.kind === "file" ? submitted.fileName : submitted.url.trim(),
+        preview: submitted.preview!,
+        content: submitted.kind === "file" ? submitted.content : undefined,
+      });
+      if (source.alreadyExists) {
+        changed();
+        openExisting(source);
+        return;
       }
       pendingImport.current = true;
       setForm(null);
@@ -290,37 +265,12 @@ export function useSourceImport({
     }
   };
 
-  /** 打开已预填内容的刷新表单，并持有来源令牌。 */
-  const refresh = async (source: Source, openedFromManagement = false) => {
-    if (!repo || busy) return;
-    fromManagement.current = openedFromManagement;
-    setError("");
-    try {
-      const token = await repo.beginRefresh(source.id);
-      const content =
-        source.kind === "file"
-          ? (await repo.getSourceContent(source.id)) || ""
-          : "";
-      setForm({
-        ...initialForm(source.kind),
-        name: source.name,
-        url: source.kind === "url" ? source.location : "",
-        fileName: source.kind === "file" ? source.location : "",
-        content,
-        refresh: token,
-      });
-      setFormError("");
-    } catch {
-      setError(t("playlist.import.sourceBusy"));
-      if (openedFromManagement) {
-        fromManagement.current = false;
-        onReturnToManagement();
-      }
-    }
-  };
-
   /** 返回一层：预览返回编辑；编辑返回上层，未保存时先确认。 */
   const backForm = async () => {
+    if (controller.current) {
+      cancelTask();
+      return;
+    }
     if (form?.preview) {
       // 正在保存预览列表时，在保存完成之前没有可返回的上一步。
       if (!busy) updateForm({});
@@ -341,7 +291,7 @@ export function useSourceImport({
     preview,
     save,
     onFormDismiss,
-    refresh,
+    stopped,
     cancelTask,
     taskRunning,
   };

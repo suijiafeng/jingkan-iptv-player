@@ -8,6 +8,8 @@ import type { SourceEditDeps } from "../source/useSourceEdit";
 import { SourceManagerModal } from "../source/SourceManagerModal";
 import type { SourceImport } from "./useSourceImport";
 
+export type SourceEditor = { page: "details" | "channels"; source: Source };
+
 /** 来源管理及其打开的对话页，包括将名称和链接一次保存的编辑页，以及添加表单。二者均叠在仍保持打开的管理页之上，退出时只需露出下面的管理页。Android 上若同一时刻关闭一个模态页并打开另一个，新页面可能尚未绘制却已拦截触摸。 */
 export function SourceDialogs({
   repo,
@@ -15,8 +17,8 @@ export function SourceDialogs({
   managing,
   setManaging,
   onManagementShow,
-  renaming,
-  setRenaming,
+  editor,
+  setEditor,
   error,
   setError,
   importer,
@@ -30,8 +32,8 @@ export function SourceDialogs({
   managing: boolean;
   onManagementShow: () => void;
   setManaging: (open: boolean) => void;
-  renaming: Source | null;
-  setRenaming: (source: Source | null) => void;
+  editor: SourceEditor | null;
+  setEditor: (editor: SourceEditor | null) => void;
   error: string;
   setError: (message: string) => void;
   importer: SourceImport;
@@ -47,21 +49,21 @@ export function SourceDialogs({
   const pendingSources = useRef(new Map<string, { enabled: boolean }>());
   const saveQueue = useRef(Promise.resolve());
 
-  // 编辑页从属于来源管理；管理页关闭时它也应关闭，
-  // 例如从编辑页保存更新后，界面切换到了频道列表。
   useEffect(() => {
-    if (!managing) setRenaming(null);
-  }, [managing, setRenaming]);
+    if (!managing) setEditor(null);
+  }, [managing, setEditor]);
   // iOS 只能从下方页面呈现新页面，因此从其中打开的页面
   // 管理页位于它的内部。
   const sourceForm = (
     <SourceFormModal
       form={importer.form}
       busy={importer.busy}
+      stopped={importer.stopped}
       error={importer.formError || error}
       onUpdate={importer.updateForm}
       onChooseFile={() => void importer.chooseFile()}
       onPreview={() => void importer.preview()}
+      onStop={importer.cancelTask}
       onSave={() => void importer.save()}
       onBack={() => void importer.backForm()}
       onDismiss={importer.onFormDismiss}
@@ -72,15 +74,19 @@ export function SourceDialogs({
       <SourceManagerModal
         visible={managing}
         // 上层对话框已经自行显示共享错误。
-        error={renaming || importer.form ? undefined : error}
+        error={editor || importer.form ? undefined : error}
         onDismissError={() => setError("")}
         sources={sources}
         onClose={() => setManaging(false)}
         onShow={onManagementShow}
         onAdd={(kind) => importer.startForm(kind, true)}
+        onChannels={(source) => {
+          setError("");
+          setEditor({ page: "channels", source });
+        }}
         onOpen={(source) => {
           setError("");
-          setRenaming(source);
+          setEditor({ page: "details", source });
         }}
         sourceSaving={sourceSaving}
         onEnabledChange={(source, enabled) => {
@@ -106,12 +112,15 @@ export function SourceDialogs({
         }}
       >
         <EditSourceModal
-          source={renaming}
+          source={editor?.page === "details" ? editor.source : null}
+          channels={editor?.page === "channels" ? editor.source : null}
+          setChannels={(source) =>
+            setEditor(source ? { page: "channels", source } : null)
+          }
           repo={repo}
-          close={() => setRenaming(null)}
+          close={() => setEditor(null)}
           changed={changed}
           deps={editDeps}
-          onSaved={setRenaming}
           onRemove={onRemoveSource}
           operationError={error}
           dismissOperationError={() => setError("")}

@@ -68,6 +68,22 @@ export function useChannelListData({
     tabRef.current = tab;
   }, [tab]);
   const changed = useCallback(() => setRevision((current) => current + 1), []);
+  const sourceRenamed = (previous: Source, name: string) => {
+    const patch = (row: Channel) =>
+      row.sourceId === previous.id ? { ...row, sourceName: name } : row;
+    if (metadataReads.current) metadataReads.current.sources = undefined;
+    setSources((rows) =>
+      rows.map((row) =>
+        row.id === previous.id && row.revision === previous.revision
+          ? { ...row, name, revision: row.revision + 1 }
+          : row,
+      ),
+    );
+    setChannels((rows) => rows.map(patch));
+    setDisabledFavorites((rows) => rows.map(patch));
+    if (!listSettled.current) changed();
+    return patch;
+  };
   const sourceEnabledSaved = (id: string, enabled: boolean) => {
     ++loadGeneration.current;
     setSources((current) =>
@@ -189,7 +205,7 @@ export function useChannelListData({
           groupRead?.pending,
           repo.listChannels(paged ? { ...filter, limit: FIRST_PAGE } : filter),
           tab === "favorites"
-            ? repo.listFavoritesFromDisabledSources(query).catch(() => null)
+            ? repo.listUnavailableFavorites(query).catch(() => null)
             : [],
         ]);
       if (!current()) return;
@@ -302,6 +318,7 @@ export function useChannelListData({
     pendingFilter,
     sources,
     setSources,
+    sourceRenamed,
     sourceEnabledSaved,
     channels,
     setChannels,

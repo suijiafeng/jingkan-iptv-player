@@ -1,13 +1,7 @@
 import { useTheme } from "./theme";
 import { useLanguage } from "./i18n/react";
 import { t, subscribeLanguage } from "./i18n/core";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   AppState,
@@ -44,7 +38,10 @@ import { ChannelListPage } from "./features/home/ChannelListPage";
 import { useSleepTimer } from "./features/player/useSleepTimer";
 import { SleepWarning } from "./features/player/SleepTimerPanel";
 import { HomePlayer } from "./features/home/HomePlayer";
-import { SourceDialogs } from "./features/home/SourceDialogs";
+import {
+  SourceDialogs,
+  type SourceEditor,
+} from "./features/home/SourceDialogs";
 import { StartupScreen } from "./features/home/StartupScreen";
 import { FirstRunGuide } from "./features/guide/FirstRunGuide";
 
@@ -56,7 +53,7 @@ export default function App() {
   const [error, setError] = useState(""),
     [tab, setTab] = useState<ListTab>("all"),
     [manage, setManage] = useState(false),
-    [rename, setRename] = useState<Source | null>(null);
+    [editor, setEditor] = useState<SourceEditor | null>(null);
   const settingsPage = useSettingsNavigation();
   useEffect(
     () =>
@@ -115,6 +112,9 @@ export default function App() {
   const { recentBusy } = actions;
   // 添加和编辑来源时，用于联网及回传结果的接口。
   const sourceNetwork = {
+    playing,
+    onRenamed: (source: Source, name: string) =>
+      playback.patchChannels(list.sourceRenamed(source, name)),
     mounted,
     remoteRef: settings.remoteRef,
     permissionEpoch: settings.permissionEpoch,
@@ -132,8 +132,9 @@ export default function App() {
     setError,
     ...sourceNetwork,
     changed,
-    onImported: () => {
-      // 表单覆盖在管理页上打开；保存列表后显示其频道。
+    onImported: (fromManagement) => {
+      showToast(t("source.added"));
+      if (fromManagement) return;
       setManage(false);
       settingsPage.close();
       setTab("all");
@@ -141,7 +142,7 @@ export default function App() {
     },
     onExistingSource: (source) => {
       setError("");
-      if (manage) setRename(source);
+      if (manage) setEditor({ source, page: "details" });
       else {
         pendingSourceEditor.current = source;
         setManage(true);
@@ -198,10 +199,7 @@ export default function App() {
           void importer.backForm();
           return true;
         }
-        if (rename) {
-          setRename(null);
-          return true;
-        }
+        if (editor) return true; // 原生弹层由 onRequestClose 处理放弃修改。
         if (manage) {
           setManage(false);
           return true;
@@ -323,7 +321,7 @@ export default function App() {
         }
         accessibilityElementsHidden={playerExpanded}
       >
-        {!!error && !manage && !rename && !importer.form && (
+        {!!error && !manage && !editor && !importer.form && (
           <View style={appStyles.errorBanner}>
             <ErrorNotice message={error} onDismiss={() => setError("")} />
           </View>
@@ -448,11 +446,11 @@ export default function App() {
         onManagementShow={() => {
           const source = pendingSourceEditor.current;
           pendingSourceEditor.current = null;
-          if (source) setRename(source);
+          if (source) setEditor({ source, page: "details" });
         }}
         setManaging={setManage}
-        renaming={rename}
-        setRenaming={setRename}
+        editor={editor}
+        setEditor={setEditor}
         error={error}
         setError={setError}
         importer={importer}

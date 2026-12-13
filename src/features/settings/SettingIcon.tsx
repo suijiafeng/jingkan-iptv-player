@@ -2,11 +2,16 @@ import { useTheme } from "../../theme";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import { ClockIcon, HeadphonesIcon, PictureInPictureIcon } from "../player/playerIcons";
+import {
+  ClockIcon,
+  HeadphonesIcon,
+  PictureInPictureIcon,
+} from "../player/playerIcons";
 
 type SettingIconName =
   | "sleep"
   | "sources"
+  | "edit"
   | "diagnostics"
   | "language"
   | "theme"
@@ -29,6 +34,38 @@ export function SettingIcon({
 }) {
   const { colors } = useTheme();
   color ??= colors.muted;
+  if (name === "edit")
+    return (
+      <View
+        style={{
+          width: 18,
+          height: 18,
+          alignItems: "center",
+          justifyContent: "center",
+          transform: [{ rotate: "-45deg" }],
+        }}
+        accessible={false}
+      >
+        <View
+          style={{
+            borderColor: color,
+            borderWidth: 1.5,
+            borderRadius: 2,
+            width: 15,
+            height: 6,
+          }}
+        />
+        <View
+          style={{
+            position: "absolute",
+            left: -1,
+            width: 2,
+            height: 3,
+            backgroundColor: color,
+          }}
+        />
+      </View>
+    );
   const line = { borderColor: color };
   const fill = { backgroundColor: color };
   let shape: React.ReactNode;

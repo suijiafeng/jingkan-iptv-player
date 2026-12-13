@@ -2,17 +2,17 @@ import { controls, createThemedStyles, useTheme } from "../../theme";
 import { t } from "../../i18n/core";
 import { useMemo } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
+  Keyboard,
+  useWindowDimensions,
   Pressable,
   ScrollView,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenModal } from "../common/ScreenModal";
-import { BackBar, Button, Notice } from "../../components/ui";
+import { BottomSheet } from "../common/BottomSheet";
+import { SourceEditActions } from "./SourceEditActions";
+import { Notice } from "../../components/ui";
 import { ChoiceButton } from "../../components/ChoiceButton";
 
 import type { SourceFormState } from "./form";
@@ -22,10 +22,12 @@ import { sourceDraftChannels } from "./sourceChannelSelection";
 interface Props {
   form: SourceFormState | null;
   busy: boolean;
+  stopped: boolean;
   error: string;
   onUpdate: (patch: Partial<SourceFormState>) => void;
   onChooseFile: () => void;
   onPreview: () => void;
+  onStop: () => void;
   onSave: () => void;
   /** 逐级返回：预览 → 编辑；编辑 → 离开，未保存时先确认。 */
   onBack: () => void;
@@ -33,14 +35,16 @@ interface Props {
   onDismiss: () => void;
 }
 
-/** 添加或刷新节目单的表单：输入 → 预览 → 明确保存。 */
+/** 添加节目单的表单：输入 → 预览 → 明确保存。 */
 export function SourceFormModal({
   form,
   busy,
+  stopped,
   error,
   onUpdate,
   onChooseFile,
   onPreview,
+  onStop,
   onSave,
   onBack,
   onDismiss,
@@ -50,164 +54,168 @@ export function SourceFormModal({
   const preview = form?.preview;
   const canPreview =
     form?.kind === "url" ? Boolean(form.url.trim()) : Boolean(form?.fileName);
-  const previewSourceId = form?.refresh?.sourceId ?? "preview";
+  const { height } = useWindowDimensions();
   const previewChannels = useMemo(
-    () =>
-      preview ? sourceDraftChannels(previewSourceId, preview.channels) : [],
-    [previewSourceId, preview],
+    () => (preview ? sourceDraftChannels("preview", preview.channels) : []),
+    [preview],
   );
+  const back = () => {
+    Keyboard.dismiss();
+    onBack();
+  };
   return (
-    <ScreenModal
+    <BottomSheet
       visible={!!form}
-      animationType="slide"
-      onRequestClose={onBack}
+      close={back}
       onDismiss={onDismiss}
+      testID="source-add-modal"
     >
-      <SafeAreaView style={styles.screen}>
-        {/* 预览返回编辑，编辑则离开表单。 */}
-        {form && (
-          <BackBar
-            title={
-              form.preview
-                ? t("playlist.import.channelCount", {
-                    count: previewChannels.length,
-                  })
-                : form.refresh
-                  ? t("source.refresh")
-                  : t("library.addPlaylist")
-            }
-            onBack={onBack}
+      {form?.preview ? (
+        <View style={{ maxHeight: height * 0.8, flexShrink: 1 }}>
+          <Text
+            accessibilityRole="header"
+            style={[styles.heading, { padding: 20 }]}
+          >
+            {t("playlist.import.channelCount", {
+              count: previewChannels.length,
+            })}
+          </Text>
+          <ImportPreviewBody
+            preview={form.preview}
+            channels={previewChannels}
+            header={error ? <Notice title={error} error /> : null}
+            busy={busy}
+            onSave={onSave}
+            onBack={back}
           />
-        )}
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          {form?.preview ? (
-            // 使用独立布局：完整频道列表按需渲染并滚动，而
-            // 嵌套在表单 ScrollView 中的列表无法做到这一点。
-            <ImportPreviewBody
-              preview={form.preview}
-              channels={previewChannels}
-              header={error ? <Notice title={error} error /> : null}
-              busy={busy}
-              onSave={onSave}
-              onBack={() => onUpdate({ preview: null })}
-            />
-          ) : (
+        </View>
+      ) : (
+        form && (
+          <>
             <ScrollView
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.content}
+              keyboardDismissMode="on-drag"
+              contentContainerStyle={[styles.content, { paddingBottom: 16 }]}
             >
-              {form && (
-                <>
-                  {error && <Notice title={error} error />}
-                  <>
-                    {!form.refresh && (
-                      <View
-                        style={[styles.row, formStyles.methods]}
-                        accessibilityRole="tablist"
-                      >
-                        <ChoiceButton
-                          stretch
-                          accessibilityRole="tab"
-                          selected={form.kind === "url"}
-                          label={t("playlist.edit.link")}
-                          disabled={busy}
-                          onPress={() => onUpdate({ kind: "url" })}
-                        />
-                        <ChoiceButton
-                          stretch
-                          accessibilityRole="tab"
-                          selected={form.kind === "file"}
-                          label={t("playlist.edit.file")}
-                          disabled={busy}
-                          // 直接打开文件选择器；下方的方框用于
-                          // 仅用于更换已经选择的文件。
-                          onPress={() => {
-                            onUpdate({ kind: "file" });
-                            if (!form.fileName) onChooseFile();
-                          }}
-                        />
-                      </View>
-                    )}
-                    {form.kind === "url" ? (
-                      <View style={styles.fieldGroup}>
-                        <Text style={styles.fieldLabel}>
-                          {t("playlist.edit.url")}
-                        </Text>
-                        <TextInput
-                          accessibilityLabel={t("playlist.edit.url")}
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                          keyboardType="url"
-                          editable={!busy && !form.refresh}
-                          style={styles.input}
-                          value={form.url}
-                          onChangeText={(url) => onUpdate({ url })}
-                          placeholder="https://example.com/channels.m3u"
-                          placeholderTextColor={colors.muted}
-                        />
-                      </View>
-                    ) : (
-                      // 只有在确有需要时，才说明编码和大小限制，
-                      // 文件会使这些链接无法解析；到时通过错误提示说明。
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          form.fileName
-                            ? t("playlist.edit.replaceNamedFile", {
-                                fileName: form.fileName,
-                              })
-                            : t("playlist.import.choosePlaylistFile")
-                        }
-                        disabled={busy}
-                        onPress={onChooseFile}
-                        style={({ pressed }) => [
-                          formStyles.fileBox,
-                          pressed && { opacity: controls.pressedOpacity },
-                        ]}
-                      >
-                        <Text style={styles.heading} numberOfLines={1}>
-                          {form.fileName || t("playlist.import.chooseFile")}
-                        </Text>
-                        <Text style={styles.muted}>
-                          {form.fileName
-                            ? t("playlist.import.replaceFileHint")
-                            : "M3U / TXT"}
-                        </Text>
-                      </Pressable>
-                    )}
-                    <View style={styles.fieldGroup}>
-                      <Text style={styles.fieldLabel}>
-                        {t("playlist.import.optionalName")}
-                      </Text>
-                      <TextInput
-                        accessibilityLabel={t("playlist.import.optionalName")}
-                        editable={!busy && !form.refresh}
-                        style={styles.input}
-                        value={form.name}
-                        maxLength={100}
-                        onChangeText={(name) => onUpdate({ name })}
-                      />
-                    </View>
-                    <Button
-                      label={
-                        busy
-                          ? t("playlist.edit.reading")
-                          : t("playlist.import.preview")
-                      }
-                      disabled={busy || !canPreview}
-                      onPress={onPreview}
-                    />
-                  </>
-                </>
+              <Text accessibilityRole="header" style={styles.heading}>
+                {t("playlist.import.addSource")}
+              </Text>
+              <View
+                style={[styles.row, formStyles.methods]}
+                accessibilityRole="tablist"
+              >
+                <ChoiceButton
+                  stretch
+                  accessibilityRole="tab"
+                  selected={form.kind === "url"}
+                  label={t("playlist.edit.link")}
+                  disabled={busy}
+                  onPress={() => onUpdate({ kind: "url" })}
+                />
+                <ChoiceButton
+                  stretch
+                  accessibilityRole="tab"
+                  selected={form.kind === "file"}
+                  label={t("playlist.edit.file")}
+                  disabled={busy}
+                  onPress={() => {
+                    onUpdate({ kind: "file" });
+                    if (!form.fileName) onChooseFile();
+                  }}
+                />
+              </View>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>
+                  {t("playlist.import.optionalName")}
+                </Text>
+                <TextInput
+                  accessibilityLabel={t("playlist.import.optionalName")}
+                  editable={!busy}
+                  style={styles.input}
+                  value={form.name}
+                  maxLength={100}
+                  onChangeText={(name) => onUpdate({ name })}
+                />
+              </View>
+              {form.kind === "url" ? (
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>
+                    {t("playlist.edit.url")}
+                  </Text>
+                  <TextInput
+                    accessibilityLabel={t("playlist.edit.url")}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                    editable={!busy}
+                    style={styles.input}
+                    value={form.url}
+                    onChangeText={(url) => onUpdate({ url })}
+                    placeholder="https://example.com/channels.m3u"
+                    placeholderTextColor={colors.muted}
+                  />
+                </View>
+              ) : (
+                // 只有在确有需要时，才说明编码和大小限制，
+                // 文件会使这些链接无法解析；到时通过错误提示说明。
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    form.fileName
+                      ? t("playlist.edit.replaceNamedFile", {
+                          fileName: form.fileName,
+                        })
+                      : t("playlist.import.choosePlaylistFile")
+                  }
+                  disabled={busy}
+                  onPress={onChooseFile}
+                  style={({ pressed }) => [
+                    formStyles.fileBox,
+                    pressed && { opacity: controls.pressedOpacity },
+                  ]}
+                >
+                  <Text style={styles.heading} numberOfLines={1}>
+                    {form.fileName || t("playlist.import.chooseFile")}
+                  </Text>
+                  <Text style={styles.muted}>
+                    {form.fileName
+                      ? t("playlist.import.replaceFileHint")
+                      : "M3U / TXT"}
+                  </Text>
+                </Pressable>
               )}
             </ScrollView>
-          )}
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </ScreenModal>
+            <SourceEditActions
+              label={t(busy ? "common.stop" : "playlist.import.preview")}
+              disabled={!busy && !canPreview}
+              onSubmit={() => {
+                Keyboard.dismiss();
+                if (busy) onStop();
+                else onPreview();
+              }}
+              onCancel={busy ? undefined : back}
+            >
+              {error && !busy ? (
+                <Text
+                  accessibilityRole="alert"
+                  style={[styles.muted, { color: colors.bad }]}
+                >
+                  {error}
+                </Text>
+              ) : (
+                (busy || stopped) && (
+                  <Text accessibilityLiveRegion="polite" style={styles.muted}>
+                    {t(
+                      busy ? "playlist.check.reading" : "source.importStopped",
+                    )}
+                  </Text>
+                )
+              )}
+            </SourceEditActions>
+          </>
+        )
+      )}
+    </BottomSheet>
   );
 }
 

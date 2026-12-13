@@ -139,6 +139,32 @@ export async function queryFavoritesFromDisabledSources(
   return rows.map(mapChannel);
 }
 
+/** 仍在任一节目单中的频道（包括停用和主动隐藏）都不算下架。 */
+export async function queryRemovedFavorites(
+  db: SqlExecutor,
+  search?: string,
+): Promise<Channel[]> {
+  const { where, params } = channelFilter({
+    mode: "favorites",
+    includeInactive: true,
+    search,
+  });
+  const rows = await db.getAllAsync<RawChannel>(
+    `WITH present AS (
+       SELECT DISTINCT ${VIEW_GROUP_KEY} AS key
+       FROM channels c ${MIRROR_JOIN} WHERE c.active = 1
+     ), ranked AS (
+       SELECT c.id, ROW_NUMBER() OVER (PARTITION BY ${VIEW_GROUP_KEY}
+         ORDER BY c.lastSeenRevision DESC, c.id) AS ordinal
+       FROM channels c JOIN sources s ON s.id = c.sourceId ${MIRROR_JOIN}
+       ${where} AND c.active = 0 AND ${VIEW_GROUP_KEY} NOT IN (SELECT key FROM present)
+     ) ${channelSelect()} WHERE c.id IN (SELECT id FROM ranked WHERE ordinal = 1)
+       ORDER BY fg.createdAt DESC, c.id`,
+    params,
+  );
+  return rows.map((row) => ({ ...mapChannel(row), removedFromPlaylist: true }));
+}
+
 /** 一次读取所有有效线路的分类字段。 */
 export async function queryChannelCatalogMetadata(
   db: SqlExecutor,

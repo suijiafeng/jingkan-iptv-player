@@ -47,7 +47,7 @@ export function hideToast() {
 export const currentToast = () => current?.text ?? null;
 
 /** 在应用根视图的所有内容之上绘制提示，但不覆盖系统对话框或模态页。提示不接收触摸；每条新提示只向读屏用户播报一次。 */
-export function ToastHost() {
+export function ToastHost({ announce = true }: { announce?: boolean } = {}) {
   const toastStyles = useToastStyles();
   const toast = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const insets = useSafeAreaInsets();
@@ -60,8 +60,8 @@ export function ToastHost() {
       duration: 150,
       useNativeDriver: true,
     }).start();
-    AccessibilityInfo.announceForAccessibility(toast.text);
-  }, [toast, opacity]);
+    if (announce) AccessibilityInfo.announceForAccessibility(toast.text);
+  }, [toast, opacity, announce]);
   if (!toast) return null;
   return (
     <View

@@ -582,3 +582,61 @@ test("旧的重复订阅保留各自配置，重复添加定位到已启用的�
     channel.groupKey,
   ]);
 });
+
+test("两种备份都保留外观和播放偏好，不带回授权或历史记录", async (context) => {
+  const { repository, channel } = await createFixture(context);
+  const prefs = {
+    interfaceLanguage: "fr",
+    interfaceTheme: "light",
+    miniPlayer: false,
+    backgroundPlayback: false,
+  };
+  for (const [key, value] of Object.entries({
+    ...prefs,
+    remoteAllowed: true,
+    artworkAllowed: true,
+  }))
+    await repository.setSetting(key, value);
+  await repository.recordRecent(channel.id);
+  const text = await repository.exportBackup();
+  const chunks = [];
+  await repository.exportBackupTo(async (chunk) => chunks.push(chunk));
+  async function* lines() {
+    for (const chunk of chunks) yield* chunk.slice(0, -1).split("\n");
+  }
+  const data = JSON.parse(text);
+  assert.ok(!("remoteAllowed" in data.preferences));
+  assert.ok(!("artworkAllowed" in data.preferences));
+  data.preferences.remoteAllowed = true;
+  data.preferences.artworkAllowed = true;
+  for (const input of [JSON.stringify(data), lines()]) {
+    await repository.setSetting("remoteAllowed", true);
+    await repository.setSetting("artworkAllowed", true);
+    await repository.setSetting("interfaceTheme", "dark");
+    await repository.restoreBackup(input);
+    for (const [key, value] of Object.entries(prefs))
+      assert.equal(
+        await repository.getSetting(
+          key,
+          typeof value === "string" ? "" : !value,
+        ),
+        value,
+      );
+    assert.equal(await repository.getSetting("remoteAllowed", false), false);
+    assert.equal(await repository.getSetting("artworkAllowed", false), false);
+    assert.deepEqual(await repository.listRecent(), []);
+  }
+  data.preferences = { mobileWarning: true };
+  await repository.restoreBackup(JSON.stringify(data));
+  assert.equal(await repository.getSetting("interfaceTheme", ""), "dark");
+  assert.equal(await repository.getSetting("interfaceLanguage", ""), "system");
+  assert.equal(await repository.getSetting("backgroundPlayback", false), true);
+  for (const bad of [
+    { interfaceTheme: "fake" },
+    { interfaceLanguage: "xx" },
+    { backgroundPlayback: "yes" },
+  ]) {
+    data.preferences = { mobileWarning: true, ...bad };
+    assert.throws(() => parseBackup(JSON.stringify(data)));
+  }
+});

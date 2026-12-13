@@ -268,12 +268,6 @@ export function ChannelListEmpty(props: EmptyProps) {
                   ? t("library.noHistory")
                   : t("library.noAvailableChannels")
         }
-        // 下方按钮已经说明操作，只有星标需要补充文字。
-        body={
-          props.hasSources && !props.filtered && props.tab === "favorites"
-            ? t("library.favoriteHint")
-            : undefined
-        }
       />
       {!props.hasSources ? (
         <>

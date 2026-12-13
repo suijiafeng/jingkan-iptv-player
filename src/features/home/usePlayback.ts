@@ -1,3 +1,4 @@
+import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/core";
 import { useRef, useState, type MutableRefObject } from "react";
 import type { Repository } from "../../data/repository";
@@ -74,14 +75,13 @@ export function usePlayback({
       return;
     setPlayQueue((queue) => reconcilePlaybackQueue(queue, visible));
     setPlayingSources(alternatives);
-    if (!alternatives.length) {
-      updatePlaying(null);
-      return;
-    }
-    updatePlaying(
+    const next =
       alternatives.find((source) => source.id === current.id) ??
-        preferredRoute(alternatives) ?? null,
-    );
+      preferredRoute(alternatives) ??
+      null;
+    updatePlaying(next);
+    if (!next) showToast(t("source.playbackStopped"));
+    else if (next.id !== current.id) showToast(t("source.playbackSwitched"));
   };
 
   const play = async (channel: Channel, queueFrom?: Channel[]) => {

@@ -52,6 +52,7 @@ export const ChannelRow = memo(function ChannelRow({
   onPlay,
   onFavorite,
   current = false,
+  favoritesTab = false,
   onRemoveRecent,
   recentBusy = false,
   artworkEnabled = false,
@@ -61,6 +62,7 @@ export const ChannelRow = memo(function ChannelRow({
   onPlay: (channel: Channel) => void;
   onFavorite: (channel: Channel) => void;
   current?: boolean;
+  favoritesTab?: boolean;
   onRemoveRecent?: (channel: Channel) => void;
   recentBusy?: boolean;
   artworkEnabled?: boolean;
@@ -104,11 +106,15 @@ export const ChannelRow = memo(function ChannelRow({
   const { fontScale } = useWindowDimensions();
   const rowHeight = channelRowHeight(fontScale);
   const playbackDisabled = !channel.active;
-  const caption = channel.active
-    ? [displayGroups(channel.groupName, hiddenGroup), ...spokenLabels]
-        .filter(Boolean)
-        .join(t("common.listSeparator"))
-    : t("channel.removed");
+  const caption = favoritesTab
+    ? unreachable
+      ? t("playlist.check.temporarilyUnavailable")
+      : ""
+    : channel.active
+      ? [displayGroups(channel.groupName, hiddenGroup), ...spokenLabels]
+          .filter(Boolean)
+          .join(t("common.listSeparator"))
+      : t("channel.removed");
   const showRecentActions = () => {
     if (!onRemoveRecent || recentBusy) return;
     Alert.alert(
@@ -129,6 +135,7 @@ export const ChannelRow = memo(function ChannelRow({
     <View
       style={[
         rowStyles.row,
+        favoritesTab && rowStyles.favoriteRow,
         current && rowStyles.currentRow,
         { height: rowHeight },
       ]}
@@ -177,14 +184,16 @@ export const ChannelRow = memo(function ChannelRow({
           pressed && { opacity: controls.pressedOpacity },
         ]}
       >
-        <View style={unreachable && rowStyles.unreachableLogo}>
-          <ChannelLogo
-            uri={channel.logoUrl}
-            title={title}
-            enabled={artworkEnabled}
-            size={sizes.logo}
-          />
-        </View>
+        {!favoritesTab && (
+          <View style={unreachable && rowStyles.unreachableLogo}>
+            <ChannelLogo
+              uri={channel.logoUrl}
+              title={title}
+              enabled={artworkEnabled}
+              size={sizes.logo}
+            />
+          </View>
+        )}
         <View style={rowStyles.text}>
           <Text
             numberOfLines={1}
@@ -204,6 +213,11 @@ export const ChannelRow = memo(function ChannelRow({
             </Text>
           )}
         </View>
+        {favoritesTab && unreachable && (
+          <Text style={[styles.muted, { color: colors.accent }]}>
+            {t("player.retry")}
+          </Text>
+        )}
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -223,7 +237,9 @@ export const ChannelRow = memo(function ChannelRow({
           pressed && { backgroundColor: colors.raised },
         ]}
       >
-        <Text style={[rowStyles.starIcon, channel.favorite && rowStyles.starOn]}>
+        <Text
+          style={[rowStyles.starIcon, channel.favorite && rowStyles.starOn]}
+        >
           {channel.favorite ? "★" : "☆"}
         </Text>
       </Pressable>
@@ -238,6 +254,12 @@ const useRowStyles = createThemedStyles(({ colors, mode }) => ({
     paddingLeft: 12,
     paddingRight: 4,
     overflow: "hidden",
+  },
+  favoriteRow: {
+    flexDirection: "row-reverse",
+    paddingLeft: 4,
+    paddingRight: 12,
+    gap: 10,
   },
   text: { flex: 1, gap: 2 },
   currentRow: {

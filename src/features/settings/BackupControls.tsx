@@ -128,6 +128,9 @@ export function BackupControls({
         dimmed={busy || disabled}
         onPress={busy || disabled ? undefined : () => void restoreFile()}
       />
+      <Text style={[styles.caption, { padding: 12 }]}>
+        {t("settings.backupHint")}
+      </Text>
       {(busy || !!message) && (
         <Text
           style={[styles.caption, { padding: 12 }]}

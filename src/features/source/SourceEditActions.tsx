@@ -11,27 +11,26 @@ export function SourceEditActions({
   onSubmit,
   label,
   disabled,
-  cancelDisabled = false,
 }: {
   children?: ReactNode;
-  onCancel: () => void;
+  onCancel?: () => void;
   onSubmit: () => void;
   label: string;
   disabled: boolean;
-  cancelDisabled?: boolean;
 }) {
   const styles = useStyles();
   return (
     <View style={styles.footer}>
       {children}
       <View style={styles.actions}>
-        <Button
-          secondary
-          style={styles.button}
-          label={t("common.cancel")}
-          disabled={cancelDisabled}
-          onPress={onCancel}
-        />
+        {onCancel && (
+          <Button
+            secondary
+            style={styles.button}
+            label={t("common.cancel")}
+            onPress={onCancel}
+          />
+        )}
         <Button
           style={styles.button}
           label={label}
