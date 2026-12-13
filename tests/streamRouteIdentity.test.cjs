@@ -38,3 +38,15 @@ test("同一频道规范化地址后保留当前行，保留不同签名、参�
   );
   assert.equal(changed.next, rows[5]);
 });
+
+test("记住可播线路，测速不会改变线路编号或覆盖上次选择", () => {
+  const { preferredRoute, displayRoutes } = require("../src/features/player/sourceFailover.ts");
+  const now = 100_000_000;
+  const slow = { id: "b", sortIndex: 1, lastPlayableAt: 1000, responseMs: 900, responseMeasuredAt: now };
+  const fast = { id: "a", sortIndex: 0, responseMs: 80, responseMeasuredAt: now };
+  const routes = displayRoutes([slow, fast]);
+  assert.equal(preferredRoute(routes, now), slow);
+  assert.deepEqual(routes, [fast, slow]);
+  assert.equal(preferredRoute([{ ...slow, lastPlaybackFailureAt: now }, fast], now), fast);
+  assert.equal(preferredRoute([{ ...slow, lastPlayableAt: null }, fast], now), fast);
+});

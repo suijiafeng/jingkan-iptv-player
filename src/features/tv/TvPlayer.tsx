@@ -30,7 +30,8 @@ import {
 import {
   hasUntriedFallback,
   sourceGroupKey,
-  rankedRoutes,
+  displayRoutes,
+  preferredRoute,
   type AttemptFailure,
   type FailoverRound,
 } from "../player/sourceFailover";
@@ -133,7 +134,13 @@ function TvChannelPlayer({
     rows?: Channel[];
     succeeded: boolean;
   }>();
-  const [verifiedRoute, setVerifiedRoute] = useState<TvRouteChoice & { at: number }>();
+  const [results, setResults] = useState(
+    () => new Map<string, { at: number; playable: boolean }>(),
+  );
+  const rememberResult = useCallback((route: TvRouteChoice & { at: number }, playable = true) => {
+    const key = JSON.stringify([route.id, route.streamUrl]);
+    setResults((previous) => new Map(previous).set(key, { at: route.at, playable }));
+  }, []);
   const [initialSourceId, setInitialSourceId] = useState<string>();
   const [canStartWhileReading] = useState(startImmediately);
   const initialLookupDone = useRef(false);
@@ -145,8 +152,9 @@ function TvChannelPlayer({
   useEffect(() => {
     let active = true;
     void repository.listChannelSources(groupKey, keepSourceId.current).then(
-      (rows) => {
+      (available) => {
         if (active) {
+          const rows = displayRoutes(available);
           if (!initialLookupDone.current) {
             initialLookupDone.current = true;
             logDiagnostic("tv_routes_ready", channel.id);
@@ -160,12 +168,12 @@ function TvChannelPlayer({
             const preferred =
               chosen ??
               resumed ??
-              rankedRoutes(
+              preferredRoute(
                 rows.map((row) => ({
                   ...row,
                   ...routeEvidence?.(row.streamUrl),
                 })),
-              )[0];
+              );
             if (preferred) {
               keepSourceId.current = preferred.id;
               setInitialSourceId(preferred.id);
@@ -221,10 +229,11 @@ function TvChannelPlayer({
       const route = row.id === channel.id && row.streamUrl === channel.streamUrl
         ? { ...channel, lastPlayableAt: row.lastPlayableAt, lastPlaybackFailureAt: row.lastPlaybackFailureAt }
         : row;
-      if (verifiedRoute?.id === row.id && verifiedRoute.streamUrl === row.streamUrl &&
-          verifiedRoute.at > (row.lastPlayableAt ?? -1) &&
-          verifiedRoute.at > (row.lastPlaybackFailureAt ?? -1)) {
-        return { ...route, lastPlayableAt: verifiedRoute.at, lastPlaybackFailureAt: null };
+      const result = results.get(JSON.stringify([row.id, row.streamUrl]));
+      if (result && result.at >= Math.max(row.lastPlayableAt ?? -1, row.lastPlaybackFailureAt ?? -1)) {
+        return result.playable
+          ? { ...route, lastPlayableAt: result.at, lastPlaybackFailureAt: null }
+          : { ...route, lastPlaybackFailureAt: result.at };
       }
       return route;
     });
@@ -232,7 +241,7 @@ function TvChannelPlayer({
       rows,
       selectedSourceId ?? initialSourceId ?? channel.id,
     );
-  }, [channel, repository, selectedSourceId, initialSourceId, sourceQuery, verifiedRoute]);
+  }, [channel, repository, selectedSourceId, initialSourceId, sourceQuery, results]);
   const source =
     sources.find(
       ({ id }) => id === (selectedSourceId ?? initialSourceId ?? channel.id),
@@ -281,16 +290,17 @@ function TvChannelPlayer({
   const handleFailure = useCallback(
     (failure: Exclude<AttemptFailure, "unknown">, played = false) => {
       if (!source) return;
-      if (!played)
-        void repository
-          .rememberPlayableStream(source.id, source.streamUrl, false)
-          .catch(() => logDiagnostic("remember_stream_failed", source.id));
+      rememberResult({ ...source, at: Date.now() }, false);
+      void repository
+        .rememberPlayableStream(source.id, source.streamUrl, false)
+        .catch(() => logDiagnostic("remember_stream_failed", source.id));
       const result = applyTvPlaybackFailure({
         round: failoverRound.current,
         current: source,
-        sources: rankedRoutes(
-          sources.map((row) => ({ ...row, ...routeEvidence?.(row.streamUrl) })),
-        ),
+        sources: sources.map((row) => ({
+          ...row,
+          ...routeEvidence?.(row.streamUrl),
+        })),
         failure,
         autoFallback,
         sourceListKnown: sourceQuerySettled && sourceQuery.succeeded,
@@ -309,6 +319,7 @@ function TvChannelPlayer({
     },
     [
       autoFallback,
+      rememberResult,
       reportAvailability,
       reportRetry,
       repository,
@@ -331,7 +342,7 @@ function TvChannelPlayer({
       onFailure={sourceQuerySettled ? handleFailure : undefined}
       onAvailability={reportAvailability}
       onRetryChange={reportRetry}
-      onVerified={setVerifiedRoute}
+      onVerified={rememberResult}
       onStable={onStable}
       hasFallback={
         autoFallback && hasUntriedFallback(sources, source, currentRound)

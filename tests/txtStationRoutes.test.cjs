@@ -109,7 +109,7 @@ test("手机和电视优先加载已验证的线路，且不受清除观看记�
   );
 });
 
-test("优先起播最近成功的线路，其余按测速排序，失败后降级", async (context) => {
+test("优先起播最近成功的线路，失败后降级且不改变展示顺序", async (context) => {
   let now = Date.now();
   context.mock.method(Date, "now", () => now);
   const { repo, main } = await fixture(context, () => now);
@@ -127,6 +127,8 @@ test("优先起播最近成功的线路，其余按测速排序，失败后降�
       () => 0,
       () => true,
     );
+  const { preferredRoute } = require("../src/features/player/sourceFailover.ts");
+  const initial = (await read()).sources.map((row) => row.id);
   await repo.rememberPlayableStream(slow.id, slow.streamUrl);
   await repo.saveCheckResults(
     [slow, medium, fast].map((row, index) => ({
@@ -139,19 +141,19 @@ test("优先起播最近成功的线路，其余按测速排序，失败后降�
   );
   assert.deepEqual(
     (await read()).sources.map((row) => row.id),
-    [slow.id, fast.id, medium.id],
+    initial,
   );
   assert.equal(
     advanceRound(null, fast, (await read()).sources, "network").next.id,
-    medium.id,
+    slow.id,
   );
   now += 1000;
   await repo.rememberPlayableStream(medium.id, medium.streamUrl);
-  assert.equal((await read()).sources[0].id, medium.id);
+  assert.equal(preferredRoute((await read()).sources).id, medium.id);
   await repo.rememberPlayableStream(medium.id, medium.streamUrl, false);
-  assert.equal((await read()).sources[0].id, slow.id);
+  assert.equal(preferredRoute((await read()).sources).id, slow.id);
   now += STREAM_RESPONSE_TTL_MS;
-  assert.equal((await read()).sources[0].id, medium.id);
+  assert.equal(preferredRoute((await read()).sources).id, medium.id);
 });
 
 test("批量读取多频道线路与逐台读取结果完全一致", async (context) => {

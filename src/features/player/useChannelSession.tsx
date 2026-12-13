@@ -136,7 +136,7 @@ export function useChannelSession(props: SessionProps) {
     if (expanding && AppState.currentState === "active")
       controller.retryAfterInterruption();
   }, [controller, props.mini]);
-  // 未能出画面的已结束尝试只报告一次；故障切换逻辑
+  // 起播失败和播放中断只报告一次；故障切换逻辑
   // 由它决定当前频道是否还有值得尝试的其它地址。
   const { onFailure, onUserPlay, onStable } = props.failover;
   const reported = useRef<typeof state | null>(null);
@@ -146,9 +146,8 @@ export function useChannelSession(props: SessionProps) {
     if (state.phase !== "timeout" && state.phase !== "error") return;
     reported.current = state;
     if (
-      !state.played &&
-      (state.phase === "timeout" ||
-        (state.failure && state.failure !== "unknown"))
+      state.phase === "timeout" ||
+        (state.failure && state.failure !== "unknown")
     )
       onRouteResult(channel, false);
     if (state.phase === "timeout") onFailure("timeout");

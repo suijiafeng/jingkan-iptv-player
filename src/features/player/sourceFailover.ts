@@ -41,12 +41,21 @@ export function classifyPlayerError(
   return "unknown";
 }
 
-/** 使用同一排序规则起播和切线。相同证据时保留调用方已有的顺序。 */
-export function rankedRoutes(
+/** 展示顺序仅取决于节目单，不随测速或播放结果改变。 */
+export function displayRoutes(sources: readonly Channel[]): Channel[] {
+  return [...sources].sort((left, right) =>
+    Number(left.qualityRank != null) - Number(right.qualityRank != null) ||
+    compareChannelSources(left, right) ||
+    left.id.localeCompare(right.id),
+  );
+}
+
+/** 直接使用最近验证成功的地址。没有可用记忆时才比较响应速度。 */
+export function preferredRoute(
   sources: readonly Channel[],
   now = Date.now(),
-): Channel[] {
-  const recentlyFailed = (source: Channel) => {
+): Channel | undefined {
+  const failed = (source: Channel) => {
     const at = source.lastPlaybackFailureAt;
     return (
       (isConfirmedUnavailable(source, now) &&
@@ -54,24 +63,27 @@ export function rankedRoutes(
       (at != null && now >= at && now - at < AVAILABILITY_FAILURE_TTL_MS)
     );
   };
-  return [...sources].sort((left, right) => {
-    const failed = Number(recentlyFailed(left)) - Number(recentlyFailed(right));
-    if (failed) return failed;
-    const recentSuccess = (right.lastPlayableAt ?? -1) - (left.lastPlayableAt ?? -1);
-    if (recentSuccess) return recentSuccess;
-    const leftSpeed = freshResponseMs(left, now);
-    const rightSpeed = freshResponseMs(right, now);
-    if (leftSpeed !== rightSpeed)
-      return (
-        (leftSpeed ?? Number.POSITIVE_INFINITY) -
-        (rightSpeed ?? Number.POSITIVE_INFINITY)
-      );
-    return 0;
-  });
-}
+  let remembered: Channel | undefined;
+  for (const row of sources) {
+    if (row.lastPlayableAt != null &&
+        row.lastPlayableAt > (remembered?.lastPlayableAt ?? -1) &&
+        !failed(row)) remembered = row;
+  }
+  if (remembered) return remembered;
 
-export function orderedSources(sources: readonly Channel[]): Channel[] {
-  return rankedRoutes([...sources].sort(compareChannelSources));
+  let best: Channel | undefined;
+  let bestFailed = true;
+  let bestSpeed = Infinity;
+  for (const row of sources) {
+    const unavailable = failed(row);
+    const speed = freshResponseMs(row, now) ?? Infinity;
+    if (best && (unavailable !== bestFailed ? unavailable : speed >= bestSpeed))
+      continue;
+    best = row;
+    bestFailed = unavailable;
+    bestSpeed = speed;
+  }
+  return best;
 }
 
 /**
@@ -86,30 +98,20 @@ export function sourcePosition(
   return index < 0 ? null : { index: index + 1, total: sources.length };
 }
 
-/**
- * 从 `current` 之后按顺序寻找本轮尚未尝试的地址；到末尾后绕回开头，
- * 使手动选择的起点之后仍能尝试其它来源。
- * 本轮所有来源都已尝试时返回 null。
- */
+/** 从排名最高的未尝试地址开始，包括排在手动选择之前的线路。 */
 export function nextUntriedSource(
   sources: readonly Channel[],
   current: Pick<Channel, "id" | "streamUrl">,
   triedUrls: readonly string[],
 ): Channel | null {
-  const ordered = orderedSources(sources);
   const currentKey = streamAddressKey(current.streamUrl);
-  let start = ordered.findIndex((source) => source.id === current.id);
-  if (start < 0)
-    start = ordered.findIndex(
-      (source) => streamAddressKey(source.streamUrl) === currentKey,
-    );
-  if (start < 0 || ordered.length < 2) return null;
-  for (let step = 1; step < ordered.length; step += 1) {
-    const candidate = ordered[(start + step) % ordered.length];
+  if (!sources.some((row) => row.id === current.id || streamAddressKey(row.streamUrl) === currentKey))
+    return null;
+  const remaining = sources.filter((candidate) => {
     const key = streamAddressKey(candidate.streamUrl);
-    if (!triedUrls.includes(key) && key !== currentKey) return candidate;
-  }
-  return null;
+    return candidate.id !== current.id && key !== currentKey && !triedUrls.includes(key);
+  });
+  return preferredRoute(remaining) ?? null;
 }
 
 /** 对某个频道的地址执行一轮尝试；每轮中每个来源只尝试一次。 */

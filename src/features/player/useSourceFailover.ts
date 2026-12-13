@@ -18,7 +18,7 @@ export interface FailoverView {
   hasFallback: boolean;
   /** 自动切换后连接期间显示的标题，其他情况为 null。 */
   connectingTitle: string | null;
-  /** 本次尝试没有产生画面就结束，可能切换到其它地址。 */
+  /** 本次尝试因故障结束，可能切换到其它地址。 */
   onFailure: (failure: AttemptFailure) => void;
   /** 用户开始播放、重试或继续时，启动新一轮尝试。 */
   onUserPlay: () => void;

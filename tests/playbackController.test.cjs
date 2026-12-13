@@ -112,7 +112,7 @@ test("播放后持续缓冲会超时，正常进度、用户暂停或换台会�
   assert.equal(controller.getSnapshot().phase, "timeout");
 });
 
-test("首帧后进度始终为零且没有缓冲事件时，满 30 秒才超时", async (context) => {
+test("首帧后进度始终为零且没有缓冲事件时，达到卡顿阈值才超时", async (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
   const controller = createController(context);
   controller.setHasFallback(true);
@@ -120,7 +120,7 @@ test("首帧后进度始终为零且没有缓冲事件时，满 30 秒才超时"
   const id = controller.getSnapshot().attemptId;
   controller.nativeFirstFrame(id);
   controller.nativeProgress(id, 0);
-  context.mock.timers.tick(29_999);
+  context.mock.timers.tick(STALLED_PLAY_TIMEOUT_MS - 1);
   controller.nativeProgress(id, 0);
   assert.equal(controller.getSnapshot().phase, "playing");
   context.mock.timers.tick(1);

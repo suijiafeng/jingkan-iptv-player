@@ -3,7 +3,7 @@ import {
   uniqueStreams,
 } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
-import { orderedSources, sourceGroupKey } from "../player/sourceFailover";
+import { displayRoutes, sourceGroupKey } from "../player/sourceFailover";
 
 export type TvRouteChoice = Pick<Channel, "id" | "streamUrl">;
 
@@ -27,7 +27,7 @@ export function tvPlaybackRoutes(
   current: Channel,
   sources: readonly Channel[],
 ): Channel[] {
-  return orderedSources([current, ...tvAlternateRoutes(current, sources)]);
+  return displayRoutes([current, ...tvAlternateRoutes(current, sources)]);
 }
 
 export function findManualTvRoute(

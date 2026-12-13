@@ -50,9 +50,9 @@ interface ControllerOptions {
   onVerified?: () => void;
   onAvailability?: (ok: boolean) => void;
 }
-export const INITIAL_PLAY_TIMEOUT_MS = 45_000;
-export const FALLBACK_CONNECT_TIMEOUT_MS = 15_000;
-export const STALLED_PLAY_TIMEOUT_MS = 30_000;
+export const INITIAL_PLAY_TIMEOUT_MS = 20_000;
+export const FALLBACK_CONNECT_TIMEOUT_MS = 8_000;
+export const STALLED_PLAY_TIMEOUT_MS = 15_000;
 export const STABLE_PLAYBACK_MS = 60_000;
 /**
  * 已经播放过的直播再报告来源错误或到达末尾时，通常是落后于节目单窗口

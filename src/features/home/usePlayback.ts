@@ -5,7 +5,7 @@ import { uniqueStreams } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
 import { logDiagnostic } from "../settings/diagnostics";
 import { readPlaybackSelection, reconcilePlaybackQueue } from "./playbackQueue";
-import { rankedRoutes } from "../player/sourceFailover";
+import { displayRoutes, preferredRoute } from "../player/sourceFailover";
 
 /**
  * 管理当前播放内容、换台队列及前一个频道。每个异步步骤都会重新检查：
@@ -57,7 +57,7 @@ export function usePlayback({
       fresh?.active && fresh.groupKey
         ? fresh.groupKey
         : (current.groupKey ?? current.id);
-    const alternatives = rankedRoutes(
+    const alternatives = displayRoutes(
       uniqueStreams(
         await repo.listChannelSources(groupKey, current.id),
         current.id,
@@ -80,7 +80,7 @@ export function usePlayback({
     }
     updatePlaying(
       alternatives.find((source) => source.id === current.id) ??
-        alternatives[0],
+        preferredRoute(alternatives) ?? null,
     );
   };
 
@@ -113,15 +113,16 @@ export function usePlayback({
       if (!selection || !stillWanted()) return;
       const alternatives = selection.sources;
       // 队列可能仍持有已隐藏或移除的代表行；同一频道的可见备用线路仍可播放。
-      if (!alternatives.length) {
+      const preferred = preferredRoute(alternatives);
+      if (!preferred) {
         setError(t("channel.unavailable"));
         return;
       }
       setPlayQueue(selection.queue);
       setPlayingSources(alternatives);
-      if (alternatives[0].lastPlayableAt != null)
-        logDiagnostic("remembered_stream_selected", alternatives[0].id);
-      updatePlaying(alternatives[0]);
+      if (preferred.lastPlayableAt != null)
+        logDiagnostic("remembered_stream_selected", preferred.id);
+      updatePlaying(preferred);
       // 从频道页或小窗自身列表选择频道时，打开完整播放器。
       setPlayerMini(false);
       // 列表 Promise 总以已读取到的数据完成，绝不拒绝。
@@ -182,7 +183,7 @@ export function usePlayback({
     { includeSources = true } = {},
   ) => {
     if (currentPlaying.current) updatePlaying(patch(currentPlaying.current));
-    if (includeSources) setPlayingSources((items) => rankedRoutes(items.map(patch)));
+    if (includeSources) setPlayingSources((items) => items.map(patch));
     setPlayQueue((items) => items.map(patch));
   };
 

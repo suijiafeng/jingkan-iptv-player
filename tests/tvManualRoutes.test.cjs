@@ -77,5 +77,5 @@ test("电视手动换线路保留实际当前线路，顺序不受自动切换�
   );
   assert.deepEqual(tvPlaybackRoutes(first, [second, first]), [first, second]);
   const verified = { ...second, lastPlayableAt: 1000 };
-  assert.deepEqual(tvPlaybackRoutes(first, [verified, first]), [verified, first]);
+  assert.deepEqual(tvPlaybackRoutes(first, [verified, first]), [first, verified]);
 });
