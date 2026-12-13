@@ -255,6 +255,41 @@ class AndroidOnlyReleaseTests(unittest.TestCase):
         self.assertEqual({"phone", "tv"}, set(manifest["targets"]))
         self.assertEqual("2026-11-22T01:10:00Z", manifest["publishedAt"])
 
+    def test_automatic_release_requires_matching_release_run(self):
+        for title, trigger in (("Android / all", "10"), ("Android / release", "11")):
+            with self.subTest(title=title, trigger=trigger):
+                api = FakeGitHub()
+                api.builds["android"]["display_title"] = title
+                with self.assertRaisesRegex(release.ReleaseError, "Release trigger"):
+                    release.run(api, COMMIT, release_run_id=trigger)
+                self.assertFalse(api.writes)
+
+    def test_later_checks_and_single_apks_do_not_supersede_release(self):
+        api = FakeGitHub()
+        api.builds["android"]["display_title"] = "Android / release"
+        pages = api.pages
+
+        def with_partial_runs(path, key=None):
+            rows = pages(path, key)
+            if path.startswith("actions/workflows/android-build.yml/runs"):
+                for index, mode in enumerate(("checks", "phone", "tv"), start=2):
+                    rows.append(dict(rows[0], id=100 + index, run_number=index,
+                                     display_title=f"Android / {mode}"))
+            return rows
+
+        api.pages = with_partial_runs
+        self.assertIn("Dry run", release.run(api, COMMIT, dry_run=True, release_run_id="10"))
+        self.assertFalse(api.writes)
+
+    def test_checks_and_single_apks_alone_are_not_release_candidates(self):
+        for mode in ("checks", "phone", "tv"):
+            with self.subTest(mode=mode):
+                api = FakeGitHub()
+                api.builds["android"]["display_title"] = f"Android / {mode}"
+                with self.assertRaises(release.Pending):
+                    release.run(api, COMMIT)
+                self.assertFalse(api.writes)
+
     def test_missing_or_wrong_certificate_tv_still_blocks_release(self):
         for missing in (True, False):
             with self.subTest(missing=missing):

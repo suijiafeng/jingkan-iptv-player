@@ -232,6 +232,11 @@ def select_runs(api, commit, repository_id, *, include_ios=False):
         candidates = [r for r in candidates if r.get("head_sha") == commit
                       and r.get("head_branch") == "main"
                       and r.get("event") in ("push", "workflow_dispatch")]
+        if target == "android":
+            # Checks and single-target runs cannot supply a release bundle.
+            # Older workflows have commit titles and remain eligible for manual retries.
+            candidates = [r for r in candidates if r.get("display_title") not in (
+                "Android / checks", "Android / phone", "Android / tv")]
         if not candidates:
             raise Pending(f"Waiting for the trusted {target} main build.")
         latest = max(candidates, key=lambda r: (r.get("run_number", 0), r.get("id", 0)))
@@ -766,7 +771,7 @@ def add_apk_deltas(api, bundle):
     ).encode()
 
 
-def run(api, commit, dry_run=False, release_api=None, *, include_ios=False):
+def run(api, commit, dry_run=False, release_api=None, *, include_ios=False, release_run_id=None):
     require(isinstance(commit, str) and SHA.fullmatch(commit), "--commit requires a full lowercase 40-character SHA.")
     if release_api:
         require(release_api.repository.casefold() != api.repository.casefold(),
@@ -774,6 +779,11 @@ def run(api, commit, dry_run=False, release_api=None, *, include_ios=False):
     repository_id = api.request("")["id"]
     verify_main(api, commit)
     runs = select_runs(api, commit, repository_id, include_ios=include_ios)
+    if release_run_id:
+        android = runs["android"]
+        require(str(android["id"]) == release_run_id
+                and android.get("display_title") == "Android / release",
+                "Release trigger does not match the latest dual-APK build.")
     bundle = collect_bundle(api, commit, repository_id, runs,
                             release_api.repository if release_api else None)
     if release_api and release_api.repository == "suijiafeng/jingkan-releases":
@@ -792,7 +802,8 @@ def main():
                      os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", ""))
         destination = os.environ.get("RELEASE_REPOSITORY")
         release_api = GitHub(destination, os.environ.get("RELEASE_TOKEN", "")) if destination else None
-        print(run(api, args.commit, args.dry_run, release_api, include_ios=args.include_ios))
+        print(run(api, args.commit, args.dry_run, release_api, include_ios=args.include_ios,
+                  release_run_id=os.environ.get("RELEASE_RUN_ID")))
     except Pending as error:
         print(f"Pending: {error}")
     except ReleaseError as error:

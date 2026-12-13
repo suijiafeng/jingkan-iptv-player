@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       commit:
-        description: "Full commit SHA with a successful Android main build (empty = current main)"
+        description: "Full commit SHA with a successful dual-APK main build (empty = current main)"
         required: false
         type: string
       include_legacy_ios:
@@ -31,6 +31,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.display_title == 'Android / release' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository &&
        (github.event.workflow_run.event == 'push' ||
@@ -56,6 +57,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_REPOSITORY: suijiafeng/jingkan-releases
           RELEASE_TOKEN: ${{ secrets.JINGKAN_RELEASES_TOKEN }}
+          RELEASE_RUN_ID: ${{ github.event.workflow_run.id }}
           RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha || inputs.commit || github.sha }}
           INCLUDE_LEGACY_IOS: ${{ inputs.include_legacy_ios && 'true' || 'false' }}
         run: |
