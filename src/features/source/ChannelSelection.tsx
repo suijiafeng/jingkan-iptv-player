@@ -52,11 +52,9 @@ export function ChannelSelection({
   cancel,
   added,
   showAll,
-  subscription,
 }: {
   added?: ReadonlySet<string>;
   showAll: () => void;
-  subscription: boolean;
   edit: SourceEdit;
   changed: boolean;
   finish: () => void;
@@ -237,9 +235,6 @@ export function ChannelSelection({
                 count: edit.channels.length,
               })}
         </Text>
-        {subscription && changed && !edit.busy && (
-          <Text style={styles.caption}>{t("source.saveBeforeRefresh")}</Text>
-        )}
       </SourceEditActions>
     </>
   );
@@ -301,7 +296,11 @@ const SourceChannelRow = memo(function SourceChannelRow({
       style={getRowStyle}
     >
       <View style={checkboxStyle}>
-        {selected && <Text style={editStyles.checkmark}>✓</Text>}
+        {selected && (
+          <Text allowFontScaling={false} style={editStyles.checkmark}>
+            ✓
+          </Text>
+        )}
       </View>
       <View style={editStyles.sourceTitle}>
         <Text numberOfLines={1} style={editStyles.channelName}>

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -35,10 +34,7 @@ export function BottomSheet({
       testID={testID}
       onDismiss={onDismiss}
     >
-      <KeyboardAvoidingView
-        style={sheet.frame}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView style={sheet.frame} behavior="padding">
         <Pressable
           accessible={false}
           importantForAccessibility="no"

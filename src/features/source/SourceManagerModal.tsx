@@ -91,14 +91,7 @@ export function SourceManagerModal(props: ManagerProps) {
       <SafeAreaView style={styles.screen}>
         <View style={managerStyles.top}>
           <View style={{ flex: 1 }}>
-            <BackBar
-              title={
-                subscriptions.length && !compact
-                  ? `${t("source.title")} (${subscriptions.length})`
-                  : t("source.title")
-              }
-              onBack={close}
-            />
+            <BackBar title={t("source.title")} onBack={close} />
           </View>
           <Pressable
             accessibilityRole="button"
@@ -107,7 +100,7 @@ export function SourceManagerModal(props: ManagerProps) {
             style={managerStyles.add}
           >
             <Text style={compact ? managerStyles.plus : managerStyles.addLabel}>
-              {compact ? "＋" : `＋ ${t("playlist.import.addSource")}`}
+              {compact ? "＋" : `＋ ${t("playlist.import.add")}`}
             </Text>
           </Pressable>
         </View>
@@ -116,11 +109,6 @@ export function SourceManagerModal(props: ManagerProps) {
         >
           <ErrorNotice message={props.error} onDismiss={props.onDismissError} />
 
-          {compact && subscriptions.length > 0 && (
-            <Text style={styles.caption}>
-              {t("source.count", { count: subscriptions.length })}
-            </Text>
-          )}
           {subscriptions.length === 0 ? (
             <View style={managerStyles.emptyCard}>
               <View style={managerStyles.emptyMark} accessible={false}>

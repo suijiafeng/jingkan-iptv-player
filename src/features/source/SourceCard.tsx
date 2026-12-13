@@ -1,19 +1,9 @@
 import { SettingIcon } from "../settings/SettingIcon";
-import { ScreenIcon } from "../player/playerIcons";
-import { getLocale, t } from "../../i18n/core";
-import { Pressable, Text, View } from "react-native";
+import { t } from "../../i18n/core";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { MobileSwitch } from "../../components/MobileSwitch";
 import type { Source } from "../../domain/types";
-import { createThemedStyles, useTheme, type } from "../../theme";
-
-export function sourceDate(at: number) {
-  return new Date(at).toLocaleString(getLocale(), {
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+import { createThemedStyles, sizes, useTheme, type } from "../../theme";
 
 export function SourceCard({
   source,
@@ -32,74 +22,71 @@ export function SourceCard({
 }) {
   const { styles, colors } = useTheme();
   const cardStyles = useCardStyles();
+  const { width, fontScale } = useWindowDimensions();
+  const stackActions = width / Math.max(fontScale, 1) < 280;
+  const visible = source.visibleChannelCount ?? source.channelCount;
+  const count = source.channelCount;
+  const summary =
+    visible === count
+      ? t(
+          source.enabled
+            ? "playlist.import.channelCount"
+            : "source.disabledCount",
+          { count },
+        )
+      : t(
+          source.enabled
+            ? "playlist.edit.visibleCount"
+            : "source.disabledSelection",
+          { visible, count },
+        );
+  const kind = t(
+    source.kind === "file" ? "source.local" : "source.subscription",
+  );
   return (
     <View style={cardStyles.card}>
-      <View style={cardStyles.details}>
-        <View style={cardStyles.icon}>
-          <SettingIcon
-            name={source.kind === "file" ? "sources" : "network"}
-            color={colors.muted}
-          />
-        </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t("playlist.edit.channels")} · ${label} · ${kind} · ${summary}`}
+        disabled={saving}
+        onPress={onChannels}
+        style={({ pressed }) => [
+          cardStyles.details,
+          (pressed || saving) && { opacity: 0.55 },
+        ]}
+      >
+        <SettingIcon
+          name={source.kind === "file" ? "sources" : "network"}
+          color={source.enabled ? colors.accent : colors.muted}
+        />
         <View style={cardStyles.text}>
           <Text numberOfLines={2} style={cardStyles.title}>
             {label}
           </Text>
-          <Text style={[styles.caption, cardStyles.numeric]}>
-            {t(source.kind === "url" ? "source.subscription" : "source.local")}{" "}
-            ·{" "}
-            {source.enabled
-              ? t("playlist.edit.visibleCount", {
-                  visible: source.visibleChannelCount ?? source.channelCount,
-                  count: source.channelCount,
-                })
-              : t("source.disabledSelection", {
-                  visible: source.visibleChannelCount ?? source.channelCount,
-                  count: source.channelCount,
-                })}
-          </Text>
-          <Text style={[styles.caption, cardStyles.numeric]}>
-            {t("source.updated", { date: sourceDate(source.lastSuccessAt) })}
-          </Text>
+          <Text style={[styles.caption, cardStyles.numeric]}>{summary} ›</Text>
         </View>
-
-        <MobileSwitch
-          accessibilityLabel={t("source.enableNamed", { sourceName: label })}
-          disabled={saving}
-          value={source.enabled}
-          onValueChange={onEnabledChange}
-        />
-      </View>
-      <View style={cardStyles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("playlist.edit.channels") + " · " + label}
-          disabled={saving}
-          onPress={onChannels}
-          style={({ pressed }) => [
-            cardStyles.action,
-            (pressed || saving) && { opacity: 0.55 },
-          ]}
-        >
-          <ScreenIcon size={18} color={colors.muted} />
-          <Text style={cardStyles.actionText}>
-            {t("playlist.edit.channels")}
-          </Text>
-        </Pressable>
-        <View style={cardStyles.divider} />
+      </Pressable>
+      <View style={[cardStyles.actions, stackActions && cardStyles.stacked]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("source.editNamed", { sourceName: label })}
           disabled={saving}
           onPress={onOpen}
           style={({ pressed }) => [
-            cardStyles.action,
+            cardStyles.edit,
             (pressed || saving) && { opacity: 0.55 },
           ]}
         >
           <SettingIcon name="edit" color={colors.muted} />
-          <Text style={cardStyles.actionText}>{t("source.settings")}</Text>
         </Pressable>
+        <View>
+          <MobileSwitch
+            accessibilityLabel={t("source.enableNamed", { sourceName: label })}
+            disabled={saving}
+            value={source.enabled}
+            onValueChange={onEnabledChange}
+          />
+        </View>
       </View>
     </View>
   );
@@ -107,42 +94,29 @@ export function SourceCard({
 
 const useCardStyles = createThemedStyles(({ colors }) => ({
   numeric: { fontVariant: ["tabular-nums"] },
-  icon: {
-    width: 24,
-    height: 24,
-
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  actions: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginHorizontal: 12,
-    borderTopWidth: 1,
-    borderColor: colors.line,
-  },
-  action: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    minHeight: 48,
-    padding: 8,
-  },
-  actionText: { ...type.chip, flexShrink: 1, color: colors.text },
-  divider: { height: 16, width: 1, backgroundColor: colors.line },
   card: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingRight: 16,
     borderRadius: 12,
     backgroundColor: colors.surface,
   },
   details: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    minHeight: 64,
-    padding: 16,
+    paddingLeft: 16,
+    paddingVertical: 14,
   },
-  text: { flex: 1, gap: 4 },
+  text: { flex: 1, gap: 2 },
   title: { ...type.rowTitle, color: colors.text },
+  actions: { flexDirection: "row", alignItems: "center", gap: 4 },
+  stacked: { flexDirection: "column", paddingVertical: 10 },
+  edit: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: sizes.touch,
+    minHeight: sizes.touch,
+  },
 }));

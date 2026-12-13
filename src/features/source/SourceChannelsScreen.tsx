@@ -9,19 +9,19 @@ import {
   Pressable,
   ActivityIndicator,
   ScrollView,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BackBar, Button, ErrorNotice } from "../../components/ui";
 import type { Source } from "../../domain/types";
 import { t } from "../../i18n/core";
-import { useTheme } from "../../theme";
+import { sizes, useTheme } from "../../theme";
 import { confirm } from "../common/confirm";
 import { BottomSheet } from "../common/BottomSheet";
 import { ScreenModal } from "../common/ScreenModal";
 import { RefreshIcon } from "../player/playerIcons";
 import { ChannelSelection } from "./ChannelSelection";
 import type { EditorProps } from "./EditSourceModal";
-import { sourceDate } from "./SourceCard";
 import { useSourceEdit } from "./useSourceEdit";
 import type { PlaylistChanges } from "./sourceSelectionDraft";
 
@@ -161,15 +161,19 @@ function Content(
     edit.save();
   };
   const canUpdate = !edit.dirty && edit.canRefresh && !asking;
+  const { width, fontScale } = useWindowDimensions();
+  const compactRefresh = !reading && width / Math.max(fontScale, 1) < 360;
+  const actionLabel = t(reading ? "common.stop" : "source.refresh");
   return (
     <SafeAreaView style={styles.screen}>
       <View style={[styles.row, { gap: 4, flexWrap: "wrap" }]}>
-        <View style={{ flexGrow: 1 }}>
+        <View style={{ flex: 1 }}>
           <BackBar title={t("playlist.edit.channels")} onBack={back} />
         </View>
         {source.kind === "url" && (
           <Pressable
             testID="source-refresh"
+            accessibilityLabel={actionLabel}
             accessibilityRole="button"
             disabled={!reading && !canUpdate}
             onPress={() => {
@@ -180,31 +184,32 @@ function Content(
             style={({ pressed }) => [
               styles.row,
               {
-                minHeight: 44,
-                marginHorizontal: 20,
+                minHeight: sizes.touch,
+                minWidth: sizes.touch,
+                marginRight: compactRefresh ? 8 : 20,
+                justifyContent: "center",
+                paddingTop: 8,
                 gap: 4,
                 opacity: pressed || (!reading && !canUpdate) ? 0.45 : 1,
               },
             ]}
           >
-            {!reading && <RefreshIcon color={colors.accent} />}
-            <Text
-              style={[styles.muted, { color: colors.accent, flexShrink: 1 }]}
-            >
-              {t(reading ? "common.stop" : "source.refresh")}
-            </Text>
+            {!reading && (
+              <RefreshIcon
+                size={compactRefresh ? 22 : 16}
+                color={colors.accent}
+              />
+            )}
+            {!compactRefresh && (
+              <Text
+                style={[styles.muted, { color: colors.accent, flexShrink: 1 }]}
+              >
+                {actionLabel}
+              </Text>
+            )}
           </Pressable>
         )}
       </View>
-      <Text
-        style={[styles.caption, { marginHorizontal: 20 }]}
-        numberOfLines={2}
-      >
-        {source.name} · {!source.enabled && t("source.inactive") + " · "}
-        {source.kind === "file"
-          ? t("source.local")
-          : t("source.updated", { date: sourceDate(source.lastSuccessAt) })}
-      </Text>
       <View style={{ paddingHorizontal: 20 }}>
         <ErrorNotice
           message={edit.channelsError || edit.error || props.operationError}
@@ -238,7 +243,6 @@ function Content(
             cancel={back}
             added={props.added}
             showAll={props.showAll}
-            subscription={source.kind === "url"}
           />
         </KeyboardAvoidingView>
       )}

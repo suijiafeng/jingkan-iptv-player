@@ -4,7 +4,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type ComponentRef,
   type MutableRefObject,
 } from "react";
 import {
@@ -23,6 +22,7 @@ import { useTheme } from "../../theme";
 import { BottomSheet } from "../common/BottomSheet";
 import { SettingIcon } from "../settings/SettingIcon";
 import { SettingRow, SettingSection, Chevron } from "../settings/SettingRows";
+import { useSourceEditKeyboard } from "./useSourceEditKeyboard";
 import { SourceEditActions } from "./SourceEditActions";
 import { SourceChannelsScreen } from "./SourceChannelsScreen";
 import { useSourceEdit, type SourceEditDeps } from "./useSourceEdit";
@@ -97,7 +97,8 @@ function Details(
     },
   });
   const [removing, setRemoving] = useState(false);
-  const urlField = useRef<ComponentRef<typeof TextInput>>(null);
+  const { keyboardVisible, nameField, urlField, reveal, scrollProps } =
+    useSourceEditKeyboard();
   const locked = removing || edit.busy;
   const task = !!edit.phase && !edit.committing;
   const canSubmit = edit.needsLinkUpdate
@@ -134,9 +135,13 @@ function Details(
   return (
     <>
       <ScrollView
+        {...scrollProps}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={[styles.content, { paddingBottom: 0 }]}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: keyboardVisible ? 16 : 0 },
+        ]}
       >
         <Text accessibilityRole="header" style={styles.heading}>
           {t("source.settings")}
@@ -146,12 +151,15 @@ function Details(
           <TextInput
             accessibilityLabel={t("playlist.edit.sourceName")}
             testID="source-edit-name"
+            ref={nameField}
+            onFocus={reveal}
             style={styles.input}
             value={edit.name}
             maxLength={100}
             editable={!locked}
             onChangeText={edit.setName}
             returnKeyType={source.kind === "url" ? "next" : "done"}
+            submitBehavior={source.kind === "url" ? "submit" : "blurAndSubmit"}
             onSubmitEditing={() => urlField.current?.focus()}
           />
           {!edit.name.trim() && (
@@ -167,6 +175,7 @@ function Details(
               accessibilityLabel={t("playlist.edit.url")}
               testID="source-edit-url"
               ref={urlField}
+              onFocus={reveal}
               style={styles.input}
               autoCapitalize="none"
               autoCorrect={false}
@@ -179,15 +188,10 @@ function Details(
                 if (canSubmit && !locked) submit();
               }}
             />
-            {!edit.url.trim() ? (
+            {!edit.url.trim() && (
               <Text style={[styles.caption, { color: colors.bad }]}>
                 {t("playlist.edit.missingUrl")}
               </Text>
-            ) : (
-              edit.needsLinkUpdate &&
-              !locked && (
-                <Text style={styles.caption}>{t("source.replaceHint")}</Text>
-              )
             )}
           </View>
         ) : (
@@ -203,25 +207,27 @@ function Details(
           </SettingSection>
         )}
 
-        <Pressable
-          accessibilityRole="button"
-          testID="source-delete"
-          disabled={locked || edit.dirty}
-          onPress={() => void remove()}
-          style={({ pressed }) => [
-            styles.row,
-            {
-              minHeight: 44,
-              justifyContent: "center",
-              opacity: locked || edit.dirty || pressed ? 0.5 : 1,
-            },
-          ]}
-        >
-          <SettingIcon name="clear" color={colors.bad} />
-          <Text style={[styles.muted, { color: colors.bad }]}>
-            {t("playlist.edit.deleteSource")}
-          </Text>
-        </Pressable>
+        {!keyboardVisible && (
+          <Pressable
+            accessibilityRole="button"
+            testID="source-delete"
+            disabled={locked || edit.dirty}
+            onPress={() => void remove()}
+            style={({ pressed }) => [
+              styles.row,
+              {
+                minHeight: 44,
+                justifyContent: "center",
+                opacity: locked || edit.dirty || pressed ? 0.5 : 1,
+              },
+            ]}
+          >
+            <SettingIcon name="clear" color={colors.bad} />
+            <Text style={[styles.muted, { color: colors.bad }]}>
+              {t("playlist.edit.deleteSource")}
+            </Text>
+          </Pressable>
+        )}
       </ScrollView>
       <SourceEditActions
         label={t(
