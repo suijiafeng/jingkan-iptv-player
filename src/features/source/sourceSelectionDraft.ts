@@ -80,6 +80,7 @@ export async function writeSourceSelection(
   name: string,
   draft: Selection,
   observations: Iterable<SourceDraftUrlResult>,
+  enabled?: boolean,
 ) {
   const { preview } = draft;
   let checkResults = [...observations];
@@ -112,6 +113,7 @@ export async function writeSourceSelection(
       preview.playlist,
       {
         ...options,
+        enabled,
         location: preview.location,
         content: preview.content,
       },

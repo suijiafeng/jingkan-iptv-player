@@ -80,6 +80,7 @@ import {
 } from "./channelReads";
 
 export interface RefreshOptions {
+  enabled?: boolean;
   content?: string;
   location?: string;
   generation?: number;
@@ -412,7 +413,7 @@ export class Repository {
         assertPreview(input.preview);
         const now = this.now();
         await tx.runAsync(
-          "INSERT INTO sources(id,name,kind,location,content,createdAt,lastSuccessAt,lastErrorCategory,revision) VALUES(?,?,?,?,?,?,?,NULL,1)",
+          "INSERT INTO sources(id,name,kind,location,content,createdAt,lastSuccessAt,lastErrorCategory,revision,enabled) VALUES(?,?,?,?,?,?,?,NULL,1,?)",
           [
             id,
             input.name.trim(),
@@ -421,6 +422,7 @@ export class Repository {
             input.kind === "file" ? input.content! : null,
             now,
             now,
+            input.enabled === false ? 0 : 1,
           ],
         );
         await upsertChannels(tx, id, 1, input.preview, this.makeId);
@@ -512,7 +514,7 @@ export class Repository {
         await upsertChannels(tx, sourceId, revision, preview, this.makeId);
         await rebuildMirrorGroups(tx);
         await tx.runAsync(
-          "UPDATE sources SET revision = ?, lastSuccessAt = ?, lastErrorCategory = NULL, location = ?, content = ?, name = ? WHERE id = ?",
+          "UPDATE sources SET revision = ?, lastSuccessAt = ?, lastErrorCategory = NULL, location = ?, content = ?, name = ?, enabled = ? WHERE id = ?",
           [
             revision,
             this.now(),
@@ -521,6 +523,9 @@ export class Repository {
               ? (options.content ?? source.content ?? null)
               : null,
             options.name?.trim() ?? source.name,
+            options.enabled === undefined
+              ? source.enabled
+              : Number(options.enabled),
             sourceId,
           ],
         );
@@ -602,13 +607,26 @@ export class Repository {
     name: string,
     expectedRevision?: number,
   ): Promise<void> {
+    return this.saveSourceSettings(sourceId, name, expectedRevision);
+  }
+
+  /** 只改来源属性时不重写频道选择。未操作开关时保留数据库中的当前状态。 */
+  async saveSourceSettings(
+    sourceId: string,
+    name: string,
+    expectedRevision: number | undefined,
+    enabled?: boolean,
+  ): Promise<void> {
     if (!name.trim()) throw new RepositoryError("invalid_input");
     await this.serialize(async () => {
       const result = await this.db.runAsync(
-        `UPDATE sources SET name = ?, revision = revision + 1 WHERE id = ?${expectedRevision === undefined ? "" : " AND revision = ?"}`,
-        expectedRevision === undefined
-          ? [name.trim(), sourceId]
-          : [name.trim(), sourceId, expectedRevision],
+        `UPDATE sources SET name = ?, enabled = COALESCE(?, enabled), revision = revision + 1 WHERE id = ?${expectedRevision === undefined ? "" : " AND revision = ?"}`,
+        [
+          name.trim(),
+          enabled === undefined ? null : Number(enabled),
+          sourceId,
+          ...(expectedRevision === undefined ? [] : [expectedRevision]),
+        ],
       );
       if (!result.changes)
         throw new RepositoryError(

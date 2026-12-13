@@ -790,12 +790,12 @@ export default function TvApp() {
               </Text>
               <Text style={[styles.emptyHint, { fontSize: 16 * scale }]}>
                 {noSelectedChannels
-                  ? "在播放源中勾选频道。"
-                  : "请启用播放源，或刷新节目单。"}
+                  ? "在「节目来源」中勾选频道。"
+                  : "请启用来源，或更新节目单。"}
               </Text>
               <TvButton
                 compactAction
-                title="管理播放源"
+                title="节目来源"
                 preferred
                 style={styles.emptyButton}
                 onPress={() => openSettings("sources")}

@@ -475,3 +475,68 @@ test("a newer unconfirmed result replaces the old failure on reopen and a late f
   const [reopened] = await repository.listChannels({ search: "Alpha" });
   assert.equal(isChannelUnavailable(reopened, 1200), false);
 });
+
+test("saving source settings preserves hidden channels and rejects stale changes", async (context) => {
+  const { repository, source, rows, edit } = await fixture(context);
+  const hidden = [rows[0].groupKey];
+  const saved = await edit({ hiddenGroupKeys: hidden });
+  await repository.saveSourceSettings(
+    source.id,
+    "  Updated  ",
+    saved.revision,
+    false,
+  );
+  const snapshot = await repository.getSourceDraftSnapshot(source.id);
+  assert.equal(snapshot.source.name, "Updated");
+  assert.equal(snapshot.source.enabled, false);
+  assert.equal(snapshot.source.revision, saved.revision + 1);
+  assert.deepEqual(snapshot.hiddenGroupKeys, hidden);
+  await assert.rejects(
+    repository.saveSourceSettings(source.id, "Stale", saved.revision, true),
+    { code: "stale_refresh" },
+  );
+  assert.deepEqual(await repository.getSourceDraftSnapshot(source.id), snapshot);
+  await repository.renameSource(source.id, "After", snapshot.source.revision);
+  assert.equal((await repository.getSource(source.id)).enabled, false);
+});
+
+test("a disabled subscription changes name, URL and enabled state together only on successful replacement", async (context) => {
+  const { repository } = await fixture(context);
+  const preview = await parseM3U(body);
+  const source = await repository.importSource({
+    name: "Disabled",
+    kind: "url",
+    location: "https://example.com/disabled.m3u",
+    enabled: false,
+    preview,
+  });
+  assert.equal(source.enabled, false);
+  const before = await repository.getSourceDraftSnapshot(source.id);
+  const options = {
+    name: "New subscription",
+    location: "https://example.com/next.m3u",
+    enabled: true,
+  };
+  const replace = (playlist, extra = {}) =>
+    repository.refreshSource(source.id, source.revision, playlist, {
+      ...options,
+      ...extra,
+    });
+  await assert.rejects(replace({ ...preview, channels: [] }), {
+    code: "empty_import",
+  });
+  await assert.rejects(
+    replace(preview, {
+      checkResults: [
+        { streamUrl: "https://example.com/missing", ok: true, observedAt: 990 },
+      ],
+    }),
+    { code: "invalid_input" },
+  );
+  assert.deepEqual(await repository.getSourceDraftSnapshot(source.id), before);
+  const next = await replace(preview);
+  assert.equal(next.enabled, true);
+  assert.equal(next.name, options.name);
+  assert.equal(next.location, options.location);
+  assert.equal(next.revision, source.revision + 1);
+});

@@ -525,12 +525,14 @@ export function createTvRepository(raw: Repository): Repository {
     "setSourceLanguages",
     "saveLookedUpLanguages",
     "saveSourceEdit",
+    "saveSourceSettings",
   ]);
   const changing = new Set<PropertyKey>([
     "importSource",
     "refreshSource",
     "renameSource",
     "saveSourceEdit",
+    "saveSourceSettings",
     "setSourceEnabled",
     "deleteSource",
     "setSourceLanguages",

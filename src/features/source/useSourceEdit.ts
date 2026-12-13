@@ -94,15 +94,17 @@ export function useSourceEdit({
   deps,
   onSaved,
   detailsOnly = false,
+  enabled = source.enabled,
 }: {
   repo: Repository;
   source: Source;
   close: () => void;
   changed: () => void;
   deps: SourceEditDeps;
-  /** 手机端分别提交设置和频道选择，TV 仍使用完整草稿。 */
+  /** 提供回调时，替换订阅地址只读取节目单，成功后直接提交。 */
   onSaved?: (source: Source, changes?: PlaylistChanges) => void;
   detailsOnly?: boolean;
+  enabled?: boolean;
 }) {
   const [name, setName] = useState(source.name);
   const [url, setUrl] = useState(source.kind === "url" ? source.location : "");
@@ -202,7 +204,9 @@ export function useSourceEdit({
   const needsLinkUpdate =
     source.kind === "url" &&
     url.trim() !== (selection?.preview?.location ?? source.location);
+  const enabledChanged = detailsOnly && enabled !== source.enabled;
   const dirty =
+    enabledChanged ||
     name.trim() !== source.name ||
     needsLinkUpdate ||
     !!selection?.preview ||
@@ -211,16 +215,20 @@ export function useSourceEdit({
       !sameSourceChannelSelection(selection.hidden, selection.originalHidden));
   const busy = committing || phase !== null;
 
-  const changeVisible = (keys: string[], visible: boolean) => {
-    if (busy || taskRef.current || saving.current || confirming.current) return;
-    setSelection(
-      (previous) =>
-        previous && {
-          ...previous,
-          hidden: setSourceChannelVisibility(previous.hidden, keys, visible),
-        },
-    );
-  };
+  const changeVisible = useCallback(
+    (keys: string[], visible: boolean) => {
+      if (busy || taskRef.current || saving.current || confirming.current)
+        return;
+      setSelection(
+        (previous) =>
+          previous && {
+            ...previous,
+            hidden: setSourceChannelVisibility(previous.hidden, keys, visible),
+          },
+      );
+    },
+    [busy],
+  );
   const toggleChannel = useCallback(
     (groupKey: string) => {
       if (busy || taskRef.current || saving.current || confirming.current)
@@ -470,7 +478,7 @@ export function useSourceEdit({
         if (!permitted()) return;
         draft = draftWithPreview(source, base, { playlist, location });
         if (operation === "refresh") {
-          // 手机端更新与更换链接只读取节目单，保留频道选择并一次提交。
+          // 更新与更换链接只读取节目单，保留频道选择并一次提交。
           await commitDraft(draft);
           return;
         }
@@ -556,6 +564,7 @@ export function useSourceEdit({
         name,
         draft,
         observations.current.values(),
+        enabledChanged ? enabled : undefined,
       );
       try {
         await latestDeps.current.reconcilePlayingSources();
@@ -607,7 +616,7 @@ export function useSourceEdit({
     !busy;
 
   const save = async () => {
-    // 单独改名不加载全量频道、重写隐藏选择或重建播放队列。
+    // 只改来源属性时不加载全量频道、重写隐藏选择或重建播放队列。
     if (detailsOnly && !needsLinkUpdate && !selection?.preview) {
       if (
         !dirty ||
@@ -621,15 +630,24 @@ export function useSourceEdit({
       setCommitting(true);
       setError("");
       try {
-        await repo.renameSource(source.id, name.trim(), source.revision);
+        if (enabledChanged)
+          await repo.saveSourceSettings(
+            source.id,
+            name.trim(),
+            source.revision,
+            enabled,
+          );
+        else await repo.renameSource(source.id, name.trim(), source.revision);
         if (deps.mounted.current) {
-          if (deps.onRenamed) deps.onRenamed(source, name.trim());
+          if (!enabledChanged && deps.onRenamed)
+            deps.onRenamed(source, name.trim());
           else changed();
         }
         if (alive.current) {
           if (onSaved)
             onSaved({
               ...source,
+              enabled,
               name: name.trim(),
               revision: source.revision + 1,
             });
@@ -642,7 +660,9 @@ export function useSourceEdit({
               failure instanceof RepositoryError &&
                 failure.code === "stale_refresh"
                 ? "playlist.edit.stale"
-                : "playlist.edit.nameSaveFailed",
+                : enabledChanged
+                  ? "playlist.selection.saveFailed"
+                  : "playlist.edit.nameSaveFailed",
             ),
           );
       } finally {

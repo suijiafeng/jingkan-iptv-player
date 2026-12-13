@@ -66,7 +66,6 @@ function buildTvTheme(tvColors: typeof darkTvColors, panelRgb: string) {
     outlineColor: tvColors.focusOutline,
   } satisfies ViewStyle;
   const tvFocusSurface = {
-    ...tvFocusOutline,
     backgroundColor: tvColors.focus,
   } satisfies ViewStyle;
   return {

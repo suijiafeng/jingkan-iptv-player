@@ -1,4 +1,4 @@
-import { createTvStyles } from "./tvTheme";
+import { createTvStyles, useTvTheme } from "./tvTheme";
 import {
   createContext,
   useContext,
@@ -14,6 +14,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type PressableProps,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
@@ -129,6 +130,10 @@ export function TvButton({
   active = false,
   disabled = false,
   buttonRef,
+  nextFocusUp,
+  nextFocusForward,
+  leading,
+  trailing,
   nextFocusDown,
   nextFocusLeft,
   nextFocusRight,
@@ -145,7 +150,7 @@ export function TvButton({
   accessibilityHint?: string;
   onPress: () => void;
   onLongPress?: () => void;
-  onFocus?: () => void;
+  onFocus?: PressableProps["onFocus"];
   onBlur?: () => void;
   marquee?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -153,6 +158,10 @@ export function TvButton({
   active?: boolean;
   disabled?: boolean;
   buttonRef?: Ref<ComponentRef<typeof View>>;
+  nextFocusUp?: number;
+  nextFocusForward?: number;
+  leading?: (color: string) => ReactNode;
+  trailing?: (color: string) => ReactNode;
   nextFocusDown?: number;
   nextFocusLeft?: number;
   nextFocusRight?: number;
@@ -162,6 +171,7 @@ export function TvButton({
   danger?: boolean | "subtle" | "strong";
 }) {
   const styles = useStyles();
+  const { tvColors } = useTvTheme();
   const textScale = useContext(TvTextScaleContext);
   const scaledTitle = { fontSize: 17 * textScale };
   const scaledSubtitle = { fontSize: 13 * textScale };
@@ -170,13 +180,16 @@ export function TvButton({
       ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={
-        accessibilityLabel ?? [title, subtitle, detail].filter(Boolean).join("，")
+        accessibilityLabel ??
+        [title, subtitle, detail].filter(Boolean).join("，")
       }
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled, selected: active }}
       focusable={!disabled}
       disabled={disabled}
       hasTVPreferredFocus={preferred && !disabled}
+      nextFocusUp={nextFocusUp}
+      nextFocusForward={nextFocusForward}
       nextFocusDown={nextFocusDown}
       nextFocusLeft={nextFocusLeft}
       nextFocusRight={nextFocusRight}
@@ -201,6 +214,11 @@ export function TvButton({
       ]}
     >
       {({ focused }) => {
+        const iconColor = focused
+          ? tvColors.ink
+          : active
+            ? tvColors.accent
+            : tvColors.secondary;
         const titleStyle = [
           styles.buttonTitle,
           scaledTitle,
@@ -224,7 +242,7 @@ export function TvButton({
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            {active && !focused && <View style={styles.activeMarker} />}
+            {leading?.(iconColor)}
             <View
               style={compactAction ? styles.actionLabels : styles.buttonLabels}
             >
@@ -261,6 +279,7 @@ export function TvButton({
                 {detail}
               </Text>
             ) : null}
+            {trailing?.(iconColor)}
           </View>
         );
       }}
@@ -419,19 +438,10 @@ const useStyles = createTvStyles(
     centeredText: { textAlign: "center" },
     buttonLabels: { flex: 1, minWidth: 0 },
     buttonDetail: { maxWidth: "44%", flexShrink: 1, textAlign: "right" },
-    active: { backgroundColor: "transparent", borderColor: "transparent" },
+    active: { backgroundColor: tvColors.selected, borderColor: "transparent" },
     selectedTitle: { color: tvColors.accent },
-    activeMarker: {
-      position: "absolute",
-      left: -9,
-      top: 1,
-      bottom: 1,
-      width: 2,
-      borderRadius: 1,
-      backgroundColor: tvColors.accent,
-    },
     disabled: { opacity: 0.6 },
-    focused: { ...tvFocusSurface, borderColor: tvColors.focusOutline },
+    focused: { ...tvFocusSurface, borderColor: "transparent" },
     pressed: { opacity: controls.pressedOpacity },
     dangerButton: {
       backgroundColor: tvColors.dangerSurface,

@@ -127,6 +127,7 @@ export interface ImportPreview {
 }
 
 export interface ImportSourceInput {
+  enabled?: boolean;
   name: string;
   kind: SourceKind;
   location: string;

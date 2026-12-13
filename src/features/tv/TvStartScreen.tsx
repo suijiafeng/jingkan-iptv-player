@@ -37,7 +37,7 @@ export function TvStartScreen({ onAdd }: { onAdd: () => void }) {
             导入 M3U 或 TXT 节目单，用遥控器选台。
           </Text>
           <TvButton
-            title="添加播放源"
+            title="添加来源"
             preferred
             compactAction
             onPress={onAdd}
