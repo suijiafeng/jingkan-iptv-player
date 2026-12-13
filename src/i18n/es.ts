@@ -7,7 +7,7 @@ export const es = {
   "source.availability": "Disponibilidad de transmisiones",
   "source.linkResults": "Resultados del nuevo enlace",
   "source.checkedPending": "Verificado, sin guardar",
-  "source.replaceHint": "Al guardar se sustituirá la suscripción actual",
+  "source.replaceHint": "Al guardar se verifica el enlace. Si es válido, se sustituye la suscripción y podrás gestionar los canales.",
   "source.saveLink": "Guardar enlace",
   "source.saved": "Fuente guardada",
   "source.settings": "Ajustes de la fuente",

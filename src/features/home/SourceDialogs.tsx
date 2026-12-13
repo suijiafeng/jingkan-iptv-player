@@ -112,7 +112,6 @@ export function SourceDialogs({
           changed={changed}
           deps={editDeps}
           onSaved={setRenaming}
-          onEnabledChange={onSetSourceEnabled}
           onRemove={onRemoveSource}
           operationError={error}
           dismissOperationError={() => setError("")}

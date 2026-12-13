@@ -7,7 +7,7 @@ export const zhHant = {
   "source.availability": "線路可用性",
   "source.linkResults": "新連結檢測結果",
   "source.checkedPending": "檢測完成，尚未儲存",
-  "source.replaceHint": "儲存後取代原訂閱",
+  "source.replaceHint": "儲存時驗證新連結。通過後取代原訂閱，即可管理頻道。",
   "source.saveLink": "儲存新連結",
   "source.saved": "來源已儲存",
   "source.settings": "來源設定",

@@ -7,7 +7,7 @@ export const fr = {
   "source.availability": "Disponibilité des flux",
   "source.linkResults": "Résultats du nouveau lien",
   "source.checkedPending": "Vérifié, non enregistré",
-  "source.replaceHint": "L’enregistrement remplacera l’abonnement actuel",
+  "source.replaceHint": "Enregistrez pour vérifier le lien. Une fois validé, il remplacera l’abonnement et vous pourrez gérer les chaînes.",
   "source.saveLink": "Enregistrer le lien",
   "source.saved": "Source enregistrée",
   "source.settings": "Réglages de la source",

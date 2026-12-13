@@ -7,7 +7,7 @@ export const en = {
   "source.availability": "Stream availability",
   "source.linkResults": "New link results",
   "source.checkedPending": "Checked, not saved",
-  "source.replaceHint": "Saving replaces the current subscription",
+  "source.replaceHint": "Saving checks the new link first. Once verified, it replaces the subscription and you can manage channels.",
   "source.saveLink": "Save new link",
   "source.saved": "Source saved",
   "source.settings": "Source settings",

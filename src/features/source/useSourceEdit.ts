@@ -552,11 +552,9 @@ export function useSourceEdit({
             setError(t("source.noPlayable"));
             return;
           }
-          observations.current = new Map(
-            result.results.map((item) => [item.streamUrl, item]),
-          );
-          setChannelStatus(result.statuses);
-          setSelection(draft);
+          // 手机端点击保存后才发起替换。验证与写入使用同一份草稿，失败时保留原选择。
+          await commitDraft(draft, result.results);
+          return;
         } else if (!dirty && observations.current.size) {
           await commitDraft(draft);
           return;
@@ -582,13 +580,16 @@ export function useSourceEdit({
     }
   };
 
-  const commitDraft = async (draft: Selection) => {
+  const commitDraft = async (
+    draft: Selection,
+    verified?: SourceDraftUrlResult[],
+  ) => {
     saving.current = true;
     setCommitting(true);
     setError("");
     try {
       const { preview } = draft;
-      let checkResults = [...observations.current.values()];
+      let checkResults = verified ?? [...observations.current.values()];
       if (preview && checkResults.length) {
         const draftUrls = new Set(
           draft.channels.flatMap((row) =>
@@ -680,6 +681,10 @@ export function useSourceEdit({
     !busy;
 
   const save = async () => {
+    if (onSaved && needsLinkUpdate) {
+      await detect("refreshAndCheck");
+      return;
+    }
     const task = taskRef.current;
     if (
       !canSave ||

@@ -7,7 +7,7 @@ export const ru = {
   "source.availability": "Доступность потоков",
   "source.linkResults": "Проверка новой ссылки",
   "source.checkedPending": "Проверено, не сохранено",
-  "source.replaceHint": "При сохранении текущая подписка будет заменена",
+  "source.replaceHint": "При сохранении ссылка проверяется. После успешной проверки подписка обновится и можно будет выбрать каналы.",
   "source.saveLink": "Сохранить ссылку",
   "source.saved": "Источник сохранён",
   "source.settings": "Настройки источника",

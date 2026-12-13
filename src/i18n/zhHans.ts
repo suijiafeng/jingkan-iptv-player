@@ -5,7 +5,7 @@ export const zhHans = {
   "source.availability": "线路可用性",
   "source.linkResults": "新链接检测结果",
   "source.checkedPending": "检测完成，尚未保存",
-  "source.replaceHint": "保存后替换原订阅",
+  "source.replaceHint": "保存时验证新链接。验证通过后替换原订阅，再管理频道。",
   "source.saveLink": "保存新链接",
   "source.saved": "来源已保存",
   "source.settings": "来源设置",
