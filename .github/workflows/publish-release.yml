@@ -1,10 +1,14 @@
 name: Publish Android release
 
 on:
-  workflow_run:
-    workflows: [Android phone and TV]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      build_run_id:
+        type: string
+        required: true
+    secrets:
+      JINGKAN_RELEASES_TOKEN:
+        required: true
   workflow_dispatch:
     inputs:
       commit:
@@ -21,21 +25,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event.workflow_run.head_sha || inputs.commit || github.sha }}
-  cancel-in-progress: false
+  group: android-public-release
+  queue: max
 
 jobs:
   publish:
     name: Publish verified phone and TV downloads
-    if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.display_title == 'Android / release' &&
-       github.event.workflow_run.head_branch == 'main' &&
-       github.event.workflow_run.head_repository.full_name == github.repository &&
-       (github.event.workflow_run.event == 'push' ||
-        github.event.workflow_run.event == 'workflow_dispatch'))
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -57,8 +53,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_REPOSITORY: suijiafeng/jingkan-releases
           RELEASE_TOKEN: ${{ secrets.JINGKAN_RELEASES_TOKEN }}
-          RELEASE_RUN_ID: ${{ github.event.workflow_run.id }}
-          RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha || inputs.commit || github.sha }}
+          RELEASE_RUN_ID: ${{ inputs.build_run_id }}
+          RELEASE_COMMIT: ${{ inputs.commit || github.sha }}
           INCLUDE_LEGACY_IOS: ${{ inputs.include_legacy_ios && 'true' || 'false' }}
         run: |
           args=(--commit "$RELEASE_COMMIT")

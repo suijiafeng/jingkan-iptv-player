@@ -256,13 +256,70 @@ class AndroidOnlyReleaseTests(unittest.TestCase):
         self.assertEqual("2026-11-22T01:10:00Z", manifest["publishedAt"])
 
     def test_automatic_release_requires_matching_release_run(self):
-        for title, trigger in (("Android / all", "10"), ("Android / release", "11")):
+        for title, trigger in (("Android / all", "10"), ("Android / release", "10")):
             with self.subTest(title=title, trigger=trigger):
                 api = FakeGitHub()
                 api.builds["android"]["display_title"] = title
                 with self.assertRaisesRegex(release.ReleaseError, "Release trigger"):
                     release.run(api, COMMIT, release_run_id=trigger)
                 self.assertFalse(api.writes)
+
+    def active_build(self):
+        api = FakeGitHub()
+        api.builds["android"].update(display_title="Android / publish", status="in_progress", conclusion=None)
+        api.jobs = [dict(name="Signed Android " + target, run_attempt=1, status="completed",
+                         conclusion="success", completed_at="2026-11-22T01:09:00Z")
+                    for target in ("phone", "tv")]
+        pages = api.pages
+        api.pages = lambda path, key=None: api.jobs if "/jobs?" in path else pages(path, key)
+        return api
+
+    def test_active_build_requires_both_successful_jobs(self):
+        api = self.active_build()
+        api.jobs.append(dict(api.jobs[1], run_attempt=2, conclusion="failure"))
+        with self.assertRaisesRegex(release.ReleaseError, "Both signed"):
+            release.run(api, COMMIT, release_run_id="10")
+        self.assertFalse(api.writes)
+
+    def test_publish_retry_keeps_original_metadata(self):
+        api = self.active_build()
+        original = release.select_runs(api, COMMIT, 7, release_run_id="10")
+        api.builds["android"].update(status="completed", conclusion="failure", run_attempt=2)
+        retry = release.select_runs(api, COMMIT, 7)
+        for field in ("id", "run_attempt", "updated_at"):
+            self.assertEqual(original["android"][field], retry["android"][field])
+        self.assertIn("Dry run", release.run(api, COMMIT, dry_run=True))
+
+    def test_duplicate_without_matrix_is_not_a_build(self):
+        api = self.active_build()
+        api.jobs.clear()
+        api.builds["android"].update(status="completed", conclusion="success")
+        with self.assertRaises(release.Pending):
+            release.select_runs(api, COMMIT, 7)
+
+    def test_automatic_latest_follows_released_ancestry(self):
+        for status, expected in (("ahead", "true"), ("behind", "false")):
+            api = self.active_build()
+            previous = "b" * 40
+            request = api.request
+
+            def get(path, *args, **kwargs):
+                if path == "releases/latest":
+                    return {"tag_name": "builds-" + previous}
+                if path == f"compare/{previous}...{COMMIT}":
+                    return {"status": status, "merge_base_commit": {"sha": previous}}
+                return request(path, *args, **kwargs)
+
+            api.request = get
+            self.assertIn("Published", release.run(api, COMMIT, release_run_id="10"))
+            self.assertEqual(expected, api.writes[-1][2]["make_latest"])
+
+    def test_pending_cli_reports_failure(self):
+        with patch.object(release, "GitHub", return_value=FakeGitHub()), \
+                patch.object(release, "run", side_effect=release.Pending("waiting")), \
+                patch.object(sys, "argv", ["publish", "--commit", COMMIT]), \
+                patch.object(sys, "stderr", io.StringIO()):
+            self.assertEqual(1, release.main())
 
     def test_later_checks_and_single_apks_do_not_supersede_release(self):
         api = FakeGitHub()
@@ -278,7 +335,7 @@ class AndroidOnlyReleaseTests(unittest.TestCase):
             return rows
 
         api.pages = with_partial_runs
-        self.assertIn("Dry run", release.run(api, COMMIT, dry_run=True, release_run_id="10"))
+        self.assertIn("Dry run", release.run(api, COMMIT, dry_run=True))
         self.assertFalse(api.writes)
 
     def test_checks_and_single_apks_alone_are_not_release_candidates(self):

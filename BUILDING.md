@@ -35,17 +35,17 @@ JINGKAN_UPLOAD_KEY_PASSWORD
 
 [Android phone and TV](.github/workflows/android-build.yml) 在推送到 `main` 或 `unified-platforms` 时默认只执行 TypeScript、ESLint 和测试。仅修改 Markdown、`docs/`、`apps/web/`、Web 或 iOS 工作流时，仍跳过 Android 流程。需要为这些提交打包时，请手动运行。
 
-需要 APK 时，在本次推送最后一条提交的标题开头放一个标记。也可在 Actions → **Android phone and TV** → **Run workflow** 选择目标。手动运行只使用所选目标，默认 `all`，不读取提交标记。
+需要 APK 时，在本次推送最后一条提交的标题开头放一个标记。也可在 Actions → **Android phone and TV** → **Run workflow** 选择目标。手动运行只使用所选目标，默认 `all`（在 `main` 会正式发布），不读取提交标记。
 
 | 提交标题前缀 | 手动目标 | 检查通过后 |
 | --- | --- | --- |
 | 无 | — | 不打包 |
 | `[build-phone]` | `phone` | 仅手机 APK |
 | `[build-tv]` | `tv` | 仅 TV APK |
-| `[build-all]` | `all` | 两个 APK，不发布 |
+| `[build-all]` | `all` | 两个 APK，`main` 成功后自动发布，其他分支仅打包 |
 | `[release]` | `release` | 仅限 `main`，两个 APK 均成功后触发正式发布 |
 
-例如 `[build-phone] 调整来源设置` 只打手机包。一次推送多个提交时，之前提交的标记不生效。后续普通推送不会取消已请求的打包。已启动的正式发布若完成时已不是当前 `main`，会按历史版本发布，不会设为最新版本。
+例如 `[build-phone] 调整来源设置` 只打手机包。一次推送多个提交时，之前提交的标记不生效。后续普通推送不会取消已请求的打包。相同分支、提交和目标的构建串行执行，已有成功运行且对应 APK 仍在保留期时跳过重复打包。发布期间若有普通推送，自动发布仍可将比现有 Latest 更新的提交设为最新版本，不回退至旧提交。
 
 手机与电视各自在隔离的任务中构建，复用 npm 和 Gradle 依赖缓存。签名 APK 和校验文件在对应运行的 Artifacts 中保留 14 天。缓存键使用 Expo 原生工程生成前已存在的依赖锁文件、应用配置和插件文件。
 
@@ -74,7 +74,7 @@ Actions 使用其官方仓库的稳定 release，并固定完整 commit SHA：[c
 
 ## Releases 下载与自动发布
 
-[Publish Android release](.github/workflows/publish-release.yml) 仅在 `main` 上明确请求 `release` 且成功时自动执行发布任务。其他构建的发布任务显示为跳过。自动发布核对触发运行的 ID。只有同一次构建的手机和电视签名 APK 都成功，且产物信息、签名证书摘要和 SHA-256 均通过校验，才发布。iOS 模拟器独立按需构建，不阻塞 Android。
+[Publish Android release](.github/workflows/publish-release.yml) 由 `main` 的 `all` 或 `release` 双端任务在同一工作流中调用，不再为每次检查单独启动。自动发布核对触发运行的 ID 和两项签名任务的结果。只有同一次构建的手机和电视签名 APK 都成功，且产物信息、签名证书摘要和 SHA-256 均通过校验，才发布。iOS 模拟器独立按需构建，不阻塞 Android。
 
 每次发布使用独立的 `builds-<完整提交 SHA>` 标签，同一个 Release 中包含：
 
@@ -86,7 +86,7 @@ Actions 使用其官方仓库的稳定 release，并固定完整 commit SHA：[c
 
 Release 附件不受 Actions 的 14 天 artifact 保留期限影响。手机与电视分别保留自己的版本系列，同一发布的两个 APK 来自相同源码提交。每个 Release 还包括 `update-manifest.json`，应用无需 GitHub 登录即可读取当前版本和下载信息。
 
-可在 Actions → **Publish Android release** → **Run workflow** 中选择 `main` 手动运行。`commit` 留空表示当前 `main`；填入完整提交 SHA 可为历史 `main` 提交补发，但该提交最近一次双端构建必须成功且原 Artifacts 尚未过期。单端和仅检查的运行不会覆盖双端构建，也不能拼成一次发布。对旧的三端合并发布进行历史验证或重试时，手动选择 `include_legacy_ios`，严格使用原来的发布范围。分支或 fork 的构建不能用于发布。
+可在 Actions → **Publish Android release** → **Run workflow** 中选择 `main` 手动运行。`commit` 留空表示当前 `main`；填入完整提交 SHA 可为历史 `main` 提交补发，须确保最近一次实际双端构建的两个签名任务成功且原 Artifacts 尚未过期。即使仅发布步骤失败，也可以复用这两个安装包。无可用构建或构建尚未结束时补发会报错。单端和仅检查的运行不会覆盖双端构建，也不能拼成一次发布。对旧的三端合并发布进行历史验证或重试时，手动选择 `include_legacy_ios`，严格使用原来的发布范围。分支或 fork 的构建不能用于发布。
 
 发布器使用 Python 3 标准库，无新增 npm 依赖。源仓库的 GitHub 自带 token 仅用于读取构建；跨仓发布凭据保存在私有源码仓库的加密 Secret `JINGKAN_RELEASES_TOKEN`，仅发布步骤使用，应用中不包含 token。更换发布凭据时，目标仓库需要 Contents 写权限。
 

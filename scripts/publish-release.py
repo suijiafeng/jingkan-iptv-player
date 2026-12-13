@@ -219,13 +219,44 @@ def verify_run(run, commit, repository_id, workflow_id, path):
     )
 
 
-def select_runs(api, commit, repository_id, *, include_ios=False):
+def verify_android_jobs(api, run, *, allow_duplicate=False):
+    # The parent run cannot finish until this publisher returns. Only trust
+    # completed matrix jobs, including their upload and signing-key cleanup.
+    jobs = api.pages(f"actions/runs/{run['id']}/jobs?filter=all", "jobs")
+    signed = [job for job in jobs if job.get("name") in ("Signed Android phone", "Signed Android tv")]
+    if allow_duplicate and not signed and run.get("conclusion") == "success":
+        return False
+    latest = {}
+    for job in signed:
+        name = job["name"]
+        if name not in latest or job["run_attempt"] > latest[name]["run_attempt"]:
+            latest[name] = job
+    require(len(latest) == 2 and all(job.get("conclusion") == "success"
+            and job.get("status") == "completed" and job.get("completed_at")
+            for job in latest.values()), "Both signed Android jobs must succeed.")
+    # Keep release metadata identical when only the publisher is retried.
+    run["updated_at"] = max(job["completed_at"] for job in latest.values())
+    run["run_attempt"] = max(job["run_attempt"] for job in latest.values())
+    return True
+
+
+def select_runs(api, commit, repository_id, *, include_ios=False, release_run_id=None):
     runs = {}
     for target in (("android", "ios") if include_ios else ("android",)):
         path = WORKFLOWS[target]
         filename = path.rsplit("/", 1)[-1]
         workflow = api.request(f"actions/workflows/{filename}")
         require(workflow.get("path") == path, "Unexpected build workflow path.")
+        if target == "android" and release_run_id:
+            require(re.fullmatch(r"[1-9][0-9]*", release_run_id), "Invalid release run ID.")
+            run = api.request(f"actions/runs/{release_run_id}")
+            verify_run(run, commit, repository_id, workflow["id"], path)
+            require(str(run["id"]) == release_run_id and run.get("display_title") == "Android / publish"
+                    and run.get("status") == "in_progress", "Release trigger does not match active build.")
+            verify_android_jobs(api, run)
+            run["release_run_id"] = release_run_id
+            runs[target] = run
+            continue
         candidates = api.pages(
             f"actions/workflows/{filename}/runs?branch=main&head_sha={commit}", "workflow_runs"
         )
@@ -237,15 +268,20 @@ def select_runs(api, commit, repository_id, *, include_ios=False):
             # Older workflows have commit titles and remain eligible for manual retries.
             candidates = [r for r in candidates if r.get("display_title") not in (
                 "Android / checks", "Android / phone", "Android / tv")]
-        if not candidates:
+        for candidate in sorted(candidates, key=lambda r: (r.get("run_number", 0), r.get("id", 0)), reverse=True):
+            run = api.request(f"actions/runs/{candidate['id']}")
+            verify_run(run, commit, repository_id, workflow["id"], path)
+            if run.get("status") != "completed":
+                raise Pending(f"Waiting for the trusted {target} main build to complete.")
+            if target == "android" and run.get("display_title") == "Android / publish":
+                if not verify_android_jobs(api, run, allow_duplicate=True):
+                    continue
+            else:
+                require(run.get("conclusion") == "success", f"Latest {target} main build did not succeed.")
+            runs[target] = run
+            break
+        else:
             raise Pending(f"Waiting for the trusted {target} main build.")
-        latest = max(candidates, key=lambda r: (r.get("run_number", 0), r.get("id", 0)))
-        run = api.request(f"actions/runs/{latest['id']}")
-        verify_run(run, commit, repository_id, workflow["id"], path)
-        if run.get("status") != "completed":
-            raise Pending(f"Waiting for the trusted {target} main build to complete.")
-        require(run.get("conclusion") == "success", f"Latest {target} main build did not succeed.")
-        runs[target] = run
     return runs
 
 
@@ -603,7 +639,9 @@ def publish(api, bundle, dry_run=False, source_api=None):
                 "Existing draft targets a different commit.")
 
     current_main = verify_main(source_api, bundle.commit)
-    fresh_runs = select_runs(source_api, bundle.commit, bundle.repository_id, include_ios="ios" in bundle.runs)
+    fresh_runs = select_runs(source_api, bundle.commit, bundle.repository_id,
+                             include_ios="ios" in bundle.runs,
+                             release_run_id=bundle.runs["android"].get("release_run_id"))
     require(run_identity(fresh_runs) == run_identity(bundle.runs),
             "Build runs changed during validation; retry after they complete.")
     if dry_run:
@@ -636,19 +674,33 @@ def publish(api, bundle, dry_run=False, source_api=None):
             verify_asset(api, uploaded, name, payload)
     verify_all_assets(api, release["id"], bundle.assets)
     verify_tag(api, tag, target_commit)
-    # Never roll back a concurrently published release or move a historical build
-    # into the latest slot. Per-commit workflow concurrency prevents duplicate writes.
+    # Revalidate the draft and its producer before making it public.
     fresh = api.request(f"releases/{release['id']}")
     require(fresh.get("draft") is True and fresh.get("tag_name") == tag
             and fresh.get("target_commitish") == target_commit,
             "Release changed during upload; no publication attempted.")
     current_main = verify_main(source_api, bundle.commit)
-    fresh_runs = select_runs(source_api, bundle.commit, bundle.repository_id, include_ios="ios" in bundle.runs)
+    fresh_runs = select_runs(source_api, bundle.commit, bundle.repository_id,
+                             include_ios="ios" in bundle.runs,
+                             release_run_id=bundle.runs["android"].get("release_run_id"))
     require(run_identity(fresh_runs) == run_identity(bundle.runs),
             "Build runs changed during upload; draft retained for review.")
+    promote = current_main == bundle.commit
+    if not promote and bundle.runs["android"].get("release_run_id"):
+        # Ordinary pushes can advance main while a release is compiling.
+        # Only advance Latest along source history, never across divergent builds.
+        previous = api.request("releases/latest", allow_404=True)
+        if previous is None:
+            promote = True
+        else:
+            match = re.fullmatch(r"builds-([a-f0-9]{40})", previous.get("tag_name", ""))
+            if match:
+                comparison = source_api.request(f"compare/{match[1]}...{bundle.commit}")
+                promote = (comparison.get("status") == "ahead" and
+                           comparison.get("merge_base_commit", {}).get("sha") == match[1])
     result = api.request(f"releases/{release['id']}", "PATCH", {
         "draft": False, "target_commitish": target_commit,
-        "make_latest": "true" if current_main == bundle.commit else "false",
+        "make_latest": "true" if promote else "false",
         **release_text(api, source_api, bundle, tag),
     })
     require(result.get("draft") is False and result.get("tag_name") == tag,
@@ -778,12 +830,7 @@ def run(api, commit, dry_run=False, release_api=None, *, include_ios=False, rele
                 "Explicit download repository must be separate from the source repository.")
     repository_id = api.request("")["id"]
     verify_main(api, commit)
-    runs = select_runs(api, commit, repository_id, include_ios=include_ios)
-    if release_run_id:
-        android = runs["android"]
-        require(str(android["id"]) == release_run_id
-                and android.get("display_title") == "Android / release",
-                "Release trigger does not match the latest dual-APK build.")
+    runs = select_runs(api, commit, repository_id, include_ios=include_ios, release_run_id=release_run_id)
     bundle = collect_bundle(api, commit, repository_id, runs,
                             release_api.repository if release_api else None)
     if release_api and release_api.repository == "suijiafeng/jingkan-releases":
@@ -805,7 +852,8 @@ def main():
         print(run(api, args.commit, args.dry_run, release_api, include_ios=args.include_ios,
                   release_run_id=os.environ.get("RELEASE_RUN_ID")))
     except Pending as error:
-        print(f"Pending: {error}")
+        print(f"Release not ready: {error}", file=sys.stderr)
+        return 1
     except ReleaseError as error:
         print(f"Release failed: {error}", file=sys.stderr)
         return 1
