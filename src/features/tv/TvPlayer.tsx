@@ -23,7 +23,6 @@ import { logDiagnostic } from "../settings/diagnostics";
 import {
   PlaybackController,
   STABLE_PLAYBACK_MS,
-  type ConnectionState,
   type PlaybackPhase,
   type PlaybackSnapshot,
 } from "../player/playbackController";
@@ -32,12 +31,16 @@ import {
   sourceGroupKey,
   displayRoutes,
   preferredRoute,
+  shouldPenalizeRoute,
   type AttemptFailure,
-  type FailoverRound,
 } from "../player/sourceFailover";
 import { TvPlaybackNotice } from "./TvUi";
 import { TvNativeAttempt, TvNativePlayer } from "./TvNativePlayer";
-import { applyTvPlaybackFailure } from "./tvPlaybackAvailability";
+import {
+  applyTvPlaybackFailure,
+  type TvFailoverRound,
+} from "./tvPlaybackAvailability";
+import { normalizeTvNetwork, readTvNetwork } from "./tvNetwork";
 import {
   findManualTvRoute,
   tvPlaybackRoutes,
@@ -64,14 +67,6 @@ export interface TvPlayerProps {
   onAvailability?: (channel: Channel, unavailable: boolean) => void;
   onRetryAvailable?: (channel: Channel, available: boolean) => void;
   onRouteOptionsChange?: (channel: Channel, options: TvRouteOptions) => void;
-}
-
-function normalizeNetwork(network: Network.NetworkState): ConnectionState {
-  // Expo reports isConnected=false alongside UNKNOWN on Android, even when
-  // the TV has a connection whose transport the OS cannot identify.
-  if (network.type === Network.NetworkStateType.UNKNOWN && !network.isConnected)
-    return {};
-  return network;
 }
 
 function isAppActive() {
@@ -146,8 +141,8 @@ function TvChannelPlayer({
   const initialLookupDone = useRef(false);
   const [selectedSourceId, setSelectedSourceId] = useState<string>();
   const keepSourceId = useRef(manualRoute?.id ?? channel.id);
-  const failoverRound = useRef<FailoverRound | null>(null);
-  const [currentRound, setCurrentRound] = useState<FailoverRound | null>(null);
+  const failoverRound = useRef<TvFailoverRound | null>(null);
+  const [currentRound, setCurrentRound] = useState<TvFailoverRound | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -290,10 +285,12 @@ function TvChannelPlayer({
   const handleFailure = useCallback(
     (failure: Exclude<AttemptFailure, "unknown">, played = false) => {
       if (!source) return;
-      rememberResult({ ...source, at: Date.now() }, false);
-      void repository
-        .rememberPlayableStream(source.id, source.streamUrl, false)
-        .catch(() => logDiagnostic("remember_stream_failed", source.id));
+      if (shouldPenalizeRoute(failure, played)) {
+        rememberResult({ ...source, at: Date.now() }, false);
+        void repository
+          .rememberPlayableStream(source.id, source.streamUrl, false)
+          .catch(() => logDiagnostic("remember_stream_failed", source.id));
+      }
       const result = applyTvPlaybackFailure({
         round: failoverRound.current,
         current: source,
@@ -302,6 +299,7 @@ function TvChannelPlayer({
           ...routeEvidence?.(row.streamUrl),
         })),
         failure,
+        played,
         autoFallback,
         sourceListKnown: sourceQuerySettled && sourceQuery.succeeded,
       });
@@ -314,7 +312,7 @@ function TvChannelPlayer({
         setSelectedSourceId(result.next.id);
         return;
       }
-      if (result.unavailable && !played) reportAvailability(true);
+      if (result.unavailable) reportAvailability(true);
       reportRetry(true);
     },
     [
@@ -394,14 +392,7 @@ function TvPlaybackAttempt({
         hasFallback,
         remoteAllowed: true,
         mobileWarning: false,
-        checkNetwork: async () => {
-          try {
-            return normalizeNetwork(await Network.getNetworkStateAsync());
-          } catch {
-            // An unavailable connectivity check cannot rule out playback.
-            return {};
-          }
-        },
+        checkNetwork: () => readTvNetwork(Network.getNetworkStateAsync),
         isAppActive,
         onStarted: () => {},
         onVerified: () => {
@@ -484,7 +475,7 @@ function TvPlaybackAttempt({
       ReturnType<typeof Network.addNetworkStateListener> | undefined;
     try {
       networkSubscription = Network.addNetworkStateListener((next) => {
-        const network = normalizeNetwork(next);
+        const network = normalizeTvNetwork(next);
         const wasOffline = controller.getSnapshot().phase === "offline";
         controller.networkChanged(network);
         notifyOffline();

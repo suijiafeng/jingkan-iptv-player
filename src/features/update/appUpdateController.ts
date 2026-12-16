@@ -85,7 +85,7 @@ export class AppUpdateController {
   private downloadId?: string;
   private disposed = false;
   private installerLaunched = false;
-  private failedDelta?: string;
+  private fullOnlySha256?: string;
 
   constructor(
     private readonly options: {
@@ -187,7 +187,7 @@ export class AppUpdateController {
   private deltaFor(release: AppRelease, installed: InstalledApp) {
     if (
       installed.supportsDelta &&
-      this.failedDelta !== release.sha256 &&
+      this.fullOnlySha256 !== release.sha256 &&
       release.delta?.baseVersionCode === installed.versionCode
     )
       return release.delta;
@@ -200,7 +200,19 @@ export class AppUpdateController {
     );
   }
 
-  download = async () => {
+  /** 补丁仍可重试时，额外提供完整包选项。 */
+  get canSwitchToFull() {
+    const { phase, retry, release, installed } = this.state;
+    return (
+      phase === "error" &&
+      retry === "download" &&
+      !!release &&
+      !!installed &&
+      !!this.deltaFor(release, installed)
+    );
+  }
+
+  download = async (mode: "auto" | "full" = "auto") => {
     const release = this.state.release;
     if (
       this.disposed ||
@@ -208,6 +220,7 @@ export class AppUpdateController {
       !["available", "error"].includes(this.state.phase)
     )
       return;
+    if (mode === "full") this.fullOnlySha256 = release.sha256;
     const task = this.begin();
     this.set({
       phase: "downloading",
@@ -268,7 +281,14 @@ export class AppUpdateController {
       while (task.current()) {
         const progress = await this.options.native.getDownload(id);
         if (!task.current()) return;
-        if (progress.status === "failed") throw new AppUpdateError("download");
+        if (progress.status === "failed") {
+          // DownloadManager also reports HTTP status codes in COLUMN_REASON.
+          // A missing or denied patch should not be the default retry.
+          const patchUnavailable =
+            attemptingDelta &&
+            ["400", "401", "403", "404", "410"].includes(progress.reason ?? "");
+          throw new AppUpdateError(patchUnavailable ? "delta" : "download");
+        }
         if (progress.downloadedBytes > transferSize)
           throw new AppUpdateError("E_UPDATE_SIZE");
         if (progress.downloadedBytes > bytes) lastProgress = now();
@@ -290,7 +310,7 @@ export class AppUpdateController {
       const transientTransferError =
         code === "download" || code === "download_timeout";
       const fallBackToFull = attemptingDelta && !transientTransferError;
-      if (fallBackToFull) this.failedDelta = release.sha256;
+      if (fallBackToFull) this.fullOnlySha256 = release.sha256;
       const failure = fallBackToFull ? "delta" : code;
       await this.removeDownload().catch(() => {});
       if (task.current())

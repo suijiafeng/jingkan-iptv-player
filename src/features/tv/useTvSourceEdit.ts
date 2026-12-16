@@ -6,6 +6,7 @@ import type { Source } from "../../domain/types";
 import { ImportIOError } from "../../data/importIO";
 import { isOffline } from "../player/playbackController";
 import { useSourceEdit } from "../source/useSourceEdit";
+import { readTvNetwork } from "./tvNetwork";
 import { getTvSourceRepository } from "./tvRepository";
 import { useTvConfirmation } from "./useTvConfirmation";
 
@@ -47,7 +48,7 @@ export function useTvSourceEdit(
       remoteRef,
       guardRemote: async (signal) => !signal?.aborted,
       checkNetwork: async (signal) => {
-        const network = await Network.getNetworkStateAsync();
+        const network = await readTvNetwork(Network.getNetworkStateAsync);
         if (signal?.aborted) return false;
         if (isOffline(network))
           throw new ImportIOError("当前没有可用网络，请连接后重试");

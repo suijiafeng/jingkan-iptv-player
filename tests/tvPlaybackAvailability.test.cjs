@@ -1,6 +1,11 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 require("./register.cjs");
+const { isOffline } = require("../src/features/player/playbackController.ts");
+const {
+  normalizeTvNetwork,
+  readTvNetwork,
+} = require("../src/features/tv/tvNetwork.ts");
 const {
   applyTvPlaybackFailure,
 } = require("../src/features/tv/tvPlaybackAvailability.ts");
@@ -30,6 +35,22 @@ const failure = (overrides = {}) =>
     ...overrides,
   });
 
+test("TV 网络查询和监听只拦截明确离线，未知网络与查询异常允许实际请求", async () => {
+  for (const [network, offline] of [
+    [{ type: "UNKNOWN", isConnected: false }, false],
+    [{ type: "NONE" }, true],
+    [{ type: "WIFI", isConnected: false }, true],
+    [{ type: "ETHERNET", isConnected: true, isInternetReachable: false }, false],
+  ]) {
+    assert.equal(isOffline(normalizeTvNetwork(network)), offline);
+    assert.equal(isOffline(await readTvNetwork(async () => network)), offline);
+  }
+  const unknown = await readTvNetwork(async () => {
+    throw new Error("network state unavailable");
+  });
+  assert.equal(isOffline(unknown), false);
+});
+
 test("关闭自动切源时，未试备用线路不能导致整个频道隐藏", () => {
   const result = failure({ autoFallback: false });
   assert.equal(result.next, null);
@@ -38,6 +59,19 @@ test("关闭自动切源时，未试备用线路不能导致整个频道隐藏",
   assert.equal(
     failure({ autoFallback: false, sources: [primary] }).unavailable,
     true,
+  );
+});
+
+test("TV 已起播线路卡顿后切换备用线路，备用起播失败也不隐藏整台", () => {
+  const stalled = failure({ failure: "timeout", played: true });
+  assert.equal(stalled.next, backup);
+  assert.equal(stalled.unavailable, false);
+  const exhausted = failure({ round: stalled.round, current: backup });
+  assert.equal(exhausted.next, null);
+  assert.equal(exhausted.unavailable, false);
+  assert.equal(
+    failure({ failure: "timeout", played: true, sources: [primary] }).unavailable,
+    false,
   );
 });
 

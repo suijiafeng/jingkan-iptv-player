@@ -373,6 +373,70 @@ test("matching version downloads a patch and a failed patch waits for explicit f
   assert.equal(controller.getSnapshot().totalBytes, 4096);
 });
 
+test("失效的差分文件改为提示完整包，等待用户确认后再下载", async () => {
+  for (const reason of ["403", "404", "410"]) {
+    let first = true;
+    const { controller, calls } = fixture(
+      {
+        getInstalledInfo: async () => ({ ...installed, supportsDelta: true }),
+        async getDownload() {
+          if (first) {
+            first = false;
+            return {
+              status: "failed",
+              reason,
+              downloadedBytes: 0,
+              totalBytes: 512,
+            };
+          }
+          return { status: "complete", downloadedBytes: 4096, totalBytes: 4096 };
+        },
+      },
+      deltaManifest,
+    );
+    await controller.check();
+    await controller.download();
+    assert.equal(controller.getSnapshot().error, "delta");
+    assert.equal(controller.getSnapshot().totalBytes, 4096);
+    assert.equal(controller.canSwitchToFull, false);
+    assert.deepEqual(calls.map(([kind]) => kind), ["download", "cancel"]);
+    await controller.download();
+    assert.equal(calls[2][1].patchUrl, undefined);
+    assert.equal(controller.getSnapshot().phase, "ready");
+  }
+});
+
+test("临时传输失败也可手动改用完整包，后续重试不会切回补丁", async () => {
+  const { controller, calls } = fixture(
+    {
+      getInstalledInfo: async () => ({ ...installed, supportsDelta: true }),
+      async getDownload() {
+        return {
+          status: "failed",
+          reason: "503",
+          downloadedBytes: 0,
+          totalBytes: 0,
+        };
+      },
+    },
+    deltaManifest,
+  );
+  await controller.check();
+  await controller.download();
+  assert.equal(controller.canSwitchToFull, true);
+  await controller.download("full");
+  assert.equal(controller.canSwitchToFull, false);
+  assert.equal(controller.getSnapshot().error, "download");
+  assert.equal(controller.getSnapshot().totalBytes, 4096);
+  await controller.download();
+  assert.deepEqual(
+    calls
+      .filter(([kind]) => kind === "download")
+      .map(([, options]) => !!options.patchUrl),
+    [true, false, false],
+  );
+});
+
 test("transient patch download failure keeps patch retryable without flashing full APK size", async () => {
   let failTransfer = true;
   const observedTotals = [];

@@ -262,6 +262,22 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     const releaseSizeLabel = release
       ? formatUpdateSize(state.totalBytes || release.sizeBytes)
       : null;
+    const fullDownloadAction = controller.canSwitchToFull && release ? (
+      tv ? (
+        <TvButton
+          title={text("update.downloadFull")}
+          detail={formatUpdateSize(release.sizeBytes)}
+          compactAction
+          onPress={() => void controller.download("full")}
+        />
+      ) : (
+        <Button
+          secondary
+          label={`${text("update.downloadFull")} · ${formatUpdateSize(release.sizeBytes)}`}
+          onPress={() => void controller.download("full")}
+        />
+      )
+    ) : null;
     const downloadProgress = state.phase === "downloading"
       ? formatDownloadProgress(progress, state.downloadedBytes, state.totalBytes)
       : null;
@@ -331,6 +347,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
               onPress={action}
             />
           )}
+          {fullDownloadAction}
           {releaseNotes ? (
             <View style={styles.compactNotes}>
               <Text style={muted}>{releaseNotes}</Text>
@@ -406,6 +423,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 accessibilityLabel={text(title)}
               />
             ) : null}
+            {fullDownloadAction}
             {tv && releaseNotes ? (
               <View style={styles.notes}>
                 <Text style={body}>{text("update.releaseNotes")}</Text>

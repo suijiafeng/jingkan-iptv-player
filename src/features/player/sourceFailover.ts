@@ -10,12 +10,16 @@ import {
   streamAddressKey,
 } from "../../domain/channelSources";
 
-/** 播放尝试未产生画面就结束的原因。“unknown”表示原生播放器报告了无法归因于流本身的问题，例如解码器、运行时或无法辨识的厂商消息；这类问题只允许手动重试。 */
+/** “unknown”表示无法归因于流本身的问题，只允许手动重试。 */
 export type AttemptFailure = "timeout" | "network" | "media" | "unknown";
 
 /** 换用同一频道的其他地址可能避免的故障。 */
 export const isSwitchableFailure = (failure: AttemptFailure) =>
   failure !== "unknown";
+
+/** 起播后的卡顿可触发换线，但保留该线路上次验证成功的优先级。 */
+export const shouldPenalizeRoute = (failure: AttemptFailure, played = false) =>
+  isSwitchableFailure(failure) && !(failure === "timeout" && played);
 
 /**
  * 保守解析 expo-video 唯一的 `PlayerError.message` 字符串；

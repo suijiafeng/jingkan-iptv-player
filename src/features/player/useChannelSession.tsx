@@ -35,7 +35,7 @@ import {
   VolumeIcon,
 } from "./playerIcons";
 import { OverlayButton, SourceChip } from "./overlayWidgets";
-import { sourcePosition } from "./sourceFailover";
+import { shouldPenalizeRoute, sourcePosition } from "./sourceFailover";
 import {
   CenterChip,
   LoadingDots,
@@ -145,13 +145,11 @@ export function useChannelSession(props: SessionProps) {
       return;
     if (state.phase !== "timeout" && state.phase !== "error") return;
     reported.current = state;
-    if (
-      state.phase === "timeout" ||
-        (state.failure && state.failure !== "unknown")
-    )
+    const failure =
+      state.phase === "timeout" ? "timeout" : (state.failure ?? "unknown");
+    if (shouldPenalizeRoute(failure, state.played))
       onRouteResult(channel, false);
-    if (state.phase === "timeout") onFailure("timeout");
-    else if (state.phase === "error") onFailure(state.failure ?? "unknown");
+    onFailure(failure);
   }, [controller, state, channel, onFailure, onRouteResult]);
   useEffect(() => {
     if (state.phase !== "playing") return;
