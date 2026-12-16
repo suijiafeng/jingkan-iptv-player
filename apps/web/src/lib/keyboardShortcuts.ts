@@ -33,7 +33,7 @@ export function isEditableKeyboardTarget(target: TargetElementLike | null | unde
     return true;
   }
   if (typeof target.closest === 'function') {
-    if (target.closest('[contenteditable="true"], [role="dialog"], [role="menu"]')) {
+    if (target.closest('[contenteditable="true"], [role="dialog"], [role="menu"], [role="radiogroup"]')) {
       return true;
     }
   }
@@ -52,7 +52,8 @@ export function resolvePlayerShortcutAction(
   }
 
   if (event.code === 'Space' || event.key === ' ') {
-    return event.repeat ? null : 'toggle-play-pause';
+    // Let the browser activate the focused control, including Retry and Close.
+    return event.repeat || target?.tagName?.toUpperCase() === 'BUTTON' ? null : 'toggle-play-pause';
   }
 
   if (event.key.toLowerCase() === 'm') {

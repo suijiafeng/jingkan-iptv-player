@@ -33,6 +33,14 @@ test('resolvePlayerShortcutAction ignores editable inputs, dialogs, modifiers, a
   assert.equal(isEditableKeyboardTarget({ tagName: 'BUTTON' }), false);
 });
 
+test('player shortcuts leave button activation and settings radio groups alone', () => {
+  const button = { tagName: 'BUTTON' };
+  assert.equal(resolvePlayerShortcutAction({ key: ' ', code: 'Space' }, button), null);
+  assert.equal(resolvePlayerShortcutAction({ key: 'm' }, button), 'toggle-mute');
+  const radio = { ...button, closest: (selector: string) => selector.includes('[role="radiogroup"]') };
+  assert.equal(resolvePlayerShortcutAction({ key: 'ArrowRight' }, radio), null);
+});
+
 test('resolveAdjacentChannelIndex wraps forward/backward and handles unselected state', () => {
   assert.equal(resolveAdjacentChannelIndex(0, -1, 1), -1);
   assert.equal(resolveAdjacentChannelIndex(5, -1, 1), 0);

@@ -16,6 +16,12 @@
     scroll-behavior: smooth;
   }
 
+  @media (width >= 64rem) {
+    html {
+      scrollbar-gutter: stable;
+    }
+  }
+
   code, pre, .font-mono {
     font-family: var(--font-mono);
   }

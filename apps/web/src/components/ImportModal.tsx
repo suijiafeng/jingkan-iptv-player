@@ -479,7 +479,7 @@ export function ImportModal({
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-white/20 accent-[#2E7D6B]"
                 />
                 <span className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  {t(locale, '导入时自动补全语言（基于 iptv-org 公开规则）')}
+                  {t(locale, '导入时在本机补全地区和语言')}
                 </span>
               </label>
 

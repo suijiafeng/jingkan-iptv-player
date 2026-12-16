@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useChannelWindow } from '../hooks/useChannelWindow';
 import { CHANNEL_ROW_HEIGHT } from '../lib/channelWindow';
 import {
@@ -179,6 +179,10 @@ export function ChannelListView({
     locale,
   ]);
   const { ref: listRef, virtual, start, end } = useChannelWindow(filteredChannels.length);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [searchQuery, sourceFilter, groupFilter, countryFilter, languageFilter]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const focusedIndex = virtual && focusedId
     ? filteredChannels.findIndex((channel) => channel.id === focusedId)
@@ -210,20 +214,21 @@ export function ChannelListView({
   };
 
   return (
-    <section className="space-y-3">
-      {/* Compact Quiet Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-medium text-slate-700 dark:text-slate-300">
+    <section className="space-y-3 lg:flex lg:max-h-[max(24rem,100dvh_-_6.5rem)] lg:flex-col lg:space-y-0 lg:rounded-2xl lg:border lg:border-ui-line lg:dark:border-white/6 lg:bg-white lg:dark:bg-[#141923]">
+      <div className="flex items-center justify-between gap-2 lg:min-h-[54px] lg:shrink-0 lg:px-4 lg:pt-3 lg:pb-2">
+        <div className="flex lg:flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <h2 className="text-sm font-medium text-slate-700 dark:text-slate-300 lg:text-lg lg:font-semibold lg:text-slate-900 dark:lg:text-slate-100">
             {mode === 'favorites'
               ? t(locale, '收藏')
               : mode === 'recent'
                 ? t(locale, '最近')
                 : t(locale, '频道')}
           </h2>
-          <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-            {t(locale, '共 {count} 个频道', { count: filteredChannels.length })}
-          </span>
+          {filteredChannels.length > 0 && (
+            <span className="text-xs lg:text-sm font-mono lg:font-sans tabular-nums text-slate-600 dark:text-slate-400">
+              {t(locale, '共 {count} 个频道', { count: filteredChannels.length })}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1">
@@ -254,7 +259,7 @@ export function ChannelListView({
 
       {/* Compact Search + Collapsible Filter Toggle */}
       {(mode === 'channels' || baseChannels.length > 0) && (
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 lg:shrink-0 lg:px-4 lg:pb-4">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
               <Search
@@ -267,7 +272,7 @@ export function ChannelListView({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(locale, '搜索频道名称或分组…')}
                 aria-label={t(locale, '搜索频道名称或分组…')}
-                className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/80 dark:bg-white/[0.03] border border-ui-line/80 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
+                className="w-full h-10 pl-9 pr-3 rounded-xl lg:rounded-lg bg-white/80 dark:bg-white/[0.03] lg:bg-slate-50 dark:lg:bg-[#0D1119] border border-ui-line/80 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
               />
             </div>
 
@@ -276,7 +281,7 @@ export function ChannelListView({
                 type="button"
                 onClick={() => setIsFilterPanelOpen((previous) => !previous)}
                 aria-expanded={isFilterPanelOpen}
-                className={`h-10 px-3 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition-colors shrink-0 ${
+                className={`h-10 px-3 rounded-xl lg:rounded-lg text-xs lg:text-sm font-medium border flex items-center gap-1.5 transition-colors shrink-0 ${
                   isFilterPanelOpen || activeFacetCount > 0
                     ? 'bg-[#2E7D6B]/12 border-[#2E7D6B]/30 text-[#2E7D6B] dark:text-[#4DB6A0]'
                     : 'bg-white/80 dark:bg-white/[0.03] border-ui-line/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -295,7 +300,7 @@ export function ChannelListView({
 
           {/* On-Demand Filter Panel (hidden by default to minimize visual noise) */}
           {hasFilterFacets && isFilterPanelOpen && (
-            <div className="p-3 rounded-xl bg-white/70 dark:bg-white/[0.025] border border-ui-line/80 dark:border-white/[0.07] space-y-2.5">
+            <div className="p-3 rounded-xl bg-white/70 dark:bg-white/[0.025] border border-ui-line/80 dark:border-white/[0.07] space-y-2.5 lg:max-h-[min(35dvh,18rem)] lg:overflow-y-auto">
               {(facets.sources.length > 1 ||
                 facets.countries.length > 0 ||
                 facets.languages.length > 0) && (
@@ -370,7 +375,7 @@ export function ChannelListView({
                         key={grp}
                         type="button"
                         onClick={() => setGroupFilter(grp)}
-                        className={`min-h-[30px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        className={`min-h-[30px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 lg:whitespace-normal lg:max-w-full lg:wrap-anywhere ${
                           active
                             ? 'bg-[#2E7D6B] text-white'
                             : 'bg-slate-200/70 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10'
@@ -397,165 +402,158 @@ export function ChannelListView({
         </div>
       )}
 
-      {/* Channel List or Empty State */}
-      {filteredChannels.length === 0 ? (
-        <div className="rounded-xl bg-white/70 dark:bg-white/[0.02] border border-ui-line/80 dark:border-white/[0.06] px-6 py-10 text-center space-y-2">
-          <div className="mx-auto w-9 h-9 rounded-lg bg-slate-100 dark:bg-white/[0.04] flex items-center justify-center text-slate-400">
-            {mode === 'favorites' ? (
-              <Star className="w-4 h-4" aria-hidden="true" />
-            ) : mode === 'recent' ? (
-              <Clock className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Search className="w-4 h-4" aria-hidden="true" />
+      {/* Keep the full list height for virtual rows. Only the surrounding viewport scrolls. */}
+      <div ref={scrollRef} className="lg:overflow-y-auto lg:rounded-b-2xl lg:border-t lg:border-ui-line dark:lg:border-white/6">
+        {filteredChannels.length === 0 ? (
+          <div className="rounded-xl bg-white/70 dark:bg-white/[0.02] border border-ui-line/80 dark:border-white/[0.06] px-6 py-10 text-center space-y-2 lg:border-0 lg:bg-transparent dark:lg:bg-transparent">
+            <div className="mx-auto w-9 h-9 rounded-lg bg-slate-100 dark:bg-white/[0.04] flex items-center justify-center text-slate-400">
+              {mode === 'favorites' ? (
+                <Star className="w-4 h-4" aria-hidden="true" />
+              ) : mode === 'recent' ? (
+                <Clock className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Search className="w-4 h-4" aria-hidden="true" />
+              )}
+            </div>
+            <p className="text-sm lg:text-base font-medium text-slate-800 dark:text-slate-200">
+              {sources.length > 0 && sources.every((source) => !source.enabled)
+                ? t(locale, '请在设置中启用节目源')
+                : mode === 'favorites' && baseChannels.length === 0
+                ? t(locale, '点击星标收藏频道')
+                : mode === 'recent' && baseChannels.length === 0
+                  ? t(locale, '暂无最近播放记录')
+                  : t(locale, '未找到匹配的频道')}
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="mt-2 min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#2E7D6B] dark:text-[#4DB6A0] hover:bg-[#2E7D6B]/10 transition-colors"
+              >
+                {t(locale, '重置筛选')}
+              </button>
             )}
           </div>
-          <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-            {sources.length > 0 && sources.every((source) => !source.enabled)
-              ? t(locale, '节目来源均已停用')
-              : mode === 'favorites' && baseChannels.length === 0
-              ? t(locale, '还没有收藏频道')
-              : mode === 'recent' && baseChannels.length === 0
-                ? t(locale, '暂无最近播放记录')
-                : t(locale, '未找到匹配的频道')}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
-            {sources.length > 0 && sources.every((source) => !source.enabled)
-              ? t(locale, '在设置中启用节目来源即可查看频道。')
-              : mode === 'favorites' && baseChannels.length === 0
-              ? t(locale, '在频道列表或播放器中点击星标即可收藏常看频道。')
-              : mode === 'recent' && baseChannels.length === 0
-                ? t(locale, '播放过的频道会按时间保存在这里（最多保留 100 条）。')
-                : t(locale, '请尝试调整搜索词或清除部分筛选条件。')}
-          </p>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="mt-2 min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#2E7D6B] dark:text-[#4DB6A0] hover:bg-[#2E7D6B]/10 transition-colors"
-            >
-              {t(locale, '重置筛选')}
-            </button>
-          )}
-        </div>
-      ) : (
-        <div
-          ref={listRef}
-          role="list"
-          onBlurCapture={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setFocusedId(null);
-          }}
-          className="relative rounded-xl bg-white/70 dark:bg-white/[0.02] border border-ui-line/80 dark:border-white/[0.06] overflow-hidden"
-          style={virtual ? { height: filteredChannels.length * CHANNEL_ROW_HEIGHT + 2 } : undefined}
-          data-testid="channel-list"
-        >
-          {visibleIndices.map((index) => {
-            const ch = filteredChannels[index];
-            const isPlayingThis = ch.id === activeChannelId;
-            const isFav = favoriteIdSet.has(ch.id);
-            const firstQuality = translateQuality(
-              locale,
-              ch.routes.find((r) => r.quality)?.quality
-            );
-            const recentItem = mode === 'recent' ? recentByChannelId.get(ch.id) : undefined;
+        ) : (
+          <div
+            ref={listRef}
+            role="list"
+            onBlurCapture={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setFocusedId(null);
+            }}
+            className="relative rounded-xl bg-white/70 dark:bg-white/[0.02] border border-ui-line/80 dark:border-white/[0.06] overflow-hidden lg:rounded-none lg:border-0 lg:bg-transparent dark:lg:bg-transparent"
+            style={virtual ? { boxSizing: 'content-box', height: filteredChannels.length * CHANNEL_ROW_HEIGHT } : undefined}
+            data-testid="channel-list"
+          >
+            {visibleIndices.map((index) => {
+              const ch = filteredChannels[index];
+              const isPlayingThis = ch.id === activeChannelId;
+              const isFav = favoriteIdSet.has(ch.id);
+              const firstQuality = translateQuality(
+                locale,
+                ch.routes.find((r) => r.quality)?.quality
+              );
+              const recentItem = mode === 'recent' ? recentByChannelId.get(ch.id) : undefined;
 
-            // Quiet 2-part inline metadata to eliminate peripheral visual clutter
-            const metaParts: string[] = [translateCategory(locale, ch.group)];
-            if (ch.routes.length > 1) {
-              metaParts.push(t(locale, '{count} 条线路', { count: ch.routes.length }));
-            } else if (firstQuality) {
-              metaParts.push(firstQuality);
-            }
-            if (recentItem) {
-              metaParts.push(formatRelativeTime(locale, recentItem.playedAt));
-            }
+              // Quiet 2-part inline metadata to eliminate peripheral visual clutter
+              const metaParts: string[] = [translateCategory(locale, ch.group)];
+              if (ch.routes.length > 1) {
+                metaParts.push(t(locale, '{count} 条线路', { count: ch.routes.length }));
+              } else if (firstQuality) {
+                metaParts.push(firstQuality);
+              }
+              if (recentItem) {
+                metaParts.push(formatRelativeTime(locale, recentItem.playedAt));
+              }
 
-            return (
-              <div
-                key={ch.id}
-                role="listitem"
-                aria-posinset={index + 1}
-                aria-setsize={filteredChannels.length}
-                onFocusCapture={() => setFocusedId(ch.id)}
-                style={virtual ? {
-                  position: 'absolute', top: index * CHANNEL_ROW_HEIGHT,
-                  insetInline: 0, height: CHANNEL_ROW_HEIGHT,
-                } : undefined}
-                className={`group flex items-center justify-between gap-2 px-3 transition-colors ${
-                  index < filteredChannels.length - 1
-                    ? 'border-b border-ui-line/60 dark:border-white/[0.05]'
-                    : ''
-                } ${
-                  isPlayingThis
-                    ? 'bg-[#2E7D6B]/10 dark:bg-[#2E7D6B]/15'
-                    : 'hover:bg-slate-100/70 dark:hover:bg-white/[0.03]'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectChannel(ch, recentItem?.routeId)}
-                  className="flex-1 min-w-0 py-2.5 min-h-[52px] flex items-center gap-2.5 text-left"
+              return (
+                <div
+                  key={ch.id}
+                  role="listitem"
+                  aria-posinset={index + 1}
+                  aria-setsize={filteredChannels.length}
+                  onFocusCapture={() => setFocusedId(ch.id)}
+                  style={virtual ? {
+                    position: 'absolute', top: index * CHANNEL_ROW_HEIGHT,
+                    insetInline: 0, height: CHANNEL_ROW_HEIGHT,
+                  } : undefined}
+                  className={`group flex items-center justify-between gap-2 px-3 lg:pl-4 lg:h-[60px] transition-colors ${
+                    index < filteredChannels.length - 1
+                      ? 'border-b border-ui-line/60 dark:border-white/[0.05]'
+                      : ''
+                  } ${
+                    isPlayingThis
+                      ? 'bg-[#2E7D6B]/10 dark:bg-[#2E7D6B]/15'
+                      : 'hover:bg-slate-100/70 dark:hover:bg-white/[0.03]'
+                  }`}
                 >
-                  {showChannelLogos && ch.logo && (
-                    <ChannelLogoAvatar logo={ch.logo} name={ch.name} />
-                  )}
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      {isPlayingThis && (
-                        <span
-                          className="w-1.5 h-1.5 rounded-full bg-[#2E7D6B] dark:bg-[#4DB6A0] shrink-0"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span
-                        className={`text-sm font-medium truncate ${
-                          isPlayingThis
-                            ? 'text-[#2E7D6B] dark:text-[#4DB6A0]'
-                            : 'text-slate-800 dark:text-slate-200'
-                        }`}
-                      >
-                        {ch.name}
-                      </span>
-                    </div>
-
-                    <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 truncate">
-                      {metaParts.join(' · ')}
-                    </div>
-                  </div>
-                </button>
-
-                {/* Subtle row actions */}
-                <div className="flex items-center gap-0.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => onToggleFavorite(ch.id)}
-                    aria-label={`${isFav ? t(locale, '取消收藏') : t(locale, '收藏频道')} ${ch.name}`}
-                    aria-pressed={isFav}
-                    className={`min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center transition-all ${
-                      isFav
-                        ? 'text-amber-500 dark:text-amber-400 opacity-100'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                    }`}
+                    onClick={() => onSelectChannel(ch, recentItem?.routeId)}
+                    className="flex-1 min-w-0 py-2.5 lg:py-1.5 min-h-[52px] flex items-center gap-2.5 text-left"
                   >
-                    <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
+                    {showChannelLogos && ch.logo && (
+                      <ChannelLogoAvatar logo={ch.logo} name={ch.name} />
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        {isPlayingThis && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-[#2E7D6B] dark:bg-[#4DB6A0] shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span
+                          className={`text-sm lg:text-base font-medium truncate ${
+                            isPlayingThis
+                              ? 'text-[#2E7D6B] dark:text-[#4DB6A0]'
+                              : 'text-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          {ch.name}
+                        </span>
+                      </div>
+
+                      <div className="mt-0.5 text-xs lg:text-sm text-slate-600 dark:text-slate-400 truncate">
+                        {metaParts.join(' · ')}
+                      </div>
+                    </div>
                   </button>
 
-                  {mode === 'recent' && onRemoveRecent && (
+                  {/* Subtle row actions */}
+                  <div className="flex items-center gap-0.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => onRemoveRecent(ch.id)}
-                      aria-label={`${t(locale, '移除')} ${ch.name}`}
-                      className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-rose-500 transition-all"
+                      onClick={() => onToggleFavorite(ch.id)}
+                      aria-label={`${isFav ? t(locale, '取消收藏') : t(locale, '收藏频道')} ${ch.name}`}
+                      aria-pressed={isFav}
+                      className={`size-10 rounded-lg flex items-center justify-center transition-colors ${
+                        isFav
+                          ? 'text-amber-500 dark:text-amber-400 opacity-100'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <Star className={`w-3.5 h-3.5 lg:size-4 ${isFav ? 'fill-current' : ''}`} />
                     </button>
-                  )}
+
+                    {mode === 'recent' && onRemoveRecent && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveRecent(ch.id)}
+                        aria-label={`${t(locale, '移除')} ${ch.name}`}
+                        className="size-10 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-rose-500 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5 lg:size-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+              );
+            })}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

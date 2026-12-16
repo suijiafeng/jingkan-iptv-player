@@ -35,7 +35,7 @@ export function NetworkAuthModal({
               id="network-auth-title"
               className="text-base font-semibold text-slate-900 dark:text-slate-100"
             >
-              {t(locale, '需要应用内联网授权')}
+              {t(locale, '允许节目源联网？')}
             </h2>
           </div>
           <button
@@ -50,18 +50,13 @@ export function NetworkAuthModal({
 
         <div className="px-6 py-5 space-y-3.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           {writeFailed && <p role="alert">{t(locale, '浏览器存储空间不足或无法写入，请释放空间后重试。')}</p>}
-          <p>
-            {t(
-              locale,
-              '静看 TV 默认不主动发起外部网络请求。执行远程拉取、地址检测或外部台标加载前，需要你的明确授权。'
-            )}
-          </p>
+          <p>{t(locale, '用于获取远程节目单和检测线路。')}</p>
           <div className="flex items-start gap-2.5 rounded-xl bg-slate-100 dark:bg-white/[0.04] p-3.5 text-xs text-slate-600 dark:text-slate-400">
             <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
             <p>
               {t(
                 locale,
-                '目标服务器可能会收到你的 IP 地址及常规请求头信息。你可随时在「设置」中撤回授权。'
+                '服务器可能收到你的 IP 地址和请求头。可在设置中撤回授权。'
               )}
             </p>
           </div>

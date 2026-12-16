@@ -22,10 +22,9 @@ export const EN_MESSAGES: Record<string, string> = {
   '相同地址或已识别的 tvg-id 会合并。同一来源内，名称、分组和标注属性相符的线路也可能合并。': 'Routes with the same URL or a recognized tvg-id are merged. Within one source, matching names, groups and attributes can also identify a channel.',
   '显示前 120 个匹配频道，可搜索全部 {count} 个频道。': 'Showing the first 120 matches. Search across all {count} channels.',
   '来源已更改或删除，请重新打开编辑页。': 'This source was changed or deleted. Reopen the editor.',
-  '在频道列表中选择要播放的频道。': 'Select a channel from the list to play it.',
-  '节目来源均已停用': 'All playlist sources are disabled',
-  '在设置中启用节目来源即可查看频道。': 'Enable a source in Settings to see its channels.',
-  '用备份中的 {sources} 个来源、{channels} 个频道替换当前资料并清空最近播放？': 'Replace local data with {sources} sources and {channels} channels from this backup and clear playback history?',
+  '请在设置中启用节目源': 'Enable a playlist source in Settings',
+  '恢复 {sources} 个来源和 {channels} 个频道？这会覆盖本地资料、清空最近播放，并重置界面语言和权限。':
+    'Restore {sources} sources and {channels} channels? This replaces local data, clears playback history, and resets the interface language and permissions.',
   '已取消恢复': 'Restore canceled.',
   '备份导出失败，请重试。': 'Could not export the backup. Try again.',
   '清除失败，请检查浏览器存储后重试。': 'Could not clear local data. Check browser storage and try again.',
@@ -77,13 +76,8 @@ export const EN_MESSAGES: Record<string, string> = {
   '全部语言': 'All languages',
   '重置筛选': 'Reset filters',
   '未找到匹配的频道': 'No matching channels',
-  '请尝试调整搜索词或清除部分筛选条件。': 'Try another keyword or clear active filters.',
-  '还没有收藏频道': 'No favorite channels yet',
-  '在频道列表或播放器中点击星标即可收藏常看频道。':
-    'Tap the star icon in the channel list or player to save channels here.',
+  '点击星标收藏频道': 'Select the star to save a channel',
   '暂无最近播放记录': 'No recent playback',
-  '播放过的频道会按时间保存在这里（最多保留 100 条）。':
-    'Channels you watch appear here (up to 100 entries kept locally).',
   '清空记录': 'Clear History',
   '移除': 'Remove',
   '取消收藏': 'Unfavorite',
@@ -101,6 +95,7 @@ export const EN_MESSAGES: Record<string, string> = {
   '纯音频': 'Audio Only',
   '视频画面': 'Video Mode',
   '浮窗播放': 'Mini Player',
+  '方向键移动浮窗，按住 Shift 并使用方向键调整大小': 'Use the arrow keys to move the player. Hold Shift and use the arrow keys to resize it.',
   '展开播放器': 'Expand Player',
   '画中画': 'Picture-in-Picture',
   '全屏': 'Fullscreen',
@@ -118,15 +113,11 @@ export const EN_MESSAGES: Record<string, string> = {
   '视频画面已关闭以降低功耗，可随时恢复画面。':
     'Video surface is hidden to save power. Switch back anytime.',
   '恢复画面': 'Restore Video',
-  '当前线路连接失败，正在自动尝试线路 {next} / {total}…':
-    'Route failed. Trying route {next} of {total}…',
-  '流媒体暂不可达或受跨域限制': 'Stream unreachable or blocked by CORS',
-  '可点击下方「线路」切换其他可用线路，或在「设置」中检测地址可用性。':
-    'Switch to another route below or run an availability check in Settings.',
-  '静态预览仅播放浏览器可直连的 HTTPS 线路。可尝试切换线路。':
-    'This preview plays HTTPS streams your browser can reach directly. Try switching routes.',
-  '重试当前线路': 'Retry Route',
-  '切换下一线路': 'Try Next Route',
+  '正在尝试线路 {next}/{total}…': 'Trying route {next}/{total}…',
+  '线路 {current}/{total}': 'Route {current}/{total}',
+  '暂时无法播放': 'Playback unavailable',
+  '可在「设置」中检测线路是否可用': 'Check stream availability in Settings',
+  '下一条线路': 'Next route',
   '未命名线路': 'Unnamed route',
   '默认线路': 'Default route',
   '左侧上下拖动调亮度 · 右侧调音量': 'Drag left for brightness · right for volume',
@@ -142,7 +133,7 @@ export const EN_MESSAGES: Record<string, string> = {
   '点击开启声音': 'Tap to unmute',
   '已静音': 'Muted',
   '已开启声音': 'Unmuted',
-  '加载中...': 'Loading...',
+  '加载中…': 'Loading…',
 
   // Import Modal
   '添加或导入节目单': 'Import Playlist',
@@ -159,8 +150,7 @@ export const EN_MESSAGES: Record<string, string> = {
   '粘贴 M3U 或 TXT 节目单内容': 'Paste M3U or TXT playlist content',
   '填入 M3U 格式示例': 'Insert M3U Sample',
   '填入 TXT 格式示例': 'Insert TXT Sample',
-  '导入时自动补全语言（基于 iptv-org 公开规则）':
-    'Auto-complete language on import (iptv-org metadata rules)',
+  '导入时在本机补全地区和语言': 'Detect region and language locally on import',
   '预览': 'Preview',
   '正在获取并解析…': 'Fetching & parsing…',
   '取消': 'Cancel',
@@ -182,11 +172,9 @@ export const EN_MESSAGES: Record<string, string> = {
     'Multi-route merge: merges only by tvg-id or identical URL, never by channel name alone.',
 
   // Network Auth Modal
-  '需要应用内联网授权': 'In-App Network Authorization Required',
-  '静看 TV 默认不主动发起外部网络请求。执行远程拉取、地址检测或外部台标加载前，需要你的明确授权。':
-    'Jingkan TV avoids unsolicited external requests. Please grant permission before fetching remote playlists, probing URLs, or loading external assets.',
-  '目标服务器可能会收到你的 IP 地址及常规请求头信息。你可随时在「设置」中撤回授权。':
-    'Remote servers may receive your IP address and standard request headers. You can revoke this anytime in Settings.',
+  '允许节目源联网？': 'Allow network access for playlists?',
+  '服务器可能收到你的 IP 地址和请求头。可在设置中撤回授权。':
+    'Servers may receive your IP address and request headers. You can revoke access in Settings.',
   '暂不授权': 'Not Now',
   '同意并继续': 'Allow & Continue',
 
@@ -216,44 +204,29 @@ export const EN_MESSAGES: Record<string, string> = {
   '跟随系统': 'Follow System',
   '简体中文': '简体中文',
   'English': 'English',
-  '切换界面语言不会中断当前播放，也不会修改频道名称、来源名称或自定义分组。':
-    'Switching UI language never remounts the player or alters channel names, source names, or custom groups.',
   '外观主题': 'Theme',
   '深色': 'Dark',
   '浅色': 'Light',
-  '联网与隐私授权': 'Network & Privacy Permissions',
-  '节目来源联网授权': 'Playlist & Stream Network Access',
-  '允许拉取远程节目单链接、检测地址可用性等联网操作。':
-    'Allow fetching remote playlist URLs and running stream availability checks.',
+  '联网与隐私': 'Network & Privacy',
+  '允许节目源联网': 'Allow network access for playlists',
+  '用于获取远程节目单和检测线路。': 'Fetch remote playlists and check stream availability.',
   '显示频道台标': 'Show Channel Logos',
-  '默认关闭。开启后将向台标所在外部服务器发起图片请求。':
-    'Off by default. Enabling loads logo images from external servers.',
-  '自动补全语言 (iptv-org)': 'Auto-complete Language (iptv-org)',
-  '导入时根据频道标识与公开数据库补全地区与语言字段。':
-    'Enrich missing region and language metadata using iptv-org rules during import.',
-  '本地地区识别': 'Local Region Detection',
-  '仅参考系统语言与时区，不进行 IP 查询或 GPS 定位。':
-    'Derived strictly from browser locale and time zone—no IP lookup or GPS.',
+  '从外部服务器加载图片。': 'Load images from external servers.',
+  '系统地区与时区': 'System region and time zone',
   '播放偏好': 'Playback Preferences',
-  '默认纯音频模式': 'Default Audio-Only Mode',
-  '以省电纯音频方式播放频道，不渲染视频画面。':
-    'Play streams in low-power audio-only mode without video rendering.',
-  '后台播放': 'Background Playback',
-  '切换至其他页面或应用内浮窗时保持音频继续播放。':
-    'Keep playback running when browsing other tabs or minimized.',
-  '线路故障自动切换': 'Auto-Failover Between Routes',
-  '连接超时或发生媒体错误时自动尝试当前频道的其他线路。':
-    'Automatically try other routes on timeout or fatal playback error.',
+  '默认只播放音频': 'Play audio only by default',
+  '离开播放页时浮窗播放': 'Use the mini player when leaving the player page',
+  '播放失败时自动切换线路': 'Switch routes automatically on playback failure',
   '故障切换超时': 'Failover Timeout',
   '{sec} 秒': '{sec}s',
   '本地备份与数据': 'Local Backup & Data',
   '导出 JSON 备份': 'Export JSON Backup',
   '恢复 JSON 备份': 'Restore JSON Backup',
   '清除所有数据': 'Clear All Data',
-  '备份包含来源、频道、收藏及播放偏好，不包含最近播放、界面语言和联网/台标授权。恢复备份会替换当前资料并重置相关许可。':
-    'Backups include sources, channels, favorites, and playback preferences. Recent history, UI language, and network/logo permissions are excluded and reset on restore.',
-  '备份文件未加密，可能包含完整来源地址与令牌，请妥善保存。':
-    'Backup files are unencrypted and may contain full URLs and tokens. Store them safely.',
+  '备份包含节目源、频道、收藏、主题和播放偏好。':
+    'Backups include sources, channels, favorites, theme, and playback preferences.',
+  '文件未加密，可能包含节目源地址和令牌。':
+    'The file is unencrypted and may contain playlist URLs and tokens.',
   '已导出备份文件': 'Backup exported',
   '已恢复备份：{sources} 个来源，{channels} 个频道，{favorites} 个收藏。权限与界面语言已重置。':
     'Backup restored: {sources} sources, {channels} channels, {favorites} favorites. Permissions and UI language reset.',

@@ -24,6 +24,7 @@ import { NetworkAuthModal } from './components/NetworkAuthModal';
 import { IS_STATIC_PREVIEW } from './previewMode';
 
 const DEFAULT_IMPORT_MODE = IS_STATIC_PREVIEW ? 'file' : 'url';
+const PAGE_FRAME = 'mx-auto w-full max-w-[1504px] lg:px-8';
 
 function readLibrary() {
   try {
@@ -192,7 +193,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
     (jsonText: string): { ok: boolean; message: string } => {
       try {
         const restored = parseAndValidateBackupJson(jsonText);
-        if (!window.confirm(t(settings.locale, '用备份中的 {sources} 个来源、{channels} 个频道替换当前资料并清空最近播放？', {
+        if (!window.confirm(t(settings.locale, '恢复 {sources} 个来源和 {channels} 个频道？这会覆盖本地资料、清空最近播放，并重置界面语言和权限。', {
           sources: restored.sources.length, channels: restored.channels.length,
         }))) return { ok: true, message: t(settings.locale, '已取消恢复') };
         if (!library.replaceLibraryFromBackup(restored)) {
@@ -270,30 +271,32 @@ function Workspace({ data, commit, reload, writeFailed }: {
     <div className="isolate min-h-screen flex flex-col bg-[#F6F7F9] dark:bg-[#0B0E14] text-slate-900 dark:text-slate-100">
       {/* Quiet Slim Top Bar */}
       <header className="sticky top-0 z-30 h-[52px] sm:h-14 bg-white/85 dark:bg-[#0B0E14]/88 backdrop-blur-md border-b border-ui-line/80 dark:border-white/[0.06]">
-        <div className="max-w-[1600px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6 md:grid md:grid-cols-[1fr_auto_1fr]">
+        <div className={`${PAGE_FRAME} h-full px-4 sm:px-6 flex items-center justify-between gap-6 md:grid md:grid-cols-[1fr_auto_1fr] lg:flex lg:gap-12`}>
           <button
             type="button"
             onClick={() => setActiveTab('channels')}
-            className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 md:justify-self-start"
+            className="text-base lg:text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 md:justify-self-start"
           >
             {t(settings.locale, '静看 TV')}
           </button>
 
-          <nav className="hidden md:flex items-center gap-6" aria-label="Primary">
+          <nav className="hidden md:flex items-center gap-6 lg:h-full lg:flex-1 lg:gap-8" aria-label="Primary">
             {navigationItems.map((item) => {
               const isCurrent = activeTab === item.id;
+              const Icon = item.icon;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   aria-current={isCurrent ? 'page' : undefined}
-                  className={`py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 ${
+                  className={`py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 lg:flex lg:h-full lg:items-center lg:gap-2 lg:px-1 lg:pt-1.5 lg:text-base lg:last:ml-auto ${
                     isCurrent
-                      ? 'text-slate-900 dark:text-slate-100 border-[#2E7D6B]/55 dark:border-[#4DB6A0]/55'
+                      ? 'text-slate-900 dark:text-slate-100 border-[#2E7D6B]/55 dark:border-[#4DB6A0]/55 lg:text-[#256657] dark:lg:text-[#7AC8B8] lg:border-[#2E7D6B] dark:lg:border-[#4DB6A0]'
                       : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
+                  <Icon className="hidden lg:block size-[18px]" strokeWidth={1.75} aria-hidden="true" />
                   {item.label}
                 </button>
               );
@@ -309,12 +312,12 @@ function Workspace({ data, commit, reload, writeFailed }: {
       )}
       {/* Main Content Workspace */}
       <main
-        className={`flex-1 w-full max-w-[1600px] mx-auto pb-24 md:pb-10 ${
+        className={`${PAGE_FRAME} flex-1 pb-24 md:pb-10 lg:pb-6 ${
           shouldShowOnboarding
             ? 'px-0 md:px-8 md:pt-6'
             : shouldDockPlayer
-            ? 'px-0 pt-0 lg:px-8 lg:py-6'
-            : 'px-4 sm:px-6 lg:px-8 py-5 sm:py-6'
+            ? 'px-0 pt-0 lg:pt-6'
+            : 'px-4 sm:px-6 py-5 sm:py-6'
         }`}
       >
         {shouldShowOnboarding ? (
@@ -328,19 +331,19 @@ function Workspace({ data, commit, reload, writeFailed }: {
               shouldDockPlayer
                 ? isDesktopSidebarCollapsed && Boolean(activeChannel)
                   ? 'grid grid-cols-1 gap-4 lg:block'
-                  : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_316px] xl:grid-cols-[minmax(0,1fr)_340px] gap-4 lg:gap-7 items-start'
+                  : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(20rem,27vw,25rem)] gap-4 lg:gap-6 items-start'
                 : 'w-full'
             }
           >
-            {/* Persistent VideoPlayer: sticky across all viewports, never remounts */}
+            {/* Keep the same player mounted while switching between docked and floating modes. */}
             {(shouldDockPlayer || shouldFloatPlayer) && (
               <div
                 className={
-                  shouldDockPlayer
-                    ? isDesktopSidebarCollapsed && Boolean(activeChannel)
-                      ? 'sticky top-[52px] sm:top-14 lg:top-[72px] z-20 lg:max-w-[1280px] lg:mx-auto'
-                      : 'sticky top-[52px] sm:top-14 lg:top-[72px] z-20'
-                    : 'contents'
+                  shouldFloatPlayer
+                    ? 'contents'
+                    : `[@media(min-height:32rem)]:sticky top-[52px] sm:top-14 lg:top-[72px] z-20 has-[[data-fullscreen=true]]:z-50 ${
+                        isDesktopSidebarCollapsed && activeChannel ? 'lg:max-w-[1280px] lg:mx-auto' : ''
+                      }`
                 }
               >
                 <VideoPlayer
@@ -388,12 +391,10 @@ function Workspace({ data, commit, reload, writeFailed }: {
                 shouldDockPlayer
                   ? isDesktopSidebarCollapsed && Boolean(activeChannel)
                     ? 'px-4 sm:px-6 lg:hidden'
-                    : 'px-4 sm:px-6 lg:px-0'
+                    : 'min-w-0 px-4 sm:px-6 lg:px-0'
                   : isPlayerTab
                     ? 'max-w-4xl mx-auto'
-                    : shouldFloatPlayer
-                      ? 'w-full lg:pr-84 pb-44 lg:pb-12'
-                      : 'w-full'
+                    : 'w-full min-w-0'
               }
             >
               {isPlayerTab && (
