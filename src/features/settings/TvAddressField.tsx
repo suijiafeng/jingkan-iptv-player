@@ -32,7 +32,9 @@ export function TvAddressField({
   const ui = useAddressStyles();
   const { host, port, devices, status, expanded } = state;
   const portField = useRef<ComponentRef<typeof TextInput>>(null);
-  const [focused, setFocused] = useState(false);
+  // Keep the IME's composing text intact. Replacing punctuation mid-keystroke
+  // can move the Android cursor before the next digit arrives.
+  const [editing, setEditing] = useState<{ host?: string; port?: string }>();
   const { width, fontScale } = useWindowDimensions();
   const [rowWidth, setRowWidth] = useState(width - 40);
   const searching = status === "searching";
@@ -47,9 +49,9 @@ export function TvAddressField({
     maxFontSizeMultiplier: 1.15,
     onFocus: () => {
       target.dismiss();
-      setFocused(true);
+      setEditing({});
     },
-    onBlur: () => setFocused(false),
+    onBlur: () => setEditing(undefined),
     placeholderTextColor: colors.muted,
     autoCorrect: false,
   };
@@ -63,7 +65,7 @@ export function TvAddressField({
         <View
           style={[
             ui.address,
-            (focused || expanded) && { borderColor: colors.accent },
+            (editing || expanded) && { borderColor: colors.accent },
           ]}
         >
           <TextInput
@@ -72,8 +74,9 @@ export function TvAddressField({
             autoCapitalize="none"
             keyboardType="url"
             placeholder={t("tvInstall.placeholder")}
-            value={host}
+            value={editing?.host ?? host}
             onChangeText={(value) => {
+              setEditing(/[:：]/.test(value) ? {} : { host: value });
               onEdit();
               if (target.editHost(value) === "port") portField.current?.focus();
             }}
@@ -93,8 +96,9 @@ export function TvAddressField({
             selectTextOnFocus
             returnKeyType="done"
             placeholder="5555"
-            value={port}
+            value={editing?.port ?? port}
             onChangeText={(value) => {
+              setEditing({ port: value });
               onEdit();
               target.editPort(value);
             }}
