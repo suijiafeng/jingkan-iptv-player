@@ -1,5 +1,6 @@
 import { forwardRef, useRef, useState } from "react";
 import { TvSourceForm } from "./TvSourceForm";
+import { shouldConfirmTvBackExit } from "./tvSourceFormFlow";
 import {
   useTvSourceEdit,
   type TvSourcePageHandle,
@@ -74,6 +75,22 @@ export const TvSourceSettings = forwardRef<
     : source.kind === "url" && !edit.url.trim()
       ? "请输入订阅地址"
       : "";
+  const discard = () => {
+    if (removing || edit.busy || locked.current || confirm.open) return;
+    props.onClose();
+  };
+  const backCancel = () => {
+    if (removing || edit.busy || locked.current || confirm.open) return;
+    if (
+      shouldConfirmTvBackExit({
+        dirty: edit.dirty,
+        canSave,
+        hasError: !!(error || edit.error),
+      })
+    )
+      edit.cancel();
+    else props.onClose();
+  };
   return (
     <TvSourceForm
       ref={ref}
@@ -87,7 +104,8 @@ export const TvSourceSettings = forwardRef<
       canSave={canSave}
       save={() => void save()}
       onRemove={() => void remove()}
-      cancel={edit.cancel}
+      cancel={discard}
+      backCancel={backCancel}
       stop={
         edit.phase === "reading" || edit.phase === "refreshing"
           ? edit.stopTask

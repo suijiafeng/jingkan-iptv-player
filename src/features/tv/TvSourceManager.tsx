@@ -23,6 +23,10 @@ import { TvSourceCategories } from "./TvSourceCategories";
 import { TvSourceChannelList } from "./TvSourceChannelList";
 import { useTvChannelChoices } from "./useTvChannelChoices";
 import { tvRefreshChanges, type TvRefreshGroup } from "./tvSourceRefresh";
+import {
+  resolveTvManagerRestoreFocus,
+  shouldConfirmTvBackExit,
+} from "./tvSourceFormFlow";
 import { useButtonTag, useTvSourceFocus } from "./useTvSourceFocus";
 import {
   useTvSourceEdit,
@@ -179,15 +183,20 @@ const TvSourceManagerContent = forwardRef<
           return;
         const old = previous.current;
         previous.current = null;
-        if (old === "first" || old === "update")
-          request(model.rows.length ? "first" : "search");
-        else request(old);
+        request(
+          resolveTvManagerRestoreFocus({
+            previous: old,
+            origin: focus.origin.key,
+            hasRows: model.rows.length > 0,
+          }),
+        );
       }
     }
   }, [
     confirm.open,
     reading,
     focus.focus,
+    focus.origin.key,
     focus.firstRow.tag,
     pending,
     edit.committing,
@@ -198,12 +207,29 @@ const TvSourceManagerContent = forwardRef<
     request,
   ]);
 
+  const discard = () => {
+    if (confirm.open || edit.busy) return;
+    props.onClose();
+  };
+
   useImperativeHandle(ref, () => ({
     back() {
       if (confirm.back() || field.current?.back() || edit.committing)
         return true;
       if (reading) edit.stopTask();
-      else if (pending || failure || !focus.restore()) edit.cancel();
+      else if (pending || failure || !focus.restore()) {
+        if (
+          !pending &&
+          !failure &&
+          shouldConfirmTvBackExit({
+            dirty: edit.dirty,
+            canSave,
+            hasError: !!edit.error,
+          })
+        )
+          edit.cancel();
+        else props.onClose();
+      }
       return true;
     },
   }));
@@ -216,10 +242,10 @@ const TvSourceManagerContent = forwardRef<
   return (
     <View style={styles.root} testID="tv-source-channels">
       <TVFocusGuideView
-        trapFocusLeft
-        trapFocusRight
-        trapFocusUp
-        trapFocusDown
+        trapFocusLeft={!confirm.open}
+        trapFocusRight={!confirm.open}
+        trapFocusUp={!confirm.open}
+        trapFocusDown={!confirm.open}
         focusable={!confirm.open}
         style={[styles.layout, { gap: compact ? 12 : 20 }]}
       >
@@ -333,7 +359,7 @@ const TvSourceManagerContent = forwardRef<
             focus={focus}
             canSave={canSave}
             save={() => void save()}
-            cancel={edit.cancel}
+            cancel={discard}
             disabled={confirm.open || edit.busy}
           >
             <Text

@@ -10,6 +10,10 @@ import {
 import type { Source } from "../../domain/types";
 import { useTvConfirmation } from "./useTvConfirmation";
 import { TvSourceForm } from "./TvSourceForm";
+import {
+  isTvAddSourceDirty,
+  shouldConfirmTvBackExit,
+} from "./tvSourceFormFlow";
 import type { TvSourcePageHandle } from "./useTvSourceEdit";
 
 interface Props {
@@ -40,10 +44,20 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
       task.current = null;
       setPhase(null);
     };
-    const cancel = async () => {
+    const dirty = isTvAddSourceDirty({ name, url, enabled });
+    const canSave = !phase && !!url.trim();
+    const missing =
+      !phase && !error && (name.trim() || !enabled) && !url.trim()
+        ? "请输入订阅地址"
+        : "";
+    const discard = () => {
+      if (task.current) return;
+      close();
+    };
+    const backCancel = async () => {
       if (task.current) return;
       if (
-        (name || url || !enabled) &&
+        shouldConfirmTvBackExit({ dirty, canSave, hasError: !!error }) &&
         !(await confirm.ask(
           "放弃修改？",
           "输入内容还没有保存。",
@@ -124,11 +138,12 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
           setError("");
         }}
         setEnabled={setEnabled}
-        canSave={!phase && !!url.trim()}
-        cancel={() => void cancel()}
+        canSave={canSave}
+        cancel={discard}
+        backCancel={() => void backCancel()}
         save={() => void save()}
         stop={phase === "reading" ? stop : undefined}
-        error={error}
+        error={error || missing}
         progress={
           phase === "reading"
             ? "正在读取节目单…"

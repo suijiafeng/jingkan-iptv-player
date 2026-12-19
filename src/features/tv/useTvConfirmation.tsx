@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { TvButton, TvDialog, TvNotice } from "./TvUi";
+import { useButtonTag } from "./useTvSourceFocus";
 interface ConfirmPrompt {
   title: string;
   message: string;
@@ -76,6 +77,8 @@ function TvConfirmDialog({
   onCancel: () => void;
   onAccept: () => void;
 }) {
+  const cancel = useButtonTag();
+  const accept = useButtonTag();
   return (
     <TvDialog
       inset
@@ -83,6 +86,8 @@ function TvConfirmDialog({
       actions={
         <>
           <TvButton
+            buttonRef={cancel.ref}
+            nextFocusRight={accept.tag}
             title={prompt.cancelLabel}
             compactAction
             titleLines={2}
@@ -90,6 +95,8 @@ function TvConfirmDialog({
             onPress={onCancel}
           />
           <TvButton
+            buttonRef={accept.ref}
+            nextFocusLeft={cancel.tag}
             title={prompt.acceptLabel}
             danger={prompt.danger}
             primaryAction={!prompt.danger}

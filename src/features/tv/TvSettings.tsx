@@ -561,7 +561,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               setPage("list");
               restoreFocus();
               onChanged();
-              if (source.enabled) onImported?.(source);
+              if (source.enabled && addOpenedFromWelcome.current)
+                onImported?.(source);
             }}
           />
         )}

@@ -21,6 +21,7 @@ import {
 import { createTvStyles } from "./tvTheme";
 import { TvSourceActions } from "./TvSourceActions";
 import { TvSourceField, type FieldHandle } from "./TvSourceField";
+import { resolveTvFormRestoreFocus } from "./tvSourceFormFlow";
 import { useTvSourceFocus } from "./useTvSourceFocus";
 import type { TvConfirmation } from "./useTvConfirmation";
 import type { TvSourcePageHandle } from "./useTvSourceEdit";
@@ -38,6 +39,7 @@ interface Props {
   onRemove?: () => void;
   save: () => void;
   cancel: () => void;
+  backCancel?: () => void;
   stop?: () => void;
   error: string;
   progress: string;
@@ -54,18 +56,60 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
     const blocked = !!progress || confirm.open;
     const focus = useTvSourceFocus(add ? "url" : "name", canSave);
     const { request } = focus;
-    const previous = useRef<string | null>(null);
+    const previous = useRef<{ focus: string; fromConfirm: boolean } | null>(
+      null,
+    );
+    const lastError = useRef(props.error);
     useEffect(() => {
       if (blocked) {
-        previous.current ??= focus.focus;
+        previous.current ??= { focus: focus.focus, fromConfirm: confirm.open };
+        if (confirm.open) previous.current.fromConfirm = true;
         if (stop && !confirm.open && focus.focus !== "cancel")
           request("cancel");
       } else if (previous.current) {
-        const target = previous.current;
+        const saved = previous.current;
         previous.current = null;
-        request(target === "save" && !canSave ? "cancel" : target);
+        request(
+          resolveTvFormRestoreFocus({
+            previous: saved.focus,
+            origin: focus.origin.key,
+            fromConfirm: saved.fromConfirm,
+            hasError: !!props.error,
+            hasUrlField: props.file === undefined,
+            canSave,
+          }),
+        );
       }
-    }, [blocked, stop, confirm.open, request, focus.focus, canSave]);
+    }, [
+      blocked,
+      stop,
+      confirm.open,
+      request,
+      focus.focus,
+      focus.origin.key,
+      props.error,
+      props.file,
+      canSave,
+    ]);
+    useEffect(() => {
+      const prevError = lastError.current;
+      lastError.current = props.error;
+      if (
+        !blocked &&
+        props.error &&
+        props.error !== prevError &&
+        focus.focus === "save"
+      ) {
+        request(props.file === undefined ? "url" : focus.origin.key);
+      }
+    }, [
+      blocked,
+      props.error,
+      props.file,
+      focus.focus,
+      focus.origin.key,
+      request,
+    ]);
     useImperativeHandle(ref, () => ({
       back() {
         if (confirm.back() || name.current?.back() || url.current?.back())
@@ -74,7 +118,7 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
           stop?.();
           return true;
         }
-        if (!focus.restore()) props.cancel();
+        (props.backCancel ?? props.cancel)();
         return true;
       },
     }));
@@ -87,10 +131,10 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
       <View style={styles.scrim}>
         <TVFocusGuideView
           testID="tv-source-options"
-          trapFocusLeft
-          trapFocusRight
-          trapFocusDown
-          trapFocusUp
+          trapFocusLeft={!confirm.open}
+          trapFocusRight={!confirm.open}
+          trapFocusDown={!confirm.open}
+          trapFocusUp={!confirm.open}
           focusable={!confirm.open}
           style={[
             styles.drawer,
