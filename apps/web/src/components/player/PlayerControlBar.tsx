@@ -75,7 +75,7 @@ export function PlayerControlBar({
             fullscreenHint.visible ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          <div className="rounded-lg bg-black/55 border border-white/10 px-3 py-1 text-[11px] text-white/85 backdrop-blur-sm">
+          <div className="rounded-lg bg-black/75 px-3 py-1 text-[11px] text-white/95">
             {fullscreenHint.text}
           </div>
         </div>

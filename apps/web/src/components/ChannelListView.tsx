@@ -267,7 +267,7 @@ export function ChannelListView({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(locale, '搜索频道名称或分组…')}
                 aria-label={t(locale, '搜索频道名称或分组…')}
-                className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/80 dark:bg-white/[0.03] border border-ui-line/80 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
+                className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/80 dark:bg-white/[0.03] border border-ui-line/80 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
               />
             </div>
 
@@ -305,7 +305,7 @@ export function ChannelListView({
                       value={sourceFilter}
                       onChange={(e) => setSourceFilter(e.target.value)}
                       aria-label={t(locale, '全部来源')}
-                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
+                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200"
                     >
                       <option value="all">{t(locale, '全部来源')}</option>
                       {facets.sources.map((src) => (
@@ -321,7 +321,7 @@ export function ChannelListView({
                       value={countryFilter}
                       onChange={(e) => setCountryFilter(e.target.value)}
                       aria-label={t(locale, '全部地区')}
-                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
+                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200"
                     >
                       <option value="all">{t(locale, '全部地区')}</option>
                       {facets.countries.map((cc) => (
@@ -337,7 +337,7 @@ export function ChannelListView({
                       value={languageFilter}
                       onChange={(e) => setLanguageFilter(e.target.value)}
                       aria-label={t(locale, '全部语言')}
-                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
+                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200"
                     >
                       <option value="all">{t(locale, '全部语言')}</option>
                       {facets.languages.map((lang) => (

@@ -1,6 +1,7 @@
 import { t } from "../i18n/core";
 import React from "react";
 import {
+  Image,
   Pressable,
   Text,
   View,
@@ -8,6 +9,19 @@ import {
   type AccessibilityRole,
 } from "react-native";
 import { createThemedStyles, useTheme, controls, sizes, type } from "../theme";
+
+const checkIcon = require("../../assets/tv-icons/check.png");
+
+/** 为列表末尾的勾选标记保留固定宽度，切换时不挤动文字。 */
+export function SelectionCheck({ selected }: { selected: boolean }) {
+  const styles = useUiStyles();
+  return selected ? (
+    <Image accessible={false} source={checkIcon} style={styles.check} />
+  ) : (
+    <View style={styles.checkSlot} />
+  );
+}
+
 export function Button({
   label,
   onPress,
@@ -124,7 +138,7 @@ export function Notice({
   const { styles, colors } = useTheme();
   const uiStyles = useUiStyles();
   return (
-    <View style={[styles.card, uiStyles.notice, error && uiStyles.noticeError]}>
+    <View style={[styles.card, uiStyles.notice]}>
       <Text
         accessibilityRole={error ? "alert" : "text"}
         style={[styles.body, uiStyles.noticeTitle, error && uiStyles.errorText]}
@@ -200,6 +214,8 @@ export function BackBar({
 }
 
 const useUiStyles = createThemedStyles(({ colors, styles }) => ({
+  check: { width: 19, height: 19, tintColor: colors.accent },
+  checkSlot: { width: 19 },
   backBar: { ...styles.navigationBar, gap: BACK_GAP },
   back: {
     // 让箭头尖端对齐正文，同时保留 48dp 的点击区。
@@ -240,7 +256,6 @@ const useUiStyles = createThemedStyles(({ colors, styles }) => ({
   label: { ...type.body, fontWeight: "600", textAlign: "center" },
   filterLabel: type.chip,
   notice: { gap: 4 },
-  noticeError: { borderLeftWidth: 3, borderLeftColor: colors.bad },
   noticeTitle: { fontWeight: "500" },
   errorText: { color: colors.bad },
 }));

@@ -649,7 +649,7 @@ export function VideoPlayer({
                 aria-live="polite"
                 className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/35"
               >
-                <div className="rounded-xl bg-black/75 border border-white/12 px-4 py-2.5 flex items-center gap-2 text-white backdrop-blur-md shadow-lg">
+                <div className="rounded-lg bg-black/72 px-4 py-2.5 flex items-center gap-2 text-white">
                   <Loader2
                     className="w-4 h-4 text-[#4DB6A0] animate-spin shrink-0"
                     aria-hidden="true"
@@ -664,7 +664,7 @@ export function VideoPlayer({
             {/* Automatic Route Failover Notice */}
             {channel && failoverTarget && (
               <div className="absolute top-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
-                <div className="rounded-lg bg-black/80 border border-white/15 px-3.5 py-2 text-xs text-amber-200 backdrop-blur-md">
+                <div role="status" className="rounded-lg bg-black/80 px-3.5 py-2 text-xs text-amber-200">
                   {t(locale, '当前线路连接失败，正在自动尝试线路 {next} / {total}…', {
                     next: failoverTarget.nextRouteNumber,
                     total: failoverTarget.totalRoutes,
@@ -717,7 +717,7 @@ export function VideoPlayer({
             {/* Left/Right Drag Gesture HUD */}
             {gestureHud && (
               <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-                <div className="rounded-xl bg-black/80 border border-white/15 px-4 py-2.5 flex items-center gap-2.5 text-white text-sm font-mono tabular-nums backdrop-blur-md">
+                <div className="rounded-lg bg-black/80 px-4 py-2.5 flex items-center gap-2.5 text-white text-sm font-mono tabular-nums">
                   {gestureHud.kind === 'brightness' ? (
                     <Sun className="w-4 h-4 text-amber-300" aria-hidden="true" />
                   ) : (
@@ -737,7 +737,7 @@ export function VideoPlayer({
                 data-testid="shortcut-hud"
                 className="pointer-events-none absolute top-3.5 inset-x-0 z-20 flex justify-center px-4"
               >
-                <div className="rounded-lg bg-black/75 border border-white/15 px-3.5 py-1.5 flex items-center gap-2 text-xs font-medium text-white/95 backdrop-blur-md max-w-[80%]">
+                <div className="rounded-lg bg-black/75 px-3.5 py-1.5 flex items-center gap-2 text-xs font-medium text-white/95 max-w-[80%]">
                   {shortcutHud.kind === 'play' && (
                     <Play className="w-3.5 h-3.5 text-[#4DB6A0] shrink-0" aria-hidden="true" />
                   )}
@@ -769,7 +769,7 @@ export function VideoPlayer({
                 type="button"
                 data-testid="autoplay-unmute-button"
                 onClick={handleUnmute}
-                className="min-h-[36px] px-3 rounded-lg bg-black/75 hover:bg-black/90 border border-white/15 backdrop-blur-md text-xs font-medium text-white flex items-center gap-1.5 transition-colors shadow-lg"
+                className="min-h-[36px] px-3 rounded-lg bg-black/75 hover:bg-black/90 text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
               >
                 <VolumeX className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                 <span>{t(locale, '点击开启声音')}</span>
@@ -791,7 +791,7 @@ export function VideoPlayer({
                 type="button"
                 onClick={() => void handleToggleFullscreen()}
                 aria-label={t(locale, '退出全屏')}
-                className="min-h-[38px] px-3 rounded-lg bg-black/65 hover:bg-black/85 border border-white/15 backdrop-blur-md text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+                className="min-h-[38px] px-3 rounded-lg bg-black/75 hover:bg-black/90 text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
               >
                 <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t(locale, '退出全屏')}</span>

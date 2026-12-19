@@ -296,9 +296,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 {(cancelLabel || state.phase === "installing") && (
                   <ActivityIndicator size="small" color={tvColors.accent} />
                 )}
-                <Text
-                  style={[muted, state.phase === "current" && styles.current]}
-                >
+                <Text style={muted}>
                   {text(title)}
                   {release ? ` · ${release.version}` : ""}
                 </Text>
@@ -447,25 +445,21 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
   },
 );
 
+export const TV_VERSION_FOCUS_INSET = 6;
+
 const useStyles = createTvStyles(({ tvColors, colors }) => ({
   versionButton: { alignSelf: "flex-start" },
   tvVersionButton: {
     borderRadius: 6,
-    paddingHorizontal: 6,
+    marginStart: -TV_VERSION_FOCUS_INSET,
+    paddingHorizontal: TV_VERSION_FOCUS_INSET,
     paddingVertical: 2,
   },
   versionFocused: { backgroundColor: tvColors.focus },
   versionFocusedText: { color: tvColors.ink },
   content: { gap: 12 },
   notes: { gap: 8 },
-  compactContent: {
-    gap: 10,
-    padding: 14,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: tvColors.subtleBorder,
-    backgroundColor: tvColors.panel,
-  },
+  compactContent: { gap: 10, paddingVertical: 15 },
   compactHeader: { gap: 5 },
   compactStatus: {
     flexDirection: "row",
@@ -479,7 +473,6 @@ const useStyles = createTvStyles(({ tvColors, colors }) => ({
     backgroundColor: tvColors.selected,
   },
   compactNotes: { gap: 3, paddingTop: 3 },
-  current: { color: tvColors.accent },
   error: { color: tvColors.warning },
   status: {
     flexDirection: "row",

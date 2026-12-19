@@ -1,4 +1,4 @@
-import { ModalSurface } from './ModalSurface';
+import { ModalCloseButton, ModalSurface } from './ModalSurface';
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -7,7 +7,6 @@ import {
   Link2,
   Loader2,
   Upload,
-  X,
 } from 'lucide-react';
 import type {
   ParsedPlaylistPreview,
@@ -265,7 +264,8 @@ export function ImportModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-ui-line dark:border-white/6">
           <h2
             id="import-modal-title"
-            className="text-base font-semibold text-slate-900 dark:text-slate-100"
+            tabIndex={-1}
+            className="outline-none text-base font-semibold text-slate-900 dark:text-slate-100"
           >
             {step === 'preview'
               ? t(locale, '导入预览')
@@ -273,14 +273,7 @@ export function ImportModal({
                 ? t(locale, '编辑节目来源')
                 : t(locale, '添加或导入节目单')}
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t(locale, '取消')}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <ModalCloseButton label={t(locale, '取消')} onClose={onClose} />
         </div>
 
         {/* Body */}
@@ -288,7 +281,7 @@ export function ImportModal({
           {errorMsg && (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 text-xs text-rose-700 dark:text-rose-300"
+              className="flex items-start gap-2 text-[13px] leading-5 text-rose-700 dark:text-rose-300"
             >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{t(locale, errorMsg.key, errorMsg.params)}</span>
@@ -352,7 +345,7 @@ export function ImportModal({
                   value={sourceName}
                   onChange={(e) => setSourceName(e.target.value)}
                   placeholder={t(locale, '例如：家庭高清源')}
-                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
+                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                 />
               </div>
 
@@ -374,7 +367,7 @@ export function ImportModal({
                       setErrorMsg(null);
                     }}
                     placeholder="https://example.com/playlist.m3u"
-                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
+                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                   />
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {t(
@@ -465,7 +458,7 @@ export function ImportModal({
                       setErrorMsg(null);
                     }}
                     placeholder={`#EXTM3U\n#EXTINF:-1 tvg-id="Demo.cn" tvg-quality="1080p" group-title="综合",示例频道\nhttps://example.com/live/demo-hd.m3u8`}
-                    className="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-xs font-mono leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
+                    className="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-xs font-mono leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                   />
                 </div>
               )}
@@ -487,47 +480,39 @@ export function ImportModal({
           ) : (
             preview && (
               <div className="space-y-4">
-                {/* Summary metrics row */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-ui-line dark:border-white/6 px-3.5 py-3">
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {t(locale, '合并后频道')}
-                    </div>
-                    <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {formatNumber(locale, preview.channels.length)}
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-ui-line dark:border-white/6 px-3.5 py-3">
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {t(locale, '线路总数')}
-                    </div>
-                    <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {formatNumber(locale, preview.totalRoutes)}
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-ui-line dark:border-white/6 px-3.5 py-3">
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {t(locale, '分组数')}
-                    </div>
-                    <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                      {formatNumber(locale, preview.groups.length)}
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-ui-line dark:border-white/6 px-3.5 py-3">
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {t(locale, '格式')} / {t(locale, '编码')}
-                    </div>
-                    <div className="mt-1 text-base font-semibold font-mono uppercase text-slate-900 dark:text-slate-100">
-                      {preview.format} · {preview.encoding}
-                    </div>
-                  </div>
+                <div className="space-y-1.5">
+                  <p className="text-[15px] leading-6 tabular-nums text-slate-900 dark:text-slate-100">
+                    <span className="inline-block font-medium">
+                      {t(locale, '合并后 {count} 个频道', { count: formatNumber(locale, preview.channels.length) })}
+                    </span>
+                    <span aria-hidden="true"> · </span>
+                    <span className="inline-block">
+                      {t(locale, '{count} 条线路', { count: formatNumber(locale, preview.totalRoutes) })}
+                    </span>
+                    <span aria-hidden="true"> · </span>
+                    <span className="inline-block">
+                      {t(locale, '{count} 个分组', { count: formatNumber(locale, preview.groups.length) })}
+                    </span>
+                  </p>
+                  <p className="text-[13px] leading-5 text-slate-500 dark:text-slate-400">
+                    <span className="sr-only">{t(locale, '格式')} </span>{preview.format.toUpperCase()}
+                    <span aria-hidden="true"> · </span>
+                    <span className="sr-only">{t(locale, '编码')} </span>{preview.encoding}
+                  </p>
                 </div>
 
-                {preview.warnings.length > 0 && (
-                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 px-4 py-3 space-y-1 text-xs text-amber-800 dark:text-amber-300">
-                    {preview.warnings.map((w, idx) => (
-                      <p key={idx}>{w}</p>
-                    ))}
+                {(preview.skippedInvalidUrls > 0 || preview.skippedMalformedLines > 0) && (
+                  <div role="status" className="space-y-1 text-[13px] leading-5 text-slate-500 dark:text-slate-400">
+                    {preview.skippedInvalidUrls > 0 && (
+                      <p>{t(locale, '已跳过 {count} 条不合法或受限的本机/局域网地址', {
+                        count: formatNumber(locale, preview.skippedInvalidUrls),
+                      })}</p>
+                    )}
+                    {preview.skippedMalformedLines > 0 && (
+                      <p>{t(locale, '已忽略 {count} 行无法识别的内容', {
+                        count: formatNumber(locale, preview.skippedMalformedLines),
+                      })}</p>
+                    )}
                   </div>
                 )}
 
@@ -545,7 +530,7 @@ export function ImportModal({
                   onChange={(e) => setPreviewSearch(e.target.value)}
                   placeholder={t(locale, '搜索频道名称或分组…')}
                   aria-label={t(locale, '搜索频道名称或分组…')}
-                  className="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#2E7D6B]/55"
+                  className="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
                 />
 
                 {filteredPreviewChannels.length > 120 && (

@@ -43,6 +43,7 @@ import { useThemePreference } from "../settings/ThemeRuntime";
 import { zhHans } from "../../i18n/zhHans";
 import { themeLabels, themeOptions } from "../settings/themePreference";
 import {
+  TV_VERSION_FOCUS_INSET,
   UpdatePanel,
   type UpdatePanelBackMode,
   type UpdatePanelHandle,
@@ -336,10 +337,14 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               />
             ) : (
               <ScrollView
-                style={styles.scroll}
+                style={[
+                  styles.scroll,
+                  section === "about" && styles.aboutScroll,
+                ]}
                 contentContainerStyle={[
                   styles.content,
                   compact && styles.compactContent,
+                  section === "about" && styles.aboutContent,
                 ]}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator
@@ -674,6 +679,9 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     textShadowRadius: 2,
   },
   secondary: { color: tvColors.secondary },
+  // 给版本号的焦点底色留出空间，避免滚动区裁掉左侧圆角。
+  aboutScroll: { marginStart: -TV_VERSION_FOCUS_INSET },
+  aboutContent: { paddingStart: TV_VERSION_FOCUS_INSET },
   about: { gap: 16 },
   aboutGuide: {
     gap: 5,

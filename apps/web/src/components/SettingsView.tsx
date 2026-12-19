@@ -441,8 +441,8 @@ export function SettingsView({
           </div>
 
           {confirmClear && (
-            <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-rose-700 dark:text-rose-300">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-[13px] leading-5 text-rose-700 dark:text-rose-300">
                 {t(
                   locale,
                   '确认清除所有本地数据？将移除来源、频道、收藏、最近播放并重置偏好设置（不会影响已导出的文件）。'
@@ -477,11 +477,11 @@ export function SettingsView({
 
           {feedback && (
             <div
-              role="status"
-              className={`rounded-xl px-4 py-2.5 text-xs ${
+              role={feedback.kind === 'ok' ? 'status' : 'alert'}
+              className={`text-[13px] leading-5 ${
                 feedback.kind === 'ok'
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
-                  : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20'
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-rose-700 dark:text-rose-300'
               }`}
             >
               {feedback.text}

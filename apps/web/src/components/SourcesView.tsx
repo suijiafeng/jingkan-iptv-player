@@ -191,8 +191,8 @@ export function SourcesView({
                 )}
 
                 {isConfirmingDelete && (
-                  <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-xs text-rose-700 dark:text-rose-300">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="min-w-0 wrap-anywhere text-[13px] leading-5 text-rose-700 dark:text-rose-300">
                       {t(
                         locale,
                         '确认删除来源「{name}」？将同时移除该来源下的频道与线路。',

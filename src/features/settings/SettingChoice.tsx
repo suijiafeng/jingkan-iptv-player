@@ -1,9 +1,9 @@
 import React, { useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { BottomSheet } from "../common/BottomSheet";
-import { Button } from "../../components/ui";
+import { Button, SelectionCheck } from "../../components/ui";
 import { t } from "../../i18n/core";
-import { createThemedStyles, controls, sizes, type } from "../../theme";
+import { createThemedStyles, controls, type } from "../../theme";
 import { Chevron, SettingRow } from "./SettingRows";
 
 export interface SettingOption<Value extends string> {
@@ -78,7 +78,7 @@ export function SettingChoice<Value extends string>({
         </Text>
         <ScrollView contentContainerStyle={styles.menuContent}>
           <View accessibilityRole="radiogroup" style={styles.options}>
-            {choices.map(({ value, label, accessibilityLanguage }) => (
+            {choices.map(({ value, label, accessibilityLanguage }, index) => (
               <Pressable
                 key={value}
                 accessibilityRole="radio"
@@ -92,16 +92,12 @@ export function SettingChoice<Value extends string>({
                 onPress={() => void select(value)}
                 style={({ pressed }) => [
                   styles.option,
-                  preference === value && styles.selected,
                   pressed && { opacity: controls.pressedOpacity },
                 ]}
               >
-                <Text
-                  style={[styles.label, preference === value && styles.active]}
-                >
-                  {label}
-                </Text>
-                {preference === value && <Text style={styles.active}>✓</Text>}
+                {index > 0 && <View style={styles.divider} />}
+                <Text style={styles.label}>{label}</Text>
+                <SelectionCheck selected={preference === value} />
               </Pressable>
             ))}
             {error && (
@@ -126,19 +122,24 @@ const useStyles = createThemedStyles(({ colors }) => ({
   heading: { ...type.rowTitle, color: colors.text, padding: 20 },
   cancel: { margin: 16 },
   menuContent: { paddingHorizontal: 16 },
-  options: { gap: 4 },
+  options: { paddingVertical: 6 },
   option: {
-    minHeight: sizes.touch,
-    paddingHorizontal: 12,
+    minHeight: 53,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: controls.radius,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
   },
-  selected: { backgroundColor: colors.accentSoft },
+  divider: {
+    position: "absolute",
+    top: 0,
+    left: 14,
+    right: 14,
+    height: 1,
+    backgroundColor: colors.line,
+  },
   label: { ...type.body, color: colors.text, flexShrink: 1 },
-  active: { color: colors.accent },
   error: { ...type.muted, color: colors.bad, padding: 12 },
 }));

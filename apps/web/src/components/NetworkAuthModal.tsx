@@ -1,5 +1,5 @@
-import { ModalSurface } from './ModalSurface';
-import { Globe, ShieldAlert, X } from 'lucide-react';
+import { ModalCloseButton, ModalSurface } from './ModalSurface';
+import { Globe, ShieldAlert } from 'lucide-react';
 import type { ResolvedLocale } from '../types';
 import { t } from '../i18n/core';
 
@@ -33,19 +33,13 @@ export function NetworkAuthModal({
             <Globe className="w-5 h-5 text-[#2E7D6B] dark:text-[#4DB6A0]" aria-hidden="true" />
             <h2
               id="network-auth-title"
-              className="text-base font-semibold text-slate-900 dark:text-slate-100"
+              tabIndex={-1}
+              className="outline-none text-base font-semibold text-slate-900 dark:text-slate-100"
             >
               {t(locale, '需要应用内联网授权')}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            aria-label={t(locale, '取消')}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <ModalCloseButton label={t(locale, '取消')} onClose={onCancel} />
         </div>
 
         <div className="px-6 py-5 space-y-3.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">

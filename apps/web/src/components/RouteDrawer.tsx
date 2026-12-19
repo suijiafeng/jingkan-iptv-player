@@ -1,5 +1,5 @@
-import { ModalSurface } from './ModalSurface';
-import { Check, Radio, X } from 'lucide-react';
+import { ModalCloseButton, ModalSurface } from './ModalSurface';
+import { Check, Radio } from 'lucide-react';
 import type { ChannelRecord, PlaylistSource, ResolvedLocale } from '../types';
 import { extractUrlHost } from '../domain/urlValidation';
 import { t, translateQuality } from '../i18n/core';
@@ -40,7 +40,8 @@ export function RouteDrawer({
           <div className="min-w-0">
             <h2
               id="route-drawer-title"
-              className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate"
+              tabIndex={-1}
+              className="outline-none text-base font-semibold text-slate-900 dark:text-slate-100 truncate"
             >
               {t(locale, '选择播放线路')}
             </h2>
@@ -48,14 +49,7 @@ export function RouteDrawer({
               {channel.name} · {t(locale, '{count} 条线路', { count: channel.routes.length })}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t(locale, '取消')}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <ModalCloseButton label={t(locale, '取消')} onClose={onClose} />
         </div>
 
         <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-white/4">

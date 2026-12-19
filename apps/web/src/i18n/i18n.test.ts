@@ -30,6 +30,17 @@ test('formats placeholders and English singular/plural accurately', () => {
   assert.equal(t('en', '{count} 条线路', { count: 3 }), '3 routes');
 });
 
+test('localizes the import summary and warnings in both languages', () => {
+  assert.equal(t('zh-CN', '合并后 {count} 个频道', { count: 86 }), '合并后 86 个频道');
+  assert.equal(t('en', '合并后 {count} 个频道', { count: 1 }), '1 channel after merging');
+  assert.equal(t('en', '合并后 {count} 个频道', { count: '1,234' }), '1,234 channels after merging');
+  assert.equal(t('en', '{count} 个分组', { count: 1 }), '1 group');
+  assert.equal(t('en', '{count} 个分组', { count: 12 }), '12 groups');
+  assert.equal(t('zh-CN', '已忽略 {count} 行无法识别的内容', { count: 2 }), '已忽略 2 行无法识别的内容');
+  assert.equal(t('en', '已忽略 {count} 行无法识别的内容', { count: 2 }), 'Ignored 2 unrecognized lines');
+  assert.match(t('en', '已跳过 {count} 条不合法或受限的本机/局域网地址', { count: 1 }), /1 invalid or restricted URL\b/);
+});
+
 test('translates built-in categories only at render time and preserves custom groups', () => {
   assert.equal(translateCategory('zh-CN', '综合'), '综合');
   assert.equal(translateCategory('en', '综合'), 'General');

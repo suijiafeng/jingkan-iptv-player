@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { SelectionCheck } from "../../components/ui";
 import { t } from "../../i18n/core";
 import { controls, createThemedStyles, useTheme } from "../../theme";
 import { DEFAULT_TV_PORT, type TvTarget } from "../update/tvTarget";
@@ -17,7 +18,6 @@ import { SettingIcon } from "./SettingIcon";
 
 const searchIcon = require("../../../assets/tv-icons/search.png");
 const chevronIcon = require("../../../assets/tv-icons/chevron.png");
-const checkIcon = require("../../../assets/tv-icons/check.png");
 
 export function TvAddressField({
   target,
@@ -196,30 +196,17 @@ export function TvAddressField({
                   style={({ pressed }) => [
                     ui.device,
                     index > 0 && ui.divider,
-                    selected && ui.selected,
                     pressed && ui.pressed,
                   ]}
                 >
-                  <SettingIcon
-                    name="tv"
-                    color={selected ? colors.accent : colors.muted}
-                  />
+                  <SettingIcon name="tv" />
                   <View style={{ flex: 1 }}>
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.body, selected && ui.accent]}
-                    >
+                    <Text numberOfLines={1} style={styles.body}>
                       {device.name}
                     </Text>
                     <Text style={styles.muted}>{device.ip}</Text>
                   </View>
-                  {selected && (
-                    <Image
-                      source={checkIcon}
-                      accessible={false}
-                      style={ui.icon}
-                    />
-                  )}
+                  <SelectionCheck selected={selected} />
                 </Pressable>
               );
             })}
@@ -259,7 +246,6 @@ const useAddressStyles = createThemedStyles(({ colors, styles }) => ({
     minHeight: 46,
   },
   icon: { width: 19, height: 19, tintColor: colors.accent },
-  accent: { color: colors.accent },
   findText: { ...styles.muted, fontWeight: "500", color: colors.accent },
   find: {
     flexDirection: "row",
@@ -287,5 +273,4 @@ const useAddressStyles = createThemedStyles(({ colors, styles }) => ({
   },
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
   pressed: { opacity: controls.pressedOpacity },
-  selected: { backgroundColor: colors.accentSoft },
 }));

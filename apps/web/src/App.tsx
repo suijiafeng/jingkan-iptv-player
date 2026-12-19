@@ -303,7 +303,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
       </header>
 
       {writeFailed && !isNetworkAuthOpen && !isImportModalOpen && (
-        <p role="alert" className="sticky top-14 z-40 bg-rose-100 px-4 py-3 text-center text-sm text-rose-900">
+        <p role="alert" className="sticky top-14 z-40 bg-[#F6F7F9] dark:bg-[#0B0E14] px-4 py-3 text-center text-sm text-rose-700 dark:text-rose-300">
           {t(settings.locale, '浏览器存储空间不足或无法写入，请释放空间后重试。')}
         </p>
       )}
