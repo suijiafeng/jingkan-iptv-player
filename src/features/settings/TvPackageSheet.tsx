@@ -86,7 +86,7 @@ export function TvPackageSheet({
           disabled={checking}
           onPress={() => {
             if (!release) {
-              void controller.load();
+              void controller.recheckManifest();
               return;
             }
             close();

@@ -41,7 +41,7 @@ import {
   type SourceDraftStatus,
 } from "./sourceDraftCheck";
 
-type Phase = "reading" | "refreshing";
+type Phase = "reading" | "refreshing" | "confirming";
 
 type Task = {
   controller: AbortController;
@@ -402,6 +402,8 @@ export function useSourceEdit({
       if (!permitted()) return;
       const draft = draftWithPreview(source, base, { playlist, location });
       if (deps.confirmRefresh) {
+        task.phase = "confirming";
+        setPhase("confirming");
         const accepted = await deps.confirmRefresh(draft, signal);
         if (!accepted || !permitted()) return;
       }

@@ -300,3 +300,67 @@ test("电视拒绝降级时保留当前包并允许立即更换为新包", async
   assert.equal(controller.getSnapshot().saved.token, "newer");
   assert.equal(controller.getSnapshot().error, undefined);
 });
+
+test("离线后重新检查清单不会切回加载页，并保留已保存安装包", async () => {
+  for (const hasSaved of [false, true]) {
+    let online = false;
+    let pending;
+    const { controller } = fixture({
+      getSavedApk: async () => (hasSaved ? savedApk : null),
+      fetchManifest: async () => {
+        if (!online) throw new Error("offline");
+        if (pending) return pending.promise;
+        return {
+          schemaVersion: 1,
+          publishedAt: "2026-12-01T00:00:00Z",
+          releaseNotes: "",
+          targets: { phone, tv },
+        };
+      },
+    });
+    const phases = [];
+    controller.subscribe(() => phases.push(controller.getSnapshot().phase));
+    await controller.load();
+    phases.length = 0;
+    assert.equal(
+      controller.getSnapshot().phase,
+      hasSaved ? "ready" : "error",
+    );
+
+    const retryOffline = controller.recheckManifest();
+    assert.equal(controller.getSnapshot().checking, true);
+    assert.equal(controller.getSnapshot().phase, "ready");
+    await retryOffline;
+    assert.equal(controller.getSnapshot().checking, false);
+    assert.equal(
+      controller.getSnapshot().phase,
+      hasSaved ? "ready" : "error",
+    );
+    assert.equal(
+      controller.getSnapshot().error,
+      hasSaved ? undefined : "manifest",
+    );
+
+    online = true;
+    pending = Promise.withResolvers();
+    const retryOnline = controller.recheckManifest();
+    assert.equal(controller.getSnapshot().checking, true);
+    assert.equal(controller.getSnapshot().phase, "ready");
+    pending.resolve({
+      schemaVersion: 1,
+      publishedAt: "2026-12-01T00:00:00Z",
+      releaseNotes: "",
+      targets: { phone, tv },
+    });
+    await retryOnline;
+    assert.equal(controller.getSnapshot().checking, false);
+    assert.equal(controller.getSnapshot().phase, "ready");
+    assert.equal(controller.getSnapshot().error, undefined);
+    assert.equal(controller.getSnapshot().release.sha256, tv.sha256);
+    assert.deepEqual(
+      controller.getSnapshot().saved,
+      hasSaved ? savedApk : undefined,
+    );
+    assert.ok(!phases.includes("loading"));
+  }
+});

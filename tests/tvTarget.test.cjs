@@ -1,7 +1,10 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 require("./register.cjs");
-const { TvTarget } = require("../src/features/update/tvTarget.ts");
+const {
+  effectiveTvPort,
+  TvTarget,
+} = require("../src/features/update/tvTarget.ts");
 
 const first = { ip: "192.168.1.106", name: "A32" };
 const second = { ip: "192.168.1.112", name: "Bedroom" };
@@ -70,6 +73,33 @@ test("编辑、离开页面和后续请求均不会被早先的搜索结果覆�
   await next;
   assert.equal(target.getSnapshot().port, "5556");
   assert.equal(target.getSnapshot().expanded, false);
+});
+
+test("端口失焦补回默认值不会取消刚开始的搜索或关闭设备列表", async () => {
+  const { target, requests, stops } = fixture();
+  target.editPort("");
+  const search = target.search();
+  target.restoreDefaultPort();
+  assert.equal(target.getSnapshot().status, "searching");
+  requests[0].resolve(devices);
+  await search;
+  assert.equal(stops(), 0);
+  assert.equal(target.getSnapshot().host, first.ip);
+  assert.equal(target.getSnapshot().port, "5555");
+  assert.equal(target.getSnapshot().expanded, true);
+});
+
+test("安装确认期间补回默认端口不改变目标，手填的其他端口仍然有效", () => {
+  const { target } = fixture();
+  target.editPort("");
+  const confirmed = effectiveTvPort(target.getSnapshot().port);
+  assert.equal(confirmed, "5555");
+  target.restoreDefaultPort();
+  assert.equal(effectiveTvPort(target.getSnapshot().port), confirmed);
+  target.editPort("6000");
+  target.restoreDefaultPort();
+  assert.equal(effectiveTvPort(target.getSnapshot().port), "6000");
+  assert.notEqual(effectiveTvPort(target.getSnapshot().port), confirmed);
 });
 
 test("未发现设备或搜索失败仍能手填地址并重新搜索", async () => {

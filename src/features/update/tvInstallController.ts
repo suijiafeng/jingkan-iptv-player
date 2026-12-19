@@ -165,6 +165,23 @@ export class TvInstallController {
         error: failureFor(error, "local"),
       });
     }
+    await this.fetchRelease(lookup);
+  }
+
+  async recheckManifest() {
+    if (!this.idle || this.state.checking) return;
+    this.lookup?.abort();
+    const lookup = (this.lookup = new AbortController());
+    this.set({
+      checking: true,
+      ...(this.state.error === "manifest"
+        ? { phase: "ready" as const, error: undefined }
+        : {}),
+    });
+    await this.fetchRelease(lookup);
+  }
+
+  private async fetchRelease(lookup: AbortController) {
     try {
       const release = parseAppRelease(
         await this.io.fetchManifest(lookup.signal),

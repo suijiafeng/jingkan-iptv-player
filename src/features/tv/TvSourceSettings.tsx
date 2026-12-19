@@ -88,7 +88,11 @@ export const TvSourceSettings = forwardRef<
       save={() => void save()}
       onRemove={() => void remove()}
       cancel={edit.cancel}
-      stop={edit.phase && !edit.committing ? edit.stopTask : undefined}
+      stop={
+        edit.phase === "reading" || edit.phase === "refreshing"
+          ? edit.stopTask
+          : undefined
+      }
       error={error || edit.error || missing}
       progress={removing ? "正在移除…" : edit.busy ? edit.statusMessage : ""}
       confirm={confirm}

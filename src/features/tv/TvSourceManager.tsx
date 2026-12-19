@@ -124,7 +124,7 @@ const TvSourceManagerContent = forwardRef<
     if (changes) props.onRefreshed(row, model.choices);
     else props.onClose();
   }
-  const reading = !!edit.phase && !edit.committing;
+  const reading = edit.phase === "reading" || edit.phase === "refreshing";
   const pending = edit.channelsLoading || loading;
   const failure = edit.channelsError || error;
   const refreshNotice = useMemo(
@@ -334,9 +334,7 @@ const TvSourceManagerContent = forwardRef<
             canSave={canSave}
             save={() => void save()}
             cancel={edit.cancel}
-            disabled={
-              confirm.open || edit.committing || edit.phase === "refreshing"
-            }
+            disabled={confirm.open || edit.busy}
           >
             <Text
               numberOfLines={1}

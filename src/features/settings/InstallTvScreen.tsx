@@ -29,7 +29,7 @@ import {
   validTvAddress,
 } from "../update/tvInstallController";
 import { tvInstallNative, tvDiscovery } from "../update/tvInstallNative";
-import { TvTarget } from "../update/tvTarget";
+import { effectiveTvPort, TvTarget } from "../update/tvTarget";
 import { TvAddressField } from "./TvAddressField";
 import { TvPackageSheet } from "./TvPackageSheet";
 
@@ -88,7 +88,8 @@ export function InstallTvScreen({ onClose }: { onClose: () => void }) {
     }
     onClose();
   };
-  const address = `${host.trim()}:${port.trim()}`;
+  const effectivePort = effectiveTvPort(port);
+  const address = `${host.trim()}:${effectivePort}`;
   const install = async () => {
     const current = controller.getSnapshot();
     if (
@@ -101,7 +102,7 @@ export function InstallTvScreen({ onClose }: { onClose: () => void }) {
       return;
     Keyboard.dismiss();
     target.dismiss();
-    if (!validTvAddress(host.trim(), port.trim())) {
+    if (!validTvAddress(host.trim(), effectivePort)) {
       setInputError(t("tvInstall.error.address"));
       return;
     }
@@ -121,12 +122,13 @@ export function InstallTvScreen({ onClose }: { onClose: () => void }) {
         !confirming.current ||
         controller.getSnapshot().saved !== saved ||
         target.getSnapshot().host !== host ||
-        target.getSnapshot().port !== port
+        effectiveTvPort(target.getSnapshot().port) !== effectivePort
       )
         return;
+      target.restoreDefaultPort();
       setInputError("");
       setSubmitted(address);
-      void controller.start(host.trim(), port.trim());
+      void controller.start(host.trim(), effectivePort);
     } catch {
       setInputError(t("tvInstall.error.install"));
     } finally {
@@ -205,7 +207,7 @@ export function InstallTvScreen({ onClose }: { onClose: () => void }) {
     const openPicker = () => {
       Keyboard.dismiss();
       target.dismiss();
-      clearInputError();
+      setInputError("");
       setChoosing(true);
     };
     content = (

@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { t } from "../../i18n/core";
 import { controls, createThemedStyles, useTheme } from "../../theme";
-import type { TvTarget } from "../update/tvTarget";
+import { DEFAULT_TV_PORT, type TvTarget } from "../update/tvTarget";
 import { SettingIcon } from "./SettingIcon";
 
 const searchIcon = require("../../../assets/tv-icons/search.png");
@@ -31,6 +31,7 @@ export function TvAddressField({
   const { styles, colors } = useTheme();
   const ui = useAddressStyles();
   const { host, port, devices, status, expanded } = state;
+  const hostField = useRef<ComponentRef<typeof TextInput>>(null);
   const portField = useRef<ComponentRef<typeof TextInput>>(null);
   // Keep the IME's composing text intact. Replacing punctuation mid-keystroke
   // can move the Android cursor before the next digit arrives.
@@ -40,8 +41,14 @@ export function TvAddressField({
   const searching = status === "searching";
   const label = t(searching ? "tvInstall.finding" : "tvInstall.nearby");
   const compact = rowWidth < 220 + (40 + 14 * label.length) * fontScale;
-  const toggle = () => {
+  const endEditing = () => {
+    hostField.current?.blur();
+    portField.current?.blur();
+    setEditing(undefined);
     Keyboard.dismiss();
+  };
+  const toggle = () => {
+    endEditing();
     target.toggle();
   };
   const inputProps = {
@@ -70,6 +77,7 @@ export function TvAddressField({
         >
           <TextInput
             {...inputProps}
+            ref={hostField}
             accessibilityLabel={t("tvInstall.address")}
             autoCapitalize="none"
             keyboardType="url"
@@ -95,8 +103,12 @@ export function TvAddressField({
             keyboardType="number-pad"
             selectTextOnFocus
             returnKeyType="done"
-            placeholder="5555"
+            placeholder={DEFAULT_TV_PORT}
             value={editing?.port ?? port}
+            onBlur={() => {
+              setEditing(undefined);
+              target.restoreDefaultPort();
+            }}
             onChangeText={(value) => {
               setEditing({ port: value });
               onEdit();
@@ -134,7 +146,7 @@ export function TvAddressField({
           style={({ pressed }) => [ui.find, pressed && ui.pressed]}
           disabled={searching}
           onPress={() => {
-            Keyboard.dismiss();
+            endEditing();
             onEdit();
             void target.search();
           }}
@@ -177,7 +189,7 @@ export function TvAddressField({
                   accessibilityState={{ selected }}
                   accessibilityLabel={device.name + " · " + device.ip}
                   onPress={() => {
-                    Keyboard.dismiss();
+                    endEditing();
                     onEdit();
                     target.editHost(device.ip);
                   }}

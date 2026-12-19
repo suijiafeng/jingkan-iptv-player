@@ -1,5 +1,11 @@
 import { validTvAddress } from "./tvInstallController";
 
+export const DEFAULT_TV_PORT = "5555";
+
+export function effectiveTvPort(port: string) {
+  return port.trim() || DEFAULT_TV_PORT;
+}
+
 export type NearbyTv = { ip: string; name: string };
 type Discovery = {
   discover(): Promise<NearbyTv[]>;
@@ -27,7 +33,7 @@ export class TvTarget {
   private request = 0;
   private state: Target = {
     host: "",
-    port: "5555",
+    port: DEFAULT_TV_PORT,
     devices: [],
     expanded: false,
     status: "idle",
@@ -75,6 +81,10 @@ export class TvTarget {
     this.dismiss();
     this.set({ port: normalizeInput(port) });
   }
+  restoreDefaultPort() {
+    // A delayed blur may arrive after the user has started a search.
+    if (!this.state.port) this.set({ port: DEFAULT_TV_PORT });
+  }
   toggle() {
     if (this.state.devices.length) this.set({ expanded: !this.state.expanded });
   }
@@ -86,7 +96,9 @@ export class TvTarget {
     try {
       const items = await this.discovery.discover();
       if (id !== this.request) return;
-      const devices = items.filter((item) => validTvAddress(item.ip, "5555"));
+      const devices = items.filter((item) =>
+        validTvAddress(item.ip, DEFAULT_TV_PORT),
+      );
       this.set({
         host: this.state.host || devices[0]?.ip || "",
         devices,
