@@ -8,11 +8,14 @@ internal data class AppUpdateSpec(
   val sizeBytes: Long,
   val versionCode: Long,
   val packageName: String,
+  val remoteTv: Boolean,
 )
 
 /** Independent of Android so input and upgrade boundaries can be checked on the JVM. */
 internal object AppUpdatePolicy {
   const val MAX_BYTES = 512L * 1024 * 1024
+  private const val PHONE_PACKAGE = "com.jingkan.personal"
+  const val TV_PACKAGE = "com.jingkan.television"
   private val hash = Regex("[a-fA-F0-9]{64}")
   private val releasePath = Regex(
     "/suijiafeng/jingkan-releases/releases/download/[A-Za-z0-9._-]{1,180}/[A-Za-z0-9._-]{1,180}\\.apk",
@@ -22,6 +25,10 @@ internal object AppUpdatePolicy {
     if (!condition) throw AppUpdateFailure(code, message)
   }
 
+  private fun validTarget(target: String, host: String, remoteTv: Boolean): Boolean =
+    if (remoteTv) host == PHONE_PACKAGE && target == TV_PACKAGE
+    else target == host && (target == PHONE_PACKAGE || target == TV_PACKAGE)
+
   fun spec(
     apkUrl: String,
     sha256: String,
@@ -30,6 +37,7 @@ internal object AppUpdatePolicy {
     packageName: String,
     installedPackage: String,
     installedVersion: Long,
+    remoteTv: Boolean = false,
   ): AppUpdateSpec {
     val uri = try { URI(apkUrl) } catch (_: Exception) { null }
     requireUpdate(
@@ -45,16 +53,15 @@ internal object AppUpdatePolicy {
       "E_UPDATE_SIZE", "Invalid expected APK size",
     )
     requireUpdate(
-      packageName == installedPackage && packageName in
-        setOf("com.jingkan.personal", "com.jingkan.television"),
-      "E_UPDATE_PACKAGE", "The update does not belong to this application",
+      validTarget(packageName, installedPackage, remoteTv),
+      "E_UPDATE_PACKAGE", "The APK does not match the requested destination",
     )
     requireUpdate(
       versionCode.isFinite() && versionCode >= 1 && versionCode <= 2_100_000_000 &&
-        versionCode % 1.0 == 0.0 && versionCode.toLong() > installedVersion,
-      "E_UPDATE_VERSION", "The update must have a newer Android version code",
+        versionCode % 1.0 == 0.0 && (remoteTv || versionCode.toLong() > installedVersion),
+      "E_UPDATE_VERSION", "Invalid or outdated Android version code",
     )
-    return AppUpdateSpec(apkUrl, sha256.lowercase(), sizeBytes.toLong(), versionCode.toLong(), packageName)
+    return AppUpdateSpec(apkUrl, sha256.lowercase(), sizeBytes.toLong(), versionCode.toLong(), packageName, remoteTv)
   }
 
   fun patchUrl(apkUrl: String, url: String): String {
@@ -77,11 +84,11 @@ internal object AppUpdatePolicy {
     installedSigners: Set<String>,
   ) {
     requireUpdate(
-      actualPackage == spec.packageName && actualPackage == installedPackage,
-      "E_UPDATE_PACKAGE", "Downloaded APK package does not match this application",
+      actualPackage == spec.packageName && validTarget(actualPackage, installedPackage, spec.remoteTv),
+      "E_UPDATE_PACKAGE", "Downloaded APK does not match the requested destination",
     )
     requireUpdate(
-      actualVersion == spec.versionCode && actualVersion > installedVersion,
+      actualVersion == spec.versionCode && (spec.remoteTv || actualVersion > installedVersion),
       "E_UPDATE_VERSION", "Downloaded APK version is incorrect or is no longer newer",
     )
     // Deliberately require the same current signer set. No new signing key is trusted

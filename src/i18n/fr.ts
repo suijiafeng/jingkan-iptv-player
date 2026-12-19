@@ -74,6 +74,49 @@ export const fr = {
   "sleep.warning": "La lecture s’arrêtera dans 1 minute.",
   "sleep.extend": "Ajouter 30 minutes",
   "sleep.stopped": "La minuterie est terminée. La lecture a été arrêtée.",
+  "tvInstall.title": "Installer sur le téléviseur",
+  "tvInstall.release": "Jingkan pour TV {version} · {size}",
+  "tvInstall.network":
+    "Connectez votre téléphone et votre téléviseur au même réseau domestique de confiance.",
+  "tvInstall.setup":
+    "Sur votre téléviseur Xiaomi, ouvrez « Paramètres → Compte et sécurité » et activez « Autoriser le débogage ADB ». Relevez ensuite l’adresse IP du téléviseur dans les paramètres réseau.",
+  "tvInstall.address": "Adresse IP du téléviseur",
+  "tvInstall.port": "Port ADB",
+  "tvInstall.portHint":
+    "Le port par défaut est 5555. Le débogage sans fil avec code d’association n’est pas encore pris en charge.",
+  "tvInstall.confirmTitle": "Installer Jingkan pour TV {version} ?",
+  "tvInstall.confirmBody":
+    "Le paquet officiel sera téléchargé et vérifié avant son installation sur l’appareil à l’adresse {address}. Autorisez cette demande de débogage sur le téléviseur.",
+  "tvInstall.confirm": "Confirmer l’installation",
+  "tvInstall.loading": "Recherche de la version TV…",
+  "tvInstall.downloading": "Téléchargement de la version TV…",
+  "tvInstall.connecting":
+    "Connexion au téléviseur… Acceptez la demande de débogage sur le téléviseur.",
+  "tvInstall.installing":
+    "Installation en cours… Gardez le téléphone et le téléviseur connectés au réseau.",
+  "tvInstall.success": "Jingkan pour TV est installé",
+  "tvInstall.finish":
+    "Ouvrez Jingkan sur le téléviseur. Désactivez le débogage ADB une fois l’opération terminée.",
+  "tvInstall.error.manifest":
+    "Impossible d’obtenir les informations sur la version TV. Vérifiez votre connexion et réessayez.",
+  "tvInstall.error.address":
+    "Saisissez l’adresse IPv4 locale du téléviseur et un port valide.",
+  "tvInstall.error.download":
+    "Échec du téléchargement de la version TV. Vérifiez la connexion et l’espace disponible sur le téléphone, puis réessayez.",
+  "tvInstall.error.verify":
+    "Le paquet TV n’a pas passé la vérification. L’installation a été arrêtée. Téléchargez à nouveau le paquet.",
+  "tvInstall.error.connect":
+    "Impossible de se connecter au téléviseur. Vérifiez son adresse IP, le port et les paramètres de débogage ADB.",
+  "tvInstall.error.denied":
+    "Le téléviseur n’a pas autorisé la connexion. Réessayez et sélectionnez « Autoriser » sur le téléviseur.",
+  "tvInstall.error.install":
+    "Échec de l’installation. Vérifiez l’espace disponible et les restrictions d’installation du téléviseur.",
+  "tvInstall.error.incompatible":
+    "Ce paquet n’est pas compatible avec votre téléviseur.",
+  "tvInstall.error.newer":
+    "Une version plus récente est déjà installée sur le téléviseur. Aucune mise à jour nécessaire.",
+  "tvInstall.error.network":
+    "Connectez le téléphone au même réseau domestique que le téléviseur, puis réessayez.",
   "update.check": "Rechercher une mise à jour",
   "update.currentVersion": "Version actuelle",
   "update.title": "Mise à jour de l’application",
