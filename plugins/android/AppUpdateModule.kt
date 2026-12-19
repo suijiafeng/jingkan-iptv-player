@@ -65,6 +65,7 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
 
   private val work = Executors.newFixedThreadPool(2)
   private val main = Handler(Looper.getMainLooper())
+  private val isTv = reactContext.packageName == "com.jingkan.television"
   private val downloads = ConcurrentHashMap<String, Download>()
   private val lifecycleLock = Any()
   private val initializationLock = Any()
@@ -154,9 +155,21 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
     if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
 
   @Suppress("DEPRECATION")
-  private fun canInstall(): Boolean = if (Build.VERSION.SDK_INT >= 26)
-    reactApplicationContext.packageManager.canRequestPackageInstalls()
-  else Settings.Secure.getInt(reactApplicationContext.contentResolver, Settings.Secure.INSTALL_NON_MARKET_APPS, 0) == 1
+  private fun canInstall(): Boolean = try {
+    if (Build.VERSION.SDK_INT >= 26) reactApplicationContext.packageManager.canRequestPackageInstalls()
+    else Settings.Secure.getInt(reactApplicationContext.contentResolver, Settings.Secure.INSTALL_NON_MARKET_APPS, 0) == 1
+  } catch (error: RuntimeException) {
+    if (!isTv) throw error
+    // Some TV firmware exposes only a global switch. Never report a failed query as granted.
+    false
+  }
+
+  private fun checkInstallPermission(askInstaller: Boolean) {
+    // On TV the user can explicitly ask the system installer to handle authorization
+    // when the firmware does not expose Android's per-app permission screen.
+    if (isTv && askInstaller) return
+    requireUpdate(canInstall(), "E_UPDATE_PERMISSION", "Allow installation from this application first")
+  }
 
   @ReactMethod
   fun getInstalledInfo(promise: Promise) = async(promise, "E_UPDATE_UNAVAILABLE") {
@@ -444,18 +457,32 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
     main.post {
       try {
         requireUpdate(!invalidated, "E_UPDATE_CANCELLED", "The update session has ended")
-        val intent = if (Build.VERSION.SDK_INT >= 26)
-          Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${reactApplicationContext.packageName}"))
-        else Intent(Settings.ACTION_SECURITY_SETTINGS)
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        reactApplicationContext.startActivity(intent)
+        val intents = buildList {
+          if (Build.VERSION.SDK_INT >= 26) {
+            val uri = Uri.fromParts("package", reactApplicationContext.packageName, null)
+            add(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, uri))
+            if (isTv) add(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+          }
+          if (isTv || Build.VERSION.SDK_INT < 26) add(Intent(Settings.ACTION_SECURITY_SETTINGS))
+          if (isTv) add(Intent(Settings.ACTION_SETTINGS))
+        }
+        val opened = intents.any { intent ->
+          try {
+            reactApplicationContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+          } catch (_: RuntimeException) {
+            // A vendor can omit a settings activity or restrict it to system apps.
+            false
+          }
+        }
+        requireUpdate(opened, "E_UPDATE_SETTINGS", "No accessible installation settings screen")
         promise.resolve(null)
       } catch (error: Exception) { reject(promise, error, "E_UPDATE_SETTINGS") }
     }
   }
 
   @ReactMethod
-  fun installDownload(token: String, promise: Promise) = async(promise, "E_UPDATE_INSTALL") {
+  fun installDownload(token: String, askInstaller: Boolean, promise: Promise) = async(promise, "E_UPDATE_INSTALL") {
     val download = current(token)
     synchronized(download.stateLock) {
       requireUpdate(!download.installRequested,
@@ -463,13 +490,13 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
       download.installRequested = true
     }
     try {
-      requireUpdate(canInstall(), "E_UPDATE_PERMISSION", "Allow installation from this application first")
+      checkInstallPermission(askInstaller)
       verify(download, install = true)
       main.post {
         try {
           synchronized(download.stateLock) {
             ensureCurrent(download)
-            requireUpdate(canInstall(), "E_UPDATE_PERMISSION", "Allow installation from this application first")
+            checkInstallPermission(askInstaller)
             val uri = FileProvider.getUriForFile(reactApplicationContext,
               "${reactApplicationContext.packageName}.jingkan.update.files", download.verifiedFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -477,7 +504,12 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
               clipData = ClipData.newRawUri("APK", uri)
               addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            reactApplicationContext.startActivity(intent)
+            try {
+              reactApplicationContext.startActivity(intent)
+            } catch (error: SecurityException) {
+              if (!isTv) throw error
+              throw AppUpdateFailure("E_UPDATE_PERMISSION", "The TV denied the installer request")
+            }
             download.installing = true
             download.installRequested = false
             promise.resolve(null)

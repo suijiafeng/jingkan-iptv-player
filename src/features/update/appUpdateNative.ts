@@ -15,5 +15,6 @@ export const appUpdateNative: UpdateNative = {
   verifyDownload: async (id) => bridge().verifyDownload(id),
   cancelDownload: async (id) => bridge().cancelDownload(id),
   openInstallSettings: async () => bridge().openInstallSettings(),
-  installDownload: async (id) => bridge().installDownload(id),
+  installDownload: async (id, askInstaller) =>
+    bridge().installDownload(id, askInstaller),
 };

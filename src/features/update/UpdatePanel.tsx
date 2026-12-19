@@ -262,6 +262,22 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     const releaseSizeLabel = release
       ? formatUpdateSize(state.totalBytes || release.sizeBytes)
       : null;
+    const tvPermission = tv && phase === "permission";
+    const actionTitle = tvPermission
+      ? "打开安装设置"
+      : text(phase === "idle" ? "update.check" : label);
+    const permissionHint = tvPermission ? (
+      <Text style={muted}>
+        请在电视设置中允许安装未知来源应用。小米电视可查看「账号与安全」。已允许或找不到开关时，可尝试系统安装。
+      </Text>
+    ) : null;
+    const systemInstallAction = tvPermission ? (
+      <TvButton
+        title="尝试系统安装"
+        compactAction
+        onPress={() => void controller.install("system")}
+      />
+    ) : null;
     const downloadProgress = state.phase === "downloading"
       ? formatDownloadProgress(progress, state.downloadedBytes, state.totalBytes)
       : null;
@@ -308,6 +324,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
               </Text>
             </>
           ) : null}
+          {permissionHint}
           {state.phase === "installing" ? (
             <View
               style={styles.compactAction}
@@ -317,7 +334,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
             />
           ) : (
             <TvButton
-              title={text(state.phase === "idle" ? "update.check" : label)}
+              title={actionTitle}
               detail={
                 releaseSizeLabel &&
                 (state.phase === "available" || state.retry === "download")
@@ -331,6 +348,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
               onPress={action}
             />
           )}
+          {systemInstallAction}
           {releaseNotes ? (
             <View style={styles.compactNotes}>
               <Text style={muted}>{releaseNotes}</Text>
@@ -384,20 +402,18 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 </Text>
               </>
             ) : null}
+            {permissionHint}
             {state.phase !== "installing" ? (
               tv ? (
                 <TvButton
                   key={state.phase}
-                  title={text(label)}
+                  title={actionTitle}
                   compactAction
                   preferred
                   onPress={action}
                 />
               ) : (
-                <Button
-                  label={text(state.phase === "idle" ? "update.check" : label)}
-                  onPress={action}
-                />
+                <Button label={actionTitle} onPress={action} />
               )
             ) : tv ? (
               <View
@@ -406,6 +422,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                 accessibilityLabel={text(title)}
               />
             ) : null}
+            {systemInstallAction}
             {tv && releaseNotes ? (
               <View style={styles.notes}>
                 <Text style={body}>{text("update.releaseNotes")}</Text>

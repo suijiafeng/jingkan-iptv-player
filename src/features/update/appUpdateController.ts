@@ -35,7 +35,7 @@ export interface UpdateNative {
   verifyDownload(id: string): Promise<void>;
   cancelDownload(id: string): Promise<void>;
   openInstallSettings(): Promise<void>;
-  installDownload(id: string): Promise<void>;
+  installDownload(id: string, askInstaller: boolean): Promise<void>;
 }
 
 type Phase =
@@ -326,36 +326,48 @@ export class AppUpdateController {
   };
 
   refreshPermission = async () => {
-    if (this.disposed || this.state.phase !== "permission") return;
+    const { phase } = this.state;
+    const returningFromTvInstaller =
+      this.options.target === "tv" &&
+      phase === "installer" &&
+      !this.state.installed?.canInstall;
+    if (this.disposed || (phase !== "permission" && !returningFromTvInstaller))
+      return;
+    const task = this.begin();
     try {
       const installed = await this.options.native.getInstalledInfo();
-      if (!this.disposed && this.state.phase === "permission")
+      if (task.current())
         this.set({
           installed,
           phase: installed.canInstall ? "ready" : "permission",
+          error: undefined,
+          retry: undefined,
         });
     } catch {
-      if (this.state.phase === "permission")
-        this.set({ error: "permission_status" });
+      if (task.current())
+        this.set({ phase: "permission", error: "permission_status" });
     }
   };
 
   openSettings = async () => {
     if (this.disposed || this.state.phase !== "permission") return;
+    const task = this.begin();
+    this.set({ error: undefined });
     try {
       await this.options.native.openInstallSettings();
     } catch (error) {
-      this.set({ error: errorCode(error) });
+      if (task.current()) this.set({ error: errorCode(error) });
     }
   };
 
-  install = async () => {
-    if (
-      this.disposed ||
-      !this.downloadId ||
-      !["ready", "installer", "error"].includes(this.state.phase)
-    )
-      return;
+  install = async (mode: "normal" | "system" = "normal") => {
+    // Only the TV permission panel offers a separate, user-initiated system prompt.
+    if (this.disposed || !this.downloadId) return;
+    const askInstaller = mode === "system";
+    if (askInstaller) {
+      if (this.options.target !== "tv" || this.state.phase !== "permission")
+        return;
+    } else if (!["ready", "installer", "error"].includes(this.state.phase)) return;
     const task = this.begin();
     this.set({ phase: "installing", error: undefined, retry: undefined });
     try {
@@ -367,16 +379,15 @@ export class AppUpdateController {
           this.set({ phase: "current", installed, release: undefined });
         return;
       }
-      if (!installed.canInstall) {
+      if (!installed.canInstall && !askInstaller) {
         this.set({ phase: "permission", installed });
-        try {
-          await this.options.native.openInstallSettings();
-        } catch (error) {
-          if (task.current()) this.set({ error: errorCode(error) });
-        }
+        if (this.options.target === "phone") await this.openSettings();
         return;
       }
-      await this.options.native.installDownload(this.downloadId);
+      await this.options.native.installDownload(
+        this.downloadId,
+        askInstaller && !installed.canInstall,
+      );
       this.installerLaunched = true;
       if (task.current()) this.set({ phase: "installer", installed });
     } catch (error) {
@@ -396,7 +407,10 @@ export class AppUpdateController {
         await this.removeDownload().catch(() => {});
       if (task.current())
         this.set({
-          phase: code === "E_UPDATE_PERMISSION" ? "permission" : "error",
+          phase:
+            code === "E_UPDATE_PERMISSION" || (askInstaller && !redownload)
+              ? "permission"
+              : "error",
           error: code,
           retry: redownload ? "download" : "install",
         });
