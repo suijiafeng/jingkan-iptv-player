@@ -2,11 +2,23 @@ import { abortableDelay } from "../../lib/abort";
 import type { UpdateNative } from "./appUpdateController";
 import { parseAppRelease, type AppRelease } from "./updateManifest";
 
+export interface SavedTvApk {
+  token: string;
+  version: string;
+  versionCode: number;
+  sizeBytes: number;
+  sha256: string;
+}
+
 export interface TvInstallIO extends Pick<
   UpdateNative,
   "getDownload" | "verifyDownload" | "cancelDownload"
 > {
   fetchManifest(signal: AbortSignal): Promise<unknown>;
+  getSavedApk(): Promise<SavedTvApk | null>;
+  saveDownload(id: string): Promise<SavedTvApk>;
+  pickApk(): Promise<SavedTvApk | null>;
+  clearSavedApk(): Promise<void>;
   download(release: AppRelease): Promise<string>;
   install(
     id: string,
@@ -21,6 +33,7 @@ type Phase =
   | "ready"
   | "downloading"
   | "verifying"
+  | "saving"
   | "connecting"
   | "installing"
   | "success"
@@ -29,6 +42,7 @@ type Failure =
   | "manifest"
   | "address"
   | "download"
+  | "local"
   | "verify"
   | "network"
   | "connect"
@@ -39,6 +53,10 @@ type Failure =
 interface State {
   phase: Phase;
   release?: AppRelease;
+  checking?: boolean;
+  saved?: SavedTvApk;
+  savedReadFailed?: boolean;
+  useSaved?: boolean;
   downloadedBytes: number;
   error?: Failure;
 }
@@ -63,6 +81,9 @@ function failureFor(error: unknown, fallback: Failure): Failure {
   if (!error || typeof error !== "object" || !("code" in error))
     return fallback;
   switch (error.code) {
+    case "E_TV_IMPORT":
+    case "E_TV_STORAGE":
+      return "local";
     case "E_TV_ADDRESS":
       return "address";
     case "E_TV_NETWORK":
@@ -93,6 +114,7 @@ export class TvInstallController {
   private state: State = { phase: "loading", downloadedBytes: 0 };
   private listeners = new Set<() => void>();
   private task?: AbortController;
+  private lookup?: AbortController;
   constructor(private readonly io: TvInstallIO) {}
 
   subscribe = (listener: () => void) => {
@@ -100,47 +122,133 @@ export class TvInstallController {
     return () => this.listeners.delete(listener);
   };
   getSnapshot = () => this.state;
-  private set(state: State) {
-    this.state = state;
+  get locked() {
+    const { phase } = this.state;
+    return (
+      phase === "saving" || phase === "connecting" || phase === "installing"
+    );
+  }
+  private set(update: Partial<State>) {
+    this.state = { ...this.state, ...update };
     for (const listener of this.listeners) listener();
   }
 
+  private get idle() {
+    return (
+      !!this.lookup &&
+      (this.state.phase === "ready" || this.state.phase === "error")
+    );
+  }
+
+  // Never wait for the public release endpoint before allowing a local install.
   async load() {
-    if (this.task && !["loading", "error", "ready"].includes(this.state.phase))
-      return;
-    this.task?.abort();
-    const task = (this.task = new AbortController());
-    this.set({ phase: "loading", downloadedBytes: 0 });
+    if (this.lookup && !this.idle && this.state.phase !== "loading") return;
+    this.lookup?.abort();
+    const lookup = (this.lookup = new AbortController());
+    this.set({ phase: "loading", checking: true, error: undefined });
     try {
-      const raw = await this.io.fetchManifest(task.signal);
-      if (task.signal.aborted) return;
-      const release = parseAppRelease(raw, "tv");
-      this.set({ phase: "ready", release, downloadedBytes: 0 });
+      const saved = (await this.io.getSavedApk()) ?? undefined;
+      if (lookup.signal.aborted) return;
+      this.set({
+        phase: "ready",
+        saved,
+        savedReadFailed: false,
+        useSaved: !!saved,
+      });
+    } catch (error) {
+      if (lookup.signal.aborted) return;
+      this.set({
+        phase: "ready",
+        saved: undefined,
+        savedReadFailed: true,
+        useSaved: false,
+        error: failureFor(error, "local"),
+      });
+    }
+    try {
+      const release = parseAppRelease(
+        await this.io.fetchManifest(lookup.signal),
+        "tv",
+      );
+      if (!lookup.signal.aborted) this.set({ release, checking: false });
     } catch {
-      if (!task.signal.aborted)
-        this.set({ phase: "error", downloadedBytes: 0, error: "manifest" });
+      if (lookup.signal.aborted) return;
+      this.set({
+        checking: false,
+        release: undefined,
+        ...(this.idle && !this.state.saved && !this.state.error
+          ? { phase: "error" as const, error: "manifest" as const }
+          : {}),
+      });
     }
   }
 
+  selectSaved(useSaved: boolean) {
+    if (this.idle && (useSaved ? this.state.saved : this.state.release))
+      this.set({ useSaved, phase: "ready", error: undefined });
+  }
+
+  async manageSaved(action: "pick" | "clear") {
+    if (!this.idle) return;
+    const task = (this.task = new AbortController());
+    this.set({ phase: "saving", error: undefined });
+    try {
+      if (action === "clear") {
+        await this.io.clearSavedApk();
+        if (!task.signal.aborted)
+          this.set({
+            saved: undefined,
+            savedReadFailed: false,
+            useSaved: false,
+          });
+      } else {
+        const saved = await this.io.pickApk();
+        if (saved && !task.signal.aborted)
+          this.set({ saved, savedReadFailed: false, useSaved: true });
+      }
+      if (!task.signal.aborted) this.set({ phase: "ready" });
+    } catch (error) {
+      if (!task.signal.aborted)
+        this.set({ phase: "error", error: failureFor(error, "local") });
+    }
+  }
+
+  preload() {
+    return this.run();
+  }
+
   async start(ip: string, port: string) {
-    const { phase, release } = this.state;
-    if (!this.task || !release || (phase !== "ready" && phase !== "error"))
-      return;
+    if (!this.idle) return;
     if (!validTvAddress(ip, port)) {
-      this.set({
-        phase: "error",
-        release,
-        downloadedBytes: 0,
-        error: "address",
-      });
+      this.set({ phase: "error", error: "address" });
       return;
     }
-    this.task.abort();
+    await this.run({ ip, port: Number(port) });
+  }
+
+  private async run(target?: { ip: string; port: number }) {
+    if (!this.idle) return;
+    const { release, saved, useSaved } = this.state;
     const task = (this.task = new AbortController());
     const { signal } = task;
     let failure: Failure = "download";
-    this.set({ phase: "downloading", release, downloadedBytes: 0 });
+    const install = async (id: string) => {
+      if (!target || signal.aborted) return;
+      failure = "connect";
+      this.set({ phase: "connecting", error: undefined });
+      await this.io.install(id, target.ip, target.port, () => {
+        failure = "install";
+        if (!signal.aborted) this.set({ phase: "installing" });
+      });
+      if (!signal.aborted) this.set({ phase: "success" });
+    };
     try {
+      if (target && useSaved && saved) {
+        await install(saved.token);
+        return;
+      }
+      if (!release) return;
+      this.set({ phase: "downloading", downloadedBytes: 0, error: undefined });
       const id = await this.io.download(release);
       // Cancellation during verification must invalidate the native token immediately.
       const cleanup = () => {
@@ -170,17 +278,23 @@ export class TvInstallController {
         }
         if (signal.aborted) return;
         failure = "verify";
-        const complete = { release, downloadedBytes: release.sizeBytes };
-        this.set({ ...complete, phase: "verifying" });
+        this.set({ downloadedBytes: release.sizeBytes, phase: "verifying" });
         await this.io.verifyDownload(id);
         if (signal.aborted) return;
-        failure = "connect";
-        this.set({ ...complete, phase: "connecting" });
-        await this.io.install(id, ip, Number(port), () => {
-          failure = "install";
-          if (!signal.aborted) this.set({ ...complete, phase: "installing" });
-        });
-        if (!signal.aborted) this.set({ ...complete, phase: "success" });
+        if (target) {
+          await install(id);
+        } else {
+          failure = "local";
+          this.set({ phase: "saving" });
+          const prepared = await this.io.saveDownload(id);
+          if (!signal.aborted)
+            this.set({
+              phase: "ready",
+              saved: prepared,
+              savedReadFailed: false,
+              useSaved: true,
+            });
+        }
       } finally {
         signal.removeEventListener("abort", cleanup);
         if (!signal.aborted) cleanup();
@@ -189,7 +303,6 @@ export class TvInstallController {
       if (!signal.aborted)
         this.set({
           phase: "error",
-          release,
           downloadedBytes: 0,
           error: failureFor(error, failure),
         });
@@ -202,12 +315,13 @@ export class TvInstallController {
     this.task?.abort();
     this.set({
       phase: "ready",
-      release: this.state.release,
       downloadedBytes: 0,
     });
   }
 
   dispose() {
+    this.lookup?.abort();
+    this.lookup = undefined;
     this.task?.abort();
     this.task = undefined;
     this.listeners.clear();

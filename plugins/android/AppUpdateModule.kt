@@ -355,15 +355,33 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
   }
 
   @Suppress("DEPRECATION")
-  private fun validateApk(file: File, download: Download) {
-    val pm = reactApplicationContext.packageManager
+  private fun archiveInfo(file: File): PackageInfo {
     // Some Android frameworks only collect archive certificates when the legacy
     // flag is present, even when callers request modern SigningInfo as well.
-    val archive = pm.getPackageArchiveInfo(file.absolutePath,
+    return reactApplicationContext.packageManager.getPackageArchiveInfo(file.absolutePath,
       if (Build.VERSION.SDK_INT >= 28)
         (PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES)
       else PackageManager.GET_SIGNATURES)
       ?: throw AppUpdateFailure("E_UPDATE_PACKAGE", "Android could not read the downloaded APK")
+  }
+
+  /** The offline TV package has no release manifest. Read all metadata from the signed APK. */
+  internal fun validatedTvVersion(file: File): Pair<String, Long> {
+    val archive = archiveInfo(file)
+    requireUpdate(archive.packageName == AppUpdatePolicy.TV_PACKAGE,
+      "E_UPDATE_PACKAGE", "Expected the Jingkan TV package")
+    val versionCode = version(archive)
+    val name = archive.versionName.orEmpty()
+    requireUpdate(versionCode in 1..2_100_000_000L && Regex("[0-9][A-Za-z0-9.+-]{0,63}").matches(name),
+      "E_UPDATE_VERSION", "Invalid TV APK version")
+    val apkSigners = signers(archive)
+    requireUpdate(apkSigners.isNotEmpty() && apkSigners == signers(packageInfo()),
+      "E_UPDATE_SIGNATURE", "The TV APK signer does not match this application")
+    return name to versionCode
+  }
+
+  private fun validateApk(file: File, download: Download) {
+    val archive = archiveInfo(file)
     val installed = packageInfo()
     AppUpdatePolicy.validatePackage(download.spec, archive.packageName, version(archive),
       installed.packageName, version(installed), signers(archive), signers(installed))
@@ -435,6 +453,17 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
     requireUpdate(download.spec.remoteTv, "E_UPDATE_PACKAGE", "Expected a remote TV download")
     verify(download, install = true)
     return download.verifiedFile
+  }
+
+  /** Cancellation and publication of the copied APK must not race. */
+  internal fun commitSavedTvApk(token: String, sha256: String, publish: () -> Unit) {
+    val download = current(token)
+    synchronized(download.stateLock) {
+      ensureCurrent(download)
+      requireUpdate(download.spec.remoteTv && download.verified && download.spec.sha256 == sha256,
+        "E_UPDATE_HASH", "The copied TV APK does not match this download")
+      publish()
+    }
   }
 
   private fun cancel(download: Download) {

@@ -38,8 +38,50 @@ class JingkanTvInstallerModule(private val context: ReactApplicationContext) :
   private val watchdog = Executors.newSingleThreadScheduledExecutor()
   private val busy = AtomicBoolean(false)
   private val active = AtomicReference<Dadb?>()
+  private val apkStore by lazy {
+    val updater = context.getNativeModule("JingkanAppUpdate") as? JingkanAppUpdateModule
+      ?: throw AppUpdateFailure("E_UPDATE_UNAVAILABLE", "Update service is unavailable")
+    TvApkStore(context, updater)
+  }
 
   override fun getName() = "JingkanTvInstaller"
+
+  private fun storage(promise: Promise, fallback: String = "E_TV_STORAGE", action: () -> Any?) {
+    try {
+      worker.execute {
+        try {
+          promise.resolve(action())
+        } catch (error: Exception) {
+          promise.reject((error as? AppUpdateFailure)?.code ?: fallback, "TV APK operation failed")
+        }
+      }
+    } catch (_: RejectedExecutionException) {
+      promise.reject("E_UPDATE_UNAVAILABLE", "TV installation is unavailable")
+    }
+  }
+
+  @ReactMethod
+  fun getSavedApk(promise: Promise) = storage(promise) { apkStore.get() }
+
+  @ReactMethod
+  fun saveDownload(id: String, promise: Promise) = storage(promise) { apkStore.saveDownload(id) }
+
+  @ReactMethod
+  fun importApk(uri: String, promise: Promise) = storage(promise, "E_TV_IMPORT") { apkStore.importApk(uri) }
+
+  @ReactMethod
+  fun clearSavedApk(promise: Promise) = storage(promise) {
+    apkStore.clear()
+    null
+  }
+
+  private val discovery = TvDiscovery(context, ::isLocal)
+
+  @ReactMethod
+  fun discover(promise: Promise) = discovery.start(promise)
+
+  @ReactMethod
+  fun stopDiscovery() = discovery.stop()
 
   private fun localTarget(ip: String, port: Int) {
     val parts = ip.split('.').mapNotNull { part ->
@@ -49,20 +91,24 @@ class JingkanTvInstallerModule(private val context: ReactApplicationContext) :
       throw AppUpdateFailure("E_TV_ADDRESS", "Enter a local TV address")
     val address = InetAddress.getByAddress(parts.map { it.toByte() }.toByteArray())
     if (!address.isSiteLocalAddress) throw AppUpdateFailure("E_TV_ADDRESS", "Use a private IPv4 address")
-
-    val manager = context.getSystemService(ConnectivityManager::class.java)
-    val network = manager?.activeNetwork
-    val caps = network?.let { manager.getNetworkCapabilities(it) }
-    val links = network?.let { manager.getLinkProperties(it) }
-    if (caps == null || links == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
-        !(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-          caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) ||
-        links.linkAddresses.any { it.address == address } ||
-        links.routes.none {
-          // RouteInfo.hasGateway() is only public from Android 10 onwards.
-          !it.isDefaultRoute && it.gateway?.isAnyLocalAddress != false && it.matches(address)
-        })
+    if (!isLocal(address))
       throw AppUpdateFailure("E_TV_NETWORK", "Connect to the same local network as the TV")
+  }
+
+  private fun isLocal(address: InetAddress): Boolean {
+    if (address !is java.net.Inet4Address || !address.isSiteLocalAddress) return false
+    val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+    val network = manager.activeNetwork ?: return false
+    val caps = manager.getNetworkCapabilities(network) ?: return false
+    val links = manager.getLinkProperties(network) ?: return false
+    return !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+      (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) &&
+      links.linkAddresses.none { it.address == address } &&
+      links.routes.any {
+        // RouteInfo.hasGateway() is only public from Android 10 onwards.
+        !it.isDefaultRoute && it.gateway?.isAnyLocalAddress != false && it.matches(address)
+      }
   }
 
   // Never use the workstation's default ADB key or retain a reusable authorization.
@@ -100,35 +146,35 @@ class JingkanTvInstallerModule(private val context: ReactApplicationContext) :
         val settled = AtomicBoolean(false)
         try {
           localTarget(ip, port)
-          val updater = context.getNativeModule("JingkanAppUpdate") as? JingkanAppUpdateModule
-            ?: throw AppUpdateFailure("E_UPDATE_UNAVAILABLE", "Update service is unavailable")
-          val apk = updater.verifiedTvApk(token)
-          val key = sessionKey()
-          val timer = watchdog.schedule({
-            if (settled.compareAndSet(false, true)) {
-              promise.reject(failure.get(), "TV request timed out")
-              active.getAndSet(null)?.close()
+          failure.set("E_TV_STORAGE")
+          apkStore.openForInstall(token).use { apk ->
+            failure.set("E_TV_CONNECT")
+            val key = sessionKey()
+            val timer = watchdog.schedule({
+              if (settled.compareAndSet(false, true)) {
+                promise.reject(failure.get(), "TV request timed out")
+                active.getAndSet(null)?.close()
+              }
+            }, 4, TimeUnit.MINUTES)
+            try {
+              Dadb.create(ip, port, key, connectTimeout = 8000, socketTimeout = 60_000).use { device ->
+                active.set(device)
+                if (worker.isShutdown || settled.get()) return@execute
+                // Require streaming so no remote temporary file or shell command is needed.
+                if (!device.supportsFeature("cmd"))
+                  throw AppUpdateFailure("E_TV_INCOMPATIBLE", "TV does not support streaming installs")
+                if (worker.isShutdown || settled.get()) return@execute
+                localTarget(ip, port)
+                failure.set("E_TV_INSTALL")
+                context.emitDeviceEvent("JingkanTvInstallStarted", token)
+                val result = apk.source().use { device.install(it, apk.channel.size(), "-r") }
+                if (result is InstallResult.Failure)
+                  throw AppUpdateFailure(installationError(result.reason), "TV declined installation")
+              }
+              if (settled.compareAndSet(false, true)) promise.resolve(null)
+            } finally {
+              timer.cancel(false)
             }
-          }, 4, TimeUnit.MINUTES)
-          try {
-            Dadb.create(ip, port, key, connectTimeout = 8000, socketTimeout = 60_000).use { device ->
-              active.set(device)
-              if (worker.isShutdown || settled.get()) return@execute
-              // Check support before sending the APK. Require streaming so no remote
-              // temporary file, filesystem access or shell command is needed.
-              if (!device.supportsFeature("cmd"))
-                throw AppUpdateFailure("E_TV_INCOMPATIBLE", "TV does not support streaming installs")
-              if (worker.isShutdown || settled.get()) return@execute
-              localTarget(ip, port)
-              failure.set("E_TV_INSTALL")
-              context.emitDeviceEvent("JingkanTvInstallStarted", token)
-              val result = apk.source().use { device.install(it, apk.length(), "-r") }
-              if (result is InstallResult.Failure)
-                throw AppUpdateFailure(installationError(result.reason), "TV declined installation")
-            }
-            if (settled.compareAndSet(false, true)) promise.resolve(null)
-          } finally {
-            timer.cancel(false)
           }
         } catch (error: Exception) {
           val code = when (error) {
@@ -149,6 +195,7 @@ class JingkanTvInstallerModule(private val context: ReactApplicationContext) :
   }
 
   override fun invalidate() {
+    discovery.close()
     worker.shutdownNow()
     watchdog.shutdownNow()
     active.getAndSet(null)?.close()

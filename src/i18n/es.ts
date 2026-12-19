@@ -76,10 +76,31 @@ export const es = {
   "sleep.stopped": "El temporizador terminó. Se detuvo la reproducción.",
   "tvInstall.title": "Instalar en el televisor",
   "tvInstall.release": "Jingkan para TV {version} · {size}",
+  "tvInstall.preload": "Descargar de antemano",
+  "tvInstall.pickApk": "Elegir un APK local",
+  "tvInstall.localHint":
+    "Solo se admite el APK completo de Jingkan para TV con la misma firma que Jingkan. Puedes guardarlo antes de conectar el televisor.",
+  "tvInstall.saved": "Guardado en el teléfono · {version} · {size}",
+  "tvInstall.clearSaved": "Eliminar copia local",
+  "tvInstall.online": "Usar la versión en línea {version}",
+  "tvInstall.useSaved": "Usar la versión guardada",
+  "tvInstall.saving": "Guardando el APK…",
+  "tvInstall.offline":
+    "La versión en línea no está disponible. Puedes usar un APK local.",
   "tvInstall.network":
     "Conecta tu teléfono y tu televisor a la misma red doméstica de confianza.",
   "tvInstall.setup":
-    "En tu televisor Xiaomi, ve a «Ajustes → Cuenta y seguridad» y activa «Permitir depuración ADB». Busca la dirección IP del televisor en los ajustes de red.",
+    "Activa la depuración ADB en el televisor. En un Xiaomi, busca la opción en «Ajustes → Cuenta y seguridad».",
+  "tvInstall.nearby": "Televisores cercanos",
+  "tvInstall.searching": "Buscando televisores en esta red…",
+  "tvInstall.searchAgain": "Volver a buscar",
+  "tvInstall.searchEmpty":
+    "No se encontraron dispositivos. Activa la recepción de contenido en el televisor o introduce su IP manualmente.",
+  "tvInstall.searchFailed":
+    "La búsqueda ha fallado. Comprueba los permisos de acceso a la red local o introduce la IP manualmente.",
+  "tvInstall.searchHint":
+    "Toca tu televisor para rellenar la IP. Algunos dispositivos de transmisión no admiten ADB.",
+  "tvInstall.manual": "Introducir IP manualmente",
   "tvInstall.address": "Dirección IP del televisor",
   "tvInstall.port": "Puerto ADB",
   "tvInstall.portHint":
@@ -87,6 +108,8 @@ export const es = {
   "tvInstall.confirmTitle": "¿Instalar Jingkan para TV {version}?",
   "tvInstall.confirmBody":
     "Se descargará y verificará el paquete oficial antes de instalarlo en {address}. Autoriza esta solicitud de depuración en el televisor.",
+  "tvInstall.confirmBodyLocal":
+    "Se enviará el APK local verificado a {address}. Autoriza esta solicitud de depuración en el televisor.",
   "tvInstall.confirm": "Confirmar instalación",
   "tvInstall.loading": "Consultando la versión para TV…",
   "tvInstall.downloading": "Descargando la versión para TV…",
@@ -103,8 +126,10 @@ export const es = {
     "Introduce la dirección IPv4 local del televisor y un puerto válido.",
   "tvInstall.error.download":
     "No se pudo descargar la versión para TV. Comprueba la conexión y el espacio libre del teléfono y vuelve a intentarlo.",
+  "tvInstall.error.local":
+    "No se pudo leer o guardar el APK. Comprueba el archivo y el espacio libre del teléfono.",
   "tvInstall.error.verify":
-    "El paquete para TV no ha superado la verificación. Se ha detenido la instalación. Descárgalo de nuevo.",
+    "Error de verificación. Usa el APK completo de Jingkan para TV con una firma válida de Jingkan.",
   "tvInstall.error.connect":
     "No se pudo conectar al televisor. Comprueba la dirección IP, el puerto y los ajustes de depuración ADB del televisor.",
   "tvInstall.error.denied":

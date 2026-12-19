@@ -76,15 +76,38 @@ export const en = {
   "sleep.stopped": "Sleep timer ended. Playback stopped.",
   "tvInstall.title": "Install on TV",
   "tvInstall.release": "Jingkan TV {version} · {size}",
+  "tvInstall.preload": "Download in advance",
+  "tvInstall.pickApk": "Choose a local APK",
+  "tvInstall.localHint":
+    "Use a full Jingkan TV APK with the same signature as Jingkan. You can save it before connecting to your TV.",
+  "tvInstall.saved": "Saved on phone · {version} · {size}",
+  "tvInstall.clearSaved": "Remove local copy",
+  "tvInstall.online": "Use online version {version}",
+  "tvInstall.useSaved": "Use saved version",
+  "tvInstall.saving": "Saving APK…",
+  "tvInstall.offline":
+    "The online version is unavailable. You can use a local APK.",
   "tvInstall.network": "Connect your phone and your own TV to the same trusted home network.",
   "tvInstall.setup":
-    "On a Xiaomi TV, go to Settings → Account & security and turn on Allow ADB debugging. Find the TV’s IP address in network settings.",
+    "Turn on ADB debugging on your TV. On a Xiaomi TV, look under Settings → Account & security.",
+  "tvInstall.nearby": "Nearby TVs",
+  "tvInstall.searching": "Looking for TVs on this network…",
+  "tvInstall.searchAgain": "Search again",
+  "tvInstall.searchEmpty":
+    "No devices found. Enable casting on your TV or enter its IP address manually.",
+  "tvInstall.searchFailed":
+    "Search failed. Check local network permissions or enter the IP address manually.",
+  "tvInstall.searchHint":
+    "Tap your TV to fill in its IP address. Some casting devices may not support ADB.",
+  "tvInstall.manual": "Enter IP manually",
   "tvInstall.address": "TV IP address",
   "tvInstall.port": "ADB port",
   "tvInstall.portHint": "The default port is 5555. Wireless debugging with a pairing code isn’t supported.",
   "tvInstall.confirmTitle": "Install Jingkan TV {version}?",
   "tvInstall.confirmBody":
     "Your phone will download and verify the official app, then install it on {address}. Approve this debugging request on your TV.",
+  "tvInstall.confirmBodyLocal":
+    "Your phone will send the verified local APK to {address}. Allow this debugging request on your TV.",
   "tvInstall.confirm": "Install",
   "tvInstall.loading": "Checking the TV version…",
   "tvInstall.downloading": "Downloading the TV app…",
@@ -95,7 +118,10 @@ export const en = {
   "tvInstall.error.manifest": "Couldn’t check the TV version. Check your connection and try again.",
   "tvInstall.error.address": "Enter your TV’s local IPv4 address and a valid port.",
   "tvInstall.error.download": "Download failed. Check your connection and free space on your phone, then try again.",
-  "tvInstall.error.verify": "The TV app failed verification. Installation stopped. Download it again.",
+  "tvInstall.error.local":
+    "Couldn’t read or save the APK. Check the file and free space on your phone.",
+  "tvInstall.error.verify":
+    "Verification failed. Use a full Jingkan TV APK with a valid Jingkan signature.",
   "tvInstall.error.connect": "Couldn’t connect to the TV. Check its IP address, port and ADB debugging settings.",
   "tvInstall.error.denied": "The TV didn’t authorize the connection. Try again and select Allow on your TV.",
   "tvInstall.error.install": "Installation failed. Check free space and installation restrictions on your TV.",

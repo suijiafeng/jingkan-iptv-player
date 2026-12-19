@@ -130,10 +130,9 @@ test("native generation stays repeatable and uses the selected phone or TV packa
       await config.mods.android.dangerous(input);
       const phone = packageName === "com.jingkan.personal";
       assert.equal(!!config.mods.android.appBuildGradle, phone);
-      assert.equal(
-        fs.existsSync(path.join(path.dirname(file), "TvInstallerModule.kt")),
-        phone,
-      );
+      for (const name of ["TvInstallerModule.kt", "TvApkStore.kt", "TvDiscovery.kt"]) {
+        assert.equal(fs.existsSync(path.join(path.dirname(file), name)), phone);
+      }
       assert.equal(
         fs.existsSync(path.join(platformProjectRoot, "app/src/main/assets/licenses/Dadb.LICENSE.txt")),
         phone,

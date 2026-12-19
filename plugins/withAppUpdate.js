@@ -16,6 +16,7 @@ const FILES = [
   "DiagnosticsModule.kt",
 ];
 const PHONE = "com.jingkan.personal";
+const PHONE_FILES = ["TvInstallerModule.kt", "TvApkStore.kt", "TvDiscovery.kt"];
 const DADB = "implementation('dev.mobile:dadb:2.0.0')";
 
 function addTvInstallerDependency(contents) {
@@ -161,7 +162,7 @@ module.exports = (config) => {
       const xml = path.join(root, "app/src/main/res/xml");
       fs.mkdirSync(target, { recursive: true });
       fs.mkdirSync(xml, { recursive: true });
-      const files = packageName === PHONE ? [...FILES, "TvInstallerModule.kt"] : FILES;
+      const files = packageName === PHONE ? [...FILES, ...PHONE_FILES] : FILES;
       if (packageName === PHONE) {
         const notices = path.join(root, "app/src/main/assets/licenses");
         fs.mkdirSync(notices, { recursive: true });
