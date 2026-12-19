@@ -19,7 +19,6 @@ import {
   TvTextScaleContext,
 } from "./TvUi";
 import { createTvStyles } from "./tvTheme";
-import { TvIcon } from "./TvIcon";
 import { TvSourceActions } from "./TvSourceActions";
 import { TvSourceField, type FieldHandle } from "./TvSourceField";
 import { useTvSourceFocus } from "./useTvSourceFocus";
@@ -36,8 +35,6 @@ interface Props {
   setUrl: (value: string) => void;
   setEnabled: (value: boolean) => void;
   canSave: boolean;
-  canDetect?: boolean;
-  onDetect?: () => void;
   onRemove?: () => void;
   save: () => void;
   cancel: () => void;
@@ -86,7 +83,6 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
       nextFocusRight: focus.actionTag,
       nextFocusForward: focus.actionTag,
     };
-    const detect = !!props.onDetect && !!props.canDetect;
     return (
       <View style={styles.scrim}>
         <TVFocusGuideView
@@ -153,7 +149,7 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
               accessibilityLabel={
                 props.enabled ? "启用来源，已开启" : "启用来源，已关闭"
               }
-              nextFocusDown={detect ? undefined : focus.actionTag}
+              nextFocusDown={focus.actionTag}
               trailing={(_color, focused) => (
                 <View
                   style={[
@@ -179,19 +175,6 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
               )}
               onPress={() => props.setEnabled(!props.enabled)}
             />
-            {props.onDetect && (
-              <TvButton
-                {...focus.bind("detect")}
-                {...shortcuts}
-                title="检测现有线路"
-                trailing={(color) => (
-                  <TvIcon name="chevron" color={color} size={16} />
-                )}
-                disabled={blocked || !detect}
-                nextFocusDown={focus.actionTag}
-                onPress={props.onDetect}
-              />
-            )}
           </ScrollView>
           {blocked && progress ? (
             <View

@@ -8,14 +8,14 @@ import {
 
 export const TvSourceSettings = forwardRef<
   TvSourcePageHandle,
-  TvSourceSession & { onDetect: () => void }
+  TvSourceSession
 >(function TvSourceSettings(props, ref) {
   const { source } = props;
   const [enabled, setEnabled] = useState(source.enabled);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState("");
   const locked = useRef(false);
-  const { edit, confirm, repo, mounted } = useTvSourceEdit(props, enabled);
+  const { edit, confirm, repo, mounted } = useTvSourceEdit(props, { enabled });
   const canSave =
     edit.dirty &&
     !removing &&
@@ -85,8 +85,6 @@ export const TvSourceSettings = forwardRef<
       enabled={enabled}
       setEnabled={setEnabled}
       canSave={canSave}
-      canDetect={!edit.dirty}
-      onDetect={props.onDetect}
       save={() => void save()}
       onRemove={() => void remove()}
       cancel={edit.cancel}
