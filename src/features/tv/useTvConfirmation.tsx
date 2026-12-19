@@ -19,46 +19,49 @@ export function useTvConfirmation() {
     },
     [],
   );
+  const finish = (current: ConfirmPrompt | null, accepted: boolean) => {
+    if (!current || pending.current !== current) return false;
+    pending.current = null;
+    setPrompt(null);
+    current.resolve(accepted);
+    return true;
+  };
   const ask = (
     title: string,
     message: string,
     acceptLabel: string,
     cancelLabel = "取消",
     danger: ConfirmPrompt["danger"] = true,
+    signal?: AbortSignal,
   ) => {
-    if (pending.current) return Promise.resolve(false);
+    if (pending.current || signal?.aborted) return Promise.resolve(false);
     return new Promise<boolean>((resolve) => {
-      const next = {
+      const next: ConfirmPrompt = {
         title,
         message,
         acceptLabel,
         cancelLabel,
         danger,
-        resolve,
+        resolve(accepted) {
+          signal?.removeEventListener("abort", abort);
+          resolve(accepted);
+        },
       };
+      const abort = () => finish(next, false);
+      signal?.addEventListener("abort", abort);
       pending.current = next;
       setPrompt(next);
     });
   };
-  const finish = (accepted: boolean) => {
-    const current = pending.current;
-    pending.current = null;
-    setPrompt(null);
-    current?.resolve(accepted);
-  };
   return {
     ask,
     open: !!prompt,
-    back: () => {
-      if (!pending.current) return false;
-      finish(false);
-      return true;
-    },
+    back: () => finish(pending.current, false),
     dialog: prompt ? (
       <TvConfirmDialog
         prompt={prompt}
-        onAccept={() => finish(true)}
-        onCancel={() => finish(false)}
+        onAccept={() => finish(prompt, true)}
+        onCancel={() => finish(prompt, false)}
       />
     ) : null,
   };

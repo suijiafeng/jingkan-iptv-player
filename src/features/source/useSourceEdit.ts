@@ -6,7 +6,6 @@ import {
   type PlaylistChanges,
   type Selection,
 } from "./sourceSelectionDraft";
-import type { MessageKey } from "../../i18n/zhHans";
 import { normalizeRemoteUrl, UrlValidationError } from "../../domain/url";
 import { subscriptionUrlKey } from "../../domain/sourceSubscriptions";
 import { t } from "../../i18n/core";
@@ -20,7 +19,6 @@ import {
 } from "react";
 import { AppState } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
-import * as Network from "expo-network";
 import { RepositoryError, type Repository } from "../../data/repository";
 import {
   downloadPlaylist,
@@ -31,7 +29,6 @@ import { M3UParseError, parseM3U } from "../../domain/m3u";
 import type { Channel, Source } from "../../domain/types";
 import { untilAborted } from "../../lib/abort";
 import { confirm } from "../common/confirm";
-import { isOffline, mightUseMobileData } from "../player/playbackController";
 import {
   filterSourceChannelChoices,
   sameSourceChannelSelection,
@@ -39,29 +36,19 @@ import {
   type SourceDraftChannel,
 } from "./sourceChannelSelection";
 import {
-  CHECK_CONCURRENCY,
-  UNMETERED_CHECK_CONCURRENCY,
-  checkSourceDraft,
   sourceDraftStatuses,
-  SourceDraftCheckCache,
   type SourceDraftStoredCheck,
   type SourceDraftStatus,
-  type SourceDraftUrlResult,
 } from "./sourceDraftCheck";
 
-type Phase = "reading" | "refreshing" | "checking";
-type Progress = { done: number; total: number };
+type Phase = "reading" | "refreshing";
 
 type Task = {
   controller: AbortController;
   phase: Phase;
   network: boolean;
   epoch: number | undefined;
-  progress?: Progress;
-  flush?: () => void;
 };
-
-type Observations = Map<string, SourceDraftUrlResult>;
 
 const EMPTY_CHANNELS: SourceDraftChannel[] = [];
 const EMPTY_HIDDEN: ReadonlySet<string> = new Set();
@@ -77,15 +64,10 @@ export interface SourceEditDeps {
   reconcilePlayingSources: () => Promise<void>;
   reportPlaybackError: () => void;
   confirmDiscard?: () => Promise<boolean>;
-  confirmSaveWhileChecking?: (
-    title: MessageKey,
-    message: MessageKey,
-    action: MessageKey,
-    cancel: MessageKey,
-  ) => Promise<boolean>;
+  confirmRefresh?: (draft: Selection, signal: AbortSignal) => Promise<boolean>;
 }
 
-/** 节目单、频道选择和检测结果均随编辑页保存。 */
+/** 节目单与频道选择均随编辑页保存。 */
 export function useSourceEdit({
   repo,
   source,
@@ -101,7 +83,7 @@ export function useSourceEdit({
   close: () => void;
   changed: () => void;
   deps: SourceEditDeps;
-  /** 提供回调时，替换订阅地址只读取节目单，成功后直接提交。 */
+  /** 保存后通知调用方；频道管理刷新还会带上本次节目单变化。 */
   onSaved?: (source: Source, changes?: PlaylistChanges) => void;
   detailsOnly?: boolean;
   enabled?: boolean;
@@ -117,7 +99,6 @@ export function useSourceEdit({
   const [query, setQuery] = useState("");
   const [phase, setPhase] = useState<Phase | null>(null);
   const [committing, setCommitting] = useState(false);
-  const [progress, setProgress] = useState<Progress | null>(null);
   const [channelStatus, setChannelStatus] = useState<
     ReadonlyMap<string, SourceDraftStatus>
   >(new Map());
@@ -126,9 +107,6 @@ export function useSourceEdit({
   const taskRef = useRef<Task | null>(null);
   const saving = useRef(false);
   const confirming = useRef(false);
-  const cache = useRef(new SourceDraftCheckCache());
-  const observations = useRef<Observations>(new Map());
-  const [hasResults, setHasResults] = useState(false);
   const latestDeps = useRef(deps);
 
   useEffect(() => {
@@ -210,7 +188,6 @@ export function useSourceEdit({
     name.trim() !== source.name ||
     needsLinkUpdate ||
     !!selection?.preview ||
-    hasResults ||
     (!!selection &&
       !sameSourceChannelSelection(selection.hidden, selection.originalHidden));
   const busy = committing || phase !== null;
@@ -251,31 +228,18 @@ export function useSourceEdit({
   const stopTask = () => {
     const task = taskRef.current;
     if (!task || saving.current) return;
-    task.flush?.();
     task.controller.abort();
     taskRef.current = null;
     if (onSaved && (task.phase === "refreshing" || task.phase === "reading"))
       setNotice(
         t(detailsOnly ? "playlist.edit.readStopped" : "source.refreshStopped"),
       );
-    if (task.phase === "checking") {
-      setNotice(
-        task.progress
-          ? t("playlist.check.stoppedProgress", {
-              completed: task.progress.done,
-              count: task.progress.total,
-            })
-          : t("playlist.check.stopped"),
-      );
-    }
     setPhase(null);
-    setProgress(null);
   };
 
   const confirmLeave = async () => {
     if (saving.current || confirming.current) return false;
-    if (!taskRef.current && !dirty && !observations.current.size)
-      return alive.current;
+    if (!taskRef.current && !dirty) return alive.current;
     confirming.current = true;
     try {
       const allowed = await (deps.confirmDiscard?.() ??
@@ -326,11 +290,9 @@ export function useSourceEdit({
 
   const finishTask = (task: Task) => {
     if (taskRef.current !== task) return;
-    task.flush?.();
     taskRef.current = null;
     if (alive.current) {
       setPhase(null);
-      setProgress(null);
     }
   };
 
@@ -338,27 +300,6 @@ export function useSourceEdit({
     repo.getCheckResults(
       rows.flatMap((row) => row.variants.map((variant) => variant.streamUrl)),
     );
-
-  const showDraftStatuses = (
-    rows: SourceDraftChannel[],
-    stored: SourceDraftStoredCheck[],
-  ) =>
-    sourceDraftStatuses(
-      rows,
-      stored,
-      Date.now(),
-      observations.current.values(),
-    );
-
-  const keepObservationsFor = (rows: readonly SourceDraftChannel[]) => {
-    const urls = new Set(
-      rows.flatMap((row) => row.variants.map((route) => route.streamUrl)),
-    );
-    for (const key of observations.current.keys()) {
-      if (!urls.has(key)) observations.current.delete(key);
-    }
-    setHasResults(observations.current.size > 0);
-  };
 
   const chooseFile = async () => {
     const task = beginTask("reading");
@@ -393,8 +334,12 @@ export function useSourceEdit({
       }
       const stored = await readStored(draft.channels);
       if (!currentTask(task)) return;
-      keepObservationsFor(draft.channels);
-      setChannelStatus(showDraftStatuses(draft.channels, stored));
+      setChannelStatus(
+        sourceDraftStatuses(
+          draft.channels,
+          stored as SourceDraftStoredCheck[],
+        ),
+      );
       setSelection(draft);
     } catch (failure) {
       if (currentTask(task))
@@ -411,39 +356,20 @@ export function useSourceEdit({
     }
   };
 
-  const runSourceTask = async (
-    operation: "refresh" | "check" | "refreshAndCheck",
-    onStarted?: () => void,
-  ) => {
-    const update = operation !== "check";
-    if (update ? !canRefresh : !canDetect) return;
+  const refreshPlaylist = async () => {
+    if (!canRefresh) return;
     const location = url.trim();
-    if (update && !location) {
+    if (!location) {
       setError(t("playlist.edit.missingUrl"));
       return;
     }
-    const task = beginTask(update ? "refreshing" : "checking");
+    const task = beginTask("refreshing");
     if (!task) return;
     const signal = task.controller.signal;
     const permitted = () => currentTask(task) && deps.remoteRef.current;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let statuses: Map<string, SourceDraftStatus> | undefined;
-    const flush = () => {
-      clearTimeout(timer);
-      timer = undefined;
-      if (!alive.current || taskRef.current !== task) return;
-      setHasResults(observations.current.size > 0);
-      if (statuses) setChannelStatus(new Map(statuses));
-      setProgress(task.progress ?? null);
-    };
-    task.flush = flush;
-    const schedule = () => {
-      timer ??= setTimeout(flush, 100);
-    };
     try {
-      if (onSaved && update) normalizeRemoteUrl(location);
+      normalizeRemoteUrl(location);
       if (
-        update &&
         subscriptionUrlKey(location) !== subscriptionUrlKey(source.location)
       ) {
         const existing = await repo.findSourceByUrl(location);
@@ -462,74 +388,24 @@ export function useSourceEdit({
       )
         return;
 
-      let draft = selection;
-      if (update) {
-        const downloaded = await untilAborted(
-          downloadPlaylist(location, signal, true),
-          signal,
-        );
-        if (!downloaded || !permitted()) return;
-        const playlist = await parseM3U(downloaded.text, {
-          baseUrl: downloaded.url,
-          signal,
-        });
-        if (!permitted()) return;
-        const base = selection ?? (await readSourceSelection(repo, source));
-        if (!permitted()) return;
-        draft = draftWithPreview(source, base, { playlist, location });
-        if (operation === "refresh") {
-          // 更新与更换链接只读取节目单，保留频道选择并一次提交。
-          await commitDraft(draft);
-          return;
-        }
-      }
-      if (!draft) return;
-      const rows = draft.channels;
-      const stored = await readStored(rows);
-      if (!permitted()) return;
-      const network = await untilAborted(
-        Network.getNetworkStateAsync().catch(() => null),
+      const downloaded = await untilAborted(
+        downloadPlaylist(location, signal, true),
         signal,
       );
-      if (!permitted()) return;
-      if (update) {
-        keepObservationsFor(rows);
-        setSelection(draft);
-      }
-      statuses = showDraftStatuses(rows, stored);
-      setChannelStatus(new Map(statuses));
-      task.phase = "checking";
-      setPhase("checking");
-      onStarted?.();
-      const result = await checkSourceDraft(rows, {
+      if (!downloaded || !permitted()) return;
+      const playlist = await parseM3U(downloaded.text, {
+        baseUrl: downloaded.url,
         signal,
-        cache: cache.current,
-        stored,
-        concurrency:
-          network && !isOffline(network) && !mightUseMobileData(network)
-            ? UNMETERED_CHECK_CONCURRENCY
-            : CHECK_CONCURRENCY,
-        onObservation: (result, probed) => {
-          if (permitted() && probed)
-            observations.current.set(result.streamUrl, result);
-        },
-        onResult: (key, status) => {
-          if (!permitted()) return;
-          statuses!.set(key, status);
-          schedule();
-        },
-        onProgress: (done, total) => {
-          if (!permitted()) return;
-          task.progress = { done, total };
-          schedule();
-        },
       });
-      if (!permitted() || result.stopped) return;
-      if (onSaved && !dirty && observations.current.size) {
-        await commitDraft(draft);
-        return;
+      if (!permitted()) return;
+      const base = selection ?? (await readSourceSelection(repo, source));
+      if (!permitted()) return;
+      const draft = draftWithPreview(source, base, { playlist, location });
+      if (deps.confirmRefresh) {
+        const accepted = await deps.confirmRefresh(draft, signal);
+        if (!accepted || !permitted()) return;
       }
-      setNotice(t("playlist.check.completed"));
+      await commitDraft(draft);
     } catch (failure) {
       if (currentTask(task))
         setError(
@@ -538,11 +414,7 @@ export function useSourceEdit({
             failure instanceof M3UParseError ||
             failure instanceof RepositoryError
             ? failure.message
-            : t(
-                task.phase === "refreshing"
-                  ? "playlist.check.updateFailed"
-                  : "playlist.check.checkFailed",
-              ),
+            : t("playlist.check.updateFailed"),
         );
     } finally {
       finishTask(task);
@@ -563,7 +435,7 @@ export function useSourceEdit({
         source,
         name,
         draft,
-        observations.current.values(),
+        [],
         enabledChanged ? enabled : undefined,
       );
       try {
@@ -600,19 +472,13 @@ export function useSourceEdit({
     !!name.trim() &&
     !needsLinkUpdate &&
     !committing &&
-    (phase === null || phase === "checking");
+    phase === null;
   const canRefresh =
     source.kind === "url" &&
     (detailsOnly || !!selection) &&
     !channelsLoading &&
     !channelsError &&
     !!name.trim() &&
-    !busy;
-  const canDetect =
-    !!selection &&
-    !channelsLoading &&
-    !channelsError &&
-    !needsLinkUpdate &&
     !busy;
 
   const save = async () => {
@@ -671,63 +537,29 @@ export function useSourceEdit({
       }
       return;
     }
-    if (onSaved && needsLinkUpdate) {
-      await runSourceTask("refresh");
+    if (needsLinkUpdate) {
+      await refreshPlaylist();
       return;
     }
-    const task = taskRef.current;
     if (
       !canSave ||
       !selection ||
-      (task && task.phase !== "checking") ||
+      taskRef.current ||
       saving.current ||
       confirming.current
     )
       return;
-    if (task) {
-      confirming.current = true;
-      try {
-        const ask =
-          deps.confirmSaveWhileChecking ??
-          ((title, message, action, cancel) =>
-            confirm(t(title), t(message), t(action), t(cancel)));
-        const accepted = await ask(
-          "playlist.check.stopAndSaveTitle",
-          "playlist.check.saveProgress",
-          "playlist.check.stopAndSave",
-          "playlist.check.resume",
-        );
-        if (!accepted || !alive.current) return;
-        stopTask();
-      } catch {
-        if (alive.current) setError(t("playlist.selection.saveFailed"));
-        return;
-      } finally {
-        confirming.current = false;
-      }
-    }
-    if (!dirty && !observations.current.size) {
+    if (!dirty) {
       close();
       return;
     }
     await commitDraft(selection);
   };
 
-  let statusMessage =
-    needsLinkUpdate && !onSaved ? t("playlist.check.readNewLinkHint") : notice;
+  let statusMessage = notice;
   if (committing) statusMessage = t("playlist.edit.saving");
-  else if (phase === "refreshing")
-    statusMessage = t(
-      onSaved ? "playlist.check.reading" : "playlist.check.updating",
-    );
-  else if (phase === "reading") statusMessage = t("playlist.check.reading");
-  else if (phase === "checking")
-    statusMessage = progress
-      ? t("playlist.check.progress", {
-          completed: progress.done,
-          total: progress.total,
-        })
-      : t("playlist.check.preparing");
+  else if (phase === "refreshing" || phase === "reading")
+    statusMessage = t("playlist.check.reading");
 
   return {
     name,
@@ -740,29 +572,8 @@ export function useSourceEdit({
     setUrl: (value: string) => {
       if (taskRef.current || saving.current || confirming.current) return;
       setUrl(value);
-      if (onSaved && value.trim() !== url.trim()) setNotice("");
+      if (value.trim() !== url.trim()) setNotice("");
       setError("");
-      if (onSaved) return;
-      if (
-        !selection?.preview ||
-        value.trim() !== source.location ||
-        selection.preview.location === source.location
-      )
-        return;
-      const { originalChannels, originalChecks, originalHidden } = selection;
-      const hidden = new Set(originalHidden);
-      for (const { groupKey } of originalChannels) {
-        if (selection.hidden.has(groupKey)) hidden.add(groupKey);
-        else hidden.delete(groupKey);
-      }
-      keepObservationsFor(originalChannels);
-      setChannelStatus(showDraftStatuses(originalChannels, originalChecks));
-      setSelection({
-        ...selection,
-        channels: originalChannels,
-        hidden,
-        preview: undefined,
-      });
     },
     fileName: selection?.preview?.location ?? source.location,
     channels,
@@ -788,10 +599,7 @@ export function useSourceEdit({
       ),
     canSave,
     canRefresh,
-    canDetect,
     needsLinkUpdate,
-    hasPendingPlaylist: Boolean(selection?.preview),
-    hasPendingCheckResults: hasResults,
     chooseFile: () => void chooseFile(),
     busy,
     committing,
@@ -800,10 +608,7 @@ export function useSourceEdit({
     dismissError: () => setError(""),
     save: () => void save(),
     refresh: () => {
-      if (onSaved && !dirty) void runSourceTask("refresh");
-    },
-    refreshAndDetect: () => {
-      if (!onSaved) void runSourceTask("refreshAndCheck");
+      if (!dirty) void refreshPlaylist();
     },
     confirmLeave,
     cancel: () =>
@@ -811,7 +616,6 @@ export function useSourceEdit({
         if (allowed) close();
       }),
     phase,
-    detect: (onStarted?: () => void) => void runSourceTask("check", onStarted),
     stopTask,
     channelStatus,
     dirty,

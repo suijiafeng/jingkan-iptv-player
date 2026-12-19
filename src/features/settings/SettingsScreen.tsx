@@ -263,16 +263,6 @@ export function SettingsScreen(props: Props) {
             onPress={() => setDiagnosticsOpen(true)}
           />
         )}
-        {Platform.OS === "android" &&
-          Platform.Version >= 26 &&
-          !!NativeModules.JingkanTvInstaller && (
-            <SettingRow
-              title={t("tvInstall.title")}
-              icon={<SettingIcon name="tv" />}
-              trailing={<Chevron />}
-              onPress={() => setInstallTvOpen(true)}
-            />
-          )}
         <SettingRow
           title={t("about.title")}
           value={version}
@@ -300,6 +290,13 @@ export function SettingsScreen(props: Props) {
             <About
               version={version}
               onUpdate={() => setAppInfoPage("update")}
+              onInstallTv={
+                Platform.OS === "android" &&
+                Platform.Version >= 26 &&
+                NativeModules.JingkanTvInstaller
+                  ? () => setInstallTvOpen(true)
+                  : undefined
+              }
             />
           )}
           {appInfoPage === "update" && (

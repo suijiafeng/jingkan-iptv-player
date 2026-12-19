@@ -284,3 +284,19 @@ test("写入和清理本地副本时锁定返回，结束后恢复，失败时�
   }
   assert.equal(controller.getSnapshot().error, "local");
 });
+
+test("电视拒绝降级时保留当前包并允许立即更换为新包", async () => {
+  const { controller } = fixture({
+    getSavedApk: async () => savedApk,
+    install: async () => { throw { code: "E_TV_NEWER" }; },
+    pickApk: async () => ({ ...savedApk, version: "2.2.0", token: "newer" }),
+  });
+  await controller.load();
+  await controller.start(address, "5555");
+  assert.equal(controller.getSnapshot().phase, "error");
+  assert.equal(controller.getSnapshot().error, "newer");
+  assert.equal(controller.getSnapshot().saved, savedApk);
+  await controller.manageSaved("pick");
+  assert.equal(controller.getSnapshot().saved.token, "newer");
+  assert.equal(controller.getSnapshot().error, undefined);
+});
