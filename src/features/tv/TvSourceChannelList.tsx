@@ -7,7 +7,8 @@ import {
   View,
 } from "react-native";
 import { TvMarqueeText } from "./TvMarqueeText";
-import { createTvStyles } from "./tvTheme";
+import { createTvStyles, useTvTheme } from "./tvTheme";
+import { TvIcon } from "./TvIcon";
 import { TvLayoutContext, TvTextScaleContext } from "./TvUi";
 import type { TvSourceFocus } from "./useTvSourceFocus";
 import type { TvChannelChoices } from "./useTvChannelChoices";
@@ -47,6 +48,7 @@ const Row = memo(function Row({
 }) {
   const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
+  const { tvColors } = useTvTheme();
   const track: PressableProps["onFocus"] = (event) =>
     onFocus("channel:" + item.groupKey, event);
   return (
@@ -81,16 +83,18 @@ const Row = memo(function Row({
           <View
             style={[
               styles.box,
+              { width: 20 * scale, height: 20 * scale },
               !!checked && styles.checked,
               focused && styles.boxFocused,
             ]}
           >
-            <Text
-              allowFontScaling={false}
-              style={[styles.mark, focused && styles.ink]}
-            >
-              {checked === "mixed" ? "−" : checked ? "✓" : ""}
-            </Text>
+            {!!checked && (
+              <TvIcon
+                name={checked === "mixed" ? "minus" : "check"}
+                color={focused ? tvColors.ink : tvColors.accent}
+                size={15}
+              />
+            )}
           </View>
           <View style={styles.grow}>
             <TvMarqueeText
@@ -202,7 +206,7 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 8,
     paddingHorizontal: 12,
     borderRadius: 10,
     borderBottomWidth: 1,
@@ -215,8 +219,6 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   focused: { ...tvFocusSurface, borderBottomColor: "transparent" },
   name: { fontWeight: "500", color: tvColors.text },
   box: {
-    width: 20,
-    height: 20,
     borderWidth: 1.5,
     borderRadius: 5,
     borderColor: tvColors.secondary,
@@ -228,13 +230,6 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
     backgroundColor: tvColors.selected,
   },
   boxFocused: { borderColor: tvColors.ink, backgroundColor: "transparent" },
-  mark: {
-    fontSize: 16,
-    lineHeight: 18,
-    fontWeight: "600",
-    color: tvColors.accent,
-    includeFontPadding: false,
-  },
   ink: { color: tvColors.ink },
   warning: { color: tvColors.warning },
 }));

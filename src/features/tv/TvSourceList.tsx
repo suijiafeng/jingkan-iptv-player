@@ -6,7 +6,7 @@ import {
 } from "../../domain/sourceSubscriptions";
 import type { Source } from "../../domain/types";
 import { sourceChoiceLabels } from "../source/sourceChoiceLabels";
-import { SettingIcon } from "../settings/SettingIcon";
+import { TvIcon } from "./TvIcon";
 import { TvMarqueeText } from "./TvMarqueeText";
 import { TvButton, TvLayoutContext, TvTextScaleContext } from "./TvUi";
 import { createTvStyles, useTvTheme } from "./tvTheme";
@@ -51,6 +51,7 @@ function SourceRow({
       ? String(seen)
       : `${seen} / ${source.channelCount}`;
   const [editing, setEditing] = useState(false);
+  const rowSize = (compact ? 44 : 56) * scale;
   return (
     <View style={styles.row}>
       <Pressable
@@ -65,7 +66,7 @@ function SourceRow({
         onPress={() => onOpen(source, "channels")}
         style={({ focused }) => [
           styles.entry,
-          { minHeight: (compact ? 46 : 56) * scale },
+          { minHeight: rowSize },
           editing && styles.selected,
           focused && styles.focused,
         ]}
@@ -74,8 +75,8 @@ function SourceRow({
           const color = focused ? tvColors.ink : tvColors.secondary;
           return (
             <>
-              <SettingIcon
-                name={source.kind === "file" ? "sources" : "network"}
+              <TvIcon
+                name={source.kind === "file" ? "file" : "network"}
                 color={color}
               />
               <View style={styles.name}>
@@ -97,8 +98,9 @@ function SourceRow({
               )}
               <Text style={[styles.count, { color, fontSize: 14 * scale }]}>
                 {count}
-                {narrow ? "" : " 个频道"} ›
+                {narrow ? "" : " 个频道"}
               </Text>
+              <TvIcon name="chevron" color={color} size={16} />
             </>
           );
         }}
@@ -112,7 +114,11 @@ function SourceRow({
         nextFocusRight={addTag}
         accessibilityRole="button"
         accessibilityLabel={`来源设置，${label}`}
-        style={({ focused }) => [styles.edit, focused && styles.focused]}
+        style={({ focused }) => [
+          styles.edit,
+          { width: rowSize },
+          focused && styles.focused,
+        ]}
         onFocus={() => {
           setEditing(true);
           onTarget({ id: source.id, entry: "settings" });
@@ -121,7 +127,7 @@ function SourceRow({
         onPress={() => onOpen(source, "settings")}
       >
         {({ focused }) => (
-          <SettingIcon
+          <TvIcon
             name="edit"
             color={focused ? tvColors.ink : tvColors.secondary}
           />
@@ -205,7 +211,7 @@ export function TvSourceList({
       style={styles.root}
       onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}
     >
-      <View style={styles.header}>
+      <View style={[styles.header, compact && styles.compactHeader]}>
         <Text
           accessibilityRole="header"
           style={[styles.title, { fontSize: (narrow ? 21 : 25) * scale }]}
@@ -213,7 +219,8 @@ export function TvSourceList({
           节目来源
         </Text>
         <TvButton
-          title={narrow ? "＋ 添加" : "＋ 添加来源"}
+          title={narrow ? "添加" : "添加来源"}
+          leading={(color) => <TvIcon name="plus" color={color} size={17} />}
           compactAction
           style={styles.add}
           buttonRef={addRef}
@@ -264,6 +271,7 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
     gap: 8,
     marginBottom: 12,
   },
+  compactHeader: { marginBottom: 4 },
   title: { fontWeight: "600", color: tvColors.text },
   add: {
     backgroundColor: tvColors.panel,
@@ -282,7 +290,7 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
@@ -292,8 +300,7 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   name: { flex: 1, minWidth: 0 },
   count: { fontVariant: ["tabular-nums"] },
   edit: {
-    width: 48,
-    height: 44,
+    alignSelf: "stretch",
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",

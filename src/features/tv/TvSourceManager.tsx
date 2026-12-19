@@ -169,7 +169,7 @@ export const TvSourceManager = forwardRef<
         trapFocusUp
         trapFocusDown
         focusable={!confirm.open}
-        style={[styles.layout, { gap: compact ? 10 : 20 }]}
+        style={[styles.layout, { gap: compact ? 12 : 20 }]}
       >
         <TvSourceCategories
           model={model}
@@ -177,7 +177,7 @@ export const TvSourceManager = forwardRef<
           disabled={disabled}
           searchTag={search.tag}
         />
-        <View style={[styles.main, { gap: compact ? 6 : 12 }]}>
+        <View style={[styles.main, { gap: compact ? 8 : 12 }]}>
           <View style={styles.bar}>
             <TvSourceField
               ref={field}
@@ -311,8 +311,8 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   layout: { flex: 1, minHeight: 0, flexDirection: "row" },
   main: { flex: 1, minWidth: 0 },
   bar: { flexDirection: "row", alignItems: "center", gap: 8 },
-  clear: { minWidth: 48, paddingHorizontal: 8 },
-  update: { minWidth: 88, paddingHorizontal: 12 },
+  clear: { minWidth: 48, paddingHorizontal: 8, alignSelf: "stretch" },
+  update: { minWidth: 88, paddingHorizontal: 12, alignSelf: "stretch" },
   message: { flex: 1, justifyContent: "center", alignItems: "center", gap: 10 },
   total: {
     color: tvColors.secondary,

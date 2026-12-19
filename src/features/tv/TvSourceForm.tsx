@@ -19,6 +19,7 @@ import {
   TvTextScaleContext,
 } from "./TvUi";
 import { createTvStyles } from "./tvTheme";
+import { TvIcon } from "./TvIcon";
 import { TvSourceActions } from "./TvSourceActions";
 import { TvSourceField, type FieldHandle } from "./TvSourceField";
 import { useTvSourceFocus } from "./useTvSourceFocus";
@@ -112,8 +113,8 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={{
-              gap: compact ? 10 : 16,
-              paddingVertical: compact ? 10 : 20,
+              gap: compact ? 8 : 16,
+              paddingVertical: compact ? 12 : 20,
             }}
             keyboardShouldPersistTaps="handled"
           >
@@ -153,18 +154,26 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
                 props.enabled ? "启用来源，已开启" : "启用来源，已关闭"
               }
               nextFocusDown={detect ? undefined : focus.actionTag}
-              trailing={() => (
+              trailing={(_color, focused) => (
                 <View
                   style={[
                     styles.track,
                     props.enabled && styles.trackOn,
-                    focus.focus === "enabled" &&
-                      props.enabled &&
-                      styles.trackFocused,
+                    focused &&
+                      (props.enabled
+                        ? styles.trackFocused
+                        : styles.trackOffFocused),
                   ]}
                 >
                   <View
-                    style={[styles.thumb, props.enabled && styles.thumbOn]}
+                    style={[
+                      styles.thumb,
+                      props.enabled && styles.thumbOn,
+                      focused &&
+                        (props.enabled
+                          ? styles.thumbFocused
+                          : styles.thumbOffFocused),
+                    ]}
                   />
                 </View>
               )}
@@ -175,7 +184,9 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
                 {...focus.bind("detect")}
                 {...shortcuts}
                 title="检测现有线路"
-                detail="›"
+                trailing={(color) => (
+                  <TvIcon name="chevron" color={color} size={16} />
+                )}
                 disabled={blocked || !detect}
                 nextFocusDown={focus.actionTag}
                 onPress={props.onDetect}
@@ -233,6 +244,12 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   },
   trackOn: { backgroundColor: tvColors.accent, alignItems: "flex-end" },
   trackFocused: { backgroundColor: tvColors.focusSecondary },
+  trackOffFocused: {
+    backgroundColor: "transparent",
+    borderWidth: 2,
+    borderColor: tvColors.ink,
+    padding: 1,
+  },
   thumb: {
     height: 18,
     width: 18,
@@ -240,4 +257,6 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     backgroundColor: tvColors.text,
   },
   thumbOn: { backgroundColor: tvColors.background },
+  thumbFocused: { backgroundColor: tvColors.focus },
+  thumbOffFocused: { backgroundColor: tvColors.ink },
 }));

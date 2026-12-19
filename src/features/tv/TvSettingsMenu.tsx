@@ -1,36 +1,15 @@
 import { useContext } from "react";
 import { TVFocusGuideView, Text, View } from "react-native";
-import { SettingIcon } from "../settings/SettingIcon";
-import { PlayIcon, ScreenIcon } from "../player/playerIcons";
+import { TvIcon } from "./TvIcon";
 import { TvButton, TvLayoutContext, TvTextScaleContext } from "./TvUi";
 import { createTvStyles, useTvTheme } from "./tvTheme";
 
 const sections = [
-  {
-    id: "sources",
-    label: "节目来源",
-    icon: (color: string) => <ScreenIcon color={color} size={18} />,
-  },
-  {
-    id: "playback",
-    label: "播放",
-    icon: (color: string) => <PlayIcon size={18} color={color} />,
-  },
-  {
-    id: "display",
-    label: "显示",
-    icon: (color: string) => <SettingIcon name="theme" color={color} />,
-  },
-  {
-    id: "diagnostics",
-    label: "日志",
-    icon: (color: string) => <SettingIcon name="diagnostics" color={color} />,
-  },
-  {
-    id: "about",
-    label: "关于",
-    icon: (color: string) => <SettingIcon name="about" color={color} />,
-  },
+  { id: "sources", label: "节目来源" },
+  { id: "playback", label: "播放" },
+  { id: "display", label: "显示" },
+  { id: "diagnostics", label: "日志" },
+  { id: "about", label: "关于" },
 ] as const;
 export type Section = (typeof sections)[number]["id"];
 export function TvSettingsMenu({
@@ -58,23 +37,35 @@ export function TvSettingsMenu({
     <TVFocusGuideView
       style={[
         styles.menu,
-        { width: Math.round((compact ? 141 : 162) * scale) },
+        (compact || diagnostics) && styles.tightMenu,
+        { width: Math.round((compact ? 144 : 164) * scale) },
       ]}
       autoFocus
       focusable={!disabled}
       trapFocusUp
       trapFocusDown
     >
-      <Text style={[styles.title, { fontSize: 21 * scale }]}>设置</Text>
+      <Text
+        style={[
+          styles.title,
+          { fontSize: 21 * scale, minHeight: scale > 1 ? 48 : 44 },
+        ]}
+      >
+        设置
+      </Text>
       {sections
         .filter((item) => item.id !== "diagnostics" || diagnostics)
         .map((item) => (
           <TvButton
             key={item.id}
             title={item.label}
-            style={compact ? styles.dense : styles.item}
+            style={
+              compact
+                ? styles.dense
+                : [styles.item, { minHeight: diagnostics ? 48 : 56 * scale }]
+            }
             active={section === item.id}
-            leading={item.icon}
+            leading={(color) => <TvIcon name={item.id} color={color} />}
             preferred={preferred && section === item.id}
             disabled={disabled}
             onFocus={disabled ? undefined : () => preview(item.id)}
@@ -85,7 +76,7 @@ export function TvSettingsMenu({
       {!compact && (
         <View style={styles.brand}>
           <View style={styles.mark}>
-            <PlayIcon size={15} color={tvColors.accent} />
+            <TvIcon name="playback" size={15} color={tvColors.accent} />
             {[16, 11, 6].map((width, index) => (
               <View
                 key={width}
@@ -108,28 +99,28 @@ export function TvSettingsMenu({
 }
 const useStyles = createTvStyles(({ tvColors }) => ({
   menu: {
-    gap: 4,
-    paddingRight: 10,
+    gap: 8,
+    paddingRight: 12,
     borderRightWidth: 1,
     borderColor: tvColors.subtleBorder,
   },
+  tightMenu: { gap: 4 },
   title: {
     fontWeight: "600",
     color: tvColors.text,
-    minHeight: 44,
     textAlignVertical: "center",
     marginBottom: 8,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
   },
-  item: { paddingHorizontal: 10, minHeight: 48 },
+  item: { paddingHorizontal: 12 },
   dense: { minHeight: 36, paddingVertical: 4, paddingHorizontal: 6 },
   brand: {
     marginTop: "auto",
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 12,
-    gap: 10,
+    gap: 8,
   },
   mark: { gap: 2, alignItems: "center" },
   wordmark: { fontWeight: "500", color: tvColors.secondary },

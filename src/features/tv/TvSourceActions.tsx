@@ -42,11 +42,11 @@ export function TvSourceActions({
         ? "回到搜索"
         : "返回";
   const jump = focus.inFooter
-    ? "↑  " + back
+    ? "上键 " + back
     : focus.focus.startsWith("group:") ||
         ["search", "clear", "update", "first"].includes(focus.focus)
       ? ""
-      : "→  操作区";
+      : "右键 操作区";
   return (
     <View style={[styles.row, { paddingVertical: compact ? 8 : 12 }]}>
       {remove && (
@@ -67,7 +67,7 @@ export function TvSourceActions({
         style={styles.hint}
         onLayout={(event) => setHintWidth(event.nativeEvent.layout.width)}
       >
-        {!disabled && !stopping && hintWidth >= 76 * scale && (
+        {!disabled && !stopping && hintWidth >= 84 * scale && (
           <Text
             numberOfLines={1}
             style={[styles.secondary, { fontSize: 13 * scale }]}

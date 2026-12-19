@@ -161,7 +161,7 @@ export function TvButton({
   nextFocusUp?: number;
   nextFocusForward?: number;
   leading?: (color: string) => ReactNode;
-  trailing?: (color: string) => ReactNode;
+  trailing?: (color: string, focused: boolean) => ReactNode;
   nextFocusDown?: number;
   nextFocusLeft?: number;
   nextFocusRight?: number;
@@ -237,7 +237,7 @@ export function TvButton({
           <View
             style={[
               styles.buttonContent,
-              compactAction && styles.actionContent,
+              compactAction && !leading && styles.actionContent,
             ]}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
@@ -279,7 +279,7 @@ export function TvButton({
                 {detail}
               </Text>
             ) : null}
-            {trailing?.(iconColor)}
+            {trailing?.(iconColor, focused)}
           </View>
         );
       }}

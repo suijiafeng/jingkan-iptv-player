@@ -16,36 +16,10 @@ import {
   View,
   type PressableProps,
 } from "react-native";
-import { SettingIcon } from "../settings/SettingIcon";
+import { TvIcon } from "./TvIcon";
 import { createTvStyles, useTvTheme } from "./tvTheme";
 import { TvButton, TvLayoutContext, TvTextScaleContext } from "./TvUi";
 
-function SearchIcon({ color }: { color: string }) {
-  return (
-    <View style={{ width: 20, height: 20 }}>
-      <View
-        style={{
-          width: 15,
-          height: 15,
-          borderRadius: 8,
-          borderWidth: 1.6,
-          borderColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          top: 15,
-          left: 12,
-          width: 8,
-          height: 2,
-          backgroundColor: color,
-          transform: [{ rotate: "45deg" }],
-        }}
-      />
-    </View>
-  );
-}
 export interface FieldHandle {
   back(): boolean;
 }
@@ -185,11 +159,13 @@ export const TvSourceField = forwardRef<
           active={active}
           accessibilityLabel={value ? label + "，" + value : label}
           leading={
-            compact ? (color) => <SearchIcon color={color} /> : undefined
+            compact
+              ? (color) => <TvIcon name="search" color={color} />
+              : undefined
           }
           trailing={
             !compact
-              ? (color) => <SettingIcon name="edit" color={color} />
+              ? (color) => <TvIcon name="edit" color={color} />
               : undefined
           }
           preferred={preferred || preferButton}
@@ -209,12 +185,12 @@ export const TvSourceField = forwardRef<
 
 const useStyles = createTvStyles(({ tvColors }) => ({
   grow: { flex: 1, minWidth: 0 },
-  field: { gap: 6 },
+  field: { gap: 8 },
   secondary: { color: tvColors.secondary },
-  inputButton: { minHeight: 46, backgroundColor: tvColors.panel },
-  denseButton: { minHeight: 38, paddingVertical: 4 },
+  inputButton: { minHeight: 48, backgroundColor: tvColors.panel },
+  denseButton: { minHeight: 40, paddingVertical: 4 },
   input: {
-    minHeight: 46,
+    minHeight: 48,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 6,
