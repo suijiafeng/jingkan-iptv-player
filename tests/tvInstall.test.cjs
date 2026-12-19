@@ -34,7 +34,15 @@ const tv = {
   },
 };
 
-function fixture({ targets = { phone, tv }, verify, install } = {}) {
+const savedApk = {
+  token: `saved:${tv.sha256}`,
+  version: tv.version,
+  versionCode: tv.versionCode,
+  sizeBytes: tv.sizeBytes,
+  sha256: tv.sha256,
+};
+
+function fixture({ targets = { phone, tv }, verify, install, ...overrides } = {}) {
   const calls = [];
   const controller = new TvInstallController({
     fetchManifest: async () => ({
@@ -43,6 +51,15 @@ function fixture({ targets = { phone, tv }, verify, install } = {}) {
       releaseNotes: "",
       targets,
     }),
+    getSavedApk: async () => null,
+    async saveDownload(id) {
+      calls.push(["save", id]);
+      return savedApk;
+    },
+    pickApk: async () => null,
+    async clearSavedApk() {
+      calls.push(["clear"]);
+    },
     async download({ package: name, apkUrl, versionCode, sizeBytes, sha256 }) {
       calls.push(["download", name, apkUrl, versionCode, sizeBytes, sha256]);
       return "tv-token";
@@ -64,6 +81,7 @@ function fixture({ targets = { phone, tv }, verify, install } = {}) {
     async cancelDownload(id) {
       calls.push(["cleanup", id]);
     },
+    ...overrides,
   });
   return { controller, calls };
 }
@@ -138,4 +156,131 @@ test("验签失败不连接电视，电视拒绝授权时提示拒绝并清理�
     assert.equal(calls.some(([kind]) => kind === "install"), step === "install");
     assert.deepEqual(calls.at(-1), ["cleanup", "tv-token"]);
   }
+});
+
+test("提前下载无需电视地址，校验保存后清理临时包，确认安装时直接使用副本", async () => {
+  const { controller, calls } = fixture();
+  await controller.load();
+  await controller.preload();
+  assert.equal(controller.getSnapshot().phase, "ready");
+  assert.deepEqual(controller.getSnapshot().saved, savedApk);
+  assert.equal(controller.getSnapshot().useSaved, true);
+  assert.deepEqual(calls, [
+    ["download", tv.package, tv.apkUrl, tv.versionCode, tv.sizeBytes, tv.sha256],
+    ["verify", "tv-token"],
+    ["save", "tv-token"],
+    ["cleanup", "tv-token"],
+  ]);
+  await controller.start(address, "5555");
+  assert.equal(controller.getSnapshot().phase, "success");
+  assert.deepEqual(calls.slice(4), [["install", savedApk.token, address, 5555]]);
+});
+
+test("离线打开时已保存的电视包仍可安装", async () => {
+  const { controller, calls } = fixture({
+    getSavedApk: async () => savedApk,
+    fetchManifest: async () => { throw new Error("offline"); },
+  });
+  await controller.load();
+  assert.equal(controller.getSnapshot().phase, "ready");
+  assert.equal(controller.getSnapshot().error, undefined);
+  assert.equal(controller.getSnapshot().checking, false);
+  await controller.start(address, "5555");
+  assert.deepEqual(calls, [["install", savedApk.token, address, 5555]]);
+  assert.equal(controller.getSnapshot().phase, "success");
+});
+
+test("在线查询尚未超时时可选择本地包并安装，迟到的超时不会覆盖安装结果", async () => {
+  const manifest = Promise.withResolvers();
+  const { controller, calls } = fixture({
+    fetchManifest: () => manifest.promise,
+    pickApk: async () => savedApk,
+  });
+  const loading = controller.load();
+  await new Promise(setImmediate);
+  assert.equal(controller.getSnapshot().checking, true);
+  await controller.manageSaved("pick");
+  assert.deepEqual(controller.getSnapshot().saved, savedApk);
+  assert.equal(controller.getSnapshot().useSaved, true);
+  await controller.start(address, "5555");
+  assert.deepEqual(calls, [["install", savedApk.token, address, 5555]]);
+  manifest.reject(new Error("timeout"));
+  await loading;
+  assert.equal(controller.getSnapshot().checking, false);
+  assert.equal(controller.getSnapshot().phase, "success");
+  assert.equal(controller.getSnapshot().error, undefined);
+});
+
+test("取消选文件、导入失败或验签失败均保留上一个可用安装包", async () => {
+  for (const [code, error] of [
+    [null, undefined],
+    ["E_TV_IMPORT", "local"],
+    ["E_UPDATE_SIGNATURE", "verify"],
+  ]) {
+    const { controller, calls } = fixture({
+      getSavedApk: async () => savedApk,
+      async pickApk() {
+        if (code) throw { code };
+        return null;
+      },
+    });
+    await controller.load();
+    await controller.manageSaved("pick");
+    const state = controller.getSnapshot();
+    assert.equal(state.phase, error ? "error" : "ready");
+    assert.equal(state.error, error);
+    assert.deepEqual(state.saved, savedApk);
+    assert.equal(state.useSaved, true);
+    await controller.start(address, "5555");
+    assert.deepEqual(calls, [["install", savedApk.token, address, 5555]]);
+  }
+});
+
+test("移除本地副本后无法再选择旧包，离线时不会安装", async () => {
+  const { controller, calls } = fixture({
+    getSavedApk: async () => savedApk,
+    fetchManifest: async () => { throw new Error("offline"); },
+  });
+  await controller.load();
+  await controller.manageSaved("clear");
+  controller.selectSaved(true);
+  assert.equal(controller.getSnapshot().saved, undefined);
+  assert.equal(controller.getSnapshot().useSaved, false);
+  await controller.start(address, "5555");
+  assert.deepEqual(calls, [["clear"]]);
+});
+
+test("损坏的本地副本不能安装，取消导入后仍能移除", async () => {
+  const { controller, calls } = fixture({
+    getSavedApk: async () => { throw { code: "E_UPDATE_SIGNATURE" }; },
+    fetchManifest: async () => { throw new Error("offline"); },
+  });
+  await controller.load();
+  assert.equal(controller.getSnapshot().error, "verify");
+  await controller.manageSaved("pick");
+  assert.equal(controller.getSnapshot().savedReadFailed, true);
+  controller.selectSaved(true);
+  await controller.start(address, "5555");
+  assert.deepEqual(calls, []);
+  await controller.manageSaved("clear");
+  assert.deepEqual(calls, [["clear"]]);
+  assert.equal(controller.getSnapshot().savedReadFailed, false);
+});
+
+test("写入和清理本地副本时锁定返回，结束后恢复，失败时允许重试", async () => {
+  const { controller } = fixture({
+    getSavedApk: async () => { throw { code: "E_TV_STORAGE" }; },
+    pickApk: async () => savedApk,
+    clearSavedApk: async () => { throw { code: "E_TV_STORAGE" }; },
+  });
+  await controller.load();
+  for (const action of ["pick", "clear"]) {
+    const pending = controller.manageSaved(action);
+    assert.equal(controller.locked, true);
+    await pending;
+    assert.equal(controller.locked, false);
+    assert.equal(controller.getSnapshot().savedReadFailed, false);
+    assert.deepEqual(controller.getSnapshot().saved, savedApk);
+  }
+  assert.equal(controller.getSnapshot().error, "local");
 });

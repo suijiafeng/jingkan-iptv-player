@@ -76,10 +76,31 @@ export const fr = {
   "sleep.stopped": "La minuterie est terminée. La lecture a été arrêtée.",
   "tvInstall.title": "Installer sur le téléviseur",
   "tvInstall.release": "Jingkan pour TV {version} · {size}",
+  "tvInstall.preload": "Télécharger à l’avance",
+  "tvInstall.pickApk": "Choisir un APK local",
+  "tvInstall.localHint":
+    "Utilisez un APK complet de Jingkan pour TV portant la même signature que Jingkan. Vous pouvez l’enregistrer avant de vous connecter au téléviseur.",
+  "tvInstall.saved": "Enregistré sur le téléphone · {version} · {size}",
+  "tvInstall.clearSaved": "Supprimer la copie locale",
+  "tvInstall.online": "Utiliser la version en ligne {version}",
+  "tvInstall.useSaved": "Utiliser la version enregistrée",
+  "tvInstall.saving": "Enregistrement de l’APK…",
+  "tvInstall.offline":
+    "La version en ligne est indisponible. Vous pouvez utiliser un APK local.",
   "tvInstall.network":
     "Connectez votre téléphone et votre téléviseur au même réseau domestique de confiance.",
   "tvInstall.setup":
-    "Sur votre téléviseur Xiaomi, ouvrez « Paramètres → Compte et sécurité » et activez « Autoriser le débogage ADB ». Relevez ensuite l’adresse IP du téléviseur dans les paramètres réseau.",
+    "Activez le débogage ADB sur le téléviseur. Sur un modèle Xiaomi, cherchez cette option dans « Paramètres → Compte et sécurité ».",
+  "tvInstall.nearby": "Téléviseurs à proximité",
+  "tvInstall.searching": "Recherche de téléviseurs sur ce réseau…",
+  "tvInstall.searchAgain": "Relancer la recherche",
+  "tvInstall.searchEmpty":
+    "Aucun appareil trouvé. Activez la diffusion sur le téléviseur ou saisissez son adresse IP.",
+  "tvInstall.searchFailed":
+    "Échec de la recherche. Vérifiez les autorisations d’accès au réseau local ou saisissez l’adresse IP.",
+  "tvInstall.searchHint":
+    "Touchez votre téléviseur pour remplir le champ IP. Certains appareils de diffusion ne prennent pas en charge ADB.",
+  "tvInstall.manual": "Saisir l’adresse IP",
   "tvInstall.address": "Adresse IP du téléviseur",
   "tvInstall.port": "Port ADB",
   "tvInstall.portHint":
@@ -87,6 +108,8 @@ export const fr = {
   "tvInstall.confirmTitle": "Installer Jingkan pour TV {version} ?",
   "tvInstall.confirmBody":
     "Le paquet officiel sera téléchargé et vérifié avant son installation sur l’appareil à l’adresse {address}. Autorisez cette demande de débogage sur le téléviseur.",
+  "tvInstall.confirmBodyLocal":
+    "L’APK local vérifié sera envoyé à l’adresse {address}. Autorisez cette demande de débogage sur le téléviseur.",
   "tvInstall.confirm": "Confirmer l’installation",
   "tvInstall.loading": "Recherche de la version TV…",
   "tvInstall.downloading": "Téléchargement de la version TV…",
@@ -103,8 +126,10 @@ export const fr = {
     "Saisissez l’adresse IPv4 locale du téléviseur et un port valide.",
   "tvInstall.error.download":
     "Échec du téléchargement de la version TV. Vérifiez la connexion et l’espace disponible sur le téléphone, puis réessayez.",
+  "tvInstall.error.local":
+    "Impossible de lire ou d’enregistrer l’APK. Vérifiez le fichier et l’espace disponible sur le téléphone.",
   "tvInstall.error.verify":
-    "Le paquet TV n’a pas passé la vérification. L’installation a été arrêtée. Téléchargez à nouveau le paquet.",
+    "Échec de la vérification. Utilisez l’APK complet de Jingkan pour TV avec une signature valide de Jingkan.",
   "tvInstall.error.connect":
     "Impossible de se connecter au téléviseur. Vérifiez son adresse IP, le port et les paramètres de débogage ADB.",
   "tvInstall.error.denied":

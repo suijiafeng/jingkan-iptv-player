@@ -1,12 +1,47 @@
 import Constants from "expo-constants";
+import * as DocumentPicker from "expo-document-picker";
 import { DeviceEventEmitter, NativeModules } from "react-native";
 import { t } from "../../i18n/core";
 import type { UpdateNative } from "./appUpdateController";
 import { appUpdateNative } from "./appUpdateNative";
-import type { TvInstallIO } from "./tvInstallController";
+import type { SavedTvApk, TvInstallIO } from "./tvInstallController";
 import { fetchUpdateManifest } from "./updateIO";
 
+export type NearbyTv = { ip: string; name: string };
+
+function installer() {
+  return NativeModules.JingkanTvInstaller as {
+    install(token: string, address: string, port: number): Promise<void>;
+    discover(): Promise<NearbyTv[]>;
+    stopDiscovery(): void;
+    getSavedApk(): Promise<SavedTvApk | null>;
+    importApk(uri: string): Promise<SavedTvApk>;
+    saveDownload(id: string): Promise<SavedTvApk>;
+    clearSavedApk(): Promise<void>;
+  };
+}
+
+export const tvDiscovery = {
+  discover: async () => installer().discover(),
+  stop: () => installer().stopDiscovery(),
+};
+
 export const tvInstallNative: TvInstallIO = {
+  getSavedApk: async () => installer().getSavedApk(),
+  saveDownload: async (id) => installer().saveDownload(id),
+  clearSavedApk: async () => installer().clearSavedApk(),
+  async pickApk() {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: [
+        "application/vnd.android.package-archive",
+        "application/octet-stream",
+      ],
+      multiple: false,
+      copyToCacheDirectory: false,
+    });
+    if (result.canceled) return null;
+    return installer().importApk(result.assets[0].uri);
+  },
   fetchManifest(signal) {
     const endpoint: unknown =
       Constants.expoConfig?.extra?.jingkanUpdateEndpoint;
@@ -33,9 +68,6 @@ export const tvInstallNative: TvInstallIO = {
   verifyDownload: appUpdateNative.verifyDownload,
   cancelDownload: appUpdateNative.cancelDownload,
   async install(id, ip, port, onTransfer) {
-    const installer = NativeModules.JingkanTvInstaller as {
-      install(token: string, address: string, port: number): Promise<void>;
-    };
     const listener = DeviceEventEmitter.addListener(
       "JingkanTvInstallStarted",
       (token: string) => {
@@ -43,7 +75,7 @@ export const tvInstallNative: TvInstallIO = {
       },
     );
     try {
-      await installer.install(id, ip, port);
+      await installer().install(id, ip, port);
     } finally {
       listener.remove();
     }
