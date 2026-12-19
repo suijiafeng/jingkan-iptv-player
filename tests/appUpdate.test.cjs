@@ -47,9 +47,9 @@ const manifest = () => ({
   },
 });
 
-function fixture(overrides = {}, manifestSource = manifest) {
+function fixture(overrides = {}, manifestSource = manifest, target = "phone") {
   const calls = [];
-  let info = { ...installed };
+  let info = { ...installed, packageName: manifest().targets[target].package };
   const native = {
     async getInstalledInfo() {
       return info;
@@ -70,13 +70,13 @@ function fixture(overrides = {}, manifestSource = manifest) {
     async openInstallSettings() {
       calls.push(["settings"]);
     },
-    async installDownload(id) {
-      calls.push(["install", id]);
+    async installDownload(id, askInstaller) {
+      calls.push(["install", id, askInstaller]);
     },
     ...overrides,
   };
   const controller = new AppUpdateController({
-    target: "phone",
+    target,
     native,
     fetchManifest: async () => manifestSource(),
   });
@@ -172,6 +172,8 @@ test("查到更新不自动下载，下载校验后仍需显式安装；未知�
   await controller.install();
   assert.equal(controller.getSnapshot().phase, "permission");
   assert.equal(calls.at(-1)[0], "settings");
+  await controller.install("system");
+  assert.equal(calls.at(-1)[0], "settings", "手机不能使用电视的系统安装入口");
   allowInstall();
   await controller.refreshPermission();
   assert.equal(controller.getSnapshot().phase, "ready");
@@ -180,6 +182,66 @@ test("查到更新不自动下载，下载校验后仍需显式安装；未知�
   assert.equal(controller.getSnapshot().phase, "installer");
   controller.dispose();
   assert.equal(calls.at(-1)[0], "install", "installer读取APK期间不能删除文件");
+});
+
+test("电视没有授权设置页时，用户可以明确选择系统安装，返回后不会自动重试", async () => {
+  const { controller, calls, allowInstall } = fixture(
+    {
+      async openInstallSettings() {
+        throw { code: "E_UPDATE_SETTINGS" };
+      },
+    },
+    manifest,
+    "tv",
+  );
+  await controller.check();
+  await controller.download();
+  await controller.install("system");
+  assert.equal(controller.getSnapshot().phase, "ready");
+  await controller.install();
+  assert.equal(controller.getSnapshot().phase, "permission");
+  assert.deepEqual(calls.map(([kind]) => kind), ["download", "verify"]);
+  await controller.openSettings();
+  assert.equal(controller.getSnapshot().error, "E_UPDATE_SETTINGS");
+  await controller.install("system");
+  assert.equal(controller.getSnapshot().phase, "installer");
+  assert.deepEqual(calls.at(-1), ["install", "owned-download", true]);
+  await controller.refreshPermission();
+  assert.equal(controller.getSnapshot().phase, "permission");
+  await controller.openSettings();
+  allowInstall();
+  await controller.refreshPermission();
+  assert.equal(controller.getSnapshot().phase, "ready");
+  assert.equal(controller.getSnapshot().error, undefined);
+  assert.equal(calls.length, 3);
+  await controller.install();
+  assert.deepEqual(calls.at(-1), ["install", "owned-download", false]);
+});
+
+test("电视系统拒绝安装后仍可打开设置，安装前校验失败则需重新下载", async () => {
+  let code = "E_UPDATE_PERMISSION";
+  const { controller, calls } = fixture(
+    {
+      async installDownload() {
+        throw { code };
+      },
+    },
+    manifest,
+    "tv",
+  );
+  await controller.check();
+  await controller.download();
+  await controller.install();
+  await controller.install("system");
+  assert.equal(controller.getSnapshot().phase, "permission");
+  assert.equal(controller.getSnapshot().error, code);
+  await controller.openSettings();
+  assert.equal(calls.at(-1)[0], "settings");
+  code = "E_UPDATE_SIGNATURE";
+  await controller.install("system");
+  assert.equal(controller.getSnapshot().phase, "error");
+  assert.equal(controller.getSnapshot().retry, "download");
+  assert.equal(calls.at(-1)[0], "cancel");
 });
 
 test("取消检查后迟到的API结果不得重新弹出可升级状态", async () => {
