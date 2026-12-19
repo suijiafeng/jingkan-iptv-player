@@ -65,7 +65,7 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
 
   private val work = Executors.newFixedThreadPool(2)
   private val main = Handler(Looper.getMainLooper())
-  private val isTv = reactContext.packageName == "com.jingkan.television"
+  private val isTv = reactContext.packageName == AppUpdatePolicy.TV_PACKAGE
   private val downloads = ConcurrentHashMap<String, Download>()
   private val lifecycleLock = Any()
   private val initializationLock = Any()
@@ -173,7 +173,7 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
 
   @ReactMethod
   fun getInstalledInfo(promise: Promise) = async(promise, "E_UPDATE_UNAVAILABLE") {
-    for (download in downloads.values.filter { it.cancelled.get() }) cancel(download)
+    for (download in downloads.values.filter { !it.spec.remoteTv && it.cancelled.get() }) cancel(download)
     val info = packageInfo()
     promise.resolve(Arguments.createMap().apply {
       putString("packageName", info.packageName)
@@ -187,16 +187,26 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
   }
 
   @ReactMethod
-  fun startDownload(options: ReadableMap, promise: Promise) {
+  fun startDownload(options: ReadableMap, promise: Promise) =
+    enqueueDownload(options, promise, remoteTv = false)
+
+  @ReactMethod
+  fun startTvDownload(options: ReadableMap, promise: Promise) =
+    enqueueDownload(options, promise, remoteTv = true)
+
+  private fun enqueueDownload(options: ReadableMap, promise: Promise, remoteTv: Boolean) {
     // ReadableMap belongs to the bridge call. Copy its fields before dispatching.
+    val title: String
+    val description: String
     val (spec, patch) = try {
       val release = AppUpdatePolicy.spec(
         options.getString("apkUrl").orEmpty(), options.getString("sha256").orEmpty(),
         options.getDouble("sizeBytes"), options.getDouble("versionCode"),
         options.getString("packageName").orEmpty(), reactApplicationContext.packageName,
-        version(packageInfo()),
+        if (remoteTv) 0L else version(packageInfo()), remoteTv,
       )
       val delta = if (options.hasKey("patchUrl") && !options.isNull("patchUrl")) {
+        requireUpdate(!remoteTv, "E_UPDATE_PACKAGE", "A remote TV install requires a full APK")
         requireUpdate(
           options.hasKey("patchSizeBytes") && !options.isNull("patchSizeBytes") &&
             options.hasKey("baseVersionCode") && !options.isNull("baseVersionCode"),
@@ -215,17 +225,17 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
         Patch(AppUpdatePolicy.patchUrl(release.apkUrl, options.getString("patchUrl").orEmpty()),
           size.toLong(), digest, baseDigest)
       } else null
+      title = options.getString("title")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Jingkan update"
+      description = options.getString("description")?.trim().takeUnless { it.isNullOrEmpty() }
+        ?: "Downloading app installation package"
       release to delta
     } catch (error: Exception) {
       reject(promise, error, "E_UPDATE_UNAVAILABLE")
       return
     }
-    val title = options.getString("title")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Jingkan update"
-    val description = options.getString("description")?.trim().takeUnless { it.isNullOrEmpty() } ?: "Downloading app installation package"
     async(promise, "E_UPDATE_UNAVAILABLE") {
-      // Starting a replacement is explicit user action. A launched installer keeps
-      // its private APK; all other downloads from this module can be cancelled.
-      for (download in downloads.values.toList()) cancel(download)
+      // Replacing the TV download must not interrupt a pending phone update, or vice versa.
+      for (download in downloads.values.filter { it.spec.remoteTv == remoteTv }) cancel(download)
       val token = UUID.randomUUID().toString()
       val external = reactApplicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
         ?: throw AppUpdateFailure("E_UPDATE_UNAVAILABLE", "Application download storage is unavailable")
@@ -357,6 +367,8 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
     val installed = packageInfo()
     AppUpdatePolicy.validatePackage(download.spec, archive.packageName, version(archive),
       installed.packageName, version(installed), signers(archive), signers(installed))
+    // Both releases use the same signing key. Only the TV can enforce its own SDK and ABI.
+    if (download.spec.remoteTv) return
     requireUpdate(archive.applicationInfo?.let { it.minSdkVersion <= Build.VERSION.SDK_INT } == true,
       "E_UPDATE_ANDROID_VERSION", "The downloaded APK needs a newer Android version")
     val abis = mutableSetOf<String>()
@@ -415,6 +427,14 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
   fun verifyDownload(token: String, promise: Promise) = async(promise, "E_UPDATE_UNAVAILABLE") {
     verify(current(token))
     promise.resolve(null)
+  }
+
+  /** Native worker only. Recheck the private APK just before transferring it to the TV. */
+  internal fun verifiedTvApk(token: String): File {
+    val download = current(token)
+    requireUpdate(download.spec.remoteTv, "E_UPDATE_PACKAGE", "Expected a remote TV download")
+    verify(download, install = true)
+    return download.verifiedFile
   }
 
   private fun cancel(download: Download) {
@@ -484,6 +504,7 @@ class JingkanAppUpdateModule(reactContext: ReactApplicationContext) :
   @ReactMethod
   fun installDownload(token: String, askInstaller: Boolean, promise: Promise) = async(promise, "E_UPDATE_INSTALL") {
     val download = current(token)
+    requireUpdate(!download.spec.remoteTv, "E_UPDATE_PACKAGE", "A remote TV download cannot be installed locally")
     synchronized(download.stateLock) {
       requireUpdate(!download.installRequested,
         "E_UPDATE_INSTALL", "The Android installer is already open for this update")

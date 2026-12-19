@@ -20,6 +20,7 @@ type SettingIconName =
   | "background"
   | "floating"
   | "backup"
+  | "tv"
   | "version"
   | "about"
   | "clear";
@@ -142,6 +143,14 @@ export function SettingIcon({
     case "floating":
       shape = <PictureInPictureIcon size={20} color={color} />;
       break;
+    case "tv":
+      shape = (
+        <>
+          <View style={[iconStyles.tv, line]} />
+          <View style={[iconStyles.tvStand, fill]} />
+        </>
+      );
+      break;
     case "backup":
       shape = (
         <>
@@ -218,6 +227,14 @@ const iconStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  tv: {
+    width: 19,
+    height: 13,
+    borderRadius: 2,
+    borderWidth: 1.6,
+    marginBottom: 2,
+  },
+  tvStand: { position: "absolute", bottom: 1, width: 10, height: 1.6 },
   document: {
     position: "absolute",
     top: 1,

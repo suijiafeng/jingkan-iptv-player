@@ -7,6 +7,7 @@ const withAppUpdate = require("../plugins/withAppUpdate.js");
 const {
   configureManifest,
   registerUpdatePackage,
+  addTvInstallerDependency,
   PATHS,
 } = require("../plugins/withAppUpdate.js");
 
@@ -27,6 +28,10 @@ test("update plugin registers once alongside the TV package and rejects unknown 
     assert.equal(result.match(/add\(JingkanAppUpdatePackage\(\)\)/g).length, 1);
     assert.ok(result.includes("add(TvAudioPackage())"));
     assert.ok(result.includes("// Existing packages remain registered."));
+    assert.ok(!result.includes("JingkanTvInstallerPackage"));
+    const phone = registerUpdatePackage(result, true);
+    assert.equal(registerUpdatePackage(phone, true), phone);
+    assert.equal(phone.match(/add\(JingkanTvInstallerPackage\(\)\)/g).length, 1);
   }
   assert.throws(
     () => registerUpdatePackage("PackageList(this).packages"),
@@ -36,6 +41,13 @@ test("update plugin registers once alongside the TV package and rejects unknown 
     () => registerUpdatePackage(application.replace("    }", "  }")),
     /PackageList body/,
   );
+});
+
+test("the phone installer dependency is added once to a known Gradle template", () => {
+  const phone = addTvInstallerDependency("dependencies {\n}\n");
+  assert.match(phone, /dev\.mobile:dadb:2\.0\.0/);
+  assert.equal(addTvInstallerDependency(phone), phone);
+  assert.throws(() => addTvInstallerDependency("android {}"), /dependencies/);
 });
 
 test("phone and TV get distinct private read-grant providers without broad file roots or storage permission", () => {
@@ -116,6 +128,16 @@ test("native generation stays repeatable and uses the selected phone or TV packa
       );
       const first = fs.readFileSync(file, "utf8");
       await config.mods.android.dangerous(input);
+      const phone = packageName === "com.jingkan.personal";
+      assert.equal(!!config.mods.android.appBuildGradle, phone);
+      assert.equal(
+        fs.existsSync(path.join(path.dirname(file), "TvInstallerModule.kt")),
+        phone,
+      );
+      assert.equal(
+        fs.existsSync(path.join(platformProjectRoot, "app/src/main/assets/licenses/Dadb.LICENSE.txt")),
+        phone,
+      );
       assert.equal(fs.readFileSync(file, "utf8"), first);
       assert.ok(first.startsWith(`package ${packageName}\n\n`));
       assert.equal(

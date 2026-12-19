@@ -4,6 +4,7 @@ const path = require("node:path");
 const {
   AndroidConfig,
   withAndroidManifest,
+  withAppBuildGradle,
   withDangerousMod,
   withMainApplication,
 } = require("expo/config-plugins");
@@ -14,6 +15,16 @@ const FILES = [
   "AppUpdateDelta.kt",
   "DiagnosticsModule.kt",
 ];
+const PHONE = "com.jingkan.personal";
+const DADB = "implementation('dev.mobile:dadb:2.0.0')";
+
+function addTvInstallerDependency(contents) {
+  if (contents.includes(DADB)) return contents;
+  const block = /^dependencies \{\r?$/m;
+  if (!block.test(contents))
+    throw new Error("TV installer requires the Android app dependencies block");
+  return contents.replace(block, (line) => `${line}\n    ${DADB}`);
+}
 const PATHS = `<?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
   <files-path name="verified_updates" path="app-updates/" />
@@ -21,7 +32,7 @@ const PATHS = `<?xml version="1.0" encoding="utf-8"?>
 </paths>
 `;
 
-function registerUpdatePackage(contents) {
+function registerUpdatePackage(contents, phone = false) {
   const match = /^([ \t]+)PackageList\(this\)\.packages\.apply \{\r?$/m.exec(
     contents,
   );
@@ -41,13 +52,12 @@ function registerUpdatePackage(contents) {
       .some((line) => line.trim() && !line.startsWith(`${indent}  `))
   )
     throw new Error("App update requires the expected PackageList body");
-  if (
-    lines
-      .slice(0, end)
-      .some((line) => line.trim() === "add(JingkanAppUpdatePackage())")
-  )
-    return contents;
-  return `${contents.slice(0, start + 1)}${indent}  add(JingkanAppUpdatePackage())${newline}${lines.join(newline)}`;
+  const registrations = ["add(JingkanAppUpdatePackage())"];
+  if (phone) registrations.push("add(JingkanTvInstallerPackage())");
+  const missing = registrations
+    .filter((entry) => !lines.slice(0, end).some((line) => line.trim() === entry))
+    .map((entry) => `${indent}  ${entry}`);
+  return contents.slice(0, start + 1) + [...missing, ...lines].join(newline);
 }
 
 function configureManifest(manifest, packageName) {
@@ -102,6 +112,12 @@ function configureManifest(manifest, packageName) {
 }
 
 module.exports = (config) => {
+  if (AndroidConfig.Package.getPackage(config) === PHONE) {
+    config = withAppBuildGradle(config, (config) => {
+      config.modResults.contents = addTvInstallerDependency(config.modResults.contents);
+      return config;
+    });
+  }
   config = withAndroidManifest(config, (config) => {
     const packageName = AndroidConfig.Package.getPackage(config);
     if (!packageName)
@@ -114,6 +130,7 @@ module.exports = (config) => {
       throw new Error("App update requires a Kotlin MainApplication");
     config.modResults.contents = registerUpdatePackage(
       config.modResults.contents,
+      AndroidConfig.Package.getPackage(config) === PHONE,
     );
     const startup = "    super.onCreate()";
     const install = "    runCatching { DiagnosticLog.install(this) }";
@@ -144,7 +161,16 @@ module.exports = (config) => {
       const xml = path.join(root, "app/src/main/res/xml");
       fs.mkdirSync(target, { recursive: true });
       fs.mkdirSync(xml, { recursive: true });
-      for (const file of FILES) {
+      const files = packageName === PHONE ? [...FILES, "TvInstallerModule.kt"] : FILES;
+      if (packageName === PHONE) {
+        const notices = path.join(root, "app/src/main/assets/licenses");
+        fs.mkdirSync(notices, { recursive: true });
+        fs.copyFileSync(
+          path.join(__dirname, "android/Dadb.LICENSE.txt"),
+          path.join(notices, "Dadb.LICENSE.txt"),
+        );
+      }
+      for (const file of files) {
         const template = fs.readFileSync(
           path.join(__dirname, "android", file),
           "utf8",
@@ -161,5 +187,6 @@ module.exports = (config) => {
 };
 
 module.exports.registerUpdatePackage = registerUpdatePackage;
+module.exports.addTvInstallerDependency = addTvInstallerDependency;
 module.exports.configureManifest = configureManifest;
 module.exports.PATHS = PATHS;

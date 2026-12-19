@@ -13,7 +13,7 @@ import {
 import { t } from "../../i18n/core";
 import { useRef, useState } from "react";
 import Constants from "expo-constants";
-import { ScrollView } from "react-native";
+import { NativeModules, Platform, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BackBar, Button, ErrorNotice } from "../../components/ui";
 import { MobileSwitch } from "../../components/MobileSwitch";
@@ -27,6 +27,7 @@ import { MINI_WINDOW_SPACE } from "../home/useFloatingWindow";
 import { SettingIcon } from "./SettingIcon";
 import { ScreenModal } from "../common/ScreenModal";
 import { DiagnosticSettings } from "./DiagnosticSettings";
+import { InstallTvScreen } from "./InstallTvScreen";
 import { hasDiagnostics } from "./diagnostics";
 import {
   pressDiagnosticVersion,
@@ -74,6 +75,7 @@ export function SettingsScreen(props: Props) {
   );
   const updatePanel = useRef<UpdatePanelHandle>(null);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [installTvOpen, setInstallTvOpen] = useState(false);
   const diagnosticsVisible = useDiagnosticAccess();
   const version = Constants.expoConfig?.version ?? "—";
   const [backupBusy, setBackupBusy] = useState(false);
@@ -261,6 +263,16 @@ export function SettingsScreen(props: Props) {
             onPress={() => setDiagnosticsOpen(true)}
           />
         )}
+        {Platform.OS === "android" &&
+          Platform.Version >= 26 &&
+          !!NativeModules.JingkanTvInstaller && (
+            <SettingRow
+              title={t("tvInstall.title")}
+              icon={<SettingIcon name="tv" />}
+              trailing={<Chevron />}
+              onPress={() => setInstallTvOpen(true)}
+            />
+          )}
         <SettingRow
           title={t("about.title")}
           value={version}
@@ -304,6 +316,9 @@ export function SettingsScreen(props: Props) {
       </ScreenModal>
       {diagnosticsOpen && (
         <DiagnosticSettings onClose={() => setDiagnosticsOpen(false)} />
+      )}
+      {installTvOpen && (
+        <InstallTvScreen onClose={() => setInstallTvOpen(false)} />
       )}
       <ScreenModal
         visible={dataOpen}

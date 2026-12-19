@@ -48,5 +48,23 @@ fun main() {
       AppUpdatePolicy.validatePackage(expected, expected.packageName, 8, expected.packageName, 7,
         signers, setOf("current"))
     }
+
+  val phone = "com.jingkan.personal"
+  val tv = "com.jingkan.television"
+  fun remote(host: String = phone, target: String = tv, code: Double = 8.0) =
+    AppUpdatePolicy.spec(url, hash, 1024.0, code, target, host, 100, remoteTv = true)
+  val tvApk = remote()
+  check(tvApk.remoteTv && !expected.remoteTv)
+  rejects("E_UPDATE_PACKAGE") { remote(host = tv) }
+  rejects("E_UPDATE_PACKAGE") { remote(host = "other.package") }
+  rejects("E_UPDATE_PACKAGE") { remote(target = phone) }
+  rejects("E_UPDATE_VERSION") { remote(code = 0.0) }
+  fun verifyTv(name: String = tv, version: Long = 8, signers: Set<String> = setOf("current")) =
+    AppUpdatePolicy.validatePackage(tvApk, name, version, phone, 100, signers, setOf("current"))
+  verifyTv() // The TV and phone version codes are independent.
+  rejects("E_UPDATE_PACKAGE") { verifyTv(name = phone) }
+  rejects("E_UPDATE_VERSION") { verifyTv(version = 9) }
+  rejects("E_UPDATE_SIGNATURE") { verifyTv(signers = emptySet()) }
+  rejects("E_UPDATE_SIGNATURE") { verifyTv(signers = setOf("current", "other")) }
   println("AppUpdatePolicy: official URL, bounds, package, real version and current-signature checks passed")
 }

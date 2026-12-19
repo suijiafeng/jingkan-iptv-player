@@ -74,6 +74,48 @@ export const es = {
   "sleep.warning": "La reproducción se detendrá en 1 minuto.",
   "sleep.extend": "Añadir 30 minutos",
   "sleep.stopped": "El temporizador terminó. Se detuvo la reproducción.",
+  "tvInstall.title": "Instalar en el televisor",
+  "tvInstall.release": "Jingkan para TV {version} · {size}",
+  "tvInstall.network":
+    "Conecta tu teléfono y tu televisor a la misma red doméstica de confianza.",
+  "tvInstall.setup":
+    "En tu televisor Xiaomi, ve a «Ajustes → Cuenta y seguridad» y activa «Permitir depuración ADB». Busca la dirección IP del televisor en los ajustes de red.",
+  "tvInstall.address": "Dirección IP del televisor",
+  "tvInstall.port": "Puerto ADB",
+  "tvInstall.portHint":
+    "El puerto predeterminado es 5555. Aún no se admite la depuración inalámbrica con código de vinculación.",
+  "tvInstall.confirmTitle": "¿Instalar Jingkan para TV {version}?",
+  "tvInstall.confirmBody":
+    "Se descargará y verificará el paquete oficial antes de instalarlo en {address}. Autoriza esta solicitud de depuración en el televisor.",
+  "tvInstall.confirm": "Confirmar instalación",
+  "tvInstall.loading": "Consultando la versión para TV…",
+  "tvInstall.downloading": "Descargando la versión para TV…",
+  "tvInstall.connecting":
+    "Conectando al televisor… Acepta la solicitud de depuración en el televisor.",
+  "tvInstall.installing":
+    "Instalando… Mantén el teléfono y el televisor conectados a la red.",
+  "tvInstall.success": "Jingkan para TV se ha instalado",
+  "tvInstall.finish":
+    "Abre Jingkan en el televisor y desactiva la depuración ADB cuando termines.",
+  "tvInstall.error.manifest":
+    "No se pudo consultar la versión para TV. Comprueba la conexión y vuelve a intentarlo.",
+  "tvInstall.error.address":
+    "Introduce la dirección IPv4 local del televisor y un puerto válido.",
+  "tvInstall.error.download":
+    "No se pudo descargar la versión para TV. Comprueba la conexión y el espacio libre del teléfono y vuelve a intentarlo.",
+  "tvInstall.error.verify":
+    "El paquete para TV no ha superado la verificación. Se ha detenido la instalación. Descárgalo de nuevo.",
+  "tvInstall.error.connect":
+    "No se pudo conectar al televisor. Comprueba la dirección IP, el puerto y los ajustes de depuración ADB del televisor.",
+  "tvInstall.error.denied":
+    "El televisor no ha autorizado la conexión. Inténtalo de nuevo y selecciona «Permitir» en el televisor.",
+  "tvInstall.error.install":
+    "Error de instalación. Comprueba el espacio libre y las restricciones de instalación del televisor.",
+  "tvInstall.error.incompatible": "Este paquete no es compatible con tu televisor.",
+  "tvInstall.error.newer":
+    "El televisor ya tiene una versión más reciente. No hace falta actualizar.",
+  "tvInstall.error.network":
+    "Conecta el teléfono a la misma red doméstica que el televisor y vuelve a intentarlo.",
   "update.check": "Buscar actualizaciones",
   "update.currentVersion": "Versión actual",
   "update.title": "Actualización de la aplicación",
