@@ -38,9 +38,11 @@ const sections = [
 export function About({
   version,
   onUpdate,
+  onInstallTv,
 }: {
   version: string;
   onUpdate: () => void;
+  onInstallTv?: () => void;
 }) {
   const { styles } = useTheme();
   const [section, setSection] = useState<(typeof sections)[number]>();
@@ -55,6 +57,14 @@ export function About({
           icon={<SettingIcon name="version" />}
           onPress={onUpdate}
         />
+        {onInstallTv && (
+          <SettingRow
+            title={t("tvInstall.title")}
+            icon={<SettingIcon name="tv" />}
+            trailing={<Chevron />}
+            onPress={onInstallTv}
+          />
+        )}
       </SettingSection>
       <SettingSection label={t("about.details")}>
         {sections.map((item) => (

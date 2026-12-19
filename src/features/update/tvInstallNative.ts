@@ -6,8 +6,7 @@ import type { UpdateNative } from "./appUpdateController";
 import { appUpdateNative } from "./appUpdateNative";
 import type { SavedTvApk, TvInstallIO } from "./tvInstallController";
 import { fetchUpdateManifest } from "./updateIO";
-
-export type NearbyTv = { ip: string; name: string };
+import type { NearbyTv } from "./tvTarget";
 
 function installer() {
   return NativeModules.JingkanTvInstaller as {

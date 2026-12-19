@@ -3,11 +3,13 @@ import {
   useContext,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { ActivityIndicator, Text, View, TVFocusGuideView } from "react-native";
-import type { Channel } from "../../domain/types";
+import type { Channel, Source } from "../../domain/types";
+import type { PlaylistChanges } from "../source/sourceSelectionDraft";
 import { createTvStyles, useTvTheme } from "./tvTheme";
 import {
   TvButton,
@@ -20,6 +22,7 @@ import { TvSourceField, type FieldHandle } from "./TvSourceField";
 import { TvSourceCategories } from "./TvSourceCategories";
 import { TvSourceChannelList } from "./TvSourceChannelList";
 import { useTvChannelChoices } from "./useTvChannelChoices";
+import { tvRefreshChanges, type TvRefreshGroup } from "./tvSourceRefresh";
 import { useButtonTag, useTvSourceFocus } from "./useTvSourceFocus";
 import {
   useTvSourceEdit,
@@ -27,12 +30,59 @@ import {
   type TvSourceSession,
 } from "./useTvSourceEdit";
 
+function formatTvRefreshNotice(
+  before: readonly TvRefreshGroup[],
+  after: readonly TvRefreshGroup[],
+): string {
+  const { added, removed } = tvRefreshChanges(before, after);
+  if (!added && !removed) return "节目单已更新，频道没有增减";
+  return `节目单已更新，新增 ${added} 个频道，移除 ${removed} 个`;
+}
+
 export const TvSourceManager = forwardRef<
   TvSourcePageHandle,
-  TvSourceSession & { detectOnOpen: boolean }
->(function TvSourceManager(props, ref) {
+  TvSourceSession & { onUpdated: (source: Source) => void }
+>(function TvSourceManager({ onUpdated, ...props }, ref) {
+  const [previous, setPrevious] = useState<{
+    id: string;
+    revision: number;
+    groups: TvRefreshGroup[];
+  }>();
+  const onRefreshed = (row: Source, groups: readonly TvRefreshGroup[]) => {
+    setPrevious({
+      id: row.id,
+      revision: row.revision,
+      groups: groups.map(({ groupKey, rawKeys }) => ({ groupKey, rawKeys })),
+    });
+    onUpdated(row);
+  };
+  return (
+    <TvSourceManagerContent
+      key={`${props.source.id}:${props.source.revision}`}
+      ref={ref}
+      {...props}
+      onRefreshed={onRefreshed}
+      previousGroups={
+        previous?.id === props.source.id &&
+        previous.revision === props.source.revision
+          ? previous.groups
+          : undefined
+      }
+      clearRefreshNotice={() => setPrevious(undefined)}
+    />
+  );
+});
+
+const TvSourceManagerContent = forwardRef<
+  TvSourcePageHandle,
+  TvSourceSession & {
+    onRefreshed: (source: Source, groups: readonly TvRefreshGroup[]) => void;
+    previousGroups?: readonly TvRefreshGroup[];
+    clearRefreshNotice: () => void;
+  }
+>(function TvSourceManagerContent(props, ref) {
   const { source, repository } = props;
-  const { edit, confirm, mounted } = useTvSourceEdit(props);
+  const { edit, confirm, mounted } = useTvSourceEdit(props, { onSaved });
   const { tvColors } = useTvTheme();
   const styles = useStyles();
   const scale = useContext(TvTextScaleContext);
@@ -43,7 +93,6 @@ export const TvSourceManager = forwardRef<
   const [retry, setRetry] = useState(0);
   const field = useRef<FieldHandle>(null);
   const search = useButtonTag();
-  const detectPending = useRef(props.detectOnOpen);
   // TV 按别名合并显示，每个勾选仍写回该来源的原始分组。
   useEffect(() => {
     let active = true;
@@ -71,9 +120,20 @@ export const TvSourceManager = forwardRef<
   }, [repository, source.id, retry]);
 
   const model = useTvChannelChoices(source.id, edit, projection);
+  function onSaved(row: Source, changes?: PlaylistChanges) {
+    if (changes) props.onRefreshed(row, model.choices);
+    else props.onClose();
+  }
   const reading = !!edit.phase && !edit.committing;
   const pending = edit.channelsLoading || loading;
   const failure = edit.channelsError || error;
+  const refreshNotice = useMemo(
+    () =>
+      props.previousGroups && !pending && !failure
+        ? formatTvRefreshNotice(props.previousGroups, model.choices)
+        : "",
+    [props.previousGroups, pending, failure, model.choices],
+  );
   const disabled = edit.busy || pending || !!failure || confirm.open;
   const canSave = edit.canSave && edit.dirty && !pending && !failure;
   const focus = useTvSourceFocus("first", canSave);
@@ -96,12 +156,6 @@ export const TvSourceManager = forwardRef<
       return;
     if (mounted.current) edit.save();
   };
-  useEffect(() => {
-    if (!disabled && detectPending.current && edit.canDetect) {
-      detectPending.current = false;
-      edit.detect();
-    }
-  }, [edit, disabled]);
   useEffect(() => {
     if (confirm.open) {
       previous.current ??= focus.focus;
@@ -155,9 +209,7 @@ export const TvSourceManager = forwardRef<
   }));
   const status = edit.busy
     ? edit.statusMessage
-    : edit.hasPendingPlaylist || edit.hasPendingCheckResults
-      ? "待保存"
-      : edit.statusMessage;
+    : edit.statusMessage || (edit.error || edit.dirty ? "" : refreshNotice);
   const empty = !model.rows.length;
   const canUpdate = !disabled && edit.canRefresh && !edit.dirty;
   const down = empty ? focus.actionTag : focus.channelTag;
@@ -217,7 +269,7 @@ export const TvSourceManager = forwardRef<
             {showUpdate && (
               <TvButton
                 {...focus.bind("update")}
-                title={reading ? "停止" : "更新并检测"}
+                title={reading ? "停止" : "更新节目单"}
                 compactAction
                 style={styles.update}
                 disabled={
@@ -228,8 +280,9 @@ export const TvSourceManager = forwardRef<
                 onPress={() => {
                   if (reading) edit.stopTask();
                   else {
+                    props.clearRefreshNotice();
                     focus.resetChannel();
-                    edit.refreshAndDetect();
+                    edit.refresh();
                   }
                 }}
               />

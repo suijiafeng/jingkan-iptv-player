@@ -58,7 +58,7 @@ import {
   useDiagnosticAccess,
 } from "../settings/diagnosticAccess";
 
-type Page = "list" | "add" | "settings" | "channels" | "detect";
+type Page = "list" | "add" | "settings" | "channels";
 export interface TvSettingsHandle {
   back: () => boolean;
 }
@@ -217,7 +217,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       clearMessage();
     };
 
-    const managingSource = page === "channels" || page === "detect";
+    const managingSource = page === "channels";
     const drawer = page === "add" || page === "settings";
     const listingSources = section === "sources" && !managingSource;
     const title =
@@ -317,7 +317,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
               <TvSourceManager
                 ref={sourcePage}
                 {...session}
-                detectOnOpen={page === "detect"}
+                onUpdated={setSelected}
               />
             ) : listingSources ? (
               <TvSourceList
@@ -543,11 +543,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         )}
 
         {page === "settings" && session && (
-          <TvSourceSettings
-            ref={sourcePage}
-            {...session}
-            onDetect={() => setPage("detect")}
-          />
+          <TvSourceSettings ref={sourcePage} {...session} />
         )}
         {page === "add" && (
           <TvAddSource

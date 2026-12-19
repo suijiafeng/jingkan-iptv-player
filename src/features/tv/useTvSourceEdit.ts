@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "react";
 import * as Network from "expo-network";
-import { zhHans } from "../../i18n/zhHans";
 import type { Repository } from "../../data/repository";
 import type { Source } from "../../domain/types";
 import { ImportIOError } from "../../data/importIO";
 import { isOffline } from "../player/playbackController";
 import { useSourceEdit } from "../source/useSourceEdit";
+import type { PlaylistChanges } from "../source/sourceSelectionDraft";
 import { readTvNetwork } from "./tvNetwork";
 import { getTvSourceRepository } from "./tvRepository";
+import { confirmTvRefresh } from "./tvSourceRefresh";
 import { useTvConfirmation } from "./useTvConfirmation";
 
 export interface TvSourcePageHandle {
@@ -22,13 +23,16 @@ export interface TvSourceSession {
 }
 export function useTvSourceEdit(
   { repository, source, onChanged, onClose }: TvSourceSession,
-  enabled?: boolean,
+  options?: {
+    enabled?: boolean;
+    onSaved?: (source: Source, changes?: PlaylistChanges) => void;
+  },
 ) {
   const mounted = useRef(true);
   const remoteRef = useRef(true);
   const confirm = useTvConfirmation();
   const repo = getTvSourceRepository(repository);
-  const detailsOnly = enabled !== undefined;
+  const detailsOnly = options?.enabled !== undefined;
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -38,11 +42,11 @@ export function useTvSourceEdit(
   const edit = useSourceEdit({
     repo,
     source,
-    enabled,
+    enabled: options?.enabled,
     close: onClose,
     changed: onChanged,
     detailsOnly,
-    onSaved: detailsOnly ? onClose : undefined,
+    onSaved: options?.onSaved ?? onClose,
     deps: {
       mounted,
       remoteRef,
@@ -57,20 +61,14 @@ export function useTvSourceEdit(
       // TvApp 根据 revision 重新选择播放线路。
       reconcilePlayingSources: async () => {},
       reportPlaybackError: onChanged,
+      confirmRefresh: (draft, signal) =>
+        confirmTvRefresh(draft, signal, confirm.ask),
       confirmDiscard: () =>
         confirm.ask(
           "放弃修改？",
           "本次修改还没有保存。",
           "放弃修改",
           "继续编辑",
-        ),
-      confirmSaveWhileChecking: (title, message, accept, cancel) =>
-        confirm.ask(
-          zhHans[title],
-          zhHans[message],
-          zhHans[accept],
-          zhHans[cancel],
-          false,
         ),
     },
   });
