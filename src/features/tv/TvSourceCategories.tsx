@@ -57,12 +57,16 @@ export function TvSourceCategories({
     <View
       style={[
         styles.sidebar,
-        { width: Math.round((compact ? 135 : 160) * scale) },
+        { width: Math.round((compact ? 136 : 164) * scale) },
       ]}
     >
       <Text
         accessibilityRole="header"
-        style={[styles.title, { fontSize: (compact ? 20 : 22) * scale }]}
+        style={[
+          styles.title,
+          { fontSize: (compact ? 20 : 22) * scale },
+          compact && styles.compactTitle,
+        ]}
       >
         频道管理
       </Text>
@@ -86,7 +90,7 @@ export function TvSourceCategories({
 }
 const useStyles = createTvStyles(({ tvColors }) => ({
   sidebar: {
-    paddingRight: 10,
+    paddingRight: 12,
     borderRightColor: tvColors.subtleBorder,
     borderRightWidth: 1,
     paddingBottom: 12,
@@ -94,14 +98,15 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   title: {
     color: tvColors.text,
     fontWeight: "600",
-    paddingHorizontal: 10,
-    minHeight: 44,
+    paddingHorizontal: 12,
+    minHeight: 48,
     textAlignVertical: "center",
     marginBottom: 12,
   },
+  compactTitle: { minHeight: 44, marginBottom: 8, paddingHorizontal: 8 },
   list: { gap: 4 },
   groups: { flex: 1 },
-  item: { paddingHorizontal: 10 },
-  compact: { minHeight: 36, paddingVertical: 4, paddingHorizontal: 8 },
+  item: { minHeight: 48, paddingHorizontal: 12 },
+  compact: { minHeight: 40, paddingVertical: 4, paddingHorizontal: 8 },
   hint: { color: tvColors.secondary, paddingTop: 8, textAlign: "center" },
 }));

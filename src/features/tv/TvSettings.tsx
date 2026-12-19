@@ -527,13 +527,13 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             {!lockSidebar ? (
               <Text style={[styles.secondary, smallText]} numberOfLines={1}>
                 {inSidebar
-                  ? "向右 进入"
+                  ? "按右键进入"
                   : listingSources
                     ? target?.entry === "add"
                       ? "OK 添加来源"
                       : target?.entry === "settings"
                         ? "OK 来源设置"
-                        : "OK 频道管理　→ 来源设置"
+                        : "OK 频道管理　右键 来源设置"
                     : section === "playback" || section === "display"
                       ? "上下 移动　OK 切换"
                       : "上下 移动　OK 确认"}
@@ -661,7 +661,7 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   managerMain: { paddingLeft: 0 },
   compactTitle: { marginBottom: 9 },
   compactContent: { gap: 7, paddingBottom: 10 },
-  main: { flex: 1, minWidth: 0, minHeight: 0, paddingLeft: 18 },
+  main: { flex: 1, minWidth: 0, minHeight: 0, paddingLeft: 20 },
   title: { color: tvColors.text, fontWeight: "600", marginBottom: 16 },
   scroll: { flex: 1, minHeight: 0 },
   content: { gap: 12, paddingBottom: 16 },
