@@ -64,7 +64,7 @@ export interface SourceEditDeps {
   remoteRef: MutableRefObject<boolean>;
   permissionEpoch?: MutableRefObject<number>;
   guardRemote: (signal?: AbortSignal) => Promise<boolean>;
-  guardPrivateNetwork?: PrivateNetworkGuard;
+  guardPrivateNetwork: PrivateNetworkGuard;
   checkNetwork: (signal?: AbortSignal) => Promise<boolean>;
   reconcilePlayingSources: () => Promise<void>;
   reportPlaybackError: () => void;

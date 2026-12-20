@@ -3,13 +3,13 @@ import { downloadPlaylist, ImportIOError } from "../../data/importIO";
 import { RepositoryError, type Repository } from "../../data/repository";
 import { parseM3U, M3UParseError } from "../../domain/m3u";
 import {
-  isPrivateNetworkAllowed,
   normalizeRemoteUrl,
   safeHostname,
   UrlValidationError,
 } from "../../domain/url";
 import type { ImportPreview, Source } from "../../domain/types";
 import { useTvConfirmation } from "./useTvConfirmation";
+import { requestTvPrivateNetwork } from "./tvSourceNetwork";
 import { TvSourceForm } from "./TvSourceForm";
 import { isTvAddSourceDirty } from "./tvSourceFormFlow";
 import type { TvSourcePageHandle } from "./useTvSourceEdit";
@@ -83,23 +83,10 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
       const requestPermission = async () => {
         if (signal.aborted) return false;
         setPhase("confirming");
-        const accept = await confirm.ask(
-          "允许局域网地址？",
-          "此来源需要连接局域网内的设备。请确认来源可信。开启后对所有来源生效，可在「设置 → 播放」中关闭。",
-          "允许并继续",
-          "取消",
-          false,
-          signal,
-        );
-        if (!accept || signal.aborted) return false;
-        setPhase("reading");
-        const saved = await enablePrivateNetwork();
-        if (signal.aborted) return false;
-        if (!saved || !isPrivateNetworkAllowed()) {
-          fail("未能开启局域网地址，请重试。");
-          return false;
-        }
-        return true;
+        return requestTvPrivateNetwork(signal, confirm.ask, () => {
+          setPhase("reading");
+          return enablePrivateNetwork();
+        });
       };
       try {
         if (transfer && (name.trim() || url.trim())) {

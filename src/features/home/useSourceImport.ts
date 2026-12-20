@@ -61,12 +61,19 @@ export function useSourceImport({
     [formError, setFormError] = useState("");
   const controller = useRef<AbortController | null>(null),
     generation = useRef(0),
+    picking = useRef(false),
     saving = useRef(false),
     fromManagement = useRef(false),
     pendingImport = useRef(false),
     pendingExistingSource = useRef<Source | null>(null);
 
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(
+    () => () => {
+      generation.current++;
+      controller.current?.abort();
+    },
+    [],
+  );
 
   const cancelTask = useCallback(() => {
     generation.current++;
@@ -102,6 +109,7 @@ export function useSourceImport({
   };
 
   const startForm = (kind: SourceKind, openedFromManagement = false) => {
+    cancelTask();
     fromManagement.current = openedFromManagement;
     setError("");
     setStopped(false);
@@ -109,6 +117,8 @@ export function useSourceImport({
     setFormError("");
   };
   const updateForm = (patch: Partial<SourceFormState>) => {
+    if (picking.current && patch.kind && patch.kind !== form?.kind)
+      cancelTask();
     setFormError("");
     setStopped(false);
     setForm((current) =>
@@ -137,7 +147,10 @@ export function useSourceImport({
   };
 
   const chooseFile = async () => {
-    if (busy) return;
+    if (form?.kind !== "file" || busy || controller.current || picking.current)
+      return;
+    // 系统选择器会让应用进入后台。单独防止重复打开，选定文件后才开始可停止的读取。
+    picking.current = true;
     setStopped(false);
     const task = ++generation.current;
     try {
@@ -150,6 +163,8 @@ export function useSourceImport({
         ],
         copyToCacheDirectory: true,
         multiple: false,
+      }).finally(() => {
+        picking.current = false;
       });
       if (result.canceled || task !== generation.current) return;
       const asset = result.assets[0];
@@ -158,12 +173,10 @@ export function useSourceImport({
       setBusy(true);
       const content = await readPickedFile(asset.uri, abort.signal);
       if (task === generation.current) {
-        updateForm({ content, fileName: asset.name, kind: "file" });
-        setFormError("");
+        updateForm({ content, fileName: asset.name });
       }
     } catch (failure) {
       if (task === generation.current) {
-        updateForm({ fileName: "", content: "" });
         setFormError(
           failure instanceof ImportIOError
             ? failure.message
@@ -180,6 +193,7 @@ export function useSourceImport({
 
   const preview = async () => {
     if (!form || !repo || busy || controller.current) return;
+    if (form.kind === "file" && picking.current) return;
     const snapshot = form;
     setStopped(false);
     const task = ++generation.current;

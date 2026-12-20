@@ -14,13 +14,17 @@ export function useButtonTag() {
 }
 
 // 原生 D-pad 路径直接指向当前行，无需滚动或重建虚拟列表。
-export function useTvSourceFocus(initial: string, canSave: boolean) {
+export function useTvSourceFocus(
+  initial: string,
+  canSave: boolean,
+  initialRequest: string | null = initial,
+) {
   const entryRow = useButtonTag();
   const entryGroup = useButtonTag();
   const save = useButtonTag();
   const cancel = useButtonTag();
   const [focused, setFocused] = useState(initial);
-  const [requested, request] = useState<string | null>(initial);
+  const [requested, request] = useState(initialRequest);
   const [origin, setOrigin] = useState<Target>({ key: initial });
   const [channel, setChannel] = useState<Target>();
   const [category, setCategory] = useState<Target>();

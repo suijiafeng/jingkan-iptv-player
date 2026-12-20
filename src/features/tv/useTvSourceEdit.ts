@@ -7,6 +7,7 @@ import { isOffline } from "../player/playbackController";
 import { useSourceEdit } from "../source/useSourceEdit";
 import type { PlaylistChanges } from "../source/sourceSelectionDraft";
 import { getTvSourceRepository } from "./tvRepository";
+import { requestTvPrivateNetwork } from "./tvSourceNetwork";
 import { confirmTvRefresh } from "./tvSourceRefresh";
 import { useTvConfirmation } from "./useTvConfirmation";
 import type { TvSourceChange } from "./tvNavigation";
@@ -16,13 +17,20 @@ export interface TvSourcePageHandle {
 }
 export interface TvSourceSession {
   repository: Repository;
+  enablePrivateNetwork: () => Promise<boolean>;
   source: Source;
   currentSourceId?: string;
   onChanged: (change?: TvSourceChange) => void;
   onClose: () => void;
 }
 export function useTvSourceEdit(
-  { repository, source, onChanged, onClose }: TvSourceSession,
+  {
+    repository,
+    source,
+    enablePrivateNetwork,
+    onChanged,
+    onClose,
+  }: TvSourceSession,
   options?: {
     enabled?: boolean;
     onSaved?: (source: Source, changes?: PlaylistChanges) => void;
@@ -51,6 +59,8 @@ export function useTvSourceEdit(
       mounted,
       remoteRef,
       guardRemote: async (signal) => !signal?.aborted,
+      guardPrivateNetwork: (signal) =>
+        requestTvPrivateNetwork(signal, confirm.ask, enablePrivateNetwork),
       checkNetwork: async (signal) => {
         const network = await Network.getNetworkStateAsync();
         if (signal?.aborted) return false;

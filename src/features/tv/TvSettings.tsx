@@ -265,8 +265,11 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       dialogOpen ||
       !!busy ||
       (section === "about" && updateBackMode === "blocked");
+    const enablePrivateNetwork = () =>
+      onPreferencesChange("enablePrivateNetwork");
     const session = selected && {
       repository,
+      enablePrivateNetwork,
       source: selected,
       currentSourceId,
       onChanged,
@@ -572,9 +575,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           <TvAddSource
             ref={sourcePage}
             repository={repository}
-            enablePrivateNetwork={() =>
-              onPreferencesChange("enablePrivateNetwork")
-            }
+            enablePrivateNetwork={enablePrivateNetwork}
             close={closePage}
             existing={(source) => openSource(source, "channels")}
             added={(source) => {

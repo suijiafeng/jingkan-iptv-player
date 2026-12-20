@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text } from "react-native";
 import { MobileSwitch } from "../../components/MobileSwitch";
 import { Button, ErrorNotice } from "../../components/ui";
@@ -11,7 +11,7 @@ import { Chevron, SettingRow, SettingSection } from "./SettingRows";
 export interface SourceNetworkSettingsProps {
   remoteAllowed: boolean;
   revokePending: boolean;
-  onAllowRemote: () => void;
+  onAllowRemote: (signal: AbortSignal) => Promise<boolean>;
   onRevoke: () => void;
   allowPrivateNetworks: boolean;
   onAllowPrivateNetworksChange: (value: boolean) => void;
@@ -22,7 +22,30 @@ export interface SourceNetworkSettingsProps {
 export function SourceNetworkSettings(props: SourceNetworkSettingsProps) {
   const { styles } = useTheme();
   const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
+  const [checking, setChecking] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const close = () => {
+    request.current?.abort();
+    request.current = null;
+    setChecking(false);
+    setOpen(false);
+  };
+  const allowRemote = async () => {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setChecking(true);
+    try {
+      await props.onAllowRemote(controller.signal);
+    } finally {
+      // 关闭再打开后，旧请求不能解锁新一轮检查。
+      if (!controller.signal.aborted) {
+        request.current = null;
+        setChecking(false);
+      }
+    }
+  };
   const title = t("settings.network.accessTitle");
   const sourceHint = t(
     props.remoteAllowed
@@ -76,10 +99,10 @@ export function SourceNetworkSettings(props: SourceNetworkSettingsProps) {
                   accessibilityLabel={t("settings.network.sourceAccess")}
                   accessibilityHint={t("settings.network.consentHint")}
                   value={props.remoteAllowed}
-                  disabled={props.revokePending}
+                  disabled={props.revokePending || checking}
                   onValueChange={(value) => {
                     props.onDismissDataError();
-                    if (value) props.onAllowRemote();
+                    if (value) void allowRemote();
                     else props.onRevoke();
                   }}
                 />

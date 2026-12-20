@@ -423,7 +423,7 @@ export default function App() {
                 onArtworkChange={(value) => void settings.changeArtwork(value)}
                 onManageSources={openSources}
                 onRevoke={() => void controls.revoke()}
-                onAllowRemote={() => void settings.guardRemote()}
+                onAllowRemote={settings.guardRemote}
                 backgroundPlayback={settings.backgroundPlayback}
                 onBackgroundPlaybackChange={(value) =>
                   settings.saveToggle("backgroundPlayback", value)

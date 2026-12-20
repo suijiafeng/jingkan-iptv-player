@@ -162,7 +162,8 @@ const TvSourceManagerContent = forwardRef<
   const disabled = edit.busy || pending || !!failure || confirm.open;
   const canSave = edit.canSave && edit.dirty && !pending && !failure;
   const initialFocus = initialView ? "update" : "first";
-  const focus = useTvSourceFocus(initialFocus, canSave);
+  // 等列表可用再发出第一次请求，避免 Android 在控件尚未启用时消耗首选焦点。
+  const focus = useTvSourceFocus(initialFocus, canSave, null);
   const { request } = focus;
   const previous = useRef<string | null>(initialFocus);
   const showUpdate = source.kind === "url" || reading;
@@ -203,8 +204,9 @@ const TvSourceManagerContent = forwardRef<
       if (previous.current !== "update") request("update");
       previous.current = "update";
     } else if (!pending && !failure && previous.current) {
-      // 发出一次请求即可。首行稍后挂载时若用户已移动，track 已清除请求。
       const old = previous.current;
+      // FlatList 测量完成后才会挂载首行，提前请求会落到搜索框或分类栏。
+      if (old === "first" && model.rows.length && !focus.entryRow.tag) return;
       previous.current = null;
       request(
         resolveTvManagerRestoreFocus({
@@ -219,6 +221,7 @@ const TvSourceManagerContent = forwardRef<
     reading,
     focus.focus,
     focus.origin.key,
+    focus.entryRow.tag,
     pending,
     edit.committing,
     failure,
