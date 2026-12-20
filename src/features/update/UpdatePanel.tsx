@@ -86,6 +86,7 @@ interface UpdatePanelProps {
   tv?: boolean;
   compactTv?: boolean;
   tvPreview?: boolean;
+  tvFocused?: boolean;
   onVersionPress?: () => void;
   onBackModeChange?: (mode: UpdatePanelBackMode) => void;
 }
@@ -96,6 +97,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
       tv = false,
       compactTv = false,
       tvPreview = false,
+      tvFocused = true,
       onVersionPress,
       onBackModeChange,
     },
@@ -145,7 +147,8 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
         ? cancelLabels[phase]
         : undefined;
     const backMode: UpdatePanelBackMode =
-      cancelLabel ?? (phase === "installing" ? "blocked" : "navigate");
+      cancelLabel ??
+      (phase === "installing" && !state.installDelayed ? "blocked" : "navigate");
     useEffect(() => {
       onBackModeChange?.(backMode);
       return () => onBackModeChange?.("navigate");
@@ -183,7 +186,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     } else if (state.phase === "current") title = "update.current";
     else if (state.phase === "available") {
       title = "update.available";
-      label = "update.download";
+      label = state.fullDownload ? "update.downloadFull" : "update.download";
       action = () => {
         void controller.download();
       };
@@ -213,7 +216,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
     } else if (state.phase === "error") {
       title = "update.incomplete";
       if (state.retry === "download") {
-        label = state.error === "delta" ? "update.downloadFull" : "update.redownload";
+        label = state.fullDownload ? "update.downloadFull" : "update.redownload";
         action = () => {
           void controller.download();
         };
@@ -224,6 +227,10 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
         };
       }
     }
+    const statusTitle = state.installDelayed
+      ? "系统安装页面响应较慢，可按返回离开"
+      : text(title);
+    const preferAction = tvFocused && !tvPreview;
     const progress = Math.min(
       100,
       Math.max(
@@ -297,7 +304,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                   <ActivityIndicator size="small" color={tvColors.accent} />
                 )}
                 <Text style={muted}>
-                  {text(title)}
+                  {statusTitle}
                   {release ? ` · ${release.version}` : ""}
                 </Text>
               </View>
@@ -327,8 +334,8 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
             <View
               style={styles.compactAction}
               focusable
-              hasTVPreferredFocus
-              accessibilityLabel={text(title)}
+              hasTVPreferredFocus={preferAction}
+              accessibilityLabel={statusTitle}
             />
           ) : (
             <TvButton
@@ -342,7 +349,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
               style={styles.compactAction}
               compactAction
               titleLines={2}
-              preferred={!tvPreview}
+              preferred={preferAction}
               onPress={action}
             />
           )}
@@ -370,7 +377,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                   />
                 )}
                 <Text style={body}>
-                  {text(title)}
+                  {statusTitle}
                   {release ? ` · ${release.version}` : ""}
                   {releaseSizeLabel && state.phase !== "downloading"
                     ? ` · ${releaseSizeLabel}`
@@ -407,7 +414,7 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
                   key={state.phase}
                   title={actionTitle}
                   compactAction
-                  preferred
+                  preferred={preferAction}
                   onPress={action}
                 />
               ) : (
@@ -416,8 +423,8 @@ export const UpdatePanel = forwardRef<UpdatePanelHandle, UpdatePanelProps>(
             ) : tv ? (
               <View
                 focusable
-                hasTVPreferredFocus
-                accessibilityLabel={text(title)}
+                hasTVPreferredFocus={preferAction}
+                accessibilityLabel={statusTitle}
               />
             ) : null}
             {systemInstallAction}

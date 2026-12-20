@@ -244,6 +244,85 @@ test("电视系统拒绝安装后仍可打开设置，安装前校验失败则�
   assert.equal(calls.at(-1)[0], "cancel");
 });
 
+test("电视安装前查询超时后可以手动重试，迟到的授权结果不会启动安装", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const { controller, calls, native, allowInstall } = fixture({}, manifest, "tv");
+  await controller.check();
+  await controller.download();
+  allowInstall();
+  const getInfo = native.getInstalledInfo;
+  let finish;
+  native.getInstalledInfo = () => new Promise((resolve) => (finish = resolve));
+  const request = controller.install();
+  context.mock.timers.tick(15_000);
+  await request;
+  assert.equal(controller.getSnapshot().phase, "error");
+  assert.equal(controller.getSnapshot().retry, "install");
+  assert.equal(controller.getSnapshot().error, "E_UPDATE_UNAVAILABLE");
+  native.getInstalledInfo = getInfo;
+  finish(await getInfo());
+  await new Promise(setImmediate);
+  assert.deepEqual(calls.map(([kind]) => kind), ["download", "verify"]);
+  await controller.install();
+  assert.equal(controller.getSnapshot().phase, "installer");
+  assert.equal(calls.at(-1)[0], "install");
+});
+
+test("电视系统安装启动较慢时放开返回，离开后不重复启动、不删除安装包", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const { controller, calls, native } = fixture({}, manifest, "tv");
+  await controller.check();
+  await controller.download();
+  await controller.install();
+  let finish;
+  native.installDownload = (...args) => {
+    calls.push(["install", ...args]);
+    return new Promise((resolve) => (finish = resolve));
+  };
+  const request = controller.install("system");
+  await new Promise(setImmediate);
+  assert.deepEqual(calls.at(-1), ["install", "owned-download", true]);
+  context.mock.timers.tick(14_999);
+  assert.ok(!controller.getSnapshot().installDelayed);
+  context.mock.timers.tick(1);
+  assert.equal(controller.getSnapshot().installDelayed, true);
+  controller.cancel();
+  controller.activate();
+  await controller.check();
+  await controller.install();
+  await controller.install("system");
+  assert.equal(controller.getSnapshot().phase, "installing");
+  controller.dispose();
+  controller.activate();
+  await controller.check();
+  finish();
+  await request;
+  assert.equal(controller.getSnapshot().phase, "available");
+  assert.ok(!controller.getSnapshot().installDelayed);
+  assert.deepEqual(calls.map(([kind]) => kind), ["download", "verify", "install"]);
+});
+
+test("电视普通安装迟到的成功回调仍会更新页面，手机不启用等待提示", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const target of ["tv", "phone"]) {
+    const { controller, native, allowInstall } = fixture({}, manifest, target);
+    await controller.check();
+    await controller.download();
+    allowInstall();
+    let finish;
+    native.installDownload = () => new Promise((resolve) => (finish = resolve));
+    const request = controller.install();
+    await new Promise(setImmediate);
+    context.mock.timers.tick(15_000);
+    assert.equal(controller.getSnapshot().phase, "installing");
+    assert.equal(!!controller.getSnapshot().installDelayed, target === "tv");
+    finish();
+    await request;
+    assert.equal(controller.getSnapshot().phase, "installer");
+    assert.ok(!controller.getSnapshot().installDelayed);
+  }
+});
+
 test("取消检查后迟到的API结果不得重新弹出可升级状态", async () => {
   const { native } = fixture();
   let complete;
@@ -376,14 +455,14 @@ test("取消下载失败后重试仍清理旧任务；安装前校验失败回�
   assert.equal(cancelAttempts, 3);
 });
 
-function deltaManifest() {
+function deltaManifest(target = "phone") {
   const value = manifest();
-  value.targets.phone.delta = {
+  value.targets[target].delta = {
     baseVersionCode: 7,
     baseSha256: "b".repeat(64),
     sha256: "c".repeat(64),
     sizeBytes: 512,
-    url: value.targets.phone.apkUrl.replace(/\.apk$/, ".jkd"),
+    url: value.targets[target].apkUrl.replace(/\.apk$/, ".jkd"),
   };
   return value;
 }
@@ -470,6 +549,97 @@ test("transient patch download failure keeps patch retryable without flashing fu
   assert.ok(lastOptions.patchUrl.endsWith(".jkd"));
   assert.equal(controller.getSnapshot().phase, "ready");
   assert.equal(controller.getSnapshot().totalBytes, 512);
+});
+
+test("手机和电视的补丁已下架时，取消和重新检查后仍等待手动下载完整包", async () => {
+  for (const [target, reason] of [
+    ["phone", "404"],
+    ["tv", "410"],
+  ]) {
+    const value = deltaManifest(target);
+    const release = value.targets[target];
+    let cancelFull = false;
+    const { controller, calls } = fixture(
+      {
+        getInstalledInfo: async () => ({
+          ...installed,
+          packageName: release.package,
+          supportsDelta: true,
+        }),
+        async getDownload() {
+          if (cancelFull) controller.cancel();
+          return { status: "failed", reason, downloadedBytes: 0, totalBytes: 0 };
+        },
+      },
+      () => value,
+      target,
+    );
+    await controller.check();
+    await controller.download();
+    assert.equal(calls[0][1].patchUrl, release.delta.url);
+    assert.equal(controller.getSnapshot().error, "delta");
+    assert.equal(controller.getSnapshot().retry, "download");
+    assert.equal(controller.getSnapshot().totalBytes, release.sizeBytes);
+    assert.equal(controller.getSnapshot().fullDownload, true);
+    assert.deepEqual(calls.map(([kind]) => kind), ["download", "cancel"]);
+
+    cancelFull = true;
+    await controller.download();
+    assert.equal(calls[2][1].patchUrl, undefined);
+    assert.equal(controller.getSnapshot().phase, "available");
+    assert.equal(controller.getSnapshot().error, undefined);
+    assert.equal(controller.getSnapshot().fullDownload, true);
+    assert.equal(controller.getSnapshot().totalBytes, release.sizeBytes);
+    await controller.check();
+    assert.equal(controller.getSnapshot().totalBytes, release.sizeBytes);
+    assert.equal(controller.getSnapshot().fullDownload, true);
+    assert.equal(calls.length, 4);
+
+    cancelFull = false;
+    await controller.download();
+    assert.equal(calls[4][1].patchUrl, undefined);
+    assert.equal(controller.getSnapshot().error, "download");
+    assert.equal(controller.getSnapshot().fullDownload, true);
+
+    release.sha256 = "d".repeat(64);
+    release.versionCode++;
+    await controller.check();
+    assert.equal(controller.getSnapshot().totalBytes, 512);
+    assert.equal(controller.getSnapshot().fullDownload, false);
+  }
+});
+
+test("补丁首次超时可重试，重新检查后再次传输失败才改为手动下载完整包", async () => {
+  let now = 0;
+  let status = "paused";
+  const { native, calls } = fixture({
+    getInstalledInfo: async () => ({ ...installed, supportsDelta: true }),
+    getDownload: async () => ({ status, downloadedBytes: 128, totalBytes: 512 }),
+  });
+  const controller = new AppUpdateController({
+    target: "phone",
+    native,
+    fetchManifest: async () => deltaManifest(),
+    now: () => now,
+    delay: async () => {
+      now += 121_000;
+    },
+  });
+  await controller.check();
+  await controller.download();
+  assert.equal(controller.getSnapshot().error, "download_timeout");
+  assert.equal(controller.getSnapshot().totalBytes, 512);
+  assert.equal(controller.getSnapshot().fullDownload, false);
+  await controller.check();
+  status = "failed";
+  await controller.download();
+  assert.equal(controller.getSnapshot().error, "delta");
+  assert.equal(controller.getSnapshot().downloadedBytes, 0);
+  assert.equal(controller.getSnapshot().totalBytes, 4096);
+  assert.equal(controller.getSnapshot().fullDownload, true);
+  const downloads = calls.filter(([kind]) => kind === "download");
+  assert.equal(downloads.length, 2);
+  assert.ok(downloads.every(([, options]) => options.patchUrl));
 });
 
 test("skipped versions and older clients download only the full APK", async () => {

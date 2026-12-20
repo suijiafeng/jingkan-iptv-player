@@ -15,8 +15,8 @@ export function useButtonTag() {
 
 // 原生 D-pad 路径直接指向当前行，无需滚动或重建虚拟列表。
 export function useTvSourceFocus(initial: string, canSave: boolean) {
-  const firstRow = useButtonTag();
-  const firstGroup = useButtonTag();
+  const entryRow = useButtonTag();
+  const entryGroup = useButtonTag();
   const save = useButtonTag();
   const cancel = useButtonTag();
   const [focused, setFocused] = useState(initial);
@@ -54,7 +54,8 @@ export function useTvSourceFocus(initial: string, canSave: boolean) {
     };
   }
   const restore = () => {
-    if (!inFooter) return false;
+    // 原行被虚拟列表回收时，下一次返回仍应允许退出。
+    if (!inFooter || requested === origin.key) return false;
     request(origin.key);
     return true;
   };
@@ -67,10 +68,12 @@ export function useTvSourceFocus(initial: string, canSave: boolean) {
     restore,
     origin,
     inFooter,
-    channelTag: channel?.tag ?? firstRow.tag,
-    categoryTag: category?.tag ?? firstGroup.tag,
-    firstRow,
-    firstGroup,
+    channelKey: channel?.key,
+    categoryKey: category?.key,
+    channelTag: channel?.tag ?? entryRow.tag,
+    categoryTag: category?.tag ?? entryGroup.tag,
+    entryRow,
+    entryGroup,
     actionTag,
     save,
     cancel,

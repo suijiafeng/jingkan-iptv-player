@@ -30,14 +30,16 @@ import {
 } from "./TvUi";
 import { TvSourceManager } from "./TvSourceManager";
 import { TvSettingsMenu, type Section } from "./TvSettingsMenu";
+import { TvSourceList } from "./TvSourceList";
 import {
-  TvSourceList,
-  type SourceEntry,
+  tvSourceListHint,
   type ListTarget,
-} from "./TvSourceList";
+  type SourceEntry,
+} from "./tvSourceListFocus";
 import { TvSourceSettings } from "./TvSourceSettings";
 import { TvAddSource } from "./TvAddSource";
 import type { TvSourcePageHandle } from "./useTvSourceEdit";
+import type { TvSourceChange } from "./tvNavigation";
 import type { TvPreferences } from "./tvPreferences";
 import { useThemePreference } from "../settings/ThemeRuntime";
 import { zhHans } from "../../i18n/zhHans";
@@ -60,6 +62,15 @@ import {
 } from "../settings/diagnosticAccess";
 
 type Page = "list" | "add" | "settings" | "channels";
+type LogAction = "exportLog" | "clearLog";
+type FocusArea =
+  | "toSidebar"
+  | "sidebar"
+  | "toContent"
+  | "content"
+  | "theme"
+  | "sleep"
+  | LogAction;
 export interface TvSettingsHandle {
   back: () => boolean;
 }
@@ -72,9 +83,8 @@ interface TvSettingsProps {
   currentSourceId?: string;
   preferences: TvPreferences;
   onPreferencesChange: (key: keyof TvPreferences) => void;
-  onChanged: () => void;
+  onChanged: (change?: TvSourceChange) => void;
   onClose: () => void;
-  onImported?: (source: Source) => void;
 }
 
 /** This sheet never owns the channel chooser's idle timer. */
@@ -90,7 +100,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       onPreferencesChange,
       onChanged,
       onClose,
-      onImported,
     },
     ref,
   ) {
@@ -103,9 +112,9 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const [section, setSection] = useState<Section>("sources");
     // Only request focus when crossing columns. Reasserting it on each
     // preview can pull focus back to an older row during rapid key repeats.
-    const [focusArea, setFocusArea] = useState<
-      "toSidebar" | "sidebar" | "toContent" | "content"
-    >(initialPage === "add" ? "content" : "toSidebar");
+    const [focusArea, setFocusArea] = useState<FocusArea>(
+      initialPage === "add" ? "content" : "toSidebar",
+    );
     const inSidebar = focusArea === "sidebar" || focusArea === "toSidebar";
     const [aboutEntered, setAboutEntered] = useState(false);
     const diagnosticsVisible = useDiagnosticAccess();
@@ -124,7 +133,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const sleepStatus = useSleepStatus(sleepTimer.deadline);
     const closeSleep = () => {
       setSleepOpen(false);
-      setFocusArea("toContent");
+      setFocusArea("sleep");
     };
     const [themePickerOpen, setThemePickerOpen] = useState(false);
     const [busy, setBusy] = useState("");
@@ -155,9 +164,18 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const closeThemePicker = () => {
       setThemePickerOpen(false);
       clearMessage();
-      setFocusArea("toContent");
+      setFocusArea("theme");
     };
-    const run = async (label: string, operation: () => Promise<void>) => {
+    const cancelClear = () => {
+      setConfirmation(false);
+      clearMessage();
+      setFocusArea("clearLog");
+    };
+    const run = async (
+      label: string,
+      operation: () => Promise<void>,
+      returnTo?: LogAction,
+    ) => {
       if (running.current) return;
       running.current = true;
       clearMessage();
@@ -168,7 +186,10 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         if (alive.current) setError("操作未完成，请稍后重试。");
       } finally {
         running.current = false;
-        if (alive.current) setBusy("");
+        if (alive.current) {
+          setBusy("");
+          if (returnTo) setFocusArea(returnTo);
+        }
       }
     };
     const closePage = () => {
@@ -180,8 +201,12 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
       clearMessage();
       restoreFocus();
     };
-    const openSource = (source: Source, entry: SourceEntry) => {
-      setTarget({ id: source.id, entry });
+    const openSource = (
+      source: Source,
+      entry: SourceEntry,
+      fallbackId?: string,
+    ) => {
+      setTarget({ id: source.id, entry, fallbackId });
       setSelected(source);
       setPage(entry);
       clearMessage();
@@ -198,8 +223,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         return true;
       }
       if (confirmation) {
-        setConfirmation(false);
-        restoreFocus();
+        cancelClear();
         return true;
       }
       if (section === "about" && updatePanel.current?.back()) return true;
@@ -273,7 +297,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
         >
           {!managingSource && (
             <TvSettingsMenu
-              disabled={lockSidebar || focusArea === "toContent"}
+              disabled={lockSidebar || (!inSidebar && focusArea !== "content")}
               diagnostics={diagnosticsVisible}
               preferred={focusArea === "toSidebar"}
               section={section}
@@ -292,7 +316,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             ]}
             autoFocus
             hasTVPreferredFocus={!listingSources && focusArea === "toContent"}
-            onFocusEnter={() => {
+            // 日志进度与操作按钮在同一栏，切回按钮也要解除侧栏锁定。
+            onFocusCapture={() => {
               setFocusArea("content");
               if (section === "about") setAboutEntered(true);
             }}
@@ -387,6 +412,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                     {SLEEP_TIMER_ENTRY_ENABLED && (
                       <TvButton
                         title="睡眠定时"
+                        preferred={focusArea === "sleep"}
                         style={styles.settingRow}
                         detailStyle={settingDetail}
                         detail={sleepStatus}
@@ -425,6 +451,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   <>
                     <TvButton
                       title="界面主题"
+                      preferred={focusArea === "theme"}
                       style={styles.settingRow}
                       detailStyle={settingDetail}
                       disabled={baseDisabled}
@@ -461,17 +488,23 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   <>
                     <TvButton
                       title="导出日志"
+                      preferred={focusArea === "exportLog"}
                       disabled={baseDisabled}
                       onPress={() => {
-                        void run("正在导出日志…", async () => {
-                          const result = await exportDiagnostics(true);
-                          if (alive.current && result === "saved")
-                            setNotice("日志已保存，可用文件管理器打开。");
-                        });
+                        void run(
+                          "正在导出日志…",
+                          async () => {
+                            const result = await exportDiagnostics(true);
+                            if (alive.current && result === "saved")
+                              setNotice("日志已保存，可用文件管理器打开。");
+                          },
+                          "exportLog",
+                        );
                       }}
                     />
                     <TvButton
                       title="清除日志"
+                      preferred={focusArea === "clearLog"}
                       danger
                       disabled={baseDisabled}
                       onPress={() => setConfirmation(true)}
@@ -485,6 +518,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                       tv
                       compactTv
                       tvPreview={!aboutEntered}
+                      tvFocused={!inSidebar}
                       onBackModeChange={setUpdateBackMode}
                       onVersionPress={
                         hasDiagnostics ? pressDiagnosticVersion : undefined
@@ -534,11 +568,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 {inSidebar
                   ? "按右键进入"
                   : listingSources
-                    ? target?.entry === "add"
-                      ? "OK 添加来源"
-                      : target?.entry === "settings"
-                        ? "OK 来源设置"
-                        : "OK 频道管理　右键 来源设置"
+                    ? tvSourceListHint(target)
                     : section === "playback" || section === "display"
                       ? "上下 移动　OK 切换"
                       : "上下 移动　OK 确认"}
@@ -557,12 +587,14 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             close={closePage}
             existing={(source) => openSource(source, "channels")}
             added={(source) => {
+              if (source.enabled && addOpenedFromWelcome.current) {
+                onChanged({ saved: source, fromWelcome: true });
+                return;
+              }
               setTarget({ id: source.id, entry: "channels" });
               setPage("list");
               restoreFocus();
-              onChanged();
-              if (source.enabled && addOpenedFromWelcome.current)
-                onImported?.(source);
+              onChanged({ saved: source });
             }}
           />
         )}
@@ -616,11 +648,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   compactAction
                   preferred
                   disabled={!!busy}
-                  onPress={() => {
-                    setConfirmation(false);
-                    clearMessage();
-                    restoreFocus();
-                  }}
+                  onPress={cancelClear}
                 />
                 <TvButton
                   title="清除日志"
@@ -629,10 +657,14 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   disabled={!!busy}
                   onPress={() => {
                     setConfirmation(false);
-                    void run("正在清除日志…", async () => {
-                      await clearDiagnostics();
-                      if (alive.current) setNotice("日志已清除。");
-                    });
+                    void run(
+                      "正在清除日志…",
+                      async () => {
+                        await clearDiagnostics();
+                        if (alive.current) setNotice("日志已清除。");
+                      },
+                      "clearLog",
+                    );
                   }}
                 />
               </>

@@ -17,6 +17,8 @@ import java.io.File
 import java.net.InetAddress
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -35,6 +37,16 @@ class JingkanTvInstallerPackage : ReactPackage {
 class JingkanTvInstallerModule(private val context: ReactApplicationContext) :
   ReactContextBaseJavaModule(context) {
   private val worker = Executors.newSingleThreadExecutor()
+  // Leave a slot for a retry if a document provider ignores cancellation.
+  // Reject excess work instead of queueing it behind a blocked stream.
+  private fun providerPool() = ThreadPoolExecutor(0, 2, 30, TimeUnit.SECONDS, SynchronousQueue())
+  private val readers = providerPool()
+  private val closers = providerPool()
+  private class Preparation(id: String, promise: Promise) {
+    val job = TvApkStore.Import(id)
+    val pending = AtomicReference<Promise?>(promise)
+  }
+  private val preparation = AtomicReference<Preparation?>()
   private val watchdog = Executors.newSingleThreadScheduledExecutor()
   private val busy = AtomicBoolean(false)
   private val active = AtomicReference<Dadb?>()
@@ -46,13 +58,13 @@ class JingkanTvInstallerModule(private val context: ReactApplicationContext) :
 
   override fun getName() = "JingkanTvInstaller"
 
-  private fun storage(promise: Promise, fallback: String = "E_TV_STORAGE", action: () -> Any?) {
+  private fun storage(promise: Promise, action: () -> Any?) {
     try {
       worker.execute {
         try {
           promise.resolve(action())
         } catch (error: Exception) {
-          promise.reject((error as? AppUpdateFailure)?.code ?: fallback, "TV APK operation failed")
+          promise.reject((error as? AppUpdateFailure)?.code ?: "E_TV_STORAGE", "TV APK operation failed")
         }
       }
     } catch (_: RejectedExecutionException) {
@@ -67,7 +79,61 @@ class JingkanTvInstallerModule(private val context: ReactApplicationContext) :
   fun saveDownload(id: String, promise: Promise) = storage(promise) { apkStore.saveDownload(id) }
 
   @ReactMethod
-  fun importApk(uri: String, promise: Promise) = storage(promise, "E_TV_IMPORT") { apkStore.importApk(uri) }
+  fun prepareImport(id: String, uri: String, promise: Promise) {
+    val request = Preparation(id, promise)
+    if (!preparation.compareAndSet(null, request)) {
+      promise.reject("E_TV_IMPORT", "Another import is in progress")
+      return
+    }
+    try {
+      readers.execute {
+        try {
+          apkStore.prepareImport(request.job, uri)
+          // Once JS receives success the commit worker owns the file.
+          if (preparation.get() !== request) request.job.file?.delete()
+          else request.pending.getAndSet(null)?.resolve(null)
+        } catch (error: Exception) {
+          preparation.compareAndSet(request, null)
+          request.job.file?.delete()
+          request.pending.getAndSet(null)?.reject(
+            (error as? AppUpdateFailure)?.code ?: "E_TV_IMPORT", "Unable to import the TV APK",
+          )
+        }
+      }
+    } catch (_: RejectedExecutionException) {
+      preparation.compareAndSet(request, null)
+      request.pending.getAndSet(null)?.reject("E_TV_IMPORT", "TV import is unavailable")
+    }
+  }
+
+  @ReactMethod
+  fun commitImport(id: String, promise: Promise) = storage(promise) {
+    val request = preparation.get()?.takeIf { it.job.id == id }
+      ?: throw AppUpdateFailure("E_UPDATE_CANCELLED", "Import cancelled")
+    try {
+      apkStore.commitImport(request.job) { preparation.compareAndSet(request, null) }
+    } finally {
+      preparation.compareAndSet(request, null)
+      request.job.file?.delete()
+    }
+  }
+
+  @ReactMethod
+  fun cancelImport(id: String) {
+    val request = preparation.get() ?: return
+    val job = request.job
+    if (job.id != id || !preparation.compareAndSet(request, null)) return
+    job.cancelled = true
+    request.pending.getAndSet(null)?.reject("E_UPDATE_CANCELLED", "Import cancelled")
+    job.file?.delete()
+    // Provider callbacks can block. Never run them on the bridge or storage worker.
+    try {
+      closers.execute {
+        try { job.signal.cancel() } catch (_: Exception) { /* Already revoked. */ }
+        try { job.input?.close() } catch (_: Exception) { /* Best effort. */ }
+      }
+    } catch (_: RejectedExecutionException) { /* Already revoked, including if all closers are busy. */ }
+  }
 
   @ReactMethod
   fun clearSavedApk(promise: Promise) = storage(promise) {
@@ -196,6 +262,9 @@ class JingkanTvInstallerModule(private val context: ReactApplicationContext) :
 
   override fun invalidate() {
     discovery.close()
+    readers.shutdownNow()
+    preparation.get()?.let { cancelImport(it.job.id) }
+    closers.shutdown()
     worker.shutdownNow()
     watchdog.shutdownNow()
     active.getAndSet(null)?.close()

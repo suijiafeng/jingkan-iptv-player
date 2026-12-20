@@ -37,6 +37,7 @@ const statusLabels = {
   loading: "tvInstall.loading",
   downloading: "tvInstall.downloading",
   verifying: "update.verifying",
+  reading: "tvInstall.reading",
   saving: "tvInstall.saving",
   connecting: "tvInstall.connecting",
   installing: "tvInstall.installing",
@@ -76,9 +77,8 @@ export function InstallTvScreen({ onClose }: { onClose: () => void }) {
   }, [controller, target]);
 
   const back = () => {
-    const current = controller.getSnapshot().phase;
     if (controller.locked) return;
-    if (current === "downloading" || current === "verifying") {
+    if (controller.cancellable) {
       controller.cancel();
       return;
     }
@@ -137,7 +137,7 @@ export function InstallTvScreen({ onClose }: { onClose: () => void }) {
   };
 
   const locked = controller.locked;
-  const cancellable = phase === "downloading" || phase === "verifying";
+  const cancellable = controller.cancellable;
   const progress =
     phase === "downloading" && release
       ? Math.min(100, Math.floor((downloadedBytes / release.sizeBytes) * 100))
@@ -154,9 +154,10 @@ export function InstallTvScreen({ onClose }: { onClose: () => void }) {
     content = (
       <>
         <Card>
-          {!!submitted && phase !== "saving" && (
-            <Text style={styles.muted}>{submitted}</Text>
-          )}
+          {!!submitted &&
+            (phase === "connecting" || phase === "installing") && (
+              <Text style={styles.muted}>{submitted}</Text>
+            )}
           <View style={styles.row}>
             <ActivityIndicator color={colors.accent} />
             <Text
@@ -195,7 +196,10 @@ export function InstallTvScreen({ onClose }: { onClose: () => void }) {
     );
   } else {
     const packageError =
-      error === "local" || error === "verify" || error === "download";
+      error === "local" ||
+      error === "importTimeout" ||
+      error === "verify" ||
+      error === "download";
     const failure =
       error && error !== "manifest" && (packageError || submitted === address)
         ? t(`tvInstall.error.${error}`)

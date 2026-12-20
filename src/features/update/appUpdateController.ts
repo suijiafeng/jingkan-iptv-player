@@ -1,4 +1,4 @@
-import { abortableDelay } from "../../lib/abort";
+import { abortableDelay, linkedDeadline, untilAborted } from "../../lib/abort";
 import { t } from "../../i18n/core";
 import { zhHans } from "../../i18n/zhHans";
 import {
@@ -52,14 +52,18 @@ type Phase =
   | "error";
 export interface UpdateState {
   phase: Phase;
+  installDelayed?: boolean;
   installed?: InstalledApp;
   release?: AppRelease;
   publishedNotes?: Pick<AppRelease, "version" | "releaseNotes">;
   error?: string;
   retry?: "check" | "download" | "install";
+  fullDownload?: boolean;
   downloadedBytes: number;
   totalBytes: number;
 }
+
+const TV_INSTALL_WAIT_MS = 15_000;
 
 function errorCode(error: unknown): string {
   if (error instanceof AppUpdateError) return error.code;
@@ -85,6 +89,7 @@ export class AppUpdateController {
   private downloadId?: string;
   private disposed = false;
   private installerLaunched = false;
+  private interruptedDelta?: string;
   private failedDelta?: string;
 
   constructor(
@@ -99,6 +104,7 @@ export class AppUpdateController {
 
   getSnapshot = () => this.state;
   activate() {
+    if (!this.disposed) return;
     this.disposed = false;
     if (
       ["checking", "downloading", "verifying", "installing"].includes(
@@ -114,6 +120,8 @@ export class AppUpdateController {
   private set(patch: Partial<UpdateState>) {
     if (this.disposed) return;
     this.state = { ...this.state, ...patch };
+    if (this.state.installDelayed && this.state.phase !== "installing")
+      delete this.state.installDelayed;
     for (const listener of this.listeners) listener();
   }
   private begin() {
@@ -154,6 +162,9 @@ export class AppUpdateController {
       error: undefined,
       retry: undefined,
       release: undefined,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      fullDownload: false,
     });
     try {
       await this.removeDownload();
@@ -169,10 +180,7 @@ export class AppUpdateController {
       this.set({
         phase: newer ? "available" : "current",
         release: newer ? release : undefined,
-        downloadedBytes: 0,
-        totalBytes: newer
-          ? (this.deltaFor(release, installed)?.sizeBytes ?? release.sizeBytes)
-          : 0,
+        ...(newer ? this.downloadPlan(release, installed) : {}),
         publishedNotes:
           release.versionCode >= installed.versionCode
             ? { version: release.version, releaseNotes: release.releaseNotes }
@@ -193,11 +201,12 @@ export class AppUpdateController {
       return release.delta;
   }
 
-  private plannedSize(release: AppRelease, installed?: InstalledApp) {
-    return (
-      (installed ? this.deltaFor(release, installed)?.sizeBytes : undefined) ??
-      release.sizeBytes
-    );
+  private downloadPlan(release: AppRelease, installed?: InstalledApp) {
+    const delta = installed && this.deltaFor(release, installed);
+    return {
+      totalBytes: delta?.sizeBytes ?? release.sizeBytes,
+      fullDownload: this.failedDelta === release.sha256,
+    };
   }
 
   download = async () => {
@@ -212,7 +221,7 @@ export class AppUpdateController {
     this.set({
       phase: "downloading",
       downloadedBytes: 0,
-      totalBytes: this.plannedSize(release, this.state.installed),
+      ...this.downloadPlan(release, this.state.installed),
       error: undefined,
       retry: undefined,
     });
@@ -229,7 +238,7 @@ export class AppUpdateController {
       const delta = this.deltaFor(release, installed);
       attemptingDelta = !!delta;
       const transferSize = delta?.sizeBytes ?? release.sizeBytes;
-      this.set({ totalBytes: transferSize });
+      this.set({ installed, totalBytes: transferSize });
       if (!task.current()) return;
       const id = await this.options.native.startDownload({
         apkUrl: release.apkUrl,
@@ -268,7 +277,11 @@ export class AppUpdateController {
       while (task.current()) {
         const progress = await this.options.native.getDownload(id);
         if (!task.current()) return;
-        if (progress.status === "failed") throw new AppUpdateError("download");
+        if (progress.status === "failed") {
+          const missing =
+            progress.reason === "404" || progress.reason === "410";
+          throw new AppUpdateError(delta && missing ? "delta" : "download");
+        }
         if (progress.downloadedBytes > transferSize)
           throw new AppUpdateError("E_UPDATE_SIZE");
         if (progress.downloadedBytes > bytes) lastProgress = now();
@@ -282,15 +295,20 @@ export class AppUpdateController {
       if (!task.current()) return;
       this.set({ phase: "verifying" });
       await this.options.native.verifyDownload(id);
-      if (task.current())
-        this.set({ phase: "ready", downloadedBytes: transferSize });
+      if (!task.current()) return;
+      if (delta) this.interruptedDelta = undefined;
+      this.set({ phase: "ready", downloadedBytes: transferSize });
     } catch (error) {
       if (!task.current()) return;
       const code = errorCode(error);
       const transientTransferError =
         code === "download" || code === "download_timeout";
-      const fallBackToFull = attemptingDelta && !transientTransferError;
+      // 同一版本只允许重试一次中断的补丁，完整包仍需用户主动下载。
+      const fallBackToFull =
+        attemptingDelta &&
+        (!transientTransferError || this.interruptedDelta === release.sha256);
       if (fallBackToFull) this.failedDelta = release.sha256;
+      else if (attemptingDelta) this.interruptedDelta = release.sha256;
       const failure = fallBackToFull ? "delta" : code;
       await this.removeDownload().catch(() => {});
       if (task.current())
@@ -299,7 +317,7 @@ export class AppUpdateController {
           error: failure,
           retry: "download",
           ...(fallBackToFull
-            ? { totalBytes: release.sizeBytes, downloadedBytes: 0 }
+            ? { ...this.downloadPlan(release), downloadedBytes: 0 }
             : {}),
         });
     }
@@ -315,9 +333,7 @@ export class AppUpdateController {
       error: undefined,
       retry: undefined,
       downloadedBytes: 0,
-      ...(release
-        ? { totalBytes: this.plannedSize(release, this.state.installed) }
-        : {}),
+      ...(release ? this.downloadPlan(release, this.state.installed) : {}),
     });
     void this.removeDownload().catch(() => {
       if (!this.operation)
@@ -370,9 +386,24 @@ export class AppUpdateController {
     } else if (!["ready", "installer", "error"].includes(this.state.phase)) return;
     const task = this.begin();
     this.set({ phase: "installing", error: undefined, retry: undefined });
+    const deadline =
+      this.options.target === "tv"
+        ? linkedDeadline(task.signal, TV_INSTALL_WAIT_MS)
+        : undefined;
+    // Once handed to Android, the request may still launch the installer.
+    // Allow leaving the page without cancelling the APK or enabling a retry.
+    const allowBack = () => {
+      if (deadline?.timedOut && task.current()) this.set({ installDelayed: true });
+    };
+    deadline?.signal.addEventListener("abort", allowBack);
     try {
-      const installed = await this.options.native.getInstalledInfo();
+      const info = this.options.native.getInstalledInfo();
+      const installed = deadline
+        ? await untilAborted(info, deadline.signal)
+        : await info;
       if (!task.current()) return;
+      if (!installed || deadline?.timedOut)
+        throw new AppUpdateError("E_UPDATE_UNAVAILABLE");
       if (this.state.release && !newerRelease(this.state.release, installed)) {
         await this.removeDownload();
         if (task.current())
@@ -388,8 +419,10 @@ export class AppUpdateController {
         this.downloadId,
         askInstaller && !installed.canInstall,
       );
-      this.installerLaunched = true;
-      if (task.current()) this.set({ phase: "installer", installed });
+      if (task.current()) {
+        this.installerLaunched = true;
+        this.set({ phase: "installer", installed });
+      }
     } catch (error) {
       const code = errorCode(error);
       const redownload = [
@@ -414,6 +447,9 @@ export class AppUpdateController {
           error: code,
           retry: redownload ? "download" : "install",
         });
+    } finally {
+      deadline?.signal.removeEventListener("abort", allowBack);
+      deadline?.close();
     }
   };
 
@@ -424,5 +460,8 @@ export class AppUpdateController {
     this.listeners.clear();
     if (!this.installerLaunched && this.state.phase !== "installing")
       void this.removeDownload().catch(() => {});
+    else if (this.options.target === "tv")
+      // A later activation must not clean up the previous install request.
+      this.downloadId = undefined;
   }
 }

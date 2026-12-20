@@ -81,7 +81,7 @@ export function useSourceEdit({
   repo: Repository;
   source: Source;
   close: () => void;
-  changed: () => void;
+  changed: (saved: Source) => void;
   deps: SourceEditDeps;
   /** 保存后通知调用方；频道管理刷新还会带上本次节目单变化。 */
   onSaved?: (source: Source, changes?: PlaylistChanges) => void;
@@ -94,7 +94,7 @@ export function useSourceEdit({
   const [channelsLoading, setChannelsLoading] = useState(!detailsOnly);
   const [channelsError, setChannelsError] = useState("");
   const [channelsRetryable, setChannelsRetryable] = useState(true);
-  const [error, setError] = useState("");
+  const [saveError, setError] = useState<string | { url: string }>("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [phase, setPhase] = useState<Phase | null>(null);
@@ -151,12 +151,17 @@ export function useSourceEdit({
       setSelection(draft);
     } catch (failure) {
       if (!current()) return;
-      const stale =
-        failure instanceof RepositoryError && failure.code === "stale_refresh";
-      setChannelsRetryable(!stale);
-      setChannelsError(
-        stale ? t("playlist.edit.stale") : t("playlist.selection.loadFailed"),
-      );
+      if (
+        failure instanceof RepositoryError &&
+        (failure.code === "stale_refresh" || failure.code === "source_missing")
+      ) {
+        setChannelsRetryable(false);
+        setChannelsError(
+          failure.code === "source_missing"
+            ? failure.message
+            : t("playlist.edit.stale"),
+        );
+      } else setChannelsError(t("playlist.selection.loadFailed"));
     } finally {
       if (current()) setChannelsLoading(false);
     }
@@ -196,6 +201,7 @@ export function useSourceEdit({
     (keys: string[], visible: boolean) => {
       if (busy || taskRef.current || saving.current || confirming.current)
         return;
+      setError("");
       setSelection(
         (previous) =>
           previous && {
@@ -210,6 +216,7 @@ export function useSourceEdit({
     (groupKey: string) => {
       if (busy || taskRef.current || saving.current || confirming.current)
         return;
+      setError("");
       setSelection(
         (previous) =>
           previous && {
@@ -335,10 +342,7 @@ export function useSourceEdit({
       const stored = await readStored(draft.channels);
       if (!currentTask(task)) return;
       setChannelStatus(
-        sourceDraftStatuses(
-          draft.channels,
-          stored as SourceDraftStoredCheck[],
-        ),
+        sourceDraftStatuses(draft.channels, stored as SourceDraftStoredCheck[]),
       );
       setSelection(draft);
     } catch (failure) {
@@ -360,7 +364,7 @@ export function useSourceEdit({
     if (!canRefresh) return;
     const location = url.trim();
     if (!location) {
-      setError(t("playlist.edit.missingUrl"));
+      setError({ url: t("playlist.edit.missingUrl") });
       return;
     }
     const task = beginTask("refreshing");
@@ -414,9 +418,12 @@ export function useSourceEdit({
           failure instanceof UrlValidationError ||
             failure instanceof ImportIOError ||
             failure instanceof M3UParseError ||
-            failure instanceof RepositoryError
-            ? failure.message
-            : t("playlist.check.updateFailed"),
+            (failure instanceof RepositoryError &&
+              failure.code === "duplicate_source_url")
+            ? { url: failure.message }
+            : failure instanceof RepositoryError
+              ? failure.message
+              : t("playlist.check.updateFailed"),
         );
     } finally {
       finishTask(task);
@@ -445,7 +452,7 @@ export function useSourceEdit({
       } catch {
         if (deps.mounted.current) latestDeps.current.reportPlaybackError();
       }
-      if (deps.mounted.current) changed();
+      if (deps.mounted.current) changed(saved);
       if (alive.current) {
         if (onSaved) onSaved(saved, changes);
         else close();
@@ -458,7 +465,7 @@ export function useSourceEdit({
             : failure instanceof RepositoryError &&
                 (failure.code === "duplicate_source_url" ||
                   failure.code === "empty_import")
-              ? failure.message
+              ? { url: failure.message }
               : t("playlist.selection.saveFailed"),
         );
     } finally {
@@ -506,19 +513,19 @@ export function useSourceEdit({
             enabled,
           );
         else await repo.renameSource(source.id, name.trim(), source.revision);
+        const saved = {
+          ...source,
+          enabled,
+          name: name.trim(),
+          revision: source.revision + 1,
+        };
         if (deps.mounted.current) {
           if (!enabledChanged && deps.onRenamed)
             deps.onRenamed(source, name.trim());
-          else changed();
+          else changed(saved);
         }
         if (alive.current) {
-          if (onSaved)
-            onSaved({
-              ...source,
-              enabled,
-              name: name.trim(),
-              revision: source.revision + 1,
-            });
+          if (onSaved) onSaved(saved);
           else close();
         }
       } catch (failure) {
@@ -605,7 +612,8 @@ export function useSourceEdit({
     chooseFile: () => void chooseFile(),
     busy,
     committing,
-    error,
+    error: typeof saveError === "string" ? saveError : saveError.url,
+    urlError: typeof saveError !== "string",
     statusMessage,
     dismissError: () => setError(""),
     save: () => void save(),

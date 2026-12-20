@@ -14,7 +14,9 @@ function installer() {
     discover(): Promise<NearbyTv[]>;
     stopDiscovery(): void;
     getSavedApk(): Promise<SavedTvApk | null>;
-    importApk(uri: string): Promise<SavedTvApk>;
+    prepareImport(id: string, uri: string): Promise<void>;
+    cancelImport(id: string): void;
+    commitImport(id: string): Promise<SavedTvApk>;
     saveDownload(id: string): Promise<SavedTvApk>;
     clearSavedApk(): Promise<void>;
   };
@@ -39,7 +41,16 @@ export const tvInstallNative: TvInstallIO = {
       copyToCacheDirectory: false,
     });
     if (result.canceled) return null;
-    return installer().importApk(result.assets[0].uri);
+    return result.assets[0].uri;
+  },
+  prepareImport: async (id, uri) => installer().prepareImport(id, uri),
+  commitImport: async (id) => installer().commitImport(id),
+  cancelImport(id) {
+    try {
+      installer().cancelImport(id);
+    } catch {
+      // A detached native host will discard the temporary file on shutdown.
+    }
   },
   fetchManifest(signal) {
     const endpoint: unknown =

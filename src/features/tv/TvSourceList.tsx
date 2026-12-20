@@ -11,9 +11,14 @@ import { TvMarqueeText } from "./TvMarqueeText";
 import { TvButton, TvLayoutContext, TvTextScaleContext } from "./TvUi";
 import { createTvStyles, useTvTheme } from "./tvTheme";
 import { useButtonTag } from "./useTvSourceFocus";
+import {
+  resolveTvSourceListFocus,
+  tvSourceNeighbor,
+  type ListTarget,
+  type SourceEntry,
+} from "./tvSourceListFocus";
 
-export type SourceEntry = "channels" | "settings";
-export type ListTarget = { id?: string; entry: SourceEntry | "add" };
+type RowTags = { id: string; channels?: number; settings?: number };
 interface RowProps {
   source: Source;
   label: string;
@@ -23,7 +28,7 @@ interface RowProps {
   onTarget: (target: ListTarget) => void;
   addTag?: number;
   narrow: boolean;
-  destination?: (tag: number | undefined) => void;
+  destination?: (tags: RowTags) => void;
 }
 function SourceRow({
   source,
@@ -43,8 +48,8 @@ function SourceRow({
   const { tag: editTag, ref: editRef } = useButtonTag();
   const { tag: rowTag, ref: rowRef } = useButtonTag();
   useEffect(() => {
-    destination?.(rowTag);
-  }, [destination, rowTag]);
+    destination?.({ id: source.id, channels: rowTag, settings: editTag });
+  }, [destination, source.id, rowTag, editTag]);
   const seen = source.visibleChannelCount ?? source.channelCount;
   const count =
     seen === source.channelCount
@@ -152,9 +157,9 @@ export function TvSourceList({
   target: ListTarget | null;
   restore: boolean;
   onTarget: (target: ListTarget) => void;
-  onOpen: RowProps["onOpen"];
+  onOpen: (source: Source, entry: SourceEntry, fallbackId?: string) => void;
   onAdd: () => void;
-  onDestination: NonNullable<RowProps["destination"]>;
+  onDestination: (tag: number | undefined) => void;
 }) {
   const styles = useStyles();
   const { compact } = useContext(TvLayoutContext);
@@ -162,28 +167,28 @@ export function TvSourceList({
   const { tag: addTag, ref: addRef } = useButtonTag();
   const [available, setAvailable] = useState(0);
   const narrow = compact || available < 424 * scale;
-  const [rowTag, setRowTag] = useState<number>();
+  const [tags, setTags] = useState<RowTags>();
+  const duplicatesButton = useButtonTag();
   const groups = useMemo(() => groupSourceSubscriptions(sources), [sources]);
   const labels = useMemo(() => sourceChoiceLabels(sources), [sources]);
-  const [expanded, setExpanded] = useState<string | null>();
-  const targetId = target?.id;
-  const linked = groups.find((group) =>
-    group.duplicates.some((item) => item.id === targetId),
-  );
+  const {
+    id: primary,
+    entry,
+    expandedId,
+  } = resolveTvSourceListFocus(groups, target);
+  // 恢复后由「其他配置」控制展开，移到其他行时不自动折叠。
+  const [expanded, setExpanded] = useState(expandedId);
   const keyOf = (source: Source) =>
     source.kind === "url"
       ? (subscriptionUrlKey(source.location) ?? source.id)
       : source.id;
-  const openKey =
-    expanded === undefined && linked ? keyOf(linked.source) : expanded;
-  const fallback = groups[0]?.source.id;
-  const primary =
-    linked && keyOf(linked.source) !== openKey
-      ? linked.source.id
-      : targetId && labels.has(targetId)
-        ? targetId
-        : fallback;
-  const destination = primary ? rowTag : addTag;
+  const currentTags = tags?.id === primary ? tags : undefined;
+  const destination =
+    entry === "add"
+      ? addTag
+      : entry === "duplicates"
+        ? duplicatesButton.tag
+        : currentTags?.[entry];
   useEffect(() => {
     onDestination(destination);
     return () => onDestination(undefined);
@@ -193,15 +198,24 @@ export function TvSourceList({
       key={source.id}
       source={source}
       label={labels.get(source.id) ?? source.name}
-      onOpen={onOpen}
+      onOpen={(item, action) =>
+        onOpen(
+          item,
+          action,
+          action === "settings" ? tvSourceNeighbor(groups, item.id) : undefined,
+        )
+      }
       onTarget={onTarget}
       disabled={disabled}
       addTag={addTag}
       narrow={narrow}
-      destination={source.id === primary ? setRowTag : undefined}
+      destination={source.id === primary ? setTags : undefined}
       preferred={
-        restore && target?.entry !== "add" && source.id === primary
-          ? (target?.entry ?? "channels")
+        restore &&
+        entry !== "add" &&
+        entry !== "duplicates" &&
+        source.id === primary
+          ? entry
           : undefined
       }
     />
@@ -224,10 +238,10 @@ export function TvSourceList({
           compactAction
           style={styles.add}
           buttonRef={addRef}
-          nextFocusDown={primary ? rowTag : undefined}
-          onFocus={() => onTarget({ entry: "add", id: targetId })}
+          nextFocusDown={currentTags?.channels}
+          onFocus={() => onTarget({ entry: "add", id: primary })}
           disabled={disabled}
-          preferred={restore && (!groups.length || target?.entry === "add")}
+          preferred={restore && entry === "add"}
           onPress={onAdd}
         />
       </View>
@@ -239,7 +253,9 @@ export function TvSourceList({
         )}
         {groups.map(({ source, duplicates }) => {
           const key = keyOf(source);
-          const open = key === openKey;
+          const open = source.id === expanded;
+          const remember = (expanded: boolean) =>
+            onTarget({ id: source.id, entry: "duplicates", expanded });
           return (
             <View key={key} style={styles.group}>
               {row(source)}
@@ -250,7 +266,17 @@ export function TvSourceList({
                     detail={open ? "收起" : "展开"}
                     disabled={disabled}
                     active={open}
-                    onPress={() => setExpanded(open ? null : key)}
+                    buttonRef={
+                      source.id === primary ? duplicatesButton.ref : undefined
+                    }
+                    preferred={
+                      restore && source.id === primary && entry === "duplicates"
+                    }
+                    onFocus={() => remember(open)}
+                    onPress={() => {
+                      setExpanded(open ? undefined : source.id);
+                      remember(!open);
+                    }}
                   />
                   {open && duplicates.map(row)}
                 </View>

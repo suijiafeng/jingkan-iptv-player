@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { Channel } from "../../domain/types";
 import type { SourceEdit } from "../source/useSourceEdit";
+import type { TvRefreshGroup } from "./tvSourceRefresh";
+import { tvChannelAnchorIndex } from "./tvSourceFormFlow";
 import {
   groupSourceChannelChoices,
   retainValidCategories,
@@ -14,12 +16,24 @@ import {
   type TvSourceChoice,
 } from "./tvSourceChoices";
 
+export type TvChannelView = {
+  query: string;
+  filters: ReadonlySet<string>;
+  channel?: TvRefreshGroup;
+  categoryKey?: string;
+};
+
 export function useTvChannelChoices(
   sourceId: string,
   edit: SourceEdit,
   projection: readonly Channel[],
+  initial?: TvChannelView,
 ) {
-  const [filters, setFilters] = useState<ReadonlySet<string>>(new Set());
+  const [query, setQuery] = useState(initial?.query ?? "");
+  const [filters, setFilters] = useState<ReadonlySet<string>>(
+    () => initial?.filters ?? new Set<string>(),
+  );
+  const [anchor, setAnchor] = useState(initial?.channel);
   const choices = useMemo(
     () => tvSourceChoices(sourceId, edit.channels, projection),
     [sourceId, edit.channels, projection],
@@ -35,11 +49,22 @@ export function useTvChannelChoices(
   const rows = useMemo(
     () =>
       filterBySourceCategories(
-        filterSourceChannelChoices(choices, edit.query),
+        filterSourceChannelChoices(choices, query),
         selected,
       ),
-    [choices, selected, edit.query],
+    [choices, selected, query],
   );
+  const anchorIndex = useMemo(
+    () => tvChannelAnchorIndex(rows, anchor),
+    [rows, anchor],
+  );
+  const categoryKey =
+    initial?.categoryKey &&
+    categories.some(
+      ({ name }) => "group:filter:" + name === initial.categoryKey,
+    )
+      ? initial.categoryKey
+      : "group:all";
   const states = useMemo(
     () =>
       new Map(
@@ -55,11 +80,13 @@ export function useTvChannelChoices(
       Array.from(states.values()).filter((state) => state.selected > 0).length,
     [states],
   );
-  const key = JSON.stringify([edit.query, ...selected]);
-  const filter = (name?: string) =>
+  const key = JSON.stringify([query, ...selected]);
+  const filter = (name?: string) => {
+    setAnchor(undefined);
     setFilters(
       name === undefined ? new Set() : toggleCategorySelection(selected, name),
     );
+  };
   const toggleGroup = (group: TvSourceChoice[]) => {
     const visible = group.some(
       (row) => states.get(row.groupKey)?.checked !== true,
@@ -74,6 +101,13 @@ export function useTvChannelChoices(
     categories,
     selected,
     rows,
+    anchorIndex,
+    categoryKey,
+    query,
+    setQuery: (value: string) => {
+      setAnchor(undefined);
+      setQuery(value);
+    },
     states,
     count,
     key,

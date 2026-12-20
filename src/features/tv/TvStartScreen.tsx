@@ -155,6 +155,7 @@ export function TvRoutePicker({
   routes,
   currentRouteId,
   status,
+  onRetry,
   onSelect,
   onCancel,
 }: {
@@ -162,6 +163,7 @@ export function TvRoutePicker({
   routes: Channel[];
   currentRouteId?: string;
   status?: string;
+  onRetry?: () => void;
   onSelect: (route: Channel) => void;
   onCancel: () => void;
 }) {
@@ -173,12 +175,17 @@ export function TvRoutePicker({
     <TvDialog
       title="换线路"
       actions={
-        <TvButton
-          compactAction
-          title="返回"
-          preferred={routes.length === 0}
-          onPress={onCancel}
-        />
+        <>
+          {onRetry && (
+            <TvButton compactAction title="重试" preferred onPress={onRetry} />
+          )}
+          <TvButton
+            compactAction
+            title="返回"
+            preferred={!onRetry && routes.length === 0}
+            onPress={onCancel}
+          />
+        </>
       }
     >
       <View testID="tv-route-picker" style={styles.routeList}>

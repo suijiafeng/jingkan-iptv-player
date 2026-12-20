@@ -20,14 +20,21 @@
     font-family: var(--font-mono);
   }
 
-  /* Paint over the existing border rather than adding a second ring outside it. */
   button:focus-visible, input:focus, textarea:focus, select:focus {
     outline: 2px solid #2e7d6b;
-    outline-offset: -2px;
 
     @variant dark {
       outline-color: #4db6a0;
     }
+  }
+
+  /* Leave a gap when a filled button shares the outline color. */
+  button:focus-visible {
+    outline-offset: 2px;
+  }
+
+  input:focus, textarea:focus, select:focus {
+    outline-offset: -2px;
   }
 }
 

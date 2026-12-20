@@ -15,6 +15,8 @@ import type { TvChannelChoices } from "./useTvChannelChoices";
 import type { TvSourceChoice } from "./tvSourceChoices";
 import type { SourceEdit } from "../source/useSourceEdit";
 
+const TOP_OFFSET = { x: 0, y: 0 };
+
 const Row = memo(function Row({
   item,
   buttonRef,
@@ -32,7 +34,7 @@ const Row = memo(function Row({
   height,
 }: {
   item: TvSourceChoice;
-  buttonRef?: TvSourceFocus["firstRow"]["ref"];
+  buttonRef?: TvSourceFocus["entryRow"]["ref"];
   checked: boolean | "mixed";
   bad: boolean;
   focusedBefore: boolean;
@@ -159,6 +161,8 @@ export function TvSourceChannelList({
           style={{ height: Math.min(height, rowHeight * count), flexGrow: 0 }}
           showsVerticalScrollIndicator={false}
           initialNumToRender={Math.max(count, 12)}
+          initialScrollIndex={model.anchorIndex}
+          contentOffset={model.anchorIndex === 0 ? TOP_OFFSET : undefined}
           getItemLayout={(_rows, index) => ({
             length: rowHeight,
             offset: rowHeight * index,
@@ -173,7 +177,9 @@ export function TvSourceChannelList({
             return (
               <Row
                 item={item}
-                buttonRef={index === 0 ? focus.firstRow.ref : undefined}
+                buttonRef={
+                  index === model.anchorIndex ? focus.entryRow.ref : undefined
+                }
                 checked={state.checked}
                 bad={state.status === "unavailable"}
                 focusedBefore={focus.inFooter && focus.origin.key === key}

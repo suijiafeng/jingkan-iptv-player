@@ -31,6 +31,29 @@ export function visibleTvChannels(
     : unavailableLast(channels, unavailableKeys);
 }
 
+/** No focus request until the row disappears. An empty list returns focus to 收藏. */
+export function favoriteFocusAfterRemoval(
+  before: readonly Channel[],
+  index: number,
+  visible: readonly Channel[],
+): { channelKey?: string } | undefined {
+  if (!before[index] || before === visible) return;
+  if (!visible.length) return {};
+  const keys = new Set(visible.map(sourceGroupKey));
+  if (keys.has(sourceGroupKey(before[index]))) return;
+  // Another pending removal may have shifted indices or removed a neighbour.
+  for (let distance = 1; distance < before.length; distance++) {
+    for (const row of [before[index + distance], before[index - distance]]) {
+      if (!row) continue;
+      const channelKey = sourceGroupKey(row);
+      if (keys.has(channelKey)) return { channelKey };
+    }
+  }
+  return {
+    channelKey: sourceGroupKey(visible[Math.min(index, visible.length - 1)]),
+  };
+}
+
 export function indexTvChannelOrder(channels: readonly Channel[]) {
   const positions = new Map<string, number>();
   channels.forEach((channel, index) => {

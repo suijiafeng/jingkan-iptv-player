@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   Keyboard,
+  NativeModules,
   TextInput,
   Text,
   View,
@@ -23,6 +24,16 @@ import { TvButton, TvLayoutContext, TvTextScaleContext } from "./TvUi";
 export interface FieldHandle {
   back(): boolean;
 }
+
+async function hasPhysicalKeyboard(): Promise<boolean> {
+  try {
+    return (await NativeModules.TvInput?.hasPhysicalKeyboard()) === true;
+  } catch {
+    // 旧构建和不支持查询的电视仍可按遥控器返回退出编辑。
+    return false;
+  }
+}
+
 export const TvSourceField = forwardRef<
   FieldHandle,
   {
@@ -72,6 +83,14 @@ export const TvSourceField = forwardRef<
   const sequence = useRef(0);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const blurFrame = useRef<number | undefined>(undefined);
+  const hideFrame = useRef<number | undefined>(undefined);
+  const hideRequest = useRef(0);
+  const cancelHide = useCallback(() => {
+    ++hideRequest.current;
+    if (hideFrame.current !== undefined)
+      cancelAnimationFrame(hideFrame.current);
+    hideFrame.current = undefined;
+  }, []);
   const finish = useCallback((dismiss: boolean) => {
     ++sequence.current;
     if (blurFrame.current !== undefined)
@@ -96,16 +115,39 @@ export const TvSourceField = forwardRef<
     const frame = requestAnimationFrame(() => {
       if (sequence.current === session) input.current?.focus();
     });
-    // Android 的输入法会先消费返回键，收起时一并恢复方向键导航。
+    // 只响应本次编辑实际弹出的输入法。硬键盘继续输入或切换输入法时保留编辑态。
+    let shown = false;
+    const show = Keyboard.addListener("keyboardDidShow", () => {
+      if (sequence.current !== session || !input.current?.isFocused()) return;
+      shown = true;
+      cancelHide();
+    });
     const hide = Keyboard.addListener("keyboardDidHide", () => {
-      if (sequence.current === session && input.current?.isFocused())
-        finish(true);
+      if (!shown || sequence.current !== session || !input.current?.isFocused())
+        return;
+      shown = false;
+      const request = ++hideRequest.current;
+      // 接入实体键盘也会收起输入法。查询期间重新输入、切换输入法或离开时放弃恢复。
+      void hasPhysicalKeyboard().then((physical) => {
+        if (physical || hideRequest.current !== request) return;
+        hideFrame.current = requestAnimationFrame(() => {
+          hideFrame.current = undefined;
+          if (
+            sequence.current === session &&
+            input.current?.isFocused() &&
+            !Keyboard.isVisible()
+          )
+            finish(true);
+        });
+      });
     });
     return () => {
       cancelAnimationFrame(frame);
+      cancelHide();
+      show.remove();
       hide.remove();
     };
-  }, [editing, session, finish]);
+  }, [editing, session, finish, cancelHide]);
   useEffect(
     () => () => {
       ++sequence.current;
@@ -125,7 +167,10 @@ export const TvSourceField = forwardRef<
         <TextInput
           ref={input}
           value={value}
-          onChangeText={onChange}
+          onChangeText={(text) => {
+            cancelHide();
+            onChange(text);
+          }}
           accessibilityLabel={label}
           placeholder={placeholder}
           placeholderTextColor={tvColors.secondary}

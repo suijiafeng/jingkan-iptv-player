@@ -9,6 +9,7 @@ import type { PlaylistChanges } from "../source/sourceSelectionDraft";
 import { getTvSourceRepository } from "./tvRepository";
 import { confirmTvRefresh } from "./tvSourceRefresh";
 import { useTvConfirmation } from "./useTvConfirmation";
+import type { TvSourceChange } from "./tvNavigation";
 
 export interface TvSourcePageHandle {
   back(): boolean;
@@ -17,7 +18,7 @@ export interface TvSourceSession {
   repository: Repository;
   source: Source;
   currentSourceId?: string;
-  onChanged: () => void;
+  onChanged: (change?: TvSourceChange) => void;
   onClose: () => void;
 }
 export function useTvSourceEdit(
@@ -43,7 +44,7 @@ export function useTvSourceEdit(
     source,
     enabled: options?.enabled,
     close: onClose,
-    changed: onChanged,
+    changed: (saved) => onChanged({ saved }),
     detailsOnly,
     onSaved: options?.onSaved ?? onClose,
     deps: {
@@ -62,13 +63,7 @@ export function useTvSourceEdit(
       reportPlaybackError: onChanged,
       confirmRefresh: (draft, signal) =>
         confirmTvRefresh(draft, signal, confirm.ask),
-      confirmDiscard: () =>
-        confirm.ask(
-          "放弃修改？",
-          "本次修改还没有保存。",
-          "放弃修改",
-          "继续编辑",
-        ),
+      confirmDiscard: confirm.askDiscard,
     },
   });
   return { edit, confirm, repo, mounted };

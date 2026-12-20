@@ -1,4 +1,5 @@
 import android.media.AudioManager
+import android.view.InputDevice
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.NativeModule
@@ -11,11 +12,29 @@ import com.facebook.react.uimanager.ViewManager
 class TvAudioPackage : ReactPackage {
   @Suppress("OVERRIDE_DEPRECATION")
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-    listOf(TvAudioModule(reactContext))
+    listOf(TvAudioModule(reactContext), TvInputModule(reactContext))
 
   override fun createViewManagers(
     reactContext: ReactApplicationContext,
   ): List<ViewManager<in Nothing, in Nothing>> = emptyList()
+}
+
+class TvInputModule(reactContext: ReactApplicationContext) :
+  ReactContextBaseJavaModule(reactContext) {
+  override fun getName() = "TvInput"
+
+  @ReactMethod
+  fun hasPhysicalKeyboard(promise: Promise) {
+    try {
+      promise.resolve(InputDevice.getDeviceIds().any { id ->
+        val device = InputDevice.getDevice(id)
+        device != null && !device.isVirtual &&
+          device.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+      })
+    } catch (error: Exception) {
+      promise.reject("E_TV_INPUT", "Cannot check for a hardware keyboard", error)
+    }
+  }
 }
 
 class TvAudioModule(reactContext: ReactApplicationContext) :

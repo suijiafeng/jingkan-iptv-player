@@ -50,6 +50,7 @@ import { TvSettings, type TvSettingsHandle } from "./TvSettings";
 import {
   TvButton,
   TvDialog,
+  TvNotice,
   TvLayoutContext,
   TvPanelBackgroundContext,
   TvPlaybackNotice,
@@ -58,6 +59,13 @@ import {
 import { getTvLayout, getTvPanelFrame } from "./tvLayout";
 import { adjustTvVolume } from "./tvAudio";
 import { useTvAvailability } from "./useTvAvailability";
+import {
+  applyTvSourceChange,
+  layerAfterTvLibraryRead,
+  tvBackAction,
+  type TvLayer as Layer,
+  type TvSourceChange,
+} from "./tvNavigation";
 import {
   indexTvChannelOrder,
   nextTvChannel,
@@ -72,8 +80,12 @@ import {
   type TvPreferences,
 } from "./tvPreferences";
 
-type Layer = "closed" | "channels" | "search" | "settings" | "routes" | "exit";
 const TV_CHANNEL_SEARCH_ENABLED = false;
+
+function exitTvApp() {
+  hideDiagnostics();
+  BackHandler.exitApp();
+}
 
 export default function TvApp() {
   const { applyPreference } = useThemePreference();
@@ -82,9 +94,16 @@ export default function TvApp() {
   const { width, height } = useWindowDimensions();
   const [repo, setRepo] = useState<Repository | null>(null);
   const [bootAttempt, setBootAttempt] = useState(0);
-  const [revision, setRevision] = useState(0);
+  const latestRead = useRef(0);
+  const [{ revision, imported }, setRead] = useState<{
+    revision: number;
+    imported?: Source;
+  }>({ revision: 0 });
+  const [settledRevision, setSettledRevision] = useState(0);
+  const refreshing = revision !== settledRevision;
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  const canBrowse = ready && !refreshing && !error;
   const [notice, setNotice] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -115,7 +134,6 @@ export default function TvApp() {
   const actualSource = useRef<Channel | undefined>(undefined);
   const [actualSourceId, setActualSourceId] = useState<string>();
   const selectionGeneration = useRef(0);
-  const pendingImport = useRef<Source | undefined>(undefined);
   const lastChannelStep = useRef(0);
   const loadedRepository = useRef<Repository | null>(null);
   const settingsRef = useRef<TvSettingsHandle>(null);
@@ -157,6 +175,17 @@ export default function TvApp() {
     setLayerState(next);
     if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
   }, []);
+  const reloadLibrary = (change?: TvSourceChange) => {
+    const welcome =
+      change && "saved" in change && change.fromWelcome
+        ? change.saved
+        : undefined;
+    if (change) setSources((rows) => applyTvSourceChange(rows, change));
+    // 首次导入立即离开欢迎页。后台回读只负责为这次导入准备播放。
+    if (welcome) setLayer("closed");
+    setError("");
+    setRead({ revision: ++latestRead.current, imported: welcome });
+  };
   const setChannel = useCallback(
     (next: Channel | undefined) => {
       if (
@@ -185,13 +214,17 @@ export default function TvApp() {
   const sleepWarning = sleepTimer.warning && dismissedWarning !== sleepTimer.deadline;
   const resetIdle = useCallback(() => {
     if (idleTimer.current !== undefined) clearTimeout(idleTimer.current);
-    if (layerRef.current !== "channels" || AppState.currentState !== "active")
+    if (
+      refreshing ||
+      layerRef.current !== "channels" ||
+      AppState.currentState !== "active"
+    )
       return;
     idleTimer.current = setTimeout(
       () => setLayer("closed"),
       TV_CHOOSER_TIMEOUT_MS,
     );
-  }, [setLayer]);
+  }, [refreshing, setLayer]);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -305,7 +338,6 @@ export default function TvApp() {
               message = "当前频道已不可用，请重新选台。";
           }
         }
-        const imported = pendingImport.current;
         if (imported && !playbackRef.current) {
           const importedKeys = new Set(
             metadata
@@ -334,7 +366,7 @@ export default function TvApp() {
             nextCatalog,
           )[0];
         }
-        if (!current) return;
+        if (!current || revision !== latestRead.current) return;
         loadedRepository.current = repo;
         setSources(nextSources);
         setChannels(nextChannels);
@@ -342,6 +374,7 @@ export default function TvApp() {
         setSearchChannels(nextSearchChannels);
         setCatalog(nextCatalog);
         setError("");
+        setSettledRevision(revision);
         setReady(true);
         const selectionUnchanged = generation === selectionGeneration.current;
         if (selectionUnchanged) setChannel(nextPlayback);
@@ -349,35 +382,23 @@ export default function TvApp() {
           setCategory(browseCategory(nextChannels, nextCatalog, nextPlayback));
         }
         if (message && selectionUnchanged) setNotice(message);
-        if (imported) {
-          pendingImport.current = undefined;
-          setNotice(`已添加 ${imported.channelCount} 个频道`);
-          if (layerRef.current !== "exit") setLayer("closed");
-        }
-        if (initial) {
-          if (layerRef.current !== "exit")
-            setLayer(
-              !nextPlayback && nextChannels.length ? "channels" : "closed",
-            );
-          setChooserSession((value) => value + 1);
-        } else if (
-          !imported &&
-          selectionUnchanged &&
-          hadPlayback &&
-          !nextPlayback &&
-          layerRef.current !== "settings" &&
-          layerRef.current !== "search" &&
-          layerRef.current !== "exit"
-        ) {
-          setLayer(nextChannels.length ? "channels" : "closed");
+        if (imported) setNotice(`已添加 ${imported.channelCount} 个频道`);
+        if (!initial && selectionUnchanged && hadPlayback && !nextPlayback)
           setCategory(browseCategory(nextChannels, nextCatalog));
-          setChooserSession((value) => value + 1);
-        }
+        const nextLayer = layerAfterTvLibraryRead(
+          layerRef.current,
+          initial,
+          nextChannels.length > 0,
+          !!nextPlayback,
+        );
+        if (nextLayer !== layerRef.current) setLayer(nextLayer);
       } catch {
-        if (current) {
+        if (current && revision === latestRead.current) {
+          setSettledRevision(revision);
           setError("无法读取本地频道，请重试。");
           if (layerRef.current === "settings")
             setNotice("频道列表未能更新，请返回后重试。");
+          else if (layerRef.current !== "exit") setLayer("closed");
         }
       }
     })();
@@ -387,6 +408,7 @@ export default function TvApp() {
   }, [
     repo,
     revision,
+    imported,
     readCatalog,
     setChannel,
     setLayer,
@@ -432,7 +454,12 @@ export default function TvApp() {
         : "当前频道没有其他可切换线路。";
   const openRoutes = () => {
     if (layerRef.current !== "closed" || !playbackRef.current) return;
-    if (selectableRoutes || routeOptions.status === "loading") {
+    if (
+      selectableRoutes ||
+      routeOptions.status === "loading" ||
+      routeOptions.status === "error"
+    ) {
+      if (routeOptions.status === "error") routeOptions.retry();
       setNotice("");
       setLayer("routes");
       return;
@@ -445,8 +472,7 @@ export default function TvApp() {
     // Use the native key classification even while the player is starting.
     if (
       layerRef.current === "closed" &&
-      ready &&
-      !error &&
+      canBrowse &&
       !retryAvailable &&
       channels.length > 0 &&
       (event.eventType === "select" || event.eventType === "longSelect") &&
@@ -458,8 +484,7 @@ export default function TvApp() {
     }
     if (
       layerRef.current === "closed" &&
-      ready &&
-      !error &&
+      canBrowse &&
       playbackRef.current &&
       !retryAvailable &&
       ["left", "right", "longLeft", "longRight"].includes(event.eventType) &&
@@ -479,8 +504,7 @@ export default function TvApp() {
     }
     if (
       layerRef.current === "closed" &&
-      ready &&
-      !error &&
+      canBrowse &&
       ["up", "down", "longUp", "longDown"].includes(event.eventType) &&
       // Android TV sends ordinary D-pad events on release by default.
       // Handle that edge only, so a press never skips two channels.
@@ -586,7 +610,7 @@ export default function TvApp() {
     setLayer("settings");
   };
   const closeSettings = () => {
-    if (channels.length) showChooser("settings");
+    if (!error && (refreshing || channels.length)) showChooser("settings");
     else setLayer("closed");
   };
   useEffect(() => {
@@ -597,24 +621,27 @@ export default function TvApp() {
           setDismissedWarning(sleepTimer.deadline);
           return true;
         }
-        if (layerRef.current === "settings")
-          return settingsRef.current?.back() ?? true;
-        if (layerRef.current === "search")
-          return searchRef.current?.back() ?? true;
-        if (
-          layerRef.current === "channels" ||
-          layerRef.current === "routes" ||
-          layerRef.current === "exit"
-        ) {
-          setLayer("closed");
-          return true;
+        switch (tvBackAction(layerRef.current, layer)) {
+          case "wait":
+            return true;
+          case "settings":
+            return settingsRef.current?.back() ?? true;
+          case "search":
+            return searchRef.current?.back() ?? true;
+          case "close":
+            setLayer("closed");
+            return true;
+          case "exit":
+            exitTvApp();
+            return true;
+          case "confirmExit":
+            setLayer("exit");
+            return true;
         }
-        setLayer("exit");
-        return true;
       },
     );
     return () => subscription.remove();
-  }, [setLayer, sleepWarning, sleepTimer.deadline]);
+  }, [layer, setLayer, sleepWarning, sleepTimer.deadline]);
 
   const play = (channel: Channel) => {
     logDiagnostic("channel_selected", playbackRef.current?.id, channel.id);
@@ -706,7 +733,11 @@ export default function TvApp() {
   const panelBackground = playback
     ? tvPanelBackground[preferences.background]
     : undefined;
-  const noChannels = ready && channels.length === 0;
+  const waitingForChannels = layer === "channels" && refreshing;
+  const showLibraryStatus =
+    waitingForChannels ||
+    (layer === "closed" && (!!error || (!canBrowse && !playback)));
+  const noChannels = canBrowse && channels.length === 0;
   const noSources = sources.length === 0;
   const enabledSources = sources.filter((source) => source.enabled);
   const noSelectedChannels =
@@ -736,7 +767,7 @@ export default function TvApp() {
             onRouteOptionsChange={onRouteOptionsChange}
           />
         )}
-        {((!ready && !playback) || error) && layer !== "settings" && layer !== "exit" ? (
+        {showLibraryStatus ? (
           <View
             style={[
               styles.empty,
@@ -752,8 +783,19 @@ export default function TvApp() {
               <Text style={styles.welcomeBrand}>静看 TV</Text>
               {!error && <ActivityIndicator color={tvColors.accent} />}
               <Text style={[styles.emptyTitle, { fontSize: 20 * scale }]}>
-                {error || "正在打开频道库…"}
+                {error || (waitingForChannels
+                  ? "正在更新频道列表…"
+                  : ready ? "正在更新频道…" : "正在打开频道库…")}
               </Text>
+              {waitingForChannels && (
+                <TvButton
+                  compactAction
+                  title="返回"
+                  preferred
+                  style={styles.emptyButton}
+                  onPress={() => setLayer("closed")}
+                />
+              )}
               {!!error && (
                 <TvButton
                   compactAction
@@ -761,9 +803,11 @@ export default function TvApp() {
                   preferred
                   style={styles.emptyButton}
                   onPress={() => {
-                    setError("");
-                    if (repo) setRevision((value) => value + 1);
-                    else setBootAttempt((value) => value + 1);
+                    if (repo) reloadLibrary();
+                    else {
+                      setError("");
+                      setBootAttempt((value) => value + 1);
+                    }
                   }}
                 />
               )}
@@ -802,7 +846,7 @@ export default function TvApp() {
               />
             </View>
           </View>
-        ) : ready && layer === "closed" && playback && retryAvailable ? (
+        ) : canBrowse && layer === "closed" && playback && retryAvailable ? (
           <TvPlaybackFailure
             channel={channelTitle(playback.name).title}
             onRetry={() => {
@@ -811,9 +855,13 @@ export default function TvApp() {
               setRetryKey((value) => value + 1);
             }}
             onChoose={openChannels}
-            onSwitchRoute={selectableRoutes ? openRoutes : undefined}
+            onSwitchRoute={
+              selectableRoutes || routeOptions.status === "error"
+                ? openRoutes
+                : undefined
+            }
           />
-        ) : ready && layer === "closed" ? (
+        ) : canBrowse && layer === "closed" ? (
           <View
             accessible
             accessibilityRole="button"
@@ -841,9 +889,8 @@ export default function TvApp() {
         ) : null}
         {ready &&
           repo &&
-          (layer === "channels" ||
-            layer === "search" ||
-            layer === "settings") && (
+          (layer === "settings" ||
+            (canBrowse && (layer === "channels" || layer === "search"))) && (
             <View
               testID="tv-screen-panel"
               style={[
@@ -898,11 +945,8 @@ export default function TvApp() {
                   currentSourceId={actualSourceId ?? playback?.sourceId}
                   preferences={preferences}
                   onPreferencesChange={savePreferences}
-                  onChanged={() => setRevision((value) => value + 1)}
+                  onChanged={reloadLibrary}
                   onClose={closeSettings}
-                  onImported={(source) => {
-                    pendingImport.current = source;
-                  }}
                 />
               )}
             </View>
@@ -913,6 +957,9 @@ export default function TvApp() {
             routes={selectableRoutes?.routes ?? []}
             currentRouteId={selectableRoutes?.current.id}
             status={selectableRoutes ? undefined : routeOptionsMessage}
+            onRetry={
+              routeOptions.status === "error" ? routeOptions.retry : undefined
+            }
             onCancel={() => setLayer("closed")}
             onSelect={(route) => {
               if (layerRef.current !== "routes" || !selectableRoutes) return;
@@ -949,15 +996,13 @@ export default function TvApp() {
                 <TvButton
                   title="退出应用"
                   compactAction
-                  onPress={() => {
-                    setLayer("closed");
-                    hideDiagnostics();
-                    BackHandler.exitApp();
-                  }}
+                  onPress={exitTvApp}
                 />
               </>
             }
-          />
+          >
+            <TvNotice>再按一次返回键可退出应用。</TvNotice>
+          </TvDialog>
         )}
         {!!notice && layer !== "exit" && <TvPlaybackNotice message={notice} />}
       </View>

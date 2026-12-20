@@ -88,6 +88,7 @@ export const en = {
     "Use a full Jingkan TV APK with the same signature as Jingkan. You can save it before connecting to your TV.",
   "tvInstall.saved": "Saved on phone · {version} · {size}",
   "tvInstall.clearSaved": "Remove local copy",
+  "tvInstall.reading": "Reading APK…",
   "tvInstall.saving": "Saving APK…",
   "tvInstall.offline":
     "The online version is unavailable. You can use a local APK.",
@@ -120,6 +121,8 @@ export const en = {
   "tvInstall.error.download": "Download failed. Check your connection and free space on your phone, then try again.",
   "tvInstall.error.local":
     "Couldn’t read or save the APK. Check the file and free space on your phone.",
+  "tvInstall.error.importTimeout":
+    "Reading the APK timed out. Save the file to your phone, then select it again.",
   "tvInstall.error.verify":
     "Verification failed. Use a full Jingkan TV APK with a valid Jingkan signature.",
   "tvInstall.error.connect": "Couldn’t connect to the TV. Check its IP address, port and ADB debugging settings.",

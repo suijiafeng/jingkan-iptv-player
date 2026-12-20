@@ -1,6 +1,7 @@
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.os.CancellationSignal
 import android.system.Os
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
@@ -19,22 +20,24 @@ internal class TvApkStore(
     // A new React host can start while the previous worker is shutting down.
     private val lock = Any()
     private const val PREFIX = "saved:"
+    private const val IMPORT_PREFIX = "jingkan-tv-import-"
+    private var cleanedImports = false
   }
 
   private val saved = File(context.noBackupFilesDir, "jingkan-tv.apk")
   private val pending = File(context.noBackupFilesDir, "jingkan-tv.pending.apk")
 
-  private fun checkActive() {
-    if (Thread.currentThread().isInterrupted)
+  private fun checkActive(job: Import? = null) {
+    if (Thread.currentThread().isInterrupted || job?.cancelled == true)
       throw AppUpdateFailure("E_UPDATE_CANCELLED", "The TV installer session ended")
   }
 
-  private fun digest(input: InputStream, output: OutputStream? = null): String {
+  private fun digest(input: InputStream, output: OutputStream? = null, job: Import? = null): String {
     val hash = MessageDigest.getInstance("SHA-256")
     val buffer = ByteArray(128 * 1024)
     var size = 0L
     while (true) {
-      checkActive()
+      checkActive(job)
       val count = input.read(buffer)
       if (count == -1) break
       size += count
@@ -64,6 +67,13 @@ internal class TvApkStore(
   }
 
   fun get(): WritableMap? = synchronized(lock) {
+    if (!cleanedImports) {
+      // Only on the first load in this process. Other React hosts may still be importing.
+      for (file in context.noBackupFilesDir.listFiles().orEmpty()) {
+        if (file.name.startsWith(IMPORT_PREFIX) && file.name.endsWith(".apk")) file.delete()
+      }
+      cleanedImports = true
+    }
     remove(pending) // Discard an interrupted import. Never promote an unchecked file.
     if (!saved.exists()) null else info(saved, saved.inputStream().use { digest(it) })
   }
@@ -73,33 +83,67 @@ internal class TvApkStore(
     remove(saved)
   }
 
-  fun saveDownload(id: String) = replace(id) { updater.verifiedTvApk(id).inputStream() }
+  class Import(val id: String) {
+    val signal = CancellationSignal()
+    @Volatile var cancelled = false
+    @Volatile var input: InputStream? = null
+    @Volatile var file: File? = null
+    @Volatile var metadata: WritableMap? = null
+  }
 
-  fun importApk(value: String): WritableMap = replace(null) {
+  // A provider may ignore cancellation or block in open/read/close. Keep all its IO
+  // outside the shared store lock, with no way to publish from this worker.
+  fun prepareImport(job: Import, value: String) {
     val uri = Uri.parse(value)
     if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.isNullOrBlank())
       throw AppUpdateFailure("E_TV_IMPORT", "Select an APK with the system file picker")
-    context.contentResolver.openInputStream(uri)
+    checkActive(job)
+    val descriptor = context.contentResolver.openAssetFileDescriptor(uri, "r", job.signal)
       ?: throw AppUpdateFailure("E_TV_IMPORT", "Cannot read the selected document")
-  }
-
-  private fun replace(id: String?, source: () -> InputStream): WritableMap = synchronized(lock) {
-    remove(pending)
-    try {
-      val sha256 = source().use { input ->
-        pending.outputStream().use { output ->
-          val hash = digest(input, output)
-          output.fd.sync()
-          hash
+    val sha256 = descriptor.use {
+      it.createInputStream().use { input ->
+        job.input = input
+        try {
+          checkActive(job)
+          val file = File.createTempFile(IMPORT_PREFIX, ".apk", context.noBackupFilesDir)
+          job.file = file
+          copy(input, file, job)
+        } finally {
+          job.input = null
         }
       }
+    }
+    checkActive(job)
+    job.metadata = info(checkNotNull(job.file), sha256)
+  }
+
+  fun commitImport(job: Import, claim: () -> Boolean): WritableMap = synchronized(lock) {
+    val metadata = checkNotNull(job.metadata)
+    val file = checkNotNull(job.file)
+    checkActive()
+    if (!claim()) throw AppUpdateFailure("E_UPDATE_CANCELLED", "Import cancelled")
+    Os.rename(file.absolutePath, saved.absolutePath)
+    metadata
+  }
+
+  private fun copy(input: InputStream, file: File, job: Import? = null): String {
+    return file.outputStream().use { output ->
+      val hash = digest(input, output, job)
+      output.fd.sync()
+      hash
+    }
+  }
+
+  fun saveDownload(id: String): WritableMap = synchronized(lock) {
+    remove(pending)
+    try {
+      val sha256 = updater.verifiedTvApk(id).inputStream().use { copy(it, pending) }
       val metadata = info(pending, sha256)
-      val publish = {
+      updater.commitSavedTvApk(id, sha256) {
         checkActive()
         // Both paths are in the same private directory. Never unlink the old APK first.
         Os.rename(pending.absolutePath, saved.absolutePath)
       }
-      if (id == null) publish() else updater.commitSavedTvApk(id, sha256, publish)
       metadata
     } finally {
       pending.delete()

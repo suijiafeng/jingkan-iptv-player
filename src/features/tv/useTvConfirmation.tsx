@@ -1,68 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { TvButton, TvDialog, TvNotice } from "./TvUi";
+import { createTvConfirmation, type TvPrompt } from "./tvConfirmation";
 import { useButtonTag } from "./useTvSourceFocus";
-interface ConfirmPrompt {
-  title: string;
-  message: string;
-  acceptLabel: string;
-  cancelLabel: string;
-  danger: boolean | "strong";
-  resolve(accepted: boolean): void;
-}
 
 export function useTvConfirmation() {
-  const [prompt, setPrompt] = useState<ConfirmPrompt | null>(null);
-  const pending = useRef<ConfirmPrompt | null>(null);
-  useEffect(
-    () => () => {
-      pending.current?.resolve(false);
-      pending.current = null;
-    },
-    [],
-  );
-  const finish = (current: ConfirmPrompt | null, accepted: boolean) => {
-    if (!current || pending.current !== current) return false;
-    pending.current = null;
-    setPrompt(null);
-    current.resolve(accepted);
-    return true;
-  };
-  const ask = (
-    title: string,
-    message: string,
-    acceptLabel: string,
-    cancelLabel = "取消",
-    danger: ConfirmPrompt["danger"] = true,
-    signal?: AbortSignal,
-  ) => {
-    if (pending.current || signal?.aborted) return Promise.resolve(false);
-    return new Promise<boolean>((resolve) => {
-      const next: ConfirmPrompt = {
-        title,
-        message,
-        acceptLabel,
-        cancelLabel,
-        danger,
-        resolve(accepted) {
-          signal?.removeEventListener("abort", abort);
-          resolve(accepted);
-        },
-      };
-      const abort = () => finish(next, false);
-      signal?.addEventListener("abort", abort);
-      pending.current = next;
-      setPrompt(next);
-    });
-  };
+  const [prompt, setPrompt] = useState<TvPrompt | null>(null);
+  const [controller] = useState(() => createTvConfirmation(setPrompt));
+  useEffect(() => controller.dispose, [controller]);
   return {
-    ask,
+    ask: controller.ask,
+    askDiscard: controller.askDiscard,
     open: !!prompt,
-    back: () => finish(pending.current, false),
+    back: () => controller.back(prompt),
     dialog: prompt ? (
       <TvConfirmDialog
         prompt={prompt}
-        onAccept={() => finish(prompt, true)}
-        onCancel={() => finish(prompt, false)}
+        onAccept={() => controller.finish(prompt, true)}
+        onCancel={() => controller.finish(prompt, false)}
       />
     ) : null,
   };
@@ -73,7 +27,7 @@ function TvConfirmDialog({
   onCancel,
   onAccept,
 }: {
-  prompt: ConfirmPrompt;
+  prompt: TvPrompt;
   onCancel: () => void;
   onAccept: () => void;
 }) {

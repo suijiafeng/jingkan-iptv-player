@@ -33,7 +33,7 @@ export function TvSourceCategories({
       <TvButton
         key={key}
         {...focus.bind(key)}
-        buttonRef={name === undefined ? focus.firstGroup.ref : undefined}
+        buttonRef={key === model.categoryKey ? focus.entryGroup.ref : undefined}
         title={label}
         active={active}
         marquee

@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,7 +22,7 @@ import { TvSourceActions } from "./TvSourceActions";
 import { TvSourceField, type FieldHandle } from "./TvSourceField";
 import { TvSourceCategories } from "./TvSourceCategories";
 import { TvSourceChannelList } from "./TvSourceChannelList";
-import { useTvChannelChoices } from "./useTvChannelChoices";
+import { useTvChannelChoices, type TvChannelView } from "./useTvChannelChoices";
 import { tvRefreshChanges, type TvRefreshGroup } from "./tvSourceRefresh";
 import {
   resolveTvManagerRestoreFocus,
@@ -51,12 +52,18 @@ export const TvSourceManager = forwardRef<
     id: string;
     revision: number;
     groups: TvRefreshGroup[];
+    view: TvChannelView;
   }>();
-  const onRefreshed = (row: Source, groups: readonly TvRefreshGroup[]) => {
+  const onRefreshed = (
+    row: Source,
+    groups: readonly TvRefreshGroup[],
+    view: TvChannelView,
+  ) => {
     setPrevious({
       id: row.id,
       revision: row.revision,
       groups: groups.map(({ groupKey, rawKeys }) => ({ groupKey, rawKeys })),
+      view,
     });
     onUpdated(row);
   };
@@ -66,10 +73,10 @@ export const TvSourceManager = forwardRef<
       ref={ref}
       {...props}
       onRefreshed={onRefreshed}
-      previousGroups={
+      previous={
         previous?.id === props.source.id &&
         previous.revision === props.source.revision
-          ? previous.groups
+          ? previous
           : undefined
       }
       clearRefreshNotice={() => setPrevious(undefined)}
@@ -80,8 +87,12 @@ export const TvSourceManager = forwardRef<
 const TvSourceManagerContent = forwardRef<
   TvSourcePageHandle,
   TvSourceSession & {
-    onRefreshed: (source: Source, groups: readonly TvRefreshGroup[]) => void;
-    previousGroups?: readonly TvRefreshGroup[];
+    onRefreshed: (
+      source: Source,
+      groups: readonly TvRefreshGroup[],
+      view: TvChannelView,
+    ) => void;
+    previous?: { groups: readonly TvRefreshGroup[]; view: TvChannelView };
     clearRefreshNotice: () => void;
   }
 >(function TvSourceManagerContent(props, ref) {
@@ -123,27 +134,47 @@ const TvSourceManagerContent = forwardRef<
     };
   }, [repository, source.id, retry]);
 
-  const model = useTvChannelChoices(source.id, edit, projection);
+  const [initialView] = useState(props.previous?.view);
+  const model = useTvChannelChoices(source.id, edit, projection, initialView);
   function onSaved(row: Source, changes?: PlaylistChanges) {
-    if (changes) props.onRefreshed(row, model.choices);
-    else props.onClose();
+    if (!changes) return props.onClose();
+    const channel =
+      model.rows.find(
+        (item) => "channel:" + item.groupKey === focus.channelKey,
+      ) ?? model.rows[model.anchorIndex];
+    props.onRefreshed(row, model.choices, {
+      query: model.query,
+      filters: model.selected,
+      channel: channel && {
+        groupKey: channel.groupKey,
+        rawKeys: channel.rawKeys,
+      },
+      categoryKey: focus.categoryKey ?? model.categoryKey,
+    });
   }
   const reading = edit.phase === "reading" || edit.phase === "refreshing";
   const pending = edit.channelsLoading || loading;
   const failure = edit.channelsError || error;
   const refreshNotice = useMemo(
     () =>
-      props.previousGroups && !pending && !failure
-        ? formatTvRefreshNotice(props.previousGroups, model.choices)
+      props.previous && !pending && !failure
+        ? formatTvRefreshNotice(props.previous.groups, model.choices)
         : "",
-    [props.previousGroups, pending, failure, model.choices],
+    [props.previous, pending, failure, model.choices],
   );
   const disabled = edit.busy || pending || !!failure || confirm.open;
   const canSave = edit.canSave && edit.dirty && !pending && !failure;
-  const focus = useTvSourceFocus("first", canSave);
+  const initialFocus = initialView ? "update" : "first";
+  const focus = useTvSourceFocus(initialFocus, canSave);
   const { request } = focus;
-  const previous = useRef<string | null>("first");
+  const previous = useRef<string | null>(initialFocus);
   const showUpdate = source.kind === "url" || reading;
+  const failureTarget =
+    pending || !failure
+      ? null
+      : edit.channelsError && !edit.channelsRetryable
+        ? "cancel"
+        : "retry";
   const selected = model.count;
   const total = model.choices.length;
   const hideAll = total > 0 && !selected;
@@ -160,49 +191,40 @@ const TvSourceManagerContent = forwardRef<
       return;
     if (mounted.current) edit.save();
   };
-  useEffect(() => {
-    if (confirm.open) {
+  // 仅在进入错误页时定位，不能在用户移到「取消」时再次请求「重试」。
+  useLayoutEffect(() => {
+    if (!failureTarget) return;
+    previous.current = initialFocus;
+    request(failureTarget);
+  }, [failureTarget, initialFocus, request]);
+  useLayoutEffect(() => {
+    if (confirm.open || edit.committing) {
       previous.current ??= focus.focus;
       return;
     }
     if (reading) {
       if (previous.current !== "update") request("update");
       previous.current = "update";
-    } else if (!pending && !edit.committing) {
-      if (failure) {
-        previous.current = "first";
-        request(
-          edit.channelsError && !edit.channelsRetryable ? "cancel" : "retry",
-        );
-      } else if (previous.current) {
-        if (
-          previous.current === "first" &&
-          model.rows.length &&
-          !focus.firstRow.tag
-        )
-          return;
-        const old = previous.current;
-        previous.current = null;
-        request(
-          resolveTvManagerRestoreFocus({
-            previous: old,
-            origin: focus.origin.key,
-            hasRows: model.rows.length > 0,
-          }),
-        );
-      }
+    } else if (!pending && !failure && previous.current) {
+      // 发出一次请求即可。首行稍后挂载时若用户已移动，track 已清除请求。
+      const old = previous.current;
+      previous.current = null;
+      request(
+        resolveTvManagerRestoreFocus({
+          previous: old,
+          origin: focus.origin.key,
+          hasRows: model.rows.length > 0,
+        }),
+      );
     }
   }, [
     confirm.open,
     reading,
     focus.focus,
     focus.origin.key,
-    focus.firstRow.tag,
     pending,
     edit.committing,
     failure,
-    edit.channelsError,
-    edit.channelsRetryable,
     model.rows.length,
     request,
   ]);
@@ -262,21 +284,21 @@ const TvSourceManagerContent = forwardRef<
               label="搜索频道"
               compact
               buttonRef={search.ref}
-              value={edit.query}
+              value={model.query}
               {...focus.bind("search")}
               disabled={disabled}
               nextFocusDown={down}
               nextFocusLeft={focus.categoryTag}
               nextFocusRight={
-                !edit.query && !canUpdate ? focus.actionTag : undefined
+                !model.query && !canUpdate ? focus.actionTag : undefined
               }
               nextFocusForward={focus.actionTag}
               onChange={(value) => {
                 focus.resetChannel();
-                edit.setQuery(value);
+                model.setQuery(value);
               }}
             />
-            {!!edit.query && (
+            {!!model.query && (
               <TvButton
                 {...focus.bind("clear")}
                 title="清空"
@@ -287,13 +309,14 @@ const TvSourceManagerContent = forwardRef<
                 disabled={disabled}
                 onPress={() => {
                   focus.resetChannel();
-                  edit.setQuery("");
+                  model.setQuery("");
                   request("search");
                 }}
               />
             )}
             {showUpdate && (
               <TvButton
+                key={reading ? "stop" : "update"}
                 {...focus.bind("update")}
                 title={reading ? "停止" : "更新节目单"}
                 compactAction
@@ -307,7 +330,6 @@ const TvSourceManagerContent = forwardRef<
                   if (reading) edit.stopTask();
                   else {
                     props.clearRefreshNotice();
-                    focus.resetChannel();
                     edit.refresh();
                   }
                 }}
@@ -335,6 +357,8 @@ const TvSourceManagerContent = forwardRef<
                   {...focus.bind("retry")}
                   compactAction
                   title="重试"
+                  nextFocusDown={focus.cancel.tag}
+                  nextFocusRight={focus.cancel.tag}
                   onPress={() => {
                     if (error) setRetry((value) => value + 1);
                     if (edit.channelsError) edit.reloadChannels();

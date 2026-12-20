@@ -41,8 +41,17 @@ const savedApk = {
   sizeBytes: tv.sizeBytes,
   sha256: tv.sha256,
 };
+const importUri = "content://documents/tv.apk";
+const newerApk = { ...savedApk, version: "2.2.0", token: "newer" };
 
-function fixture({ targets = { phone, tv }, verify, install, ...overrides } = {}) {
+function fixture({
+  targets = { phone, tv },
+  verify,
+  install,
+  prepareImport,
+  commitImport,
+  ...overrides
+} = {}) {
   const calls = [];
   const controller = new TvInstallController({
     fetchManifest: async () => ({
@@ -57,6 +66,17 @@ function fixture({ targets = { phone, tv }, verify, install, ...overrides } = {}
       return savedApk;
     },
     pickApk: async () => null,
+    async prepareImport(id, uri) {
+      calls.push(["prepare", id, uri]);
+      await prepareImport?.(id, uri);
+    },
+    cancelImport(id) {
+      calls.push(["cancelImport", id]);
+    },
+    async commitImport(id) {
+      calls.push(["commit", id]);
+      return commitImport ? commitImport(id) : savedApk;
+    },
     async clearSavedApk() {
       calls.push(["clear"]);
     },
@@ -194,7 +214,7 @@ test("在线查询尚未超时时可选择本地包并安装，迟到的超时�
   const manifest = Promise.withResolvers();
   const { controller, calls } = fixture({
     fetchManifest: () => manifest.promise,
-    pickApk: async () => savedApk,
+    pickApk: async () => importUri,
   });
   const loading = controller.load();
   await new Promise(setImmediate);
@@ -203,7 +223,13 @@ test("在线查询尚未超时时可选择本地包并安装，迟到的超时�
   assert.deepEqual(controller.getSnapshot().saved, savedApk);
   assert.equal(controller.getSnapshot().useSaved, true);
   await controller.start(address, "5555");
-  assert.deepEqual(calls, [["install", savedApk.token, address, 5555]]);
+  const id = calls[0][1];
+  assert.ok(typeof id === "string" && id.length > 0);
+  assert.deepEqual(calls, [
+    ["prepare", id, importUri],
+    ["commit", id],
+    ["install", savedApk.token, address, 5555],
+  ]);
   manifest.reject(new Error("timeout"));
   await loading;
   assert.equal(controller.getSnapshot().checking, false);
@@ -211,15 +237,17 @@ test("在线查询尚未超时时可选择本地包并安装，迟到的超时�
   assert.equal(controller.getSnapshot().error, undefined);
 });
 
-test("取消选文件、导入失败或验签失败均保留上一个可用安装包", async () => {
-  for (const [code, error] of [
-    [null, undefined],
-    ["E_TV_IMPORT", "local"],
-    ["E_UPDATE_SIGNATURE", "verify"],
+test("取消选文件、读取失败、验签失败或写入失败均保留上一个可用安装包", async () => {
+  for (const [step, code, error] of [
+    ["pickApk", null, undefined],
+    ["pickApk", "E_TV_IMPORT", "local"],
+    ["prepareImport", "E_UPDATE_SIGNATURE", "verify"],
+    ["commitImport", "E_TV_STORAGE", "local"],
   ]) {
     const { controller, calls } = fixture({
       getSavedApk: async () => savedApk,
-      async pickApk() {
+      pickApk: async () => importUri,
+      async [step]() {
         if (code) throw { code };
         return null;
       },
@@ -231,9 +259,110 @@ test("取消选文件、导入失败或验签失败均保留上一个可用安�
     assert.equal(state.error, error);
     assert.deepEqual(state.saved, savedApk);
     assert.equal(state.useSaved, true);
+    assert.equal(controller.locked, false);
+    assert.equal(
+      calls.some(([kind]) => kind === "commit"),
+      step === "commitImport",
+    );
     await controller.start(address, "5555");
-    assert.deepEqual(calls, [["install", savedApk.token, address, 5555]]);
+    assert.deepEqual(calls.at(-1), ["install", savedApk.token, address, 5555]);
   }
+});
+
+test("选文件时可立即取消，迟到的文件地址不会开始读取", async () => {
+  const picker = Promise.withResolvers();
+  const { controller, calls } = fixture({
+    getSavedApk: async () => savedApk,
+    pickApk: () => picker.promise,
+  });
+  await controller.load();
+  const pending = controller.manageSaved("pick");
+  assert.equal(controller.getSnapshot().phase, "reading");
+  assert.equal(controller.locked, false);
+  assert.equal(controller.cancellable, true);
+  controller.cancel();
+  assert.equal(controller.getSnapshot().phase, "ready");
+  picker.resolve(importUri);
+  await pending;
+  assert.deepEqual(calls, []);
+  assert.equal(controller.getSnapshot().saved, savedApk);
+});
+
+test("取消读取立即清理任务，迟到的读取结果不能提交或覆盖新包", async () => {
+  const first = Promise.withResolvers();
+  let attempts = 0;
+  const { controller, calls } = fixture({
+    getSavedApk: async () => savedApk,
+    pickApk: async () => importUri,
+    prepareImport: () => (++attempts === 1 ? first.promise : undefined),
+    commitImport: async () => newerApk,
+  });
+  await controller.load();
+  const pending = controller.manageSaved("pick");
+  await new Promise(setImmediate);
+  const firstId = calls[0][1];
+  assert.equal(controller.getSnapshot().phase, "reading");
+  assert.equal(controller.locked, false);
+  assert.equal(controller.cancellable, true);
+  controller.cancel();
+  assert.deepEqual(calls.at(-1), ["cancelImport", firstId]);
+  assert.equal(controller.getSnapshot().phase, "ready");
+  assert.equal(controller.getSnapshot().saved, savedApk);
+  assert.equal(controller.getSnapshot().useSaved, true);
+
+  await controller.manageSaved("pick");
+  const secondId = calls[2][1];
+  assert.notEqual(firstId, secondId);
+  first.resolve();
+  await pending;
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [
+    ["prepare", firstId, importUri],
+    ["cancelImport", firstId],
+    ["prepare", secondId, importUri],
+    ["commit", secondId],
+  ]);
+  assert.equal(controller.getSnapshot().saved, newerApk);
+  assert.equal(controller.getSnapshot().error, undefined);
+});
+
+test("选文件不计入读取时限，读取满两分钟后超时并保留旧包", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const picker = Promise.withResolvers();
+  const reading = Promise.withResolvers();
+  const { controller, calls } = fixture({
+    getSavedApk: async () => savedApk,
+    pickApk: () => picker.promise,
+    prepareImport: () => reading.promise,
+  });
+  await controller.load();
+  const pending = controller.manageSaved("pick");
+  context.mock.timers.tick(180_000);
+  await new Promise(setImmediate);
+  assert.equal(controller.getSnapshot().phase, "reading");
+  assert.deepEqual(calls, []);
+  picker.resolve(importUri);
+  await new Promise(setImmediate);
+  const id = calls[0][1];
+  context.mock.timers.tick(119_999);
+  await new Promise(setImmediate);
+  assert.equal(controller.getSnapshot().phase, "reading");
+  context.mock.timers.tick(1);
+  await new Promise(setImmediate);
+  assert.equal(controller.getSnapshot().phase, "error");
+  assert.equal(controller.getSnapshot().error, "importTimeout");
+  assert.equal(controller.locked, false);
+  assert.equal(controller.cancellable, false);
+  assert.equal(controller.getSnapshot().saved, savedApk);
+  assert.equal(controller.getSnapshot().useSaved, true);
+  assert.deepEqual(calls.at(-1), ["cancelImport", id]);
+  reading.resolve();
+  await pending;
+  await new Promise(setImmediate);
+  assert.equal(calls.some(([kind]) => kind === "commit"), false);
+  assert.equal(controller.getSnapshot().error, "importTimeout");
+  await controller.start(address, "5555");
+  assert.deepEqual(calls.at(-1), ["install", savedApk.token, address, 5555]);
 });
 
 test("移除本地副本后无法再选择旧包，离线时不会安装", async () => {
@@ -268,20 +397,31 @@ test("损坏的本地副本不能安装，取消导入后仍能移除", async ()
 });
 
 test("写入和清理本地副本时锁定返回，结束后恢复，失败时允许重试", async () => {
-  const { controller } = fixture({
+  const writing = Promise.withResolvers();
+  const clearing = Promise.withResolvers();
+  const { controller, calls } = fixture({
     getSavedApk: async () => { throw { code: "E_TV_STORAGE" }; },
-    pickApk: async () => savedApk,
-    clearSavedApk: async () => { throw { code: "E_TV_STORAGE" }; },
+    pickApk: async () => importUri,
+    commitImport: () => writing.promise,
+    clearSavedApk: () => clearing.promise,
   });
   await controller.load();
   for (const action of ["pick", "clear"]) {
     const pending = controller.manageSaved(action);
+    await new Promise(setImmediate);
+    assert.equal(controller.getSnapshot().phase, "saving");
     assert.equal(controller.locked, true);
+    assert.equal(controller.cancellable, false);
+    controller.cancel();
+    assert.equal(controller.getSnapshot().phase, "saving");
+    if (action === "pick") writing.resolve(savedApk);
+    else clearing.reject({ code: "E_TV_STORAGE" });
     await pending;
     assert.equal(controller.locked, false);
     assert.equal(controller.getSnapshot().savedReadFailed, false);
     assert.deepEqual(controller.getSnapshot().saved, savedApk);
   }
+  assert.equal(calls.some(([kind]) => kind === "cancelImport"), false);
   assert.equal(controller.getSnapshot().error, "local");
 });
 
@@ -289,7 +429,8 @@ test("电视拒绝降级时保留当前包并允许立即更换为新包", async
   const { controller } = fixture({
     getSavedApk: async () => savedApk,
     install: async () => { throw { code: "E_TV_NEWER" }; },
-    pickApk: async () => ({ ...savedApk, version: "2.2.0", token: "newer" }),
+    pickApk: async () => importUri,
+    commitImport: async () => newerApk,
   });
   await controller.load();
   await controller.start(address, "5555");

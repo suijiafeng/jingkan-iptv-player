@@ -88,6 +88,7 @@ export const fr = {
     "Utilisez un APK complet de Jingkan pour TV portant la même signature que Jingkan. Vous pouvez l’enregistrer avant de vous connecter au téléviseur.",
   "tvInstall.saved": "Enregistré sur le téléphone · {version} · {size}",
   "tvInstall.clearSaved": "Supprimer la copie locale",
+  "tvInstall.reading": "Lecture de l’APK…",
   "tvInstall.saving": "Enregistrement de l’APK…",
   "tvInstall.offline":
     "La version en ligne est indisponible. Vous pouvez utiliser un APK local.",
@@ -128,6 +129,8 @@ export const fr = {
     "Échec du téléchargement de la version TV. Vérifiez la connexion et l’espace disponible sur le téléphone, puis réessayez.",
   "tvInstall.error.local":
     "Impossible de lire ou d’enregistrer l’APK. Vérifiez le fichier et l’espace disponible sur le téléphone.",
+  "tvInstall.error.importTimeout":
+    "Le délai de lecture de l’APK a expiré. Enregistrez le fichier sur votre téléphone, puis sélectionnez-le à nouveau.",
   "tvInstall.error.verify":
     "Échec de la vérification. Utilisez l’APK complet de Jingkan pour TV avec une signature valide de Jingkan.",
   "tvInstall.error.connect":

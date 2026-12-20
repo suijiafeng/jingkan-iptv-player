@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ComponentRef,
 } from "react";
@@ -26,7 +27,7 @@ import {
   TvPanelFooter,
   TvTextScaleContext,
 } from "./TvUi";
-import { visibleTvChannels } from "./tvChannelOrder";
+import { favoriteFocusAfterRemoval, visibleTvChannels } from "./tvChannelOrder";
 
 import { TV_CHANNEL_GROUPS, type TvCategory } from "./tvCatalog";
 
@@ -99,6 +100,22 @@ export function TvChannelChooser({
   const [preferredEntry, setPreferredEntry] = useState<TvChooserFocus | null>(
     initialFocus,
   );
+  const focusedChannel = useRef<string | undefined>(undefined);
+  const [pendingRemoval, setPendingRemoval] = useState<{
+    rows: Channel[];
+    index: number;
+  }>();
+  const restore = useMemo(
+    () =>
+      category === "favorites" && pendingRemoval
+        ? favoriteFocusAfterRemoval(
+            pendingRemoval.rows,
+            pendingRemoval.index,
+            rows,
+          )
+        : undefined,
+    [category, pendingRemoval, rows],
+  );
   const [channelListHeight, setChannelListHeight] = useState(0);
   const [settingsFocusTag, setSettingsFocusTag] = useState<number>();
   const [favoritesFocusTag, setFavoritesFocusTag] = useState<number>();
@@ -122,7 +139,10 @@ export function TvChannelChooser({
     styles.categoryButton,
     { minHeight: Math.round(35 * scale) },
   ];
-  const focusEntry = () => {
+  const focusEntry = (key?: string) => {
+    focusedChannel.current = key;
+    // A subsequent move takes precedence over an outstanding database write.
+    setPendingRemoval(undefined);
     setPreferredEntry(null);
     onActivity();
   };
@@ -135,7 +155,7 @@ export function TvChannelChooser({
   const entryKey =
     preferredEntry === "channel" && entry.category === category
       ? entry.id
-      : undefined;
+      : restore?.channelKey;
   return (
     <TVFocusGuideView
       autoFocus
@@ -208,7 +228,7 @@ export function TvChannelChooser({
                       title="搜索"
                       nextFocusLeft={settingsFocusTag}
                       preferred={preferredEntry === "search"}
-                      onFocus={focusEntry}
+                      onFocus={() => focusEntry()}
                       onPress={onSearch}
                       style={categoryButtonStyle}
                     />
@@ -219,7 +239,7 @@ export function TvChannelChooser({
                       buttonRef={setSettingsButton}
                       nextFocusRight={favoritesFocusTag}
                       preferred={preferredEntry === "settings"}
-                      onFocus={focusEntry}
+                      onFocus={() => focusEntry()}
                       onPress={onSettings}
                       style={[...categoryButtonStyle, styles.shortcutButton]}
                     />
@@ -228,7 +248,10 @@ export function TvChannelChooser({
                       buttonRef={setFavoritesButton}
                       active={category === "favorites"}
                       nextFocusLeft={settingsFocusTag}
-                      preferred={preferCategory("favorites")}
+                      preferred={
+                        preferCategory("favorites") ||
+                        (restore !== undefined && rows.length === 0)
+                      }
                       onFocus={() => selectCategory("favorites")}
                       onPress={() => selectCategory("favorites")}
                       style={[...categoryButtonStyle, styles.shortcutButton]}
@@ -278,9 +301,16 @@ export function TvChannelChooser({
                         preferred={key === entryKey}
                         playing={key === currentKey}
                         unavailable={unavailableKeys?.has(key) ?? false}
-                        onFocus={focusEntry}
+                        onFocus={() => focusEntry(key)}
                         onPress={() => onPlay(item)}
-                        onLongPress={() => onFavorite(item)}
+                        onLongPress={() => {
+                          if (
+                            category === "favorites" &&
+                            focusedChannel.current === key
+                          )
+                            setPendingRemoval({ rows, index });
+                          onFavorite(item);
+                        }}
                       />
                     );
                   }}

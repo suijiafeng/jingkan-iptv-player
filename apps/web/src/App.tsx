@@ -113,6 +113,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
 
   useEffect(() => {
     if (!activeChannel) {
+      setIsRouteDrawerOpen(false);
       if (activeMemberIds.length) setActiveMemberIds([]);
       return;
     }

@@ -1,6 +1,12 @@
-import { abortableDelay } from "../../lib/abort";
+import { abortableDelay, linkedDeadline, untilAborted } from "../../lib/abort";
 import type { UpdateNative } from "./appUpdateController";
-import { parseAppRelease, type AppRelease } from "./updateManifest";
+import {
+  AppUpdateError,
+  parseAppRelease,
+  type AppRelease,
+} from "./updateManifest";
+
+let importSequence = 0;
 
 export interface SavedTvApk {
   token: string;
@@ -17,7 +23,10 @@ export interface TvInstallIO extends Pick<
   fetchManifest(signal: AbortSignal): Promise<unknown>;
   getSavedApk(): Promise<SavedTvApk | null>;
   saveDownload(id: string): Promise<SavedTvApk>;
-  pickApk(): Promise<SavedTvApk | null>;
+  pickApk(): Promise<string | null>;
+  prepareImport(id: string, uri: string): Promise<void>;
+  cancelImport(id: string): void;
+  commitImport(id: string): Promise<SavedTvApk>;
   clearSavedApk(): Promise<void>;
   download(release: AppRelease): Promise<string>;
   install(
@@ -33,6 +42,7 @@ type Phase =
   | "ready"
   | "downloading"
   | "verifying"
+  | "reading"
   | "saving"
   | "connecting"
   | "installing"
@@ -43,6 +53,7 @@ type Failure =
   | "address"
   | "download"
   | "local"
+  | "importTimeout"
   | "verify"
   | "network"
   | "connect"
@@ -81,6 +92,8 @@ function failureFor(error: unknown, fallback: Failure): Failure {
   if (!error || typeof error !== "object" || !("code" in error))
     return fallback;
   switch (error.code) {
+    case "E_TV_IMPORT_TIMEOUT":
+      return "importTimeout";
     case "E_TV_IMPORT":
     case "E_TV_STORAGE":
       return "local";
@@ -126,6 +139,12 @@ export class TvInstallController {
     const { phase } = this.state;
     return (
       phase === "saving" || phase === "connecting" || phase === "installing"
+    );
+  }
+  get cancellable() {
+    const { phase } = this.state;
+    return (
+      phase === "reading" || phase === "downloading" || phase === "verifying"
     );
   }
   private set(update: Partial<State>) {
@@ -205,10 +224,39 @@ export class TvInstallController {
       this.set({ useSaved, phase: "ready", error: undefined });
   }
 
+  private async importApk(signal: AbortSignal) {
+    const uri = await untilAborted(this.io.pickApk(), signal);
+    if (!uri || signal.aborted) return;
+
+    // 选文件的时间不计入读取时限。取消只影响本次导入，不能中断下一次重试。
+    const id = String(++importSequence);
+    const deadline = linkedDeadline(signal, 120_000);
+    const cancel = () => this.io.cancelImport(id);
+    try {
+      const prepared = untilAborted(
+        this.io.prepareImport(id, uri),
+        deadline.signal,
+      );
+      deadline.signal.addEventListener("abort", cancel);
+      await prepared;
+      if (deadline.timedOut) throw new AppUpdateError("E_TV_IMPORT_TIMEOUT");
+      if (signal.aborted) return;
+    } finally {
+      deadline.signal.removeEventListener("abort", cancel);
+      deadline.close();
+    }
+    // 只有当前任务可以提交。原子替换开始后不再接受取消。
+    this.set({ phase: "saving" });
+    return this.io.commitImport(id);
+  }
+
   async manageSaved(action: "pick" | "clear") {
     if (!this.idle) return;
     const task = (this.task = new AbortController());
-    this.set({ phase: "saving", error: undefined });
+    this.set({
+      phase: action === "pick" ? "reading" : "saving",
+      error: undefined,
+    });
     try {
       if (action === "clear") {
         await this.io.clearSavedApk();
@@ -219,7 +267,7 @@ export class TvInstallController {
             useSaved: false,
           });
       } else {
-        const saved = await this.io.pickApk();
+        const saved = await this.importApk(task.signal);
         if (saved && !task.signal.aborted)
           this.set({ saved, savedReadFailed: false, useSaved: true });
       }
@@ -327,8 +375,7 @@ export class TvInstallController {
   }
 
   cancel() {
-    if (this.state.phase !== "downloading" && this.state.phase !== "verifying")
-      return;
+    if (!this.cancellable) return;
     this.task?.abort();
     this.set({
       phase: "ready",

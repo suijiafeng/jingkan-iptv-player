@@ -27,20 +27,23 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
     const [name, setName] = useState("");
     const [url, setUrl] = useState("");
     const [enabled, setEnabled] = useState(true);
-    const [error, setError] = useState("");
+    const [error, setError] = useState<string | { url: string }>("");
     const [phase, setPhase] = useState<"reading" | "saving" | null>(null);
-    const task = useRef<AbortController | null>(null);
+    const task = useRef<{
+      controller: AbortController;
+      saving: boolean;
+    } | null>(null);
     const confirm = useTvConfirmation();
     useEffect(
       () => () => {
-        task.current?.abort();
+        task.current?.controller.abort();
         task.current = null;
       },
       [],
     );
     const stop = () => {
-      if (phase !== "reading") return;
-      task.current?.abort();
+      if (!task.current || task.current.saving) return;
+      task.current.controller.abort();
       task.current = null;
       setPhase(null);
     };
@@ -58,21 +61,16 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
       if (task.current) return;
       if (
         shouldConfirmTvBackExit({ dirty, canSave, hasError: !!error }) &&
-        !(await confirm.ask(
-          "放弃修改？",
-          "输入内容还没有保存。",
-          "放弃修改",
-          "继续编辑",
-        ))
+        !(await confirm.askDiscard())
       )
         return;
       close();
     };
     const save = async () => {
       if (task.current || !url.trim()) return;
-      const controller = new AbortController();
-      const { signal } = controller;
-      task.current = controller;
+      const current = { controller: new AbortController(), saving: false };
+      const { signal } = current.controller;
+      task.current = current;
       setError("");
       setPhase("reading");
       try {
@@ -91,9 +89,11 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
         });
         if (signal.aborted) return;
         if (!preview.channels.length) {
-          setError("节目单中没有可导入的频道。");
+          setError({ url: "节目单中没有可导入的频道。" });
           return;
         }
+        // 写入开始后，即使旧的「停止」按键事件晚到也要保留保存结果。
+        current.saving = true;
         setPhase("saving");
         const source = await repository.importSource({
           name: name.trim() || safeHostname(location),
@@ -107,19 +107,30 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
         else added(source);
       } catch (cause) {
         if (signal.aborted) return;
-        setError(
-          cause instanceof UrlValidationError &&
-            cause.code === "relative_without_base"
-            ? "请输入完整的 HTTP 或 HTTPS 地址"
-            : cause instanceof UrlValidationError ||
-                cause instanceof RepositoryError ||
-                cause instanceof ImportIOError ||
-                cause instanceof M3UParseError
+        if (
+          cause instanceof UrlValidationError ||
+          cause instanceof ImportIOError ||
+          cause instanceof M3UParseError ||
+          (cause instanceof RepositoryError &&
+            (cause.code === "duplicate_source_url" ||
+              cause.code === "empty_import"))
+        ) {
+          setError({
+            url:
+              cause instanceof UrlValidationError &&
+              cause.code === "relative_without_base"
+                ? "请输入完整的 HTTP 或 HTTPS 地址"
+                : cause.message,
+          });
+        } else {
+          setError(
+            cause instanceof RepositoryError
               ? cause.message
               : "添加失败，请重试。",
-        );
+          );
+        }
       } finally {
-        if (task.current === controller) {
+        if (task.current === current) {
           task.current = null;
           setPhase(null);
         }
@@ -132,18 +143,25 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
         name={name}
         url={url}
         enabled={enabled}
-        setName={setName}
+        setName={(value) => {
+          setName(value);
+          setError("");
+        }}
         setUrl={(value) => {
           setUrl(value);
           setError("");
         }}
-        setEnabled={setEnabled}
+        setEnabled={(value) => {
+          setEnabled(value);
+          setError("");
+        }}
         canSave={canSave}
         cancel={discard}
         backCancel={() => void backCancel()}
         save={() => void save()}
         stop={phase === "reading" ? stop : undefined}
-        error={error || missing}
+        error={typeof error === "string" ? error || missing : error.url}
+        urlError={typeof error !== "string"}
         progress={
           phase === "reading"
             ? "正在读取节目单…"

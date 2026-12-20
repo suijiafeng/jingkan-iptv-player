@@ -4,6 +4,7 @@ require("./register.cjs");
 const {
   unavailableLast,
   visibleTvChannels,
+  favoriteFocusAfterRemoval,
   indexTvChannelOrder,
   nextTvChannel,
 } = require("../src/features/tv/tvChannelOrder.ts");
@@ -75,6 +76,40 @@ test("hidden confirmed failures remain recoverable and untested channels stay vi
   ]);
   assert.deepEqual(visibleTvChannels(channels, new Set(), true), channels);
   assert.equal(channels.length, 3);
+});
+
+test("取消收藏后优先选择下一行，移除末行回上一行，清空后回收藏按钮", () => {
+  const first = { id: "first" };
+  const middle = { id: "main", groupKey: "middle" };
+  const last = { id: "last" };
+  const rows = [first, middle, last];
+  assert.deepEqual(favoriteFocusAfterRemoval(rows, 1, [first, last]), {
+    channelKey: "last",
+  });
+  assert.deepEqual(favoriteFocusAfterRemoval(rows, 2, [first, middle]), {
+    channelKey: "middle",
+  });
+  assert.deepEqual(favoriteFocusAfterRemoval([last], 0, []), {});
+});
+
+test("取消收藏写入期间保留原焦点，连续移除后按原有邻居和逻辑频道定位", () => {
+  const first = { id: "first" };
+  const middle = { id: "main", groupKey: "middle" };
+  const alternate = { id: "alternate", groupKey: "middle" };
+  const next = { id: "next" };
+  const last = { id: "last" };
+  const rows = [first, middle, next, last];
+  assert.equal(favoriteFocusAfterRemoval(rows, 1, rows), undefined);
+  assert.equal(
+    favoriteFocusAfterRemoval(rows, 1, [alternate, next, last]),
+    undefined,
+  );
+  assert.deepEqual(favoriteFocusAfterRemoval(rows, 1, [next, last]), {
+    channelKey: "next",
+  });
+  assert.deepEqual(favoriteFocusAfterRemoval(rows, 2, [first, alternate]), {
+    channelKey: "middle",
+  });
 });
 
 test("channel stepping skips confirmed failures in both directions and wraps without retrying current", () => {

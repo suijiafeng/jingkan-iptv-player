@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useImperativeHandle,
+  useReducer,
   useRef,
 } from "react";
 import {
@@ -37,11 +38,13 @@ interface Props {
   setEnabled: (value: boolean) => void;
   canSave: boolean;
   onRemove?: () => void;
+  confirmSave?: () => Promise<boolean>;
   save: () => void;
   cancel: () => void;
   backCancel?: () => void;
   stop?: () => void;
   error: string;
+  urlError: boolean;
   progress: string;
   confirm: TvConfirmation;
 }
@@ -59,27 +62,39 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
     const previous = useRef<{ focus: string; fromConfirm: boolean } | null>(
       null,
     );
-    const lastError = useRef(props.error);
+    // 地址校验可能同步失败，连续两次提交时进度和错误文案都可能不变。
+    const [saveAttempt, recordSave] = useReducer(
+      (attempt: number) => attempt + 1,
+      0,
+    );
+    const handledAttempt = useRef(0);
+    const submit = async () => {
+      if (props.confirmSave && !(await props.confirmSave())) return;
+      // 只记录实际提交，取消停用时仍回到原来的表单项。
+      recordSave();
+      props.save();
+    };
     useEffect(() => {
+      const submitted = saveAttempt !== handledAttempt.current;
+      handledAttempt.current = saveAttempt;
       if (blocked) {
         previous.current ??= { focus: focus.focus, fromConfirm: confirm.open };
-        if (confirm.open) previous.current.fromConfirm = true;
+        // 提交后还可能弹出隐藏全部频道的确认，不能覆盖本次保存的错误定位。
+        if (submitted) previous.current.fromConfirm = false;
         if (stop && !confirm.open && focus.focus !== "cancel")
           request("cancel");
-      } else if (previous.current) {
-        const saved = previous.current;
-        previous.current = null;
-        request(
-          resolveTvFormRestoreFocus({
-            previous: saved.focus,
-            origin: focus.origin.key,
-            fromConfirm: saved.fromConfirm,
-            hasError: !!props.error,
-            hasUrlField: props.file === undefined,
-            canSave,
-          }),
-        );
+        return;
       }
+      const target = resolveTvFormRestoreFocus({
+        previous: previous.current?.focus,
+        fromConfirm: previous.current?.fromConfirm,
+        origin: focus.origin.key,
+        submitted,
+        hasError: !!props.error,
+        urlError: props.urlError,
+      });
+      previous.current = null;
+      if (target) request(target);
     }, [
       blocked,
       stop,
@@ -88,27 +103,8 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
       focus.focus,
       focus.origin.key,
       props.error,
-      props.file,
-      canSave,
-    ]);
-    useEffect(() => {
-      const prevError = lastError.current;
-      lastError.current = props.error;
-      if (
-        !blocked &&
-        props.error &&
-        props.error !== prevError &&
-        focus.focus === "save"
-      ) {
-        request(props.file === undefined ? "url" : focus.origin.key);
-      }
-    }, [
-      blocked,
-      props.error,
-      props.file,
-      focus.focus,
-      focus.origin.key,
-      request,
+      props.urlError,
+      saveAttempt,
     ]);
     useImperativeHandle(ref, () => ({
       back() {
@@ -237,7 +233,7 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
             stopping={!!stop}
             remove={props.onRemove}
             cancel={stop ?? props.cancel}
-            save={props.save}
+            save={() => void submit()}
           />
         </TVFocusGuideView>
         {confirm.dialog}

@@ -45,7 +45,8 @@ import {
 } from "./tvManualRoutes";
 
 export type TvRouteOptions =
-  | { status: "loading" | "error" | "empty" }
+  | { status: "loading" | "empty" }
+  | { status: "error"; retry: () => void }
   | { status: "ready"; current: Channel; routes: Channel[] };
 
 export interface TvPlayerProps {
@@ -127,7 +128,10 @@ function TvChannelPlayer({
   onRouteOptionsChange,
 }: TvPlayerProps) {
   const groupKey = sourceGroupKey(channel);
+  // 重读线路不会重挂播放器，保留正在播放的线路和已尝试过的备用线路。
+  const [routeRead, setRouteRead] = useState(0);
   const [sourceQuery, setSourceQuery] = useState<{
+    routeRead: number;
     repository: Repository;
     revision: number | undefined;
     groupKey: string;
@@ -182,6 +186,7 @@ function TvChannelPlayer({
             }
           }
           setSourceQuery({
+            routeRead,
             repository,
             revision: sourcesRevision,
             groupKey,
@@ -196,6 +201,7 @@ function TvChannelPlayer({
             logDiagnostic("tv_routes_read_failed", channel.id);
           initialLookupDone.current = true;
           setSourceQuery((previous) => ({
+            routeRead,
             repository,
             revision: sourcesRevision,
             groupKey,
@@ -216,6 +222,7 @@ function TvChannelPlayer({
     groupKey,
     manualRoute,
     repository,
+    routeRead,
     routeEvidence,
     sourcesRevision,
   ]);
@@ -248,6 +255,7 @@ function TvChannelPlayer({
     ) ?? sources[0];
   const sourceQuerySettled =
     sourceQuery?.repository === repository &&
+    sourceQuery.routeRead === routeRead &&
     sourceQuery.revision === sourcesRevision &&
     sourceQuery.groupKey === groupKey;
   useLayoutEffect(() => {
@@ -255,7 +263,10 @@ function TvChannelPlayer({
     if (!sourceQuerySettled) {
       onRouteOptionsChange(channel, { status: "loading" });
     } else if (!sourceQuery.succeeded) {
-      onRouteOptionsChange(channel, { status: "error" });
+      onRouteOptionsChange(channel, {
+        status: "error",
+        retry: () => setRouteRead(sourceQuery.routeRead + 1),
+      });
     } else if (!source) {
       onRouteOptionsChange(channel, { status: "empty" });
     } else {
