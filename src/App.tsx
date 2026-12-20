@@ -431,6 +431,10 @@ export default function App() {
                 onMiniPlayerChange={(value) =>
                   settings.saveToggle("miniPlayer", value)
                 }
+                allowPrivateNetworks={settings.allowPrivateNetworks}
+                onAllowPrivateNetworksChange={(value) =>
+                  settings.saveToggle("allowPrivateNetworks", value)
+                }
                 onClearAll={controls.clearAll}
                 dataError={error}
                 onDismissDataError={() => setError("")}

@@ -228,12 +228,12 @@ export function TvSourceList({
       <View style={[styles.header, compact && styles.compactHeader]}>
         <Text
           accessibilityRole="header"
-          style={[styles.title, { fontSize: (narrow ? 21 : 25) * scale }]}
+          style={[styles.title, { fontSize: (narrow ? 20 : 24) * scale }]}
         >
           节目来源
         </Text>
         <TvButton
-          title={narrow ? "添加" : "添加来源"}
+          title={available < 256 * scale ? "添加" : "添加来源"}
           leading={(color) => <TvIcon name="plus" color={color} size={17} />}
           compactAction
           style={styles.add}
@@ -318,7 +318,7 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
     alignItems: "center",
     gap: 8,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: 10,
   },
   selected: { backgroundColor: tvColors.selected },

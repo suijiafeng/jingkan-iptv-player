@@ -625,6 +625,8 @@ export const ru = {
     "При включении нужно прочитать и принять условия доступа к сети. Отключение отзывает разрешение.",
   "settings.network.disableUnsaved": "Отключение сети не сохранено",
   "settings.network.retryRevocation": "Повторить сохранение отзыва",
+  "settings.network.allowPrivate": "Разрешить локальные адреса",
+  "settings.network.allowPrivateHint": "Для источников в роутере, NAS и других локальных сетях",
   "settings.network.logos": "Логотипы каналов",
   "settings.network.requiresPermission":
     "Сначала разрешите источникам доступ к сети",

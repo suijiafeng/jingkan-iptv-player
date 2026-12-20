@@ -414,7 +414,7 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   bar: { flexDirection: "row", alignItems: "center", gap: 8 },
   clear: { minWidth: 48, paddingHorizontal: 8, alignSelf: "stretch" },
   update: { minWidth: 88, paddingHorizontal: 12, alignSelf: "stretch" },
-  message: { flex: 1, justifyContent: "center", alignItems: "center", gap: 10 },
+  message: { flex: 1, justifyContent: "center", alignItems: "center", gap: 12 },
   total: {
     color: tvColors.secondary,
     maxWidth: "46%",

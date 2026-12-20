@@ -226,7 +226,7 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   name: { fontWeight: "500", color: tvColors.text },
   box: {
     borderWidth: 1.5,
-    borderRadius: 5,
+    borderRadius: 4,
     borderColor: tvColors.secondary,
     alignItems: "center",
     justifyContent: "center",

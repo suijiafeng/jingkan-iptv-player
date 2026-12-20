@@ -3,11 +3,12 @@ import { downloadPlaylist, ImportIOError } from "../../data/importIO";
 import { RepositoryError, type Repository } from "../../data/repository";
 import { parseM3U, M3UParseError } from "../../domain/m3u";
 import {
+  isPrivateNetworkAllowed,
   normalizeRemoteUrl,
   safeHostname,
   UrlValidationError,
 } from "../../domain/url";
-import type { Source } from "../../domain/types";
+import type { ImportPreview, Source } from "../../domain/types";
 import { useTvConfirmation } from "./useTvConfirmation";
 import { TvSourceForm } from "./TvSourceForm";
 import {
@@ -15,20 +16,32 @@ import {
   shouldConfirmTvBackExit,
 } from "./tvSourceFormFlow";
 import type { TvSourcePageHandle } from "./useTvSourceEdit";
+import type { TvTransferPayload } from "./tvTransferNative";
 
 interface Props {
   repository: Repository;
+  enablePrivateNetwork: () => Promise<boolean>;
   close: () => void;
   added: (source: Source) => void;
   existing: (source: Source) => void;
 }
 export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
-  function TvAddSource({ repository, close, added, existing }, ref) {
+  function TvAddSource(
+    { repository, enablePrivateNetwork, close, added, existing },
+    ref,
+  ) {
     const [name, setName] = useState("");
     const [url, setUrl] = useState("");
     const [enabled, setEnabled] = useState(true);
     const [error, setError] = useState<string | { url: string }>("");
-    const [phase, setPhase] = useState<"reading" | "saving" | null>(null);
+    const [transferError, setTransferError] = useState("");
+    const clearErrors = () => {
+      setError("");
+      setTransferError("");
+    };
+    const [phase, setPhase] = useState<
+      "confirming" | "reading" | "saving" | null
+    >(null);
     const task = useRef<{
       controller: AbortController;
       saving: boolean;
@@ -66,38 +79,102 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
         return;
       close();
     };
-    const save = async () => {
-      if (task.current || !url.trim()) return;
+    const save = async (transfer?: TvTransferPayload) => {
+      if (task.current || confirm.open || (!transfer && !url.trim())) return;
+      const input = transfer ?? { kind: "url", url, name };
       const current = { controller: new AbortController(), saving: false };
       const { signal } = current.controller;
       task.current = current;
-      setError("");
-      setPhase("reading");
-      try {
-        const location = normalizeRemoteUrl(url);
-        const duplicate = await repository.findSourceByUrl(location);
-        if (signal.aborted) return;
-        if (duplicate) {
-          existing(duplicate);
-          return;
-        }
-        const downloaded = await downloadPlaylist(location, signal, true);
-        if (signal.aborted) return;
-        const preview = await parseM3U(downloaded.text, {
-          baseUrl: downloaded.url,
+      // 手机错误不参与电视草稿的退出判定和地址框定位。
+      const fail = (message: string, urlError = false) => {
+        if (transfer) setTransferError(message);
+        else setError(urlError ? { url: message } : message);
+      };
+      const requestPermission = async () => {
+        if (signal.aborted) return false;
+        setPhase("confirming");
+        const accept = await confirm.ask(
+          "允许局域网地址？",
+          "此来源需要访问局域网。仅在信任来源时开启，之后可在「设置 → 播放」中关闭。",
+          "允许并继续",
+          "取消",
+          false,
           signal,
-        });
-        if (signal.aborted) return;
-        if (!preview.channels.length) {
-          setError({ url: "节目单中没有可导入的频道。" });
-          return;
+        );
+        if (!accept || signal.aborted) return false;
+        setPhase("reading");
+        const saved = await enablePrivateNetwork();
+        if (signal.aborted) return false;
+        if (!saved || !isPrivateNetworkAllowed()) {
+          fail("未能开启局域网地址，请重试。");
+          return false;
         }
+        return true;
+      };
+      try {
+        if (transfer && (name.trim() || url.trim())) {
+          setPhase("confirming");
+          const accept = await confirm.ask(
+            "使用手机发来的来源？",
+            "添加后，电视上未保存的输入将被放弃。",
+            "使用手机来源",
+            "继续编辑",
+          );
+          if (!accept || signal.aborted) return;
+        }
+        setTransferError("");
+        if (!transfer) setError("");
+        let location: string;
+        let text: string;
+        let baseUrl: string | undefined;
+        if (input.kind === "url") {
+          // 普通地址同步校验，确保本次保存和错误定位在同一轮更新。
+          try {
+            location = normalizeRemoteUrl(input.url);
+          } catch (cause) {
+            if (!(
+              cause instanceof UrlValidationError && cause.privateNetworkBlocked
+            ))
+              throw cause;
+            if (!(await requestPermission()) || signal.aborted) return;
+            location = normalizeRemoteUrl(input.url);
+          }
+          setPhase("reading");
+          const duplicate = await repository.findSourceByUrl(location);
+          if (signal.aborted) return;
+          if (duplicate) {
+            existing(duplicate);
+            return;
+          }
+          const downloaded = await downloadPlaylist(location, signal, true);
+          if (signal.aborted) return;
+          text = downloaded.text;
+          baseUrl = downloaded.url;
+        } else {
+          location = input.fileName;
+          text = input.content;
+          setPhase("reading");
+        }
+        let preview: ImportPreview;
+        try {
+          preview = await parseM3U(text, { baseUrl, signal });
+        } catch (cause) {
+          if (!(cause instanceof M3UParseError && cause.privateNetworkBlocked))
+            throw cause;
+          if (!(await requestPermission()) || signal.aborted) return;
+          // 只重解析一次，复用手机文件或已下载的内容。
+          preview = await parseM3U(text, { baseUrl, signal });
+        }
+        if (signal.aborted) return;
         // 写入开始后，即使旧的「停止」按键事件晚到也要保留保存结果。
         current.saving = true;
         setPhase("saving");
         const source = await repository.importSource({
-          name: name.trim() || safeHostname(location),
-          kind: "url",
+          name:
+            input.name.trim() ||
+            (input.kind === "file" ? location : safeHostname(location)),
+          kind: input.kind,
+          content: input.kind === "file" ? input.content : undefined,
           location,
           preview,
           enabled,
@@ -115,15 +192,15 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
             (cause.code === "duplicate_source_url" ||
               cause.code === "empty_import"))
         ) {
-          setError({
-            url:
-              cause instanceof UrlValidationError &&
+          fail(
+            cause instanceof UrlValidationError &&
               cause.code === "relative_without_base"
-                ? "请输入完整的 HTTP 或 HTTPS 地址"
-                : cause.message,
-          });
+              ? "请输入完整的 HTTP 或 HTTPS 地址"
+              : cause.message,
+            true,
+          );
         } else {
-          setError(
+          fail(
             cause instanceof RepositoryError
               ? cause.message
               : "添加失败，请重试。",
@@ -139,29 +216,32 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
     return (
       <TvSourceForm
         ref={ref}
-        add
+        onTransfer={save}
         name={name}
         url={url}
         enabled={enabled}
         setName={(value) => {
           setName(value);
-          setError("");
+          clearErrors();
         }}
         setUrl={(value) => {
           setUrl(value);
-          setError("");
+          clearErrors();
         }}
         setEnabled={(value) => {
           setEnabled(value);
-          setError("");
+          clearErrors();
         }}
         canSave={canSave}
         cancel={discard}
         backCancel={() => void backCancel()}
         save={() => void save()}
         stop={phase === "reading" ? stop : undefined}
-        error={typeof error === "string" ? error || missing : error.url}
-        urlError={typeof error !== "string"}
+        error={
+          transferError ||
+          (typeof error === "string" ? error || missing : error.url)
+        }
+        urlError={!transferError && typeof error !== "string"}
         progress={
           phase === "reading"
             ? "正在读取节目单…"
@@ -169,6 +249,7 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
               ? "正在保存…"
               : ""
         }
+        confirming={phase === "confirming"}
         confirm={confirm}
       />
     );

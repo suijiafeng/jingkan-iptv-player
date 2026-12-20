@@ -606,6 +606,8 @@ export const en = {
     "Enabling requires network consent; disabling revokes network access",
   "settings.network.disableUnsaved": "Disabling network access was not saved",
   "settings.network.retryRevocation": "Retry saving revocation",
+  "settings.network.allowPrivate": "Allow local network addresses",
+  "settings.network.allowPrivateHint": "For router, NAS, and other LAN sources",
   "settings.network.logos": "Channel logos",
   "settings.network.requiresPermission": "Allow source network access first",
   "settings.network.showLogos": "Show channel logos",

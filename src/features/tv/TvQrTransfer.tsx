@@ -1,0 +1,228 @@
+import {
+  memo,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { ActivityIndicator, Text, View } from "react-native";
+import { encodeQrMatrix } from "./qrMatrix";
+import {
+  isTvTransferSupported,
+  startTvTransferServer,
+  stopTvTransferServer,
+  subscribeTvTransfer,
+  type TvTransferPayload,
+} from "./tvTransferNative";
+import { createTvStyles, useTvTheme } from "./tvTheme";
+import { TvButton, TvLayoutContext, TvTextScaleContext } from "./TvUi";
+import type { TvSourceFocus } from "./useTvSourceFocus";
+
+type Status =
+  | { phase: "starting" }
+  | { phase: "waiting"; matrix: boolean[][] }
+  | { phase: "received" }
+  | { phase: "error"; message: string; connecting?: boolean };
+
+// 每行只画连续的黑色块，给四边各留四个模块的空白。
+const QrCode = memo(function QrCode({ matrix }: { matrix: boolean[][] }) {
+  const styles = useStyles();
+  const [size, setSize] = useState(0);
+  const modules = matrix.length + 8;
+  const unit = Math.min(7, Math.floor(size / modules));
+  const side = unit * modules;
+  return (
+    <View
+      style={styles.codeArea}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setSize(Math.min(layout.width, layout.height))
+      }
+    >
+      {unit > 0 && (
+        <View style={[styles.code, { width: side, height: side }]}>
+          {matrix.map((row, rowIndex) =>
+            row.map((dark, column) => {
+              if (!dark || row[column - 1]) return null;
+              let end = column + 1;
+              while (row[end]) end++;
+              return (
+                <View
+                  key={column}
+                  style={[
+                    styles.bar,
+                    {
+                      left: (column + 4) * unit,
+                      top: (rowIndex + 4) * unit,
+                      width: (end - column) * unit,
+                      height: unit,
+                    },
+                  ]}
+                />
+              );
+            }),
+          )}
+        </View>
+      )}
+    </View>
+  );
+});
+
+export function TvQrTransfer({
+  onReceive,
+  focus,
+  blocked,
+  busy,
+}: {
+  onReceive: (payload: TvTransferPayload) => Promise<void>;
+  focus: TvSourceFocus;
+  blocked: boolean;
+  busy: boolean;
+}) {
+  const { tvColors } = useTvTheme();
+  const styles = useStyles();
+  const scale = useContext(TvTextScaleContext);
+  const { compact, short } = useContext(TvLayoutContext);
+  const supported = isTvTransferSupported();
+  const [status, setStatus] = useState<Status>({ phase: "starting" });
+  const [attempt, setAttempt] = useState(0);
+  const retrying = useRef(false);
+  const pending = useRef<TvTransferPayload | null>(null);
+  const currentFocus = useRef(focus);
+  useLayoutEffect(() => {
+    currentFocus.current = focus;
+  }, [focus]);
+
+  // 放弃修改等弹窗期间暂存一次提交。退出页面会一并丢弃，继续编辑才处理。
+  useEffect(() => {
+    if (blocked || status.phase !== "received" || !pending.current) return;
+    const payload = pending.current;
+    pending.current = null;
+    void onReceive(payload).then(
+      () => {
+        setStatus({ phase: "starting" });
+        setAttempt((value) => value + 1);
+      },
+      () => setStatus({ phase: "error", message: "接收失败，请重新连接。" }),
+    );
+  }, [blocked, status, onReceive]);
+
+  useEffect(() => {
+    if (!supported) return;
+    let closed = false;
+    let token: string | undefined;
+    let unsubscribe: (() => void) | undefined;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      unsubscribe?.();
+      if (token) void stopTvTransferServer(token).catch(() => undefined);
+    };
+    const start = async () => {
+      try {
+        const session = await startTvTransferServer();
+        if (closed) {
+          await stopTvTransferServer(session.token);
+          return;
+        }
+        token = session.token;
+        const matrix = encodeQrMatrix(session.url);
+        unsubscribe = subscribeTvTransfer(token, (payload) => {
+          if (closed) return;
+          close();
+          pending.current = payload;
+          setStatus({ phase: "received" });
+        });
+        if (retrying.current) currentFocus.current.forget("retry");
+        retrying.current = false;
+        setStatus({ phase: "waiting", matrix });
+      } catch (cause) {
+        if (closed) return;
+        close();
+        retrying.current = false;
+        setStatus({
+          phase: "error",
+          message:
+            cause instanceof Error && cause.message
+              ? cause.message
+              : "无法开启扫码，请检查电视网络。",
+        });
+      }
+    };
+    void start();
+    return close;
+  }, [attempt, supported]);
+
+  const caption = [
+    styles.caption,
+    {
+      fontSize: (compact ? 13 : 14) * scale,
+      lineHeight: 20 * scale,
+    },
+  ];
+  if (status.phase === "waiting" && !busy) {
+    return (
+      <>
+        <QrCode matrix={status.matrix} />
+        <Text style={caption}>
+          {short ? "连接同一 Wi-Fi" : "连接同一 Wi-Fi\n扫码发送链接或文件"}
+        </Text>
+      </>
+    );
+  }
+  return (
+    <View style={styles.placeholder}>
+      {!supported ? (
+        <Text style={caption}>当前版本不支持扫码，请手动输入订阅地址</Text>
+      ) : status.phase === "error" ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={caption}>
+            {status.message}
+          </Text>
+          <TvButton
+            {...focus.bind("retry")}
+            title={status.connecting ? "正在连接…" : "重试连接"}
+            disabled={blocked}
+            compactAction
+            onPress={() => {
+              if (blocked || retrying.current) return;
+              retrying.current = true;
+              setStatus({ ...status, connecting: true });
+              setAttempt((value) => value + 1);
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <ActivityIndicator color={tvColors.accent} />
+          {!busy && (
+            <Text style={caption}>
+              {status.phase === "starting"
+                ? "正在生成二维码…"
+                : "已收到手机来源"}
+            </Text>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+const useStyles = createTvStyles(({ tvColors }) => ({
+  codeArea: {
+    flex: 1,
+    minHeight: 0,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  code: { backgroundColor: "#fff", borderRadius: 8 },
+  bar: { position: "absolute", backgroundColor: "#08131d" },
+  caption: { color: tvColors.secondary, textAlign: "center" },
+  placeholder: {
+    flex: 1,
+    gap: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+}));

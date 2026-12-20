@@ -83,7 +83,7 @@ export function TvPanelFooter({
   const { compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
   const inset = compact ? 12 : 16;
-  const lineHeight = 21 * scale;
+  const lineHeight = 20 * scale;
   const hasHelp = children != null;
 
   return (
@@ -334,7 +334,7 @@ export function TvDialog({
         >
           <Text
             accessibilityRole="header"
-            style={[styles.dialogTitle, { fontSize: 23 * scale }]}
+            style={[styles.dialogTitle, { fontSize: (compact ? 20 : 24) * scale }]}
           >
             {title}
           </Text>
@@ -387,8 +387,8 @@ const useStyles = createTvStyles(
       flex: 1,
       flexDirection: "row",
       flexWrap: "wrap",
-      columnGap: 18,
-      rowGap: 3,
+      columnGap: 16,
+      rowGap: 4,
     },
     playbackNotice: {
       position: "absolute",
@@ -396,7 +396,7 @@ const useStyles = createTvStyles(
       gap: 4,
       paddingVertical: 8,
       paddingHorizontal: 12,
-      borderRadius: 7,
+      borderRadius: 8,
       backgroundColor: tvColors.toast,
     },
     playbackNoticeLine: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -491,22 +491,22 @@ const useStyles = createTvStyles(
       width: "100%",
       maxWidth: 480,
       maxHeight: "100%",
-      padding: 22,
+      padding: 24,
       borderRadius: 14,
       borderWidth: 1,
       borderColor: tvColors.border,
       backgroundColor: tvColors.panel,
     },
-    compactDialog: { padding: 15 },
+    compactDialog: { padding: 16 },
     dialogScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
-    dialogContent: { gap: 9, paddingBottom: 14 },
-    dialogTitle: { color: tvColors.text, fontWeight: "700" },
+    dialogContent: { gap: 8, paddingBottom: 16 },
+    dialogTitle: { color: tvColors.text, fontWeight: "600" },
     dialogActions: {
       flexDirection: "row",
       flexWrap: "wrap",
       justifyContent: "flex-end",
       flexShrink: 0,
-      gap: 9,
+      gap: 8,
     },
     notice: { color: tvColors.secondary },
     error: { color: tvColors.warning },

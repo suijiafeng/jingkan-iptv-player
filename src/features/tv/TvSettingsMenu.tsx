@@ -48,7 +48,7 @@ export function TvSettingsMenu({
       <Text
         style={[
           styles.title,
-          { fontSize: 21 * scale, minHeight: scale > 1 ? 48 : 44 },
+          { fontSize: 20 * scale, minHeight: scale > 1 ? 48 : 44 },
         ]}
       >
         设置
@@ -113,7 +113,7 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     paddingHorizontal: 12,
   },
   item: { paddingHorizontal: 12 },
-  dense: { minHeight: 36, paddingVertical: 4, paddingHorizontal: 6 },
+  dense: { minHeight: 36, paddingVertical: 4, paddingHorizontal: 8 },
   brand: {
     marginTop: "auto",
     flexDirection: "row",

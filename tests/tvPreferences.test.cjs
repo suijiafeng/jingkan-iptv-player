@@ -23,7 +23,11 @@ test("older TV preferences enable hiding without changing saved display or playb
   });
 
   assert.equal(defaultTvPreferences.hideUnavailable, true);
-  assert.deepEqual(preferences, { ...previous, hideUnavailable: true });
+  assert.deepEqual(preferences, {
+    ...previous,
+    hideUnavailable: true,
+    allowPrivateNetwork: false,
+  });
   assert.equal(Object.hasOwn(previous, "hideUnavailable"), false);
 });
 
@@ -78,6 +82,21 @@ test("TV queues repeated and distinct remote presses while a write is pending", 
       ["fill", false],
     ],
   );
+});
+
+test("添加来源的授权只会开启局域网，重复授权不会反向关闭", async () => {
+  const saved = [];
+  const enqueue = createTvPreferenceQueue(
+    { async setSetting() {} },
+    defaultTvPreferences,
+    (value) => saved.push(value.allowPrivateNetwork),
+  );
+  await Promise.all([
+    enqueue("enablePrivateNetwork"),
+    enqueue("enablePrivateNetwork"),
+  ]);
+  await enqueue("allowPrivateNetwork");
+  assert.deepEqual(saved, [true, true, false]);
 });
 
 test("TV reports failed writes and processes the next press from saved preferences", async () => {

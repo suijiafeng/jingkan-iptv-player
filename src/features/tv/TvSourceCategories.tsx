@@ -64,7 +64,7 @@ export function TvSourceCategories({
         accessibilityRole="header"
         style={[
           styles.title,
-          { fontSize: (compact ? 20 : 22) * scale },
+          { fontSize: (compact ? 20 : 24) * scale },
           compact && styles.compactTitle,
         ]}
       >

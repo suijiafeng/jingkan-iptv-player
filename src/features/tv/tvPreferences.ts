@@ -6,6 +6,7 @@ export interface TvPreferences {
   contentFit: "contain" | "cover" | "fill";
   autoFallback: boolean;
   hideUnavailable: boolean;
+  allowPrivateNetwork: boolean;
 }
 
 export const TV_PREFERENCES_KEY = "tv.preferences";
@@ -17,6 +18,7 @@ export const defaultTvPreferences: TvPreferences = {
   contentFit: "contain",
   autoFallback: true,
   hideUnavailable: true,
+  allowPrivateNetwork: false,
 };
 export async function readTvPreferences(
   repo: Repository,
@@ -34,6 +36,10 @@ export async function readTvPreferences(
       typeof value.autoFallback === "boolean" ? value.autoFallback : true,
     hideUnavailable:
       typeof value.hideUnavailable === "boolean" ? value.hideUnavailable : true,
+    allowPrivateNetwork:
+      typeof value.allowPrivateNetwork === "boolean"
+        ? value.allowPrivateNetwork
+        : false,
   };
 }
 
@@ -41,11 +47,15 @@ function cycle<T>(choices: readonly T[], current: T): T {
   return choices[(choices.indexOf(current) + 1) % choices.length];
 }
 
+export type TvPreferenceAction = keyof TvPreferences | "enablePrivateNetwork";
+
 function nextPreference(
   current: TvPreferences,
-  key: keyof TvPreferences,
+  key: TvPreferenceAction,
 ): TvPreferences {
   switch (key) {
+    case "enablePrivateNetwork":
+      return { ...current, allowPrivateNetwork: true };
     case "contentFit":
       return {
         ...current,
@@ -69,6 +79,7 @@ function nextPreference(
       };
     case "autoFallback":
     case "hideUnavailable":
+    case "allowPrivateNetwork":
       return { ...current, [key]: !current[key] };
   }
 }
@@ -81,7 +92,7 @@ export function createTvPreferenceQueue(
 ) {
   let saved = initial;
   let tail = Promise.resolve();
-  return (key: keyof TvPreferences) => {
+  return (key: TvPreferenceAction) => {
     const write = tail.then(async () => {
       const next = nextPreference(saved, key);
       await repo.setSetting(TV_PREFERENCES_KEY, next);

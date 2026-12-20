@@ -76,6 +76,7 @@ module.exports = ({ config }) => {
             ...plugins,
             "./plugins/withTvLandscape",
             "./plugins/withTvAudio",
+            "./plugins/withTvTransfer",
             [
               "@react-native-tvos/config-tv",
               { androidTVBanner: "./assets/tv-banner.png" },

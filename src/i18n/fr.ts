@@ -639,6 +639,8 @@ export const fr = {
     "Activez pour lire et accepter les conditions d’accès réseau. Désactivez pour retirer l’autorisation.",
   "settings.network.disableUnsaved": "Désactivation du réseau non enregistrée",
   "settings.network.retryRevocation": "Réessayer le retrait",
+  "settings.network.allowPrivate": "Autoriser les adresses réseau locales",
+  "settings.network.allowPrivateHint": "Pour les sources routeur, NAS et autres réseaux privés",
   "settings.network.logos": "Logos des chaînes",
   "settings.network.requiresPermission":
     "Autorisez d’abord l’accès réseau des sources",

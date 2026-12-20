@@ -46,7 +46,10 @@ export type M3UErrorCode =
   | "no_channels"
   | "cancelled";
 export class M3UParseError extends Error {
-  constructor(public readonly code: M3UErrorCode) {
+  constructor(
+    public readonly code: M3UErrorCode,
+    public readonly privateNetworkBlocked = false,
+  ) {
     super(
       {
         empty: t("playlist.parse.empty"),
@@ -209,6 +212,7 @@ export async function parseM3U(
   const issues: ImportIssue[] = [];
   const issueCounts: ImportPreview["issueCounts"] = {};
   const candidates: Candidate[] = [];
+  let privateNetworkBlocked = false;
   const stats = {
     valid: 0,
     duplicates: 0,
@@ -243,6 +247,8 @@ export async function parseM3U(
       const streamUrl = normalizeRemoteUrl(address, baseUrl);
       candidates.push({ ...channel, streamUrl });
     } catch (error) {
+      if (error instanceof UrlValidationError && error.privateNetworkBlocked)
+        privateNetworkBlocked = true;
       addIssue(
         lineNumber,
         error instanceof UrlValidationError ? error.code : "invalid_url",
@@ -392,7 +398,8 @@ export async function parseM3U(
     }
   }
   checkCancelled();
-  if (channels.length === 0) throw new M3UParseError("no_channels");
+  if (channels.length === 0)
+    throw new M3UParseError("no_channels", privateNetworkBlocked);
   stats.valid = channels.length;
   return { channels, stats, issues, issueCounts };
 }

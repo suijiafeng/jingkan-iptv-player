@@ -19,6 +19,7 @@ import {
   rawTvGroupKey,
 } from "./tvRepository";
 import type { Channel, Source } from "../../domain/types";
+import { setAllowPrivateNetworks } from "../../domain/url";
 import { setLanguagePreference } from "../../i18n/core";
 import { sourceGroupKey } from "../player/sourceFailover";
 import { logDiagnostic } from "../settings/diagnostics";
@@ -77,7 +78,7 @@ import {
   TV_CHOOSER_TIMEOUT_MS,
   TV_LAST_CHANNEL_KEY,
   createTvPreferenceQueue,
-  type TvPreferences,
+  type TvPreferenceAction,
 } from "./tvPreferences";
 
 const TV_CHANNEL_SEARCH_ENABLED = false;
@@ -269,8 +270,10 @@ export default function TvApp() {
           if (!current) return;
           saved = lastChannel;
           preferenceQueue.current = createTvPreferenceQueue(repo, prefs, (value) => {
+            setAllowPrivateNetworks(value.allowPrivateNetwork);
             if (alive.current) setPreferences(value);
           });
+          setAllowPrivateNetworks(prefs.allowPrivateNetwork);
           setPreferences(prefs);
           applyPreference(theme);
           // The first frame can load while the full directory is being indexed.
@@ -712,15 +715,19 @@ export default function TvApp() {
     },
     [repo, recordPlaybackSuccess],
   );
-  const savePreferences = useCallback((key: keyof TvPreferences) => {
+  const savePreferences = useCallback(async (key: TvPreferenceAction) => {
     const enqueue = preferenceQueue.current;
     if (!enqueue) {
       setNotice("频道库尚未就绪，请稍后重试。");
-      return;
+      return false;
     }
-    void enqueue(key).catch(() => {
+    try {
+      await enqueue(key);
+      return true;
+    } catch {
       if (alive.current) setNotice("无法保存设置，请重试。");
-    });
+      return false;
+    }
   }, []);
 
   const scale = preferences.fontSize === "large" ? 1.15 : 1;
@@ -829,13 +836,13 @@ export default function TvApp() {
               ]}
             >
               <Text style={styles.welcomeBrand}>静看 TV</Text>
-              <Text style={[styles.emptyTitle, { fontSize: 29 * scale }]}>
-                {noSelectedChannels ? "尚未选择观看频道" : "没有可播放的频道"}
+              <Text style={[styles.emptyTitle, { fontSize: (tvLayout.compact ? 24 : 28) * scale }]}>
+                {noSelectedChannels ? "尚未选择频道" : "没有可播放的频道"}
               </Text>
               <Text style={[styles.emptyHint, { fontSize: 16 * scale }]}>
                 {noSelectedChannels
-                  ? "在「节目来源」中勾选频道。"
-                  : "请启用来源，或更新节目单。"}
+                  ? "在「节目来源」中勾选想看的频道"
+                  : "请启用来源或更新节目单"}
               </Text>
               <TvButton
                 compactAction
@@ -975,7 +982,7 @@ export default function TvApp() {
           />
         )}
         {layer === "closed" && sleepWarning && (
-          <TvDialog title="播放将在 1 分钟后停止。" actions={
+          <TvDialog title="播放将在 1 分钟后停止" actions={
             <>
               <TvButton title="延长 30 分钟" preferred compactAction onPress={sleepTimer.extend} />
               <TvButton title="取消定时" compactAction onPress={sleepTimer.cancel} />
@@ -1048,13 +1055,13 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     borderColor: tvColors.border,
     backgroundColor: tvColors.sidebar,
   },
-  compactWelcome: { paddingVertical: 20, paddingHorizontal: 18 },
+  compactWelcome: { paddingVertical: 20, paddingHorizontal: 16 },
   welcomeBrand: {
     color: tvColors.secondary,
     fontSize: 18,
     fontWeight: "600",
   },
-  emptyTitle: { color: tvColors.text, fontWeight: "700", textAlign: "center" },
+  emptyTitle: { color: tvColors.text, fontWeight: "600", textAlign: "center" },
   emptyHint: { color: tvColors.secondary, textAlign: "center" },
   emptyButton: {
     minWidth: 148,

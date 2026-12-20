@@ -78,7 +78,7 @@ export function TvSourceActions({
       </View>
       <TvButton
         key={stopping ? "stop" : "cancel"}
-        {...focus.bind("cancel")}
+        {...focus.bind(stopping ? "stop" : "cancel")}
         compactAction
         title={stopping ? "停止" : "取消"}
         buttonRef={focus.cancel.ref}

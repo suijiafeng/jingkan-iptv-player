@@ -14,6 +14,7 @@ export function getTvLayout(width: number, height: number) {
     x: insetX,
     y: insetY,
     compact: safeHeight < 500,
+    short: safeHeight < 420,
     width: safeWidth,
     availableWidth: safeWidth - 2 * insetX,
   };

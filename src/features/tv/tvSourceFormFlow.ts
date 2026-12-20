@@ -43,7 +43,8 @@ export function resolveTvFormRestoreFocus({
   if (fromConfirm && !submitted)
     return previous === "remove" ? "remove" : origin;
   if (hasError) return urlError ? "url" : origin;
-  if (previous === "save" || previous === "cancel") return origin;
+  if (previous === "save" || previous === "cancel" || previous === "stop")
+    return origin;
   return previous;
 }
 

@@ -3,7 +3,7 @@ import { findNodeHandle, type PressableProps, type View } from "react-native";
 
 type Target = { key: string; tag?: number };
 export const isFooter = (key: string) =>
-  key === "save" || key === "cancel" || key === "remove";
+  key === "save" || key === "cancel" || key === "stop" || key === "remove";
 
 export function useButtonTag() {
   const [tag, setTag] = useState<number>();
@@ -59,6 +59,11 @@ export function useTvSourceFocus(initial: string, canSave: boolean) {
     request(origin.key);
     return true;
   };
+  // 临时按钮消失后清理旧的原生焦点目标，用户已移开时保持当前位置。
+  const forget = (key: string) => {
+    if (origin.key === key) setOrigin({ key: initial });
+    if (focused === key || requested === key) request(initial);
+  };
   return {
     focus: focused,
     requested,
@@ -66,6 +71,7 @@ export function useTvSourceFocus(initial: string, canSave: boolean) {
     bind,
     track,
     restore,
+    forget,
     origin,
     inFooter,
     channelKey: channel?.key,

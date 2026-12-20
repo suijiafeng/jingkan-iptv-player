@@ -638,6 +638,8 @@ export const es = {
     "Activa para leer y aceptar las condiciones de red. Desactiva para retirar el permiso.",
   "settings.network.disableUnsaved": "Acceso a la red: cambio sin guardar",
   "settings.network.retryRevocation": "Volver a guardar la retirada",
+  "settings.network.allowPrivate": "Permitir direcciones de red local",
+  "settings.network.allowPrivateHint": "Para fuentes de router, NAS u otras redes privadas",
   "settings.network.logos": "Logotipos de canales",
   "settings.network.requiresPermission":
     "Permite primero el acceso de las fuentes a la red",

@@ -196,7 +196,7 @@ test("resolveTvFormRestoreFocus avoids returning to cancel or stuck save control
     }),
     "name",
   );
-  for (const previous of ["save", "cancel"]) {
+  for (const previous of ["save", "cancel", "stop"]) {
     assert.equal(
       resolveTvFormRestoreFocus({
         previous,

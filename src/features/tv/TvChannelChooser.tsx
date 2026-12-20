@@ -133,11 +133,11 @@ export function TvChannelChooser({
     },
     [],
   );
-  const rowHeight = Math.round((compact ? 45 : 52) * scale);
+  const rowHeight = Math.round((compact ? 44 : 52) * scale);
   const hintStyle = [styles.hint, { fontSize: (compact ? 13 : 14) * scale }];
   const categoryButtonStyle = [
     styles.categoryButton,
-    { minHeight: Math.round(35 * scale) },
+    { minHeight: Math.round(36 * scale) },
   ];
   const focusEntry = (key?: string) => {
     focusedChannel.current = key;
@@ -170,7 +170,7 @@ export function TvChannelChooser({
           numberOfLines={1}
           style={[
             styles.headerTitle,
-            { fontSize: (compact ? 21 : 25) * scale },
+            { fontSize: (compact ? 20 : 24) * scale },
           ]}
         >
           电视频道
@@ -185,7 +185,7 @@ export function TvChannelChooser({
       <View
         style={styles.body}
         onLayout={({ nativeEvent }) =>
-          setChannelListHeight(Math.max(0, nativeEvent.layout.height - 20))
+          setChannelListHeight(Math.max(0, nativeEvent.layout.height - 24))
         }
       >
         {channelListHeight > 0 && (
@@ -317,13 +317,16 @@ export function TvChannelChooser({
                 />
               ) : (
                 <View style={styles.empty}>
-                  <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
+                  <Text style={[styles.emptyTitle, { fontSize: 18 * scale }]}>
                     {hideUnavailable && categoryRows.length > 0
                       ? "本分类频道暂不可用"
                       : category === "favorites"
                         ? "暂无收藏频道"
                         : "暂无频道"}
                   </Text>
+                  {category === "favorites" && !categoryRows.length && (
+                    <Text style={hintStyle}>在频道上长按 OK 即可收藏</Text>
+                  )}
                 </View>
               )}
             </TVFocusGuideView>
@@ -332,8 +335,12 @@ export function TvChannelChooser({
       </View>
       <TvPanelFooter>
         <Text style={hintStyle}>方向键 浏览</Text>
-        <Text style={hintStyle}>OK 播放</Text>
-        <Text style={hintStyle}>长按 OK 收藏</Text>
+        {!!rows.length && (
+          <>
+            <Text style={hintStyle}>OK 播放</Text>
+            <Text style={hintStyle}>{category === "favorites" ? "长按 OK 取消收藏" : "长按 OK 收藏"}</Text>
+          </>
+        )}
       </TvPanelFooter>
     </TVFocusGuideView>
   );
@@ -428,7 +435,7 @@ function ChannelRow({
               focused={focused}
               style={[
                 styles.channelName,
-                { fontSize: 19 * scale },
+                { fontSize: 18 * scale },
                 unavailable && styles.unavailableName,
                 focused && styles.focusedText,
               ]}
@@ -473,25 +480,25 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 10,
-    paddingHorizontal: 17,
-    paddingVertical: 10,
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderColor: tvColors.subtleBorder,
   },
   headerTitle: { color: tvColors.text, fontWeight: "600", flexShrink: 0 },
-  headerHint: { flexShrink: 1, textAlign: "right" },
-  compactHeader: { paddingVertical: 6 },
+  headerHint: { fontVariant: ["tabular-nums"], flexShrink: 1, textAlign: "right" },
+  compactHeader: { paddingVertical: 8 },
   body: { flex: 1, minHeight: 0, flexDirection: "row" },
   list: { flex: 1, minHeight: 0 },
   categories: {
     paddingHorizontal: 8,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRightWidth: StyleSheet.hairlineWidth,
     borderColor: tvColors.subtleBorder,
   },
-  categoryList: { gap: 1 },
-  categoryButton: { paddingHorizontal: 7, paddingVertical: 4 },
+  categoryList: { gap: 4 },
+  categoryButton: { paddingHorizontal: 8, paddingVertical: 4 },
   shortcuts: {
     flexShrink: 0,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -504,15 +511,15 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   channelColumn: {
     flex: 1,
     minWidth: 0,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
   channel: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: 11,
-    borderRadius: 6,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: "transparent",
   },
@@ -535,6 +542,6 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   unavailableName: { color: tvColors.secondary },
   unavailableBadge: { color: tvColors.warning },
   badge: { color: tvColors.accent, fontSize: 12 },
-  empty: { flex: 1, justifyContent: "center", alignItems: "center", gap: 10 },
+  empty: { flex: 1, justifyContent: "center", alignItems: "center", gap: 12 },
   emptyTitle: { color: tvColors.text, textAlign: "center" },
 }));

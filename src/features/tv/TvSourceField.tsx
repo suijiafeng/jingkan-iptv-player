@@ -44,6 +44,7 @@ export const TvSourceField = forwardRef<
     disabled?: boolean;
     url?: boolean;
     compact?: boolean;
+    inlineLabel?: boolean;
     preferred?: boolean;
     nextFocusLeft?: number;
     nextFocusDown?: number;
@@ -62,6 +63,7 @@ export const TvSourceField = forwardRef<
     disabled,
     url,
     compact,
+    inlineLabel,
     preferred,
     nextFocusLeft,
     nextFocusDown,
@@ -157,7 +159,11 @@ export const TvSourceField = forwardRef<
     [],
   );
   return (
-    <View style={compact ? styles.grow : styles.field}>
+    <View
+      style={
+        compact ? styles.grow : [styles.field, inlineLabel && styles.inline]
+      }
+    >
       {!compact ? (
         <Text style={[styles.secondary, { fontSize: 14 * scale }]}>
           {label}
@@ -180,7 +186,12 @@ export const TvSourceField = forwardRef<
           keyboardType={url ? "url" : "default"}
           maxLength={url ? 8192 : compact ? 120 : 60}
           returnKeyType="done"
-          style={[styles.input, { fontSize: 17 * scale }]}
+          style={[
+            styles.input,
+            compactFrame && styles.denseButton,
+            inlineLabel && styles.grow,
+            { fontSize: 17 * scale },
+          ]}
           onSubmitEditing={() => finish(true)}
           onBlur={() => {
             if (sequence.current !== session) return;
@@ -194,7 +205,11 @@ export const TvSourceField = forwardRef<
         <TvButton
           title={value || placeholder}
           marquee
-          style={[styles.inputButton, compactFrame && styles.denseButton]}
+          style={[
+            styles.inputButton,
+            compactFrame && styles.denseButton,
+            inlineLabel && styles.grow,
+          ]}
           disabled={disabled}
           nextFocusLeft={nextFocusLeft}
           nextFocusDown={nextFocusDown}
@@ -231,6 +246,7 @@ export const TvSourceField = forwardRef<
 const useStyles = createTvStyles(({ tvColors }) => ({
   grow: { flex: 1, minWidth: 0 },
   field: { gap: 8 },
+  inline: { flexDirection: "row", alignItems: "center" },
   secondary: { color: tvColors.secondary },
   inputButton: { minHeight: 48, backgroundColor: tvColors.panel },
   denseButton: { minHeight: 40, paddingVertical: 4 },

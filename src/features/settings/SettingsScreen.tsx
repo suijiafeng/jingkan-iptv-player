@@ -56,6 +56,8 @@ interface Props {
   onBackgroundPlaybackChange: (value: boolean) => void;
   miniPlayer: boolean;
   onMiniPlayerChange: (value: boolean) => void;
+  allowPrivateNetworks: boolean;
+  onAllowPrivateNetworksChange: (value: boolean) => void;
   onClearAll: () => Promise<void>;
   dataError: string;
   onDismissDataError: () => void;
@@ -190,6 +192,19 @@ export function SettingsScreen(props: Props) {
             }
           />
         )}
+        <SettingRow
+          title={t("settings.network.allowPrivate")}
+          icon={<SettingIcon name="network" />}
+          caption={t("settings.network.allowPrivateHint")}
+          trailing={
+            <MobileSwitch
+              accessibilityLabel={t("settings.network.allowPrivate")}
+              accessibilityHint={t("settings.network.allowPrivateHint")}
+              value={props.allowPrivateNetworks}
+              onValueChange={props.onAllowPrivateNetworksChange}
+            />
+          }
+        />
         <SettingRow
           title={t("settings.network.logos")}
           icon={<SettingIcon name="artwork" />}

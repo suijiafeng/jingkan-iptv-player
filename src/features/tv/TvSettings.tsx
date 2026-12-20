@@ -40,7 +40,7 @@ import { TvSourceSettings } from "./TvSourceSettings";
 import { TvAddSource } from "./TvAddSource";
 import type { TvSourcePageHandle } from "./useTvSourceEdit";
 import type { TvSourceChange } from "./tvNavigation";
-import type { TvPreferences } from "./tvPreferences";
+import type { TvPreferenceAction, TvPreferences } from "./tvPreferences";
 import { useThemePreference } from "../settings/ThemeRuntime";
 import { zhHans } from "../../i18n/zhHans";
 import { themeLabels, themeOptions } from "../settings/themePreference";
@@ -82,7 +82,7 @@ interface TvSettingsProps {
   initialPage?: "sources" | "add";
   currentSourceId?: string;
   preferences: TvPreferences;
-  onPreferencesChange: (key: keyof TvPreferences) => void;
+  onPreferencesChange: (key: TvPreferenceAction) => Promise<boolean>;
   onChanged: (change?: TvSourceChange) => void;
   onClose: () => void;
 }
@@ -254,7 +254,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             ? "日志"
             : "关于静看 TV";
     const bodyText = { fontSize: 16 * scale, lineHeight: 24 * scale };
-    const smallText = { fontSize: 14 * scale, lineHeight: 21 * scale };
+    const smallText = { fontSize: 14 * scale, lineHeight: 20 * scale };
     const settingDetail = { fontSize: (compact ? 15 : 16) * scale };
     const panelInset = compact ? 12 : 16;
     const dialogOpen = !!confirmation || themePickerOpen || sleepOpen;
@@ -330,8 +330,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                 style={[
                   styles.title,
                   {
-                    fontSize: (compact ? 21 : 25) * scale,
-                    lineHeight: (compact ? 25 : 31) * scale,
+                    fontSize: (compact ? 20 : 24) * scale,
+                    lineHeight: (compact ? 24 : 32) * scale,
                   },
                   compact && styles.compactTitle,
                 ]}
@@ -443,6 +443,17 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                         preferences.hideUnavailable && styles.enabled,
                       ]}
                       onPress={() => onPreferencesChange("hideUnavailable")}
+                    />
+                    <TvButton
+                      title="允许局域网地址"
+                      style={styles.settingRow}
+                      disabled={baseDisabled}
+                      detail={preferences.allowPrivateNetwork ? "开启" : "关闭"}
+                      detailStyle={[
+                        settingDetail,
+                        preferences.allowPrivateNetwork && styles.enabled,
+                      ]}
+                      onPress={() => onPreferencesChange("allowPrivateNetwork")}
                     />
                   </>
                 ) : null}
@@ -566,7 +577,7 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             {!lockSidebar ? (
               <Text style={[styles.secondary, smallText]} numberOfLines={1}>
                 {inSidebar
-                  ? "按右键进入"
+                  ? "右键 进入"
                   : listingSources
                     ? tvSourceListHint(target)
                     : section === "playback" || section === "display"
@@ -584,6 +595,9 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
           <TvAddSource
             ref={sourcePage}
             repository={repository}
+            enablePrivateNetwork={() =>
+              onPreferencesChange("enablePrivateNetwork")
+            }
             close={closePage}
             existing={(source) => openSource(source, "channels")}
             added={(source) => {
@@ -693,8 +707,8 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   layout: { flex: 1, minHeight: 0, flexDirection: "row" },
   compactMain: { paddingLeft: 12 },
   managerMain: { paddingLeft: 0 },
-  compactTitle: { marginBottom: 9 },
-  compactContent: { gap: 7, paddingBottom: 10 },
+  compactTitle: { marginBottom: 8 },
+  compactContent: { gap: 8, paddingBottom: 12 },
   main: { flex: 1, minWidth: 0, minHeight: 0, paddingLeft: 20 },
   title: { color: tvColors.text, fontWeight: "600", marginBottom: 16 },
   scroll: { flex: 1, minHeight: 0 },
@@ -717,19 +731,19 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   aboutContent: { paddingStart: TV_VERSION_FOCUS_INSET },
   about: { gap: 16 },
   aboutGuide: {
-    gap: 5,
+    gap: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: tvColors.subtleBorder,
     paddingTop: 12,
   },
   aboutHeading: { fontWeight: "600", marginBottom: 2 },
-  guideRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  guideKey: { width: 64 },
+  guideRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
+  guideKey: { width: 80 },
   guideDescription: { flex: 1 },
   progress: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
+    gap: 8,
     paddingVertical: 4,
   },
   progressText: { flex: 1 },

@@ -20,13 +20,26 @@ import {
   readThemePreference,
 } from "../settings/themePreference";
 
-/** 布尔设置立即显示新值，保存失败时回退。 */
-export type SavedToggleKey = "miniPlayer" | "backgroundPlayback";
+import {
+  ALLOW_PRIVATE_NETWORKS_SETTING,
+  setAllowPrivateNetworks,
+} from "../../domain/url";
 
-function toggleState(backgroundPlayback = true, miniPlayer = true) {
+/** 布尔设置立即显示新值，保存失败时回退。 */
+export type SavedToggleKey =
+  | "miniPlayer"
+  | "backgroundPlayback"
+  | "allowPrivateNetworks";
+
+function toggleState(
+  backgroundPlayback = true,
+  miniPlayer = true,
+  allowPrivateNetworks = false,
+) {
   return {
     backgroundPlayback: { saved: backgroundPlayback, revision: 0 },
     miniPlayer: { saved: miniPlayer, revision: 0 },
+    allowPrivateNetworks: { saved: allowPrivateNetworks, revision: 0 },
   };
 }
 
@@ -51,6 +64,7 @@ export function useAppSettings({
     [backgroundPlayback, setBackgroundPlayback] = useState(true),
     // 离开播放器时，将其停靠为小浮窗。
     [miniPlayer, setMiniPlayer] = useState(true),
+    [allowPrivateNetworks, setAllowPrivateNetworksState] = useState(false),
     [artworkAllowed, setArtworkAllowed] = useState(false),
     [artworkSaving, setArtworkSaving] = useState(false),
     [artworkRevokePending, setArtworkRevokePending] = useState(false),
@@ -73,6 +87,10 @@ export function useAppSettings({
         const allowed = await opened.getSetting("remoteAllowed", false);
         const background = await opened.getSetting("backgroundPlayback", true);
         const docking = await opened.getSetting("miniPlayer", true);
+        const allowPrivate = await opened.getSetting(
+          ALLOW_PRIVATE_NETWORKS_SETTING,
+          false,
+        );
         const artwork = await opened.getSetting("artworkAllowed", false);
         const favoriteCount = await opened.countChannels({
           mode: "favorites",
@@ -84,9 +102,11 @@ export function useAppSettings({
           applyPreference(theme);
           remoteRef.current = allowed;
           setRemoteAllowed(allowed);
-          toggles.current = toggleState(background, docking);
+          toggles.current = toggleState(background, docking, allowPrivate);
           setBackgroundPlayback(background);
           setMiniPlayer(docking);
+          setAllowPrivateNetworks(allowPrivate);
+          setAllowPrivateNetworksState(allowPrivate);
           setArtworkAllowed(artwork);
           // 只在真正首次运行时显示；已添加来源的用户跳过
           // 此操作；这项检查不会阻塞主页面的打开。
@@ -198,6 +218,10 @@ export function useAppSettings({
   const toggleSetters: Record<SavedToggleKey, (value: boolean) => void> = {
     backgroundPlayback: setBackgroundPlayback,
     miniPlayer: setMiniPlayer,
+    allowPrivateNetworks: (value) => {
+      setAllowPrivateNetworks(value);
+      setAllowPrivateNetworksState(value);
+    },
   };
   const saveToggle = (key: SavedToggleKey, value: boolean) => {
     if (!repo) return;
@@ -265,6 +289,8 @@ export function useAppSettings({
     toggles.current = toggleState();
     setBackgroundPlayback(true);
     setMiniPlayer(true);
+    setAllowPrivateNetworks(false);
+    setAllowPrivateNetworksState(false);
     setArtworkAllowed(false);
     setArtworkRevokePending(false);
   };
@@ -288,6 +314,7 @@ export function useAppSettings({
     setRevokePending,
     backgroundPlayback,
     miniPlayer,
+    allowPrivateNetworks,
     artworkAllowed,
     artworkSaving,
     artworkRevokePending,

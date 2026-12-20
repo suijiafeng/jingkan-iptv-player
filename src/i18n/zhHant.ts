@@ -538,6 +538,8 @@ export const zhHant = {
     "開啟時需閱讀並同意連網說明；關閉時撤銷連網授權",
   "settings.network.disableUnsaved": "連網關閉尚未儲存",
   "settings.network.retryRevocation": "重新儲存撤銷設定",
+  "settings.network.allowPrivate": "允許區域網路位址",
+  "settings.network.allowPrivateHint": "用於路由器、NAS 等私網來源",
   "settings.network.logos": "頻道標誌",
   "settings.network.requiresPermission": "需先允許節目來源連網",
   "settings.network.showLogos": "顯示頻道標誌",

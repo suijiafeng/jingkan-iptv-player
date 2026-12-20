@@ -67,7 +67,7 @@ export function resolveTvSourceListFocus(
 export function tvSourceListHint(target: ListTarget | null) {
   switch (target?.entry) {
     case "add":
-      return "OK 添加来源";
+      return "OK 手机扫码或手动输入";
     case "settings":
       return "OK 来源设置";
     case "duplicates":

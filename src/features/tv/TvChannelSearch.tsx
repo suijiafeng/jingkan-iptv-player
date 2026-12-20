@@ -203,7 +203,7 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
               </Text>
             )}
             <Text
-              style={[styles.title, { fontSize: (compact ? 21 : 25) * scale }]}
+              style={[styles.title, { fontSize: (compact ? 20 : 24) * scale }]}
             >
               搜索频道
             </Text>
@@ -302,23 +302,23 @@ export const TvChannelSearch = forwardRef<TvChannelSearchHandle, Props>(
           >
             {!hasQuery ? (
               <View style={styles.empty}>
-                <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
-                  搜索你想看的频道
+                <Text style={[styles.emptyTitle, { fontSize: 18 * scale }]}>
+                  输入频道名称
                 </Text>
                 <Text style={[styles.emptyHint, { fontSize: 14 * scale }]}>
-                  输入频道名称，按 OK 选台
+                  用方向键选择结果，按 OK 播放
                 </Text>
               </View>
             ) : !rows.length ? (
               <View style={styles.empty}>
-                <Text style={[styles.emptyTitle, { fontSize: 19 * scale }]}>
+                <Text style={[styles.emptyTitle, { fontSize: 18 * scale }]}>
                   {matched.length ? "匹配的频道暂不可用" : "没有找到相关频道"}
                 </Text>
                 {matched.length > 0 && (
                   <Text
                     style={[
                       styles.emptyHint,
-                      { fontSize: 12 * scale, lineHeight: 19 * scale },
+                      { fontSize: 12 * scale, lineHeight: 20 * scale },
                     ]}
                   >
                     可在播放设置中显示暂不可用频道
@@ -457,7 +457,7 @@ function SearchRow({
               focused={focused}
               style={[
                 styles.channelName,
-                { fontSize: 19 * scale },
+                { fontSize: 18 * scale },
                 unavailable && styles.secondary,
                 focused && styles.focusedText,
               ]}
@@ -468,7 +468,7 @@ function SearchRow({
               numberOfLines={1}
               style={[
                 styles.playing,
-                { fontSize: 11 * scale },
+                { fontSize: 12 * scale },
                 focused && styles.focusedText,
               ]}
             >
@@ -485,7 +485,7 @@ function SearchRow({
               numberOfLines={1}
               style={[
                 styles.unavailable,
-                { fontSize: 11 * scale },
+                { fontSize: 12 * scale },
                 focused && styles.focusedText,
               ]}
             >
@@ -504,26 +504,26 @@ const useStyles = createTvStyles(
     content: {
       flex: 1,
       minHeight: 0,
-      paddingTop: 18,
-      paddingHorizontal: 18,
+      paddingTop: 16,
+      paddingHorizontal: 16,
       gap: 12,
     },
-    compactContent: { paddingTop: 10, paddingHorizontal: 10, gap: 5 },
+    compactContent: { paddingTop: 12, paddingHorizontal: 12, gap: 8 },
     heading: { gap: 4 },
     brand: { color: tvColors.secondary, fontWeight: "500" },
     title: { color: tvColors.text, fontWeight: "600" },
     scopeRow: { flexDirection: "row", gap: 8 },
     scopeButton: { alignSelf: "flex-start", minWidth: 112 },
-    compactScopeButton: { minHeight: 34, paddingVertical: 3 },
-    inputRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+    compactScopeButton: { minHeight: 36, paddingVertical: 4 },
+    inputRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     input: {
       flex: 1,
       minWidth: 0,
-      minHeight: 46,
-      paddingHorizontal: 10,
-      paddingVertical: 7,
+      minHeight: 48,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
       color: tvColors.text,
-      borderRadius: 6,
+      borderRadius: 10,
       borderWidth: 1,
       backgroundColor: tvColors.background,
     },
@@ -531,14 +531,14 @@ const useStyles = createTvStyles(
     inputButton: {
       flex: 1,
       minWidth: 0,
-      minHeight: 46,
+      minHeight: 48,
       borderWidth: 1,
       borderColor: tvColors.border,
-      borderRadius: 6,
+      borderRadius: 10,
     },
     clearButton: {
       minWidth: 0,
-      minHeight: 46,
+      minHeight: 48,
       flexShrink: 0,
       alignSelf: "center",
     },
@@ -548,7 +548,7 @@ const useStyles = createTvStyles(
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 10,
+      gap: 12,
     },
     summaryHint: {
       color: tvColors.secondary,
@@ -561,13 +561,13 @@ const useStyles = createTvStyles(
       flex: 1,
       justifyContent: "center",
       alignItems: "center",
-      gap: 9,
-      paddingHorizontal: 6,
+      gap: 8,
+      paddingHorizontal: 8,
     },
     emptyTitle: { color: tvColors.text, textAlign: "center" },
     emptyHint: { color: tvColors.secondary, textAlign: "center" },
-    row: { justifyContent: "center", paddingHorizontal: 8, borderRadius: 8 },
-    rowContent: { flexDirection: "row", alignItems: "center", gap: 10 },
+    row: { justifyContent: "center", paddingHorizontal: 8, borderRadius: 10 },
+    rowContent: { flexDirection: "row", alignItems: "center", gap: 12 },
     labels: { flex: 1, minWidth: 0 },
     channelName: {
       color: tvColors.text,

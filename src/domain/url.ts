@@ -6,7 +6,10 @@ export type UrlErrorCode =
   | "relative_without_base";
 
 export class UrlValidationError extends Error {
-  constructor(public readonly code: UrlErrorCode) {
+  constructor(
+    public readonly code: UrlErrorCode,
+    public readonly privateNetworkBlocked = false,
+  ) {
     super(
       {
         invalid_url: t("url.error.invalid"),
@@ -19,7 +22,49 @@ export class UrlValidationError extends Error {
   }
 }
 
-function unsafeIPv4(host: string): boolean {
+let allowPrivateNetworksPolicy = false;
+
+export const ALLOW_PRIVATE_NETWORKS_SETTING = "allowPrivateNetworks";
+
+export function setAllowPrivateNetworks(allowed: boolean): void {
+  allowPrivateNetworksPolicy = allowed;
+}
+
+export function isPrivateNetworkAllowed(): boolean {
+  return allowPrivateNetworksPolicy;
+}
+
+export interface NormalizeUrlOptions {
+  allowPrivateNetwork?: boolean;
+}
+
+function isLocalHostname(host: string): boolean {
+  return (
+    host === "localhost" ||
+    (!host.includes(".") && !host.includes(":")) ||
+    /\.(localhost|local|localdomain|internal|lan|home|home\.arpa)$/.test(host)
+  );
+}
+
+function isPrivateIPv4(host: string): boolean {
+  const octets = host.split(".").map(Number);
+  if (
+    octets.length !== 4 ||
+    octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)
+  )
+    return false;
+  const [first, second] = octets;
+  return (
+    first === 10 ||
+    first === 127 ||
+    (first === 100 && second >= 64 && second <= 127) ||
+    (first === 169 && second === 254) ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && (second === 168 || second === 0))
+  );
+}
+
+function unsafeIPv4(host: string, allowPrivate: boolean): boolean {
   const octets = host.split(".").map(Number);
   if (
     octets.length !== 4 ||
@@ -27,11 +72,11 @@ function unsafeIPv4(host: string): boolean {
   )
     return true;
   const [first, second, third] = octets;
+  if (first === 0 || first >= 224) return true;
+  if (allowPrivate && isPrivateIPv4(host)) return false;
   return (
-    first === 0 ||
     first === 10 ||
     first === 127 ||
-    first >= 224 ||
     (first === 100 && second >= 64 && second <= 127) ||
     (first === 169 && second === 254) ||
     (first === 172 && second >= 16 && second <= 31) ||
@@ -43,7 +88,17 @@ function unsafeIPv4(host: string): boolean {
   );
 }
 
-function unsafeIPv6(host: string): boolean {
+function isPrivateIPv6(host: string): boolean {
+  const unwrapped = host.replace(/^\[|\]$/g, "").toLowerCase();
+  if (unwrapped === "::1") return true;
+  const first = parseInt(unwrapped.split(":")[0] || "0", 16);
+  if (!Number.isFinite(first)) return false;
+  // ULA (fc00::/7) 与链路本地 (fe80::/10)
+  return (first >= 0xfc00 && first <= 0xfdff) || (first >= 0xfe80 && first <= 0xfebf);
+}
+
+function unsafeIPv6(host: string, allowPrivate: boolean): boolean {
+  if (allowPrivate && isPrivateIPv6(host)) return false;
   const unwrapped = host.replace(/^\[|\]$/g, "");
   // 明确只允许普通的全球单播字面地址，同时也会拒绝
   // IPv4 映射/兼容地址，以及回环、链路本地、组播和唯一本地 IP。
@@ -65,6 +120,21 @@ function unsafeIPv6(host: string): boolean {
   );
 }
 
+export function isPrivateNetworkUrl(input: string): boolean {
+  try {
+    const url = new URL(input.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase().replace(/\.$/, "");
+    if (!host) return false;
+    if (isLocalHostname(host)) return true;
+    if (/^\d+(\.\d+){3}$/.test(host)) return isPrivateIPv4(host);
+    if (host.includes(":")) return isPrivateIPv6(host);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 // 流媒体服务器常用非标准低端口（81、82、85、98 等），
 // 因此只拒绝已知的非 HTTP 服务端口：WHATWG Fetch 的
 // 包含“受限端口”列表及常见的局域网、数据库和管理服务端口。
@@ -81,12 +151,18 @@ const BLOCKED_PORTS = new Set([
 ]);
 
 /** 仅校验输入，不检查 DNS 解析结果、重定向或原生 HLS 子请求。 */
-export function normalizeRemoteUrl(input: string, baseUrl?: string): string {
+export function normalizeRemoteUrl(
+  input: string,
+  baseUrl?: string,
+  options?: NormalizeUrlOptions,
+): string {
+  const allowPrivate =
+    options?.allowPrivateNetwork ?? allowPrivateNetworksPolicy;
   const raw = input.trim();
   if (!raw || /[\u0000-\u0020\u007f\\]/.test(raw))
     throw new UrlValidationError("invalid_url");
   let base: string | undefined;
-  if (baseUrl !== undefined) base = normalizeRemoteUrl(baseUrl);
+  if (baseUrl !== undefined) base = normalizeRemoteUrl(baseUrl, undefined, options);
   const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw);
   if (/^(?:https?:)?\/\/[^/?#]*@/i.test(raw))
     throw new UrlValidationError("unsafe_url");
@@ -104,21 +180,23 @@ export function normalizeRemoteUrl(input: string, baseUrl?: string): string {
     throw new UrlValidationError("unsupported_protocol");
   if (url.username || url.password) throw new UrlValidationError("unsafe_url");
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
-  if (
-    !host ||
-    host === "localhost" ||
-    (!host.includes(".") && !host.includes(":")) ||
-    /\.(localhost|local|localdomain|internal|lan|home|home\.arpa|test|invalid)$/.test(
-      host,
-    )
-  )
-    throw new UrlValidationError("unsafe_url");
-  if (/^\d+(\.\d+){3}$/.test(host) && unsafeIPv4(host))
-    throw new UrlValidationError("unsafe_url");
-  if (host.includes(":") && unsafeIPv6(host))
+  if (!host || /\.(test|invalid)$/.test(host))
     throw new UrlValidationError("unsafe_url");
   const port = Number(url.port || (url.protocol === "http:" ? 80 : 443));
   if (BLOCKED_PORTS.has(port)) throw new UrlValidationError("unsafe_url");
+  // 只有开启局域网后确实能通过的地址，才允许调用方提示授权。
+  if (!allowPrivate && isLocalHostname(host))
+    throw new UrlValidationError("unsafe_url", true);
+  if (/^\d+(\.\d+){3}$/.test(host) && unsafeIPv4(host, allowPrivate))
+    throw new UrlValidationError(
+      "unsafe_url",
+      !allowPrivate && isPrivateIPv4(host),
+    );
+  if (host.includes(":") && unsafeIPv6(host, allowPrivate))
+    throw new UrlValidationError(
+      "unsafe_url",
+      !allowPrivate && isPrivateIPv6(host),
+    );
   // WHATWG URL 会保留查询参数顺序及令牌值；不要使用 URLSearchParams。
   return url.toString();
 }

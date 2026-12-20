@@ -34,7 +34,7 @@ export function TvStartScreen({ onAdd }: { onAdd: () => void }) {
           <Text
             style={[styles.hint, { fontSize: (compact ? 15 : 18) * scale }]}
           >
-            导入 M3U 或 TXT 节目单，用遥控器选台。
+            手机扫码发送节目单，或在电视上输入订阅地址
           </Text>
           <TvButton
             title="添加来源"
@@ -93,7 +93,7 @@ export function TvPlaybackFailure({
   const styles = useStyles();
   const { x, y, compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
-  const actionSize = { minWidth: 102 * scale };
+  const actionSize = { minWidth: 104 * scale };
   return (
     <View
       style={[
@@ -108,7 +108,7 @@ export function TvPlaybackFailure({
           numberOfLines={2}
           style={[
             styles.failureTitle,
-            { fontSize: (compact ? 25 : 32) * scale },
+            { fontSize: (compact ? 24 : 32) * scale },
           ]}
         >
           {channel || "当前频道"}
@@ -117,7 +117,7 @@ export function TvPlaybackFailure({
           accessibilityLiveRegion="polite"
           style={[
             styles.failureMessage,
-            { fontSize: (compact ? 15 : 17) * scale },
+            { fontSize: (compact ? 16 : 18) * scale },
           ]}
         >
           暂时无法播放
@@ -237,10 +237,10 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     alignItems: "center",
   },
   intro: { flex: 1, minWidth: 0 },
-  brandLine: { flexDirection: "row", alignItems: "center", gap: 10 },
+  brandLine: { flexDirection: "row", alignItems: "center", gap: 12 },
   brandMark: { width: 18, height: 3, backgroundColor: tvColors.accent },
-  brand: { color: tvColors.accent, fontWeight: "700", letterSpacing: 1 },
-  heading: { color: tvColors.text, fontWeight: "700" },
+  brand: { color: tvColors.accent, fontWeight: "600" },
+  heading: { color: tvColors.text, fontWeight: "600" },
   hint: { color: tvColors.secondary },
   illustration: { alignItems: "center" },
   display: {
@@ -255,23 +255,23 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   displayCanvas: {
     flex: 1,
     flexDirection: "row",
-    borderRadius: 5,
+    borderRadius: 4,
     backgroundColor: tvColors.background,
   },
   displaySidebar: {
     width: "28%",
     justifyContent: "center",
     gap: 12,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     borderRightWidth: 1,
     borderRightColor: tvColors.subtleBorder,
   },
-  channelStack: { flex: 1, padding: 12, gap: 7, justifyContent: "center" },
+  channelStack: { flex: 1, padding: 12, gap: 8, justifyContent: "center" },
   channel: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
+    gap: 8,
     paddingHorizontal: 8,
     borderRadius: 3,
     backgroundColor: tvColors.panel,

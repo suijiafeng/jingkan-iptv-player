@@ -533,6 +533,8 @@ export const zhHans = {
     "开启时需阅读并同意联网说明；关闭时撤销联网许可",
   "settings.network.disableUnsaved": "联网关闭尚未保存",
   "settings.network.retryRevocation": "重试保存撤销",
+  "settings.network.allowPrivate": "允许局域网地址",
+  "settings.network.allowPrivateHint": "用于路由器、NAS 等私网源",
   "settings.network.logos": "频道台标",
   "settings.network.requiresPermission": "需先允许节目来源联网",
   "settings.network.showLogos": "显示频道台标",
