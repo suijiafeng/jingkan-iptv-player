@@ -226,12 +226,6 @@ export function TvSourceList({
       onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}
     >
       <View style={[styles.header, compact && styles.compactHeader]}>
-        <Text
-          accessibilityRole="header"
-          style={[styles.title, { fontSize: (narrow ? 20 : 24) * scale }]}
-        >
-          节目来源
-        </Text>
         <TvButton
           title={available < 256 * scale ? "添加" : "添加来源"}
           leading={(color) => <TvIcon name="plus" color={color} size={17} />}
@@ -292,13 +286,11 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   root: { flex: 1, minHeight: 0 },
   header: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
     marginBottom: 12,
   },
   compactHeader: { marginBottom: 4 },
-  title: { fontWeight: "600", color: tvColors.text },
   add: {
     backgroundColor: tvColors.panel,
     borderColor: "transparent",

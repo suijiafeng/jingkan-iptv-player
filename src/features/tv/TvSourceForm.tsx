@@ -129,10 +129,6 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
       nextFocusRight: focus.actionTag,
       nextFocusForward: focus.actionTag,
     };
-    const sectionTitle = [
-      styles.sectionTitle,
-      { fontSize: (compact ? 16 : 18) * scale },
-    ];
     const gap = short ? 8 : compact ? 12 : 20;
     const inset = short ? 8 : compact ? 12 : 16;
     const nameField = (
@@ -182,7 +178,6 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
           >
             {onTransfer && (
               <View style={[styles.scan, { paddingVertical: inset, gap: 8 }]}>
-                <Text style={sectionTitle}>手机扫码</Text>
                 <TvQrTransfer
                   onReceive={(payload) => {
                     // 手机提交可以发生在输入法打开时，先结束编辑再把焦点交给确认框。
@@ -205,7 +200,6 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
               ]}
               keyboardShouldPersistTaps="handled"
             >
-              {add && <Text style={sectionTitle}>手动输入</Text>}
               {!add && nameField}
               {props.file !== undefined ? (
                 <Text
@@ -314,12 +308,9 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     maxHeight: 384,
     paddingHorizontal: 12,
     alignItems: "center",
-    backgroundColor: tvColors.panel,
-    borderRadius: 14,
   },
-  fields: { flexGrow: 1, justifyContent: "space-between" },
+  fields: { flexGrow: 1, justifyContent: "center" },
   title: { color: tvColors.text, fontWeight: "600" },
-  sectionTitle: { color: tvColors.text, fontWeight: "500" },
   subtitle: { color: tvColors.secondary },
   scroll: { flex: 1, minHeight: 0, minWidth: 0 },
   track: {

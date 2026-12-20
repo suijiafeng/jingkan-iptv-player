@@ -223,11 +223,6 @@ export const TvSourceField = forwardRef<
               ? (color) => <TvIcon name="search" color={color} />
               : undefined
           }
-          trailing={
-            !compact
-              ? (color) => <TvIcon name="edit" color={color} />
-              : undefined
-          }
           preferred={preferred || preferButton}
           onFocus={(event) => {
             setPreferButton(false);

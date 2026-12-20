@@ -1,4 +1,4 @@
-import { controls, createThemedStyles, useTheme } from "../../theme";
+import { controls, createThemedStyles, sizes, useTheme } from "../../theme";
 import { t } from "../../i18n/core";
 import { useMemo } from "react";
 import {
@@ -105,7 +105,6 @@ export function SourceFormModal({
                 accessibilityRole="tablist"
               >
                 <ChoiceButton
-                  stretch
                   accessibilityRole="tab"
                   selected={form.kind === "url"}
                   label={t("playlist.edit.link")}
@@ -113,7 +112,6 @@ export function SourceFormModal({
                   onPress={() => onUpdate({ kind: "url" })}
                 />
                 <ChoiceButton
-                  stretch
                   accessibilityRole="tab"
                   selected={form.kind === "file"}
                   label={t("playlist.edit.file")}
@@ -124,11 +122,11 @@ export function SourceFormModal({
                   }}
                 />
               </View>
-              {form.kind === "url" ? (
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>
-                    {t("playlist.edit.url")}
-                  </Text>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>
+                  {form.kind === "url" ? t("playlist.edit.url") : "M3U / TXT"}
+                </Text>
+                {form.kind === "url" ? (
                   <TextInput
                     accessibilityLabel={t("playlist.edit.url")}
                     autoCapitalize="none"
@@ -138,39 +136,41 @@ export function SourceFormModal({
                     style={styles.input}
                     value={form.url}
                     onChangeText={(url) => onUpdate({ url })}
-                    placeholder="https://example.com/channels.m3u"
+                    placeholder="https://"
                     placeholderTextColor={colors.muted}
                   />
-                </View>
-              ) : (
-                // 只有在确有需要时，才说明编码和大小限制，
-                // 文件会使这些链接无法解析；到时通过错误提示说明。
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    form.fileName
-                      ? t("playlist.edit.replaceNamedFile", {
-                          fileName: form.fileName,
-                        })
-                      : t("playlist.import.choosePlaylistFile")
-                  }
-                  disabled={busy}
-                  onPress={onChooseFile}
-                  style={({ pressed }) => [
-                    formStyles.fileBox,
-                    pressed && { opacity: controls.pressedOpacity },
-                  ]}
-                >
-                  <Text style={styles.heading} numberOfLines={1}>
-                    {form.fileName || t("playlist.import.chooseFile")}
-                  </Text>
-                  <Text style={styles.muted}>
-                    {form.fileName
-                      ? t("playlist.import.replaceFileHint")
-                      : "M3U / TXT"}
-                  </Text>
-                </Pressable>
-              )}
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      form.fileName
+                        ? t("playlist.edit.replaceNamedFile", {
+                            fileName: form.fileName,
+                          })
+                        : t("playlist.import.choosePlaylistFile")
+                    }
+                    disabled={busy}
+                    onPress={onChooseFile}
+                    style={({ pressed }) => [
+                      formStyles.fileBox,
+                      pressed && { opacity: controls.pressedOpacity },
+                    ]}
+                  >
+                    <Text
+                      style={[styles.body, formStyles.fileName]}
+                      numberOfLines={1}
+                      ellipsizeMode="middle"
+                    >
+                      {form.fileName || t("playlist.import.chooseFile")}
+                    </Text>
+                    {!!form.fileName && (
+                      <Text style={styles.muted}>
+                        {t("playlist.import.replaceFileHint")}
+                      </Text>
+                    )}
+                  </Pressable>
+                )}
+              </View>
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>
                   {t("playlist.import.optionalName")}
@@ -220,16 +220,18 @@ export function SourceFormModal({
 }
 
 const useFormStyles = createThemedStyles(({ colors }) => ({
-  methods: { gap: 8 },
+  methods: { gap: 0 },
   fileBox: {
-    minHeight: 88,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: colors.line,
+    minHeight: sizes.field,
+    borderRadius: controls.radius,
+    backgroundColor: colors.raised,
+    flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingHorizontal: 16,
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
+  fileName: { flexShrink: 1 },
 }));

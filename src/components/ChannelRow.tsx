@@ -184,12 +184,12 @@ export const ChannelRow = memo(function ChannelRow({
           pressed && { opacity: controls.pressedOpacity },
         ]}
       >
-        {!favoritesTab && (
+        {!favoritesTab && artworkEnabled && (
           <View style={unreachable && rowStyles.unreachableLogo}>
             <ChannelLogo
               uri={channel.logoUrl}
               title={title}
-              enabled={artworkEnabled}
+              enabled
               size={sizes.logo}
             />
           </View>
@@ -259,7 +259,7 @@ const useRowStyles = createThemedStyles(({ colors, mode }) => ({
     flexDirection: "row-reverse",
     paddingLeft: 4,
     paddingRight: 12,
-    gap: 10,
+    gap: 12,
   },
   text: { flex: 1, gap: 2 },
   currentRow: {
@@ -272,7 +272,7 @@ const useRowStyles = createThemedStyles(({ colors, mode }) => ({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 12,
     paddingVertical: 8,
   },
   // 检测未连通的频道仍可点按重试，说明文字保留完整对比度。

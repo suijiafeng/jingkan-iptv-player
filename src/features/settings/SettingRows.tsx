@@ -1,34 +1,23 @@
 import React from "react";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
-import { mobileColors } from "../../mobileTheme";
 import { createThemedStyles, useTheme, controls, type } from "../../theme";
 import { Button } from "../../components/ui";
 
-/** 分组卡片上方的说明标题。 */
+/** 用间距和可选标题区分设置分组。 */
 export function SettingSection({
   label,
   children,
 }: {
-  /** 上方已有内容说明卡片用途时，省略此项。 */
+  /** 上方已有内容说明分组用途时，省略此项。 */
   label?: string;
   children: React.ReactNode;
 }) {
   const { styles } = useTheme();
   const rowStyles = useRowStyles();
-  const rows = React.Children.toArray(children).filter(Boolean);
   return (
     <View style={rowStyles.section}>
-      {!!label && (
-        <Text style={[styles.caption, rowStyles.sectionLabel]}>{label}</Text>
-      )}
-      <View style={rowStyles.card}>
-        {rows.map((row, index) => (
-          <React.Fragment key={index}>
-            {index > 0 && <View style={rowStyles.divider} />}
-            {row}
-          </React.Fragment>
-        ))}
-      </View>
+      {!!label && <Text style={styles.muted}>{label}</Text>}
+      {children}
     </View>
   );
 }
@@ -186,29 +175,14 @@ export function Chevron() {
   );
 }
 
-const useRowStyles = createThemedStyles(({ colors, mode }) => ({
-  section: { gap: 8 },
-  sectionLabel: { paddingHorizontal: 4 },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    overflow: "hidden",
-  },
-  divider: {
-    height: 1,
-    backgroundColor: mobileColors[mode].divider,
-    marginLeft: 48,
-  },
+const useRowStyles = createThemedStyles(({ colors }) => ({
+  section: { gap: 4 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    minHeight: 52,
+    minHeight: 48,
     paddingVertical: 8,
-    paddingLeft: 16,
-    paddingRight: 12,
   },
   pressed: { opacity: controls.pressedOpacity },
   dimmed: { opacity: 0.4 },

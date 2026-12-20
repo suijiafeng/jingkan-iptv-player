@@ -245,14 +245,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
     const managingSource = page === "channels";
     const drawer = page === "add" || page === "settings";
     const listingSources = section === "sources" && !managingSource;
-    const title =
-      section === "playback"
-        ? "播放设置"
-        : section === "display"
-          ? "显示设置"
-          : section === "diagnostics"
-            ? "日志"
-            : "关于静看 TV";
     const bodyText = { fontSize: 16 * scale, lineHeight: 24 * scale };
     const smallText = { fontSize: 14 * scale, lineHeight: 20 * scale };
     const settingDetail = { fontSize: (compact ? 15 : 16) * scale };
@@ -324,21 +316,6 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
             trapFocusLeft={lockSidebar}
             trapFocusRight
           >
-            {!managingSource && !listingSources && (
-              <Text
-                numberOfLines={2}
-                style={[
-                  styles.title,
-                  {
-                    fontSize: (compact ? 20 : 24) * scale,
-                    lineHeight: (compact ? 24 : 32) * scale,
-                  },
-                  compact && styles.compactTitle,
-                ]}
-              >
-                {title}
-              </Text>
-            )}
             {managingSource && session ? (
               <TvSourceManager
                 ref={sourcePage}
@@ -581,8 +558,8 @@ export const TvSettings = forwardRef<TvSettingsHandle, TvSettingsProps>(
                   : listingSources
                     ? tvSourceListHint(target)
                     : section === "playback" || section === "display"
-                      ? "上下 移动　OK 切换"
-                      : "上下 移动　OK 确认"}
+                      ? "OK 切换"
+                      : "OK 确认"}
               </Text>
             ) : null}
           </TvPanelFooter>
@@ -707,17 +684,11 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   layout: { flex: 1, minHeight: 0, flexDirection: "row" },
   compactMain: { paddingLeft: 12 },
   managerMain: { paddingLeft: 0 },
-  compactTitle: { marginBottom: 8 },
-  compactContent: { gap: 8, paddingBottom: 12 },
+  compactContent: { paddingBottom: 12 },
   main: { flex: 1, minWidth: 0, minHeight: 0, paddingLeft: 20 },
-  title: { color: tvColors.text, fontWeight: "600", marginBottom: 16 },
   scroll: { flex: 1, minHeight: 0 },
-  content: { gap: 12, paddingBottom: 16 },
-  settingRow: {
-    minHeight: 56,
-    borderColor: tvColors.border,
-    backgroundColor: tvColors.panel,
-  },
+  content: { gap: 4, paddingBottom: 16 },
+  settingRow: { minHeight: 56 },
   enabled: { color: tvColors.accent, fontWeight: "500" },
   text: {
     color: tvColors.text,

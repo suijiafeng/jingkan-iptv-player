@@ -200,7 +200,6 @@ export function ChannelFilterBar(props: HeaderProps) {
 interface EmptyProps {
   tab: ListTab;
   loading: boolean;
-  showSkeleton: boolean;
   error: string;
   hasSources: boolean;
   hasEnabledSources: boolean;
@@ -218,12 +217,14 @@ export function ChannelListEmpty(props: EmptyProps) {
   const partStyles = usePartStyles();
   if (props.loading)
     return (
-      <View style={partStyles.loadingState}>
-        {props.showSkeleton && <ChannelListSkeleton />}
-        <Text style={styles.muted} accessibilityLiveRegion="polite">
-          {t("library.loading")}
-        </Text>
-      </View>
+      <Text
+        style={[styles.muted, partStyles.loadingState]}
+        accessibilityRole="progressbar"
+        accessibilityLabel={t("library.loadingList")}
+        accessibilityLiveRegion="polite"
+      >
+        {t("library.loading")}
+      </Text>
     );
   if (props.error)
     return (
@@ -296,58 +297,10 @@ export function ChannelListEmpty(props: EmptyProps) {
   );
 }
 
-function ChannelListSkeleton() {
-  const partStyles = usePartStyles();
-  return (
-    <View
-      accessibilityLabel={t("library.loadingList")}
-      accessibilityRole="progressbar"
-      style={partStyles.skeletonList}
-    >
-      {Array.from({ length: 6 }, (_unused, rowIndex) => (
-        <View key={rowIndex} style={partStyles.skeletonRow}>
-          <View style={partStyles.skeletonLogo} />
-          <View style={partStyles.skeletonCopy}>
-            <View style={[partStyles.skeletonLine, partStyles.skeletonTitle]} />
-            <View style={[partStyles.skeletonLine, partStyles.skeletonMeta]} />
-          </View>
-          <View style={partStyles.skeletonAction} />
-        </View>
-      ))}
-    </View>
-  );
-}
-
 const usePartStyles = createThemedStyles(({ colors, mode }) => ({
-  loadingState: { gap: 12 },
-  skeletonList: { gap: 10 },
-  skeletonRow: {
-    minHeight: 68,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: colors.raised,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  skeletonLogo: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: colors.line,
-  },
-  skeletonCopy: { flex: 1, gap: 8 },
-  skeletonLine: { height: 10, borderRadius: 5, backgroundColor: colors.line },
-  skeletonTitle: { width: "62%" },
-  skeletonMeta: { width: "38%", opacity: 0.7 },
-  skeletonAction: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.line,
-  },
+  loadingState: { paddingVertical: 24, textAlign: "center" },
   // 使用不透明背景，防止下方滚动的行透过固定栏显示。
-  filterBar: { gap: 10, paddingVertical: 8, backgroundColor: colors.bg },
+  filterBar: { gap: 8, paddingVertical: 8, backgroundColor: colors.bg },
   searchLine: { flexDirection: "row", alignItems: "center", gap: 8 },
   sourceToggle: {
     flexShrink: 1,

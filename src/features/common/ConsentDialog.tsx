@@ -60,12 +60,9 @@ export function ConsentDialog({
           </Text>
           <ScrollView contentContainerStyle={dialogStyles.body}>
             {request.points.map((point) => (
-              <View key={point} style={dialogStyles.point}>
-                {request.points.length > 1 && <View style={dialogStyles.bullet} />}
-                <Text style={[styles.body, dialogStyles.pointText]}>
-                  {t(point)}
-                </Text>
-              </View>
+              <Text key={point} style={styles.body}>
+                {t(point)}
+              </Text>
             ))}
             {request.details && (
               <Pressable
@@ -214,16 +211,7 @@ const useDialogStyles = createThemedStyles(({ colors, mode }) => ({
     borderColor: colors.line,
   },
   title: { ...type.heading, color: colors.text },
-  body: { gap: 8 },
-  point: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  bullet: {
-    width: 6,
-    height: 6,
-    marginTop: 7,
-    borderRadius: 3,
-    backgroundColor: colors.muted,
-  },
-  pointText: { flex: 1 },
+  body: { gap: 12 },
   detailsToggle: { minHeight: sizes.touch, justifyContent: "center" },
   detailsToggleText: { ...type.body, color: colors.accent },
   details: {

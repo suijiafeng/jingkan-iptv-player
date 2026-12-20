@@ -57,7 +57,7 @@ export function SourceCard({
       >
         <SettingIcon
           name={source.kind === "file" ? "sources" : "network"}
-          color={source.enabled ? colors.accent : colors.muted}
+          color={colors.muted}
         />
         <View style={cardStyles.text}>
           <Text numberOfLines={2} style={cardStyles.title}>
@@ -94,25 +94,18 @@ export function SourceCard({
 
 const useCardStyles = createThemedStyles(({ colors }) => ({
   numeric: { fontVariant: ["tabular-nums"] },
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingRight: 16,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-  },
+  card: { flexDirection: "row", alignItems: "center" },
   details: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingLeft: 16,
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
   text: { flex: 1, gap: 2 },
   title: { ...type.rowTitle, color: colors.text },
   actions: { flexDirection: "row", alignItems: "center", gap: 4 },
-  stacked: { flexDirection: "column", paddingVertical: 10 },
+  stacked: { flexDirection: "column", paddingVertical: 8 },
   edit: {
     alignItems: "center",
     justifyContent: "center",

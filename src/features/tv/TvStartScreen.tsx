@@ -12,68 +12,27 @@ import {
 
 export function TvStartScreen({ onAdd }: { onAdd: () => void }) {
   const styles = useStyles();
-  const { x, y, compact, availableWidth } = useContext(TvLayoutContext);
+  const { x, y, compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
-  const showArt = availableWidth >= 560;
   return (
     <View style={[styles.screen, { paddingHorizontal: x, paddingVertical: y }]}>
-      <View style={[styles.composition, { gap: compact ? 24 : 64 }]}>
-        <View style={[styles.intro, { gap: compact ? 8 : 16 }]}>
-          <View style={styles.brandLine}>
-            <View style={styles.brandMark} />
-            <Text style={[styles.brand, { fontSize: 15 * scale }]}>
-              静看 TV
-            </Text>
-          </View>
-          <Text
-            accessibilityRole="header"
-            style={[styles.heading, { fontSize: (compact ? 32 : 48) * scale }]}
-          >
-            你的电视频道
-          </Text>
-          <Text
-            style={[styles.hint, { fontSize: (compact ? 15 : 18) * scale }]}
-          >
-            手机扫码发送节目单，或在电视上输入订阅地址
-          </Text>
-          <TvButton
-            title="添加来源"
-            preferred
-            compactAction
-            onPress={onAdd}
-          />
-        </View>
-        {showArt && (
-          <View
-            pointerEvents="none"
-            importantForAccessibility="no-hide-descendants"
-            style={[styles.illustration, { width: compact ? 200 : 320 }]}
-          >
-            <View style={styles.display}>
-              <View style={styles.displayCanvas}>
-                <View style={styles.displaySidebar}>
-                  <View style={styles.shortLine} />
-                  <View style={styles.shortLine} />
-                  <View style={styles.shortLine} />
-                </View>
-                <View style={styles.channelStack}>
-                  <View style={[styles.channel, styles.currentChannel]}>
-                    <View style={styles.signal} />
-                    <View style={styles.currentLine} />
-                  </View>
-                  <View style={styles.channel}>
-                    <View style={styles.longLine} />
-                  </View>
-                  <View style={styles.channel}>
-                    <View style={styles.shortLine} />
-                  </View>
-                </View>
-              </View>
-            </View>
-            <View style={styles.stem} />
-            <View style={styles.stand} />
-          </View>
-        )}
+      <View style={[styles.intro, { gap: compact ? 12 : 16 }]}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.heading, { fontSize: (compact ? 32 : 44) * scale }]}
+        >
+          静看 TV
+        </Text>
+        <Text style={[styles.hint, { fontSize: (compact ? 16 : 20) * scale }]}>
+          用手机扫码，或在电视上输入订阅地址
+        </Text>
+        <TvButton
+          title="添加来源"
+          preferred
+          compactAction
+          style={styles.add}
+          onPress={onAdd}
+        />
       </View>
     </View>
   );
@@ -230,59 +189,10 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  composition: {
-    width: "100%",
-    maxWidth: 852,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  intro: { flex: 1, minWidth: 0 },
-  brandLine: { flexDirection: "row", alignItems: "center", gap: 12 },
-  brandMark: { width: 18, height: 3, backgroundColor: tvColors.accent },
-  brand: { color: tvColors.accent, fontWeight: "600" },
+  intro: { maxWidth: "100%", alignItems: "center" },
   heading: { color: tvColors.text, fontWeight: "600" },
-  hint: { color: tvColors.secondary },
-  illustration: { alignItems: "center" },
-  display: {
-    width: "100%",
-    aspectRatio: 1.65,
-    padding: 8,
-    borderRadius: 12,
-    borderColor: tvColors.border,
-    borderWidth: 1,
-    backgroundColor: tvColors.sidebar,
-  },
-  displayCanvas: {
-    flex: 1,
-    flexDirection: "row",
-    borderRadius: 4,
-    backgroundColor: tvColors.background,
-  },
-  displaySidebar: {
-    width: "28%",
-    justifyContent: "center",
-    gap: 12,
-    paddingHorizontal: 12,
-    borderRightWidth: 1,
-    borderRightColor: tvColors.subtleBorder,
-  },
-  channelStack: { flex: 1, padding: 12, gap: 8, justifyContent: "center" },
-  channel: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 8,
-    borderRadius: 3,
-    backgroundColor: tvColors.panel,
-  },
-  currentChannel: { backgroundColor: tvColors.selected },
-  signal: { width: 5, height: 5, backgroundColor: tvColors.accent },
-  shortLine: { width: "62%", height: 2, backgroundColor: tvColors.border },
-  longLine: { width: "81%", height: 2, backgroundColor: tvColors.border },
-  currentLine: { width: "53%", height: 2, backgroundColor: tvColors.accent },
-  stem: { width: "10%", height: 11, backgroundColor: tvColors.border },
-  stand: { width: "31%", height: 2, backgroundColor: tvColors.border },
+  hint: { color: tvColors.secondary, textAlign: "center" },
+  add: { alignSelf: "center", minWidth: 144, marginTop: 8 },
   failureScreen: {
     ...StyleSheet.absoluteFill,
     justifyContent: "center",

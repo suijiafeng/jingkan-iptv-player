@@ -338,8 +338,7 @@ export function TvChannelChooser({
         )}
       </View>
       <TvPanelFooter>
-        <Text style={hintStyle}>方向键 浏览</Text>
-        {hintRow && (
+        {hintRow ? (
           <>
             <Text style={hintStyle}>
               {unavailableKeys?.has(sourceGroupKey(hintRow))
@@ -350,6 +349,8 @@ export function TvChannelChooser({
               {hintRow.favorite ? "长按 OK 取消收藏" : "长按 OK 收藏"}
             </Text>
           </>
+        ) : (
+          <Text style={hintStyle}>方向键 浏览</Text>
         )}
       </TvPanelFooter>
     </TVFocusGuideView>

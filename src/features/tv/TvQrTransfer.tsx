@@ -167,8 +167,9 @@ export function TvQrTransfer({
       <>
         <QrCode matrix={status.matrix} />
         <Text style={caption}>
-          手机和电视连接同一网络
-          {!short && "\n扫码发送链接或文件"}
+          {short
+            ? "同一网络下用手机扫码"
+            : "手机扫码发送链接或文件\n请与电视连接同一网络"}
         </Text>
       </>
     );

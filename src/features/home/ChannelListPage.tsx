@@ -245,7 +245,6 @@ export function ChannelListPage({
                 <ChannelListEmpty
                   tab={headerProps.tab}
                   loading={listLoading}
-                  showSkeleton={pendingFilter === null}
                   error={listError}
                   {...emptyActions}
                 />

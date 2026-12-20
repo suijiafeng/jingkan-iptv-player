@@ -1,8 +1,8 @@
 import { useContext } from "react";
-import { TVFocusGuideView, Text, View } from "react-native";
+import { TVFocusGuideView, Text } from "react-native";
 import { TvIcon } from "./TvIcon";
 import { TvButton, TvLayoutContext, TvTextScaleContext } from "./TvUi";
-import { createTvStyles, useTvTheme } from "./tvTheme";
+import { createTvStyles } from "./tvTheme";
 
 const sections = [
   { id: "sources", label: "节目来源" },
@@ -32,7 +32,6 @@ export function TvSettingsMenu({
   const { compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
   const styles = useStyles();
-  const { tvColors } = useTvTheme();
   return (
     <TVFocusGuideView
       style={[
@@ -73,27 +72,6 @@ export function TvSettingsMenu({
             onPress={enter}
           />
         ))}
-      {!compact && (
-        <View style={styles.brand}>
-          <View style={styles.mark}>
-            <TvIcon name="playback" size={15} color={tvColors.accent} />
-            {[16, 11, 6].map((width, index) => (
-              <View
-                key={width}
-                style={{
-                  height: 1.5,
-                  width,
-                  backgroundColor: tvColors.accent,
-                  opacity: 1 - index * 0.3,
-                }}
-              />
-            ))}
-          </View>
-          <Text style={[styles.wordmark, { fontSize: 15 * scale }]}>
-            静看 TV
-          </Text>
-        </View>
-      )}
     </TVFocusGuideView>
   );
 }
@@ -114,14 +92,4 @@ const useStyles = createTvStyles(({ tvColors }) => ({
   },
   item: { paddingHorizontal: 12 },
   dense: { minHeight: 36, paddingVertical: 4, paddingHorizontal: 8 },
-  brand: {
-    marginTop: "auto",
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 8,
-  },
-  mark: { gap: 2, alignItems: "center" },
-  wordmark: { fontWeight: "500", color: tvColors.secondary },
 }));

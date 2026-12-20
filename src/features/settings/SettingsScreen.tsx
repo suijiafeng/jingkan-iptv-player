@@ -332,5 +332,5 @@ export function SettingsScreen(props: Props) {
 }
 
 const screenStyles = {
-  content: { gap: 16 },
+  content: { paddingTop: 8, gap: 20 },
 } as const;

@@ -358,49 +358,47 @@ class TvTransferModule(private val context: ReactApplicationContext) :
   *{box-sizing:border-box}
   body{margin:0;padding:32px 20px;background:var(--bg);color:var(--text);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif}
   main{max-width:440px;margin:auto}
-  h1{font-size:24px;line-height:32px;font-weight:600;margin:0 0 8px}
-  p{margin:0;color:var(--muted);font-size:14px}
+  h1{font-size:24px;line-height:32px;font-weight:600;margin:0}
   button,input{font:inherit;color:inherit}
   button{cursor:pointer;border:0;min-height:48px;font-weight:500}
   button:disabled{cursor:default}
   button:focus-visible,input:focus{outline:2px solid var(--accent);outline-offset:2px}
-  .tabs{display:flex;margin:24px 0;border-bottom:1px solid var(--line)}
+  .tabs{display:flex;margin:16px 0 20px}
   .tab{flex:1;background:none;color:var(--muted);border-bottom:2px solid transparent}
   .tab[aria-pressed=true]{color:var(--accent);border-bottom-color:currentColor}
   label{display:block;margin-bottom:8px;font-size:14px}
   label span{color:var(--muted);margin-left:8px}
   input{display:block;width:100%;min-height:48px;padding:12px;margin-bottom:20px;background:var(--field);border:1px solid var(--line);border-radius:10px}
   input::placeholder{color:var(--muted)}
-  input[type=file]{padding:8px;font-size:14px}
-  input::file-selector-button{font:inherit;font-weight:500;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin-right:12px}
+  input[type=file]{font-size:14px;color:var(--muted)}
+  input::file-selector-button{font:inherit;font-weight:500;color:var(--text);background:none;border:0;padding:0;margin-right:12px;cursor:pointer}
   .submit{width:100%;border-radius:10px;background:var(--accent);color:var(--ink);font-weight:600;margin-top:4px}
   .submit:disabled{opacity:.7}
   #cancel{width:100%;margin-top:8px;background:none;color:var(--accent)}
   #msg{margin-top:16px;font-size:14px;color:var(--error)}
   #msg.ok{color:var(--accent)}
-  #msg.expired{padding:16px;border-radius:10px;background:var(--field);border:1px solid var(--line);color:var(--text)}
+  #msg.expired{color:var(--text)}
   #url[readonly]{-webkit-user-select:text;user-select:text}
 </style>
 </head>
 <body>
 <main>
-  <h1>发送到静看 TV</h1>
-  <p>发送后，请在电视上查看导入结果</p>
+  <h1>静看 TV</h1>
   <div class="tabs" role="group" aria-label="发送方式">
-    <button type="button" class="tab" id="tab-url" aria-controls="pane-url" aria-pressed="true">订阅链接</button>
-    <button type="button" class="tab" id="tab-file" aria-controls="pane-file" aria-pressed="false">本地文件</button>
+    <button type="button" class="tab" id="tab-url" aria-controls="pane-url" aria-pressed="true">链接</button>
+    <button type="button" class="tab" id="tab-file" aria-controls="pane-file" aria-pressed="false">文件</button>
   </div>
   <form id="form">
     <div id="pane-url">
       <label for="url">订阅地址<span>M3U / TXT</span></label>
-      <input id="url" type="url" placeholder="https://example.com/live.m3u" autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <input id="url" type="url" placeholder="https://" autocomplete="off" autocapitalize="off" spellcheck="false" />
     </div>
     <div id="pane-file" hidden>
       <label for="file">节目单文件<span>M3U / TXT，最大 8 MiB</span></label>
       <input id="file" type="file" accept=".m3u,.m3u8,.txt,text/plain,audio/x-mpegurl" disabled />
     </div>
-    <label for="name">来源名称<span>选填</span></label>
-    <input id="name" type="text" placeholder="如「家庭节目单」" maxlength="80" />
+    <label for="name">名称<span>选填</span></label>
+    <input id="name" type="text" maxlength="80" />
     <button type="submit" class="submit" id="btn">发送到电视</button>
     <button type="button" id="cancel" hidden>停止等待</button>
     <div id="msg" role="status" aria-live="polite"></div>
@@ -432,7 +430,7 @@ class TvTransferModule(private val context: ReactApplicationContext) :
     fileInput.disabled = locked || paneFile.hidden;
     urlInput.disabled = (locked && !expired) || paneUrl.hidden;
     urlInput.readOnly = expired;
-    btn.hidden = expired;
+    btn.hidden = expired || state === "sent";
     cancel.hidden = state !== "reading" && state !== "sending";
     cancel.textContent = state === "reading" ? "取消读取" : "停止等待";
     btn.textContent = {

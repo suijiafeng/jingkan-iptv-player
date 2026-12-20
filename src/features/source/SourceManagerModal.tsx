@@ -100,7 +100,7 @@ export function SourceManagerModal(props: ManagerProps) {
             style={managerStyles.add}
           >
             <Text style={compact ? managerStyles.plus : managerStyles.addLabel}>
-              {compact ? "＋" : `＋ ${t("playlist.import.add")}`}
+              {compact ? "＋" : t("playlist.import.add")}
             </Text>
           </Pressable>
         </View>
@@ -110,16 +110,11 @@ export function SourceManagerModal(props: ManagerProps) {
           <ErrorNotice message={props.error} onDismiss={props.onDismissError} />
 
           {subscriptions.length === 0 ? (
-            <View style={managerStyles.emptyCard}>
-              <View style={managerStyles.emptyMark} accessible={false}>
-                <Text style={managerStyles.emptyMarkText}>＋</Text>
-              </View>
-              <Text style={styles.heading}>
-                {t("playlist.import.noSources")}
-              </Text>
-            </View>
+            <Text style={[styles.muted, managerStyles.empty]}>
+              {t("playlist.import.noSources")}
+            </Text>
           ) : (
-            <View style={managerStyles.list}>
+            <View>
               {subscriptions.map(({ source, duplicates }) => {
                 const key =
                   source.kind === "url"
@@ -170,27 +165,8 @@ const useManagerStyles = createThemedStyles(({ colors }) => ({
   },
   plus: { ...type.title, color: colors.accent },
   addLabel: { ...type.chip, color: colors.accent },
-  content: { gap: 16 },
-  list: { gap: 12 },
-  group: { gap: 2 },
-  secondary: { marginLeft: 12, gap: 2 },
-  emptyCard: {
-    minHeight: 200,
-    borderRadius: 14,
-    padding: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: colors.surface,
-  },
-  emptyMark: {
-    width: 48,
-    height: 48,
-    marginBottom: 4,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.raised,
-  },
-  emptyMarkText: { ...type.title, color: colors.accent },
+  content: { paddingTop: 8 },
+  group: { gap: 4 },
+  secondary: { marginLeft: 32 },
+  empty: { textAlign: "center", marginTop: 48 },
 }));
