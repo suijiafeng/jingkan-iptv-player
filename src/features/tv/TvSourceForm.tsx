@@ -25,7 +25,7 @@ import { TvQrTransfer } from "./TvQrTransfer";
 import type { TvTransferPayload } from "./tvTransferNative";
 import { TvSourceField, type FieldHandle } from "./TvSourceField";
 import { resolveTvFormRestoreFocus } from "./tvSourceFormFlow";
-import { useTvSourceFocus } from "./useTvSourceFocus";
+import { useButtonTag, useTvSourceFocus } from "./useTvSourceFocus";
 import type { TvConfirmation } from "./useTvConfirmation";
 import type { TvSourcePageHandle } from "./useTvSourceEdit";
 
@@ -43,7 +43,6 @@ interface Props {
   confirmSave?: () => Promise<boolean>;
   save: () => void;
   cancel: () => void;
-  backCancel?: () => void;
   stop?: () => void;
   error: string;
   urlError: boolean;
@@ -60,6 +59,7 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
     const { compact, short } = useContext(TvLayoutContext);
     const name = useRef<FieldHandle>(null);
     const url = useRef<FieldHandle>(null);
+    const urlButton = useButtonTag();
     // 手机来源确认后可能紧接着请求局域网权限，期间不把焦点交还表单。
     const confirming = confirm.open || !!props.confirming;
     const blocked = !!progress || confirming;
@@ -119,7 +119,7 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
           stop?.();
           return true;
         }
-        (props.backCancel ?? props.cancel)();
+        props.cancel();
         return true;
       },
     }));
@@ -191,6 +191,7 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
                     return onTransfer(payload);
                   }}
                   focus={focus}
+                  nextFocusRight={urlButton.tag}
                   blocked={blocked}
                   busy={!!progress}
                 />
@@ -216,6 +217,7 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
               ) : (
                 <TvSourceField
                   ref={url}
+                  buttonRef={urlButton.ref}
                   label="订阅地址"
                   placeholder="https://"
                   url
@@ -279,7 +281,7 @@ export const TvSourceForm = forwardRef<TvSourcePageHandle, Props>(
           >
             {add && !blocked && (
               <Text style={[styles.subtitle, { fontSize: 14 * scale }]}>
-                返回键 · 取消
+                返回键 · 退出添加
               </Text>
             )}
           </TvSourceActions>

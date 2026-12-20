@@ -222,7 +222,7 @@ const useRowStyles = createThemedStyles(({ colors, mode }) => ({
   icon: { width: 20, alignItems: "center", justifyContent: "center" },
   text: { flex: 1, minWidth: 0, gap: 2 },
   stackedRow: { flexDirection: "column", alignItems: "stretch", gap: 8 },
-  stackedLeading: { flex: 0 },
+  stackedLeading: { flexGrow: 0, flexShrink: 0, flexBasis: "auto" },
   titleLine: {
     flexDirection: "row",
     flexWrap: "wrap",

@@ -24,10 +24,7 @@ import { TvSourceCategories } from "./TvSourceCategories";
 import { TvSourceChannelList } from "./TvSourceChannelList";
 import { useTvChannelChoices, type TvChannelView } from "./useTvChannelChoices";
 import { tvRefreshChanges, type TvRefreshGroup } from "./tvSourceRefresh";
-import {
-  resolveTvManagerRestoreFocus,
-  shouldConfirmTvBackExit,
-} from "./tvSourceFormFlow";
+import { resolveTvManagerRestoreFocus } from "./tvSourceFormFlow";
 import { useButtonTag, useTvSourceFocus } from "./useTvSourceFocus";
 import {
   useTvSourceEdit,
@@ -229,9 +226,9 @@ const TvSourceManagerContent = forwardRef<
     request,
   ]);
 
-  const discard = () => {
+  const cancel = () => {
     if (confirm.open || edit.busy) return;
-    props.onClose();
+    edit.cancel();
   };
 
   useImperativeHandle(ref, () => ({
@@ -239,19 +236,7 @@ const TvSourceManagerContent = forwardRef<
       if (confirm.back() || field.current?.back() || edit.committing)
         return true;
       if (reading) edit.stopTask();
-      else if (pending || failure || !focus.restore()) {
-        if (
-          !pending &&
-          !failure &&
-          shouldConfirmTvBackExit({
-            dirty: edit.dirty,
-            canSave,
-            hasError: !!edit.error,
-          })
-        )
-          edit.cancel();
-        else props.onClose();
-      }
+      else cancel();
       return true;
     },
   }));
@@ -383,7 +368,7 @@ const TvSourceManagerContent = forwardRef<
             focus={focus}
             canSave={canSave}
             save={() => void save()}
-            cancel={discard}
+            cancel={cancel}
             disabled={confirm.open || edit.busy}
           >
             <Text

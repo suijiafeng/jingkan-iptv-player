@@ -378,6 +378,8 @@ class TvTransferModule(private val context: ReactApplicationContext) :
   #cancel{width:100%;margin-top:8px;background:none;color:var(--accent)}
   #msg{margin-top:16px;font-size:14px;color:var(--error)}
   #msg.ok{color:var(--accent)}
+  #msg.expired{padding:16px;border-radius:10px;background:var(--field);border:1px solid var(--line);color:var(--text)}
+  #url[readonly]{-webkit-user-select:text;user-select:text}
 </style>
 </head>
 <body>
@@ -425,16 +427,21 @@ class TvTransferModule(private val context: ReactApplicationContext) :
   }
   function show(state, message) {
     var locked = state !== "ready";
+    var expired = state === "expired";
     tabUrl.disabled = tabFile.disabled = nameInput.disabled = btn.disabled = locked;
     fileInput.disabled = locked || paneFile.hidden;
-    urlInput.disabled = locked || paneUrl.hidden;
+    urlInput.disabled = (locked && !expired) || paneUrl.hidden;
+    urlInput.readOnly = expired;
+    btn.hidden = expired;
     cancel.hidden = state !== "reading" && state !== "sending";
     cancel.textContent = state === "reading" ? "取消读取" : "停止等待";
     btn.textContent = {
       ready: "发送到电视", reading: "正在读取文件…", sending: "正在发送…",
-      sent: "已发送", expired: "请重新扫码"
+      sent: "已发送", expired: ""
     }[state];
-    msg.className = state === "sent" ? "ok" : "";
+    msg.className = state === "sent" ? "ok" : expired ? "expired" : "";
+    if (expired && !paneUrl.hidden && urlInput.value.trim())
+      message += "长按上方地址可复制链接。";
     msg.textContent = message || "";
   }
   function finish(job, state, message) {
@@ -505,7 +512,7 @@ class TvTransferModule(private val context: ReactApplicationContext) :
       }).then(function(response) {
         if (job !== pending) return;
         if (response.status === 403 || response.status === 410)
-          return finish(job, "expired", "二维码已失效，请重新扫描电视上的二维码。");
+          return finish(job, "expired", "二维码已失效。请在电视上打开「添加来源」，重新扫码。");
         return response.json().then(function(data) {
           if (!response.ok || !data.ok)
             return finish(job, "ready", data.message || "发送失败，请重试");

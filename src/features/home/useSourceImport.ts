@@ -19,6 +19,10 @@ import {
 } from "../../data/importIO";
 import { confirm } from "../common/confirm";
 import { initialForm, type SourceFormState } from "../source/form";
+import {
+  withPrivateNetworkAccess,
+  type PrivateNetworkGuard,
+} from "../source/sourceNetworkAccess";
 
 /**
  * 添加节目来源：选择文件或下载，预览解析结果，
@@ -30,6 +34,7 @@ export function useSourceImport({
   mounted,
   remoteRef,
   guardRemote,
+  guardPrivateNetwork,
   checkNetwork,
   changed,
   onImported,
@@ -41,6 +46,7 @@ export function useSourceImport({
   mounted: MutableRefObject<boolean>;
   remoteRef: MutableRefObject<boolean>;
   guardRemote: (signal?: AbortSignal) => Promise<boolean>;
+  guardPrivateNetwork: PrivateNetworkGuard;
   checkNetwork: (signal?: AbortSignal) => Promise<boolean>;
   changed: () => void;
   /** 从来源管理添加后，留在管理页。 */
@@ -186,8 +192,13 @@ export function useSourceImport({
       let text = snapshot.content,
         baseUrl: string | undefined;
       if (snapshot.kind === "url") {
-        normalizeRemoteUrl(snapshot.url);
-        const existing = await repo.findSourceByUrl(snapshot.url.trim());
+        const url = await withPrivateNetworkAccess(
+          () => normalizeRemoteUrl(snapshot.url),
+          abort.signal,
+          guardPrivateNetwork,
+        );
+        if (!url || task !== generation.current || abort.signal.aborted) return;
+        const existing = await repo.findSourceByUrl(url);
         if (task !== generation.current || abort.signal.aborted) return;
         if (existing) {
           openExisting(existing);
@@ -198,7 +209,7 @@ export function useSourceImport({
         if (!(await checkNetwork(abort.signal)) || task !== generation.current)
           return;
         const downloaded = await downloadPlaylist(
-          snapshot.url.trim(),
+          url,
           abort.signal,
           remoteRef.current,
         );
@@ -207,8 +218,12 @@ export function useSourceImport({
       } else if (!text)
         throw new ImportIOError(t("playlist.import.selectFileFirst"));
       if (task !== generation.current || abort.signal.aborted) return;
-      const parsed = await parseM3U(text, { baseUrl, signal: abort.signal });
-      if (task !== generation.current || abort.signal.aborted) return;
+      const parsed = await withPrivateNetworkAccess(
+        () => parseM3U(text, { baseUrl, signal: abort.signal }),
+        abort.signal,
+        guardPrivateNetwork,
+      );
+      if (!parsed || task !== generation.current || abort.signal.aborted) return;
       setForm((current) =>
         current ? { ...current, preview: parsed } : current,
       );

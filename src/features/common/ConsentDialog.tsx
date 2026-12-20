@@ -147,13 +147,23 @@ export function openLayer(layer: object) {
  */
 export function askConsent<Value extends string>(
   request: ConsentRequest<Value>,
+  signal?: AbortSignal,
 ): Promise<Value> {
+  if (signal?.aborted) return Promise.resolve(request.dismissValue);
   return new Promise<Value>((resolve) => {
     const previous = pending;
-    pending = {
-      request,
-      resolve: (value) => resolve(value as Value),
+    const dismiss = () => {
+      if (pending === question) answerConsent(request.dismissValue);
     };
+    const question = {
+      request,
+      resolve: (value: string) => {
+        signal?.removeEventListener("abort", dismiss);
+        resolve(value as Value);
+      },
+    };
+    pending = question;
+    signal?.addEventListener("abort", dismiss);
     previous?.resolve(previous.request.dismissValue);
     emit();
   });
@@ -177,7 +187,13 @@ export function ConsentHost({ layer }: { layer?: object }) {
   const open = useSyncExternalStore(subscribe, getLayers, getLayers);
   if (!shown || (open.at(-1) ?? undefined) !== layer) return null;
   return (
-    <ConsentDialog visible request={shown.request} onAnswer={answerConsent} />
+    <ConsentDialog
+      visible
+      request={shown.request}
+      onAnswer={(value) => {
+        if (pending === shown) answerConsent(value);
+      }}
+    />
   );
 }
 

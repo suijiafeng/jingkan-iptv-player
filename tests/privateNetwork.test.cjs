@@ -2,6 +2,9 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 require("./register.cjs");
 const { parseM3U } = require("../src/domain/m3u.ts");
+const {
+  withPrivateNetworkAccess,
+} = require("../src/features/source/sourceNetworkAccess.ts");
 
 const {
   isPrivateNetworkAllowed,
@@ -112,6 +115,70 @@ test("只为授权后能使用的内网来源或频道提示开启局域网", as
     });
   }
   assert.equal(isPrivateNetworkAllowed(), false);
+});
+
+test("手机允许局域网后继续原地址校验或解析原来的节目单", async (context) => {
+  context.after(() => setAllowPrivateNetworks(false));
+  const url = "http://192.168.1.2/list.m3u";
+  const { signal } = new AbortController();
+  for (const read of [
+    () => normalizeRemoteUrl(url),
+    async () =>
+      (await parseM3U(`#EXTM3U\n#EXTINF:-1,家庭\n${url}`)).channels[0]
+        .streamUrl,
+  ]) {
+    setAllowPrivateNetworks(false);
+    let requests = 0;
+    const result = await withPrivateNetworkAccess(read, signal, async () => {
+      requests++;
+      setAllowPrivateNetworks(true);
+      return true;
+    });
+    assert.equal(result, url);
+    assert.equal(requests, 1);
+  }
+});
+
+test("拒绝、保存失败或取消授权后不再读取，重复拦截也不循环询问", async () => {
+  setAllowPrivateNetworks(false);
+  for (const action of ["deny", "abort", "stillBlocked"]) {
+    const controller = new AbortController();
+    let reads = 0;
+    let requests = 0;
+    const result = withPrivateNetworkAccess(
+      () => {
+        reads++;
+        return normalizeRemoteUrl("http://nas.lan/live");
+      },
+      controller.signal,
+      async () => {
+        requests++;
+        if (action === "abort") controller.abort();
+        return action !== "deny";
+      },
+    );
+    if (action === "stillBlocked")
+      await assert.rejects(result, { privateNetworkBlocked: true });
+    else assert.equal(await result, undefined);
+    assert.equal(requests, 1);
+    assert.equal(reads, action === "stillBlocked" ? 2 : 1);
+  }
+});
+
+test("公网地址、受限端口和带密码的链接均不会请求局域网权限", async () => {
+  setAllowPrivateNetworks(false);
+  const validate = (url) =>
+    withPrivateNetworkAccess(
+      () => normalizeRemoteUrl(url),
+      new AbortController().signal,
+      async () => assert.fail("不应询问局域网许可"),
+    );
+  assert.equal(
+    await validate("https://example.org/live"),
+    "https://example.org/live",
+  );
+  for (const url of ["http://nas.lan:22/live", "http://user:pass@nas.lan/live"])
+    await assert.rejects(validate(url), { privateNetworkBlocked: false });
 });
 
 test("TV preferences default allowPrivateNetwork to false and preserve true", async () => {

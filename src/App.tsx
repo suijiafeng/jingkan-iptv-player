@@ -119,6 +119,7 @@ export default function App() {
     remoteRef: settings.remoteRef,
     permissionEpoch: settings.permissionEpoch,
     guardRemote: settings.guardRemote,
+    guardPrivateNetwork: settings.guardPrivateNetwork,
     checkNetwork: settings.checkNetwork,
     reconcilePlayingSources: playback.reconcilePlayingSources,
     reportPlaybackError: () => {

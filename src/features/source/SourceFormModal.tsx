@@ -119,22 +119,9 @@ export function SourceFormModal({
                   label={t("playlist.edit.file")}
                   disabled={busy}
                   onPress={() => {
+                    Keyboard.dismiss();
                     onUpdate({ kind: "file" });
-                    if (!form.fileName) onChooseFile();
                   }}
-                />
-              </View>
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>
-                  {t("playlist.import.optionalName")}
-                </Text>
-                <TextInput
-                  accessibilityLabel={t("playlist.import.optionalName")}
-                  editable={!busy}
-                  style={styles.input}
-                  value={form.name}
-                  maxLength={100}
-                  onChangeText={(name) => onUpdate({ name })}
                 />
               </View>
               {form.kind === "url" ? (
@@ -184,6 +171,19 @@ export function SourceFormModal({
                   </Text>
                 </Pressable>
               )}
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>
+                  {t("playlist.import.optionalName")}
+                </Text>
+                <TextInput
+                  accessibilityLabel={t("playlist.import.optionalName")}
+                  editable={!busy}
+                  style={styles.input}
+                  value={form.name}
+                  maxLength={100}
+                  onChangeText={(name) => onUpdate({ name })}
+                />
+              </View>
             </ScrollView>
             <SourceEditActions
               label={t(busy ? "common.stop" : "playlist.import.preview")}

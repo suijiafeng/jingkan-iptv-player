@@ -12,18 +12,6 @@ export function isTvAddSourceDirty({
   return Boolean(name.trim() || url.trim() || !enabled);
 }
 
-export function shouldConfirmTvBackExit({
-  dirty,
-  canSave,
-  hasError,
-}: {
-  dirty: boolean;
-  canSave: boolean;
-  hasError: boolean;
-}): boolean {
-  return dirty && canSave && !hasError;
-}
-
 export function resolveTvFormRestoreFocus({
   previous,
   origin,

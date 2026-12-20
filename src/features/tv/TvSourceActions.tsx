@@ -4,6 +4,33 @@ import { TvButton, TvLayoutContext, TvTextScaleContext } from "./TvUi";
 import { createTvStyles } from "./tvTheme";
 import type { TvSourceFocus } from "./useTvSourceFocus";
 
+const originLabels: Record<string, string> = {
+  url: "地址",
+  name: "名称",
+  enabled: "开关",
+  qrRetry: "重试",
+  retry: "重试",
+  search: "搜索",
+  clear: "清空",
+  update: "更新",
+  first: "频道",
+};
+
+function directionHint({ inFooter, origin, focus }: TvSourceFocus) {
+  if (inFooter) {
+    if (origin.key.startsWith("channel:")) return "上键 回到频道";
+    if (origin.key.startsWith("group:")) return "上键 回到分类";
+    return "上键 回到" + (originLabels[origin.key] ?? "原处");
+  }
+  if (focus === "qrRetry") return "右键 手动输入";
+  if (
+    focus.startsWith("group:") ||
+    ["search", "clear", "update", "first"].includes(focus)
+  )
+    return "";
+  return "右键 操作区";
+}
+
 export function TvSourceActions({
   focus,
   canSave,
@@ -34,19 +61,6 @@ export function TvSourceActions({
     minHeight: compact ? 36 : 44,
     paddingVertical: compact ? 4 : 8,
   };
-  const back = focus.origin.key.startsWith("channel:")
-    ? "回到频道"
-    : focus.origin.key.startsWith("group:")
-      ? "回到分类"
-      : focus.origin.key === "search"
-        ? "回到搜索"
-        : "返回";
-  const jump = focus.inFooter
-    ? "上键 " + back
-    : focus.focus.startsWith("group:") ||
-        ["search", "clear", "update", "first"].includes(focus.focus)
-      ? ""
-      : "右键 操作区";
   return (
     <View style={[styles.row, { paddingVertical: compact ? 8 : 12 }]}>
       {remove && (
@@ -72,7 +86,7 @@ export function TvSourceActions({
             numberOfLines={1}
             style={[styles.secondary, { fontSize: 13 * scale }]}
           >
-            {jump}
+            {directionHint(focus)}
           </Text>
         )}
       </View>

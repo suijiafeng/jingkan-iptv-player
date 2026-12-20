@@ -16,6 +16,7 @@ type SettingIconName =
   | "language"
   | "theme"
   | "network"
+  | "lan"
   | "artwork"
   | "background"
   | "floating"
@@ -128,6 +129,17 @@ export function SettingIcon({
         </>
       );
       break;
+    case "lan":
+      shape = (
+        <>
+          <View style={[iconStyles.lanNode, line, { top: 0 }]} />
+          <View style={[iconStyles.lanStem, fill]} />
+          <View style={[iconStyles.lanBranches, line]} />
+          <View style={[iconStyles.lanNode, line, { bottom: 0, left: 0 }]} />
+          <View style={[iconStyles.lanNode, line, { bottom: 0, right: 0 }]} />
+        </>
+      );
+      break;
     case "artwork":
       shape = (
         <>
@@ -226,6 +238,22 @@ const iconStyles = StyleSheet.create({
     height: 20,
     alignItems: "center",
     justifyContent: "center",
+  },
+  lanNode: {
+    position: "absolute",
+    width: 7,
+    height: 6,
+    borderWidth: 1.5,
+    borderRadius: 1.5,
+  },
+  lanStem: { position: "absolute", top: 6, width: 1.5, height: 4 },
+  lanBranches: {
+    position: "absolute",
+    top: 9,
+    width: 14.5,
+    height: 5,
+    borderWidth: 1.5,
+    borderBottomWidth: 0,
   },
   tv: {
     width: 19,

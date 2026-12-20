@@ -11,7 +11,7 @@ import { openRepository, Repository } from "../../data/repository";
 import { ImportIOError } from "../../data/importIO";
 import { askConsent } from "../common/ConsentDialog";
 import { networkConsentRequest } from "../common/NetworkConsentDialog";
-import { ARTWORK_CONSENT } from "../common/consents";
+import { ARTWORK_CONSENT, LOCAL_NETWORK_CONSENT } from "../common/consents";
 import { isOffline, mightUseMobileData } from "../player/playbackController";
 import type { ListTab } from "../channel/ChannelListParts";
 import { useThemePreference } from "../settings/ThemeRuntime";
@@ -22,6 +22,7 @@ import {
 
 import {
   ALLOW_PRIVATE_NETWORKS_SETTING,
+  isPrivateNetworkAllowed,
   setAllowPrivateNetworks,
 } from "../../domain/url";
 
@@ -144,10 +145,12 @@ export function useAppSettings({
     const epoch = permissionEpoch.current;
     // 在节目来源联网许可中一并说明移动数据消耗。
     const network = await Network.getNetworkStateAsync().catch(() => null);
+    if (signal?.aborted || epoch !== permissionEpoch.current || !mounted.current)
+      return false;
     const cellular =
       !!network && !isOffline(network) && mightUseMobileData(network);
     const accepted =
-      (await askConsent(networkConsentRequest(cellular))) === "allow";
+      (await askConsent(networkConsentRequest(cellular), signal)) === "allow";
     if (
       !accepted ||
       !repo ||
@@ -223,36 +226,49 @@ export function useAppSettings({
       setAllowPrivateNetworksState(value);
     },
   };
-  const saveToggle = (key: SavedToggleKey, value: boolean) => {
-    if (!repo) return;
+  const saveToggle = async (key: SavedToggleKey, value: boolean) => {
+    if (!repo) return false;
     const setValue = toggleSetters[key];
     const state = toggles.current[key];
     const revision = ++state.revision;
-    setValue(value);
+    const current = () =>
+      mounted.current &&
+      toggles.current[key] === state &&
+      state.revision === revision;
+    // 收紧访问立即生效，放行内网必须等到设置写入成功。
+    const enablingLocal = key === ALLOW_PRIVATE_NETWORKS_SETTING && value;
+    if (!enablingLocal) setValue(value);
     // 仓库按提交顺序写入。中间成功的值也要保留，供最后一次失败时恢复。
-    void repo.setSetting(key, value).then(
-      () => {
-        state.saved = value;
-        if (
-          key === "miniPlayer" &&
-          !value &&
-          mounted.current &&
-          toggles.current[key] === state &&
-          state.revision === revision
-        )
-          showToast(t("settings.miniNext"));
-      },
-      () => {
-        if (
-          !mounted.current ||
-          toggles.current[key] !== state ||
-          state.revision !== revision
-        )
-          return;
+    try {
+      await repo.setSetting(key, value);
+      state.saved = value;
+      if (!current()) return false;
+      if (enablingLocal) setValue(value);
+      if (key === "miniPlayer" && !value) showToast(t("settings.miniNext"));
+      return true;
+    } catch {
+      if (current()) {
         setValue(state.saved);
         setError(t("settings.error.save"));
-      },
-    );
+      }
+      return false;
+    }
+  };
+
+  const guardPrivateNetwork = async (signal: AbortSignal) => {
+    if (signal.aborted || !repo || !mounted.current) return false;
+    if (isPrivateNetworkAllowed()) return true;
+    const epoch = permissionEpoch.current;
+    const answer = await askConsent(LOCAL_NETWORK_CONSENT, signal);
+    if (
+      answer !== "allow" ||
+      signal.aborted ||
+      !mounted.current ||
+      epoch !== permissionEpoch.current
+    )
+      return false;
+    const saved = await saveToggle(ALLOW_PRIVATE_NETWORKS_SETTING, true);
+    return saved && !signal.aborted && epoch === permissionEpoch.current;
   };
 
   /** 先在内存中撤销联网许可，阻止任何新联网操作。 */
@@ -321,6 +337,7 @@ export function useAppSettings({
     /** 只有台标专属许可和当前联网许可同时有效时，才加载台标。 */
     artworkEnabled: artworkAllowed && remoteAllowed && !revokePending,
     guardRemote,
+    guardPrivateNetwork,
     checkNetwork,
     changeArtwork,
     saveToggle,

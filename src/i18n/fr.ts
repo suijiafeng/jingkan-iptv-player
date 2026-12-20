@@ -306,8 +306,7 @@ export const fr = {
     "Informations de chaîne manquantes avant l’adresse",
   "playlist.parse.invalidMetadata": "Informations de chaîne invalides",
   "playlist.parse.invalidUrl": "Adresse invalide",
-  "playlist.parse.unsafeUrl":
-    "Adresse locale, privée ou réservée non prise en charge",
+  "playlist.parse.unsafeUrl": "Adresse restreinte ou accès refusé",
   "playlist.parse.unsupportedUrl": "Type d’adresse non pris en charge",
   "playlist.parse.relativeUrl":
     "Adresse relative non résolue dans un fichier local",
@@ -315,7 +314,9 @@ export const fr = {
   "playlist.parse.duplicateRoute": "Flux en double",
   "url.error.invalid": "Adresse invalide.",
   "url.error.unsafe":
-    "Pour votre sécurité, les adresses contenant des identifiants et les adresses locales, privées ou réservées sont refusées.",
+    "Cette adresse est restreinte. Vérifiez si le lien contient des identifiants, un port bloqué ou une adresse réservée.",
+  "url.error.privateNetwork":
+    "L’accès au réseau local est désactivé. Cette adresse est inaccessible.",
   "url.error.unsupported": "Seules les adresses HTTP et HTTPS sont acceptées.",
   "url.error.relative":
     "Utilisez une adresse complète. Les adresses relatives des fichiers locaux ne peuvent pas être résolues.",
@@ -369,7 +370,7 @@ export const fr = {
   "consent.network.mobileDataCost":
     "Des frais de données mobiles peuvent s’appliquer",
   "consent.network.revocable":
-    "Vous pouvez retirer cette autorisation dans les réglages",
+    "Vous pouvez désactiver cet accès dans Réglages → Réseau des sources",
   "common.decline": "Non merci",
   "common.allow": "Autoriser",
   "consent.network.disclosure":
@@ -631,8 +632,8 @@ export const fr = {
   "settings.network.playback": "Lecture et réseau",
   "settings.network.sourceAccess": "Accès réseau des sources",
   "settings.network.revocationUnsaved": "Retrait non enregistré",
-  "settings.network.allowed": "Autorisé",
-  "settings.network.denied": "Non autorisé",
+  "settings.network.allowed": "activé",
+  "settings.network.denied": "désactivé",
   "settings.network.revocationWarning":
     "Le retrait n’a pas été enregistré. L’autorisation peut rester active.",
   "settings.network.consentHint":
@@ -640,7 +641,20 @@ export const fr = {
   "settings.network.disableUnsaved": "Désactivation du réseau non enregistrée",
   "settings.network.retryRevocation": "Réessayer le retrait",
   "settings.network.allowPrivate": "Autoriser les adresses réseau locales",
-  "settings.network.allowPrivateHint": "Pour les sources routeur, NAS et autres réseaux privés",
+  "settings.network.accessTitle": "Réseau des sources",
+  "settings.network.accessSummary": "Réseau {remote} · LAN {local}",
+  "settings.network.sourceHint":
+    "Télécharger des listes, vérifier les liens et regarder les chaînes.",
+  "settings.network.sourceOnHint":
+    "La désactivation arrête la lecture et les téléchargements. Vos chaînes restent enregistrées.",
+  "settings.network.allowPrivateHint":
+    "Accéder aux listes et aux chaînes de votre routeur ou serveur domestique.",
+  "settings.network.privateNeedsNetwork":
+    "Pour télécharger ou regarder les chaînes, activez aussi « Accès réseau des sources ».",
+  "consent.local.title": "Autoriser les adresses du réseau local ?",
+  "consent.local.trust": "Cette source utilise une adresse locale. Continuez uniquement si vous lui faites confiance.",
+  "consent.local.scope": "Ce choix vaut pour toutes les sources. Vous pouvez le désactiver dans Réglages → Réseau des sources.",
+  "consent.local.allow": "Autoriser et continuer",
   "settings.network.logos": "Logos des chaînes",
   "settings.network.requiresPermission":
     "Autorisez d’abord l’accès réseau des sources",

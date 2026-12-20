@@ -294,8 +294,7 @@ export const ru = {
   "playlist.parse.missingMetadata": "Перед адресом нет описания канала",
   "playlist.parse.invalidMetadata": "Некорректное описание канала",
   "playlist.parse.invalidUrl": "Некорректный адрес",
-  "playlist.parse.unsafeUrl":
-    "Локальный, частный или специальный адрес не поддерживается",
+  "playlist.parse.unsafeUrl": "Адрес ограничен или доступ запрещён",
   "playlist.parse.unsupportedUrl": "Тип адреса не поддерживается",
   "playlist.parse.relativeUrl":
     "Не удалось определить относительный адрес в локальном файле",
@@ -303,7 +302,9 @@ export const ru = {
   "playlist.parse.duplicateRoute": "Дубликат потока",
   "url.error.invalid": "Некорректный адрес.",
   "url.error.unsafe":
-    "В целях безопасности не поддерживаются адреса с учётными данными, локальные, частные и специальные адреса.",
+    "Доступ ограничен. Проверьте, нет ли в ссылке логина, пароля, заблокированного порта или зарезервированного адреса.",
+  "url.error.privateNetwork":
+    "Доступ к локальной сети отключён. Подключиться к этому адресу нельзя.",
   "url.error.unsupported": "Поддерживаются только адреса HTTP и HTTPS.",
   "url.error.relative":
     "Укажите полный сетевой адрес. Относительные адреса в локальном файле не распознаются.",
@@ -356,7 +357,8 @@ export const ru = {
     "Возможно, используется мобильный интернет",
   "consent.network.mobileDataCost":
     "Оператор может взимать плату за мобильный трафик",
-  "consent.network.revocable": "Разрешение можно отозвать в настройках",
+  "consent.network.revocable":
+    "Отключить доступ можно в разделе «Настройки → Сеть для источников»",
   "common.decline": "Не сейчас",
   "common.allow": "Разрешить",
   "consent.network.disclosure":
@@ -617,8 +619,8 @@ export const ru = {
   "settings.network.playback": "Воспроизведение и сеть",
   "settings.network.sourceAccess": "Доступ источников к сети",
   "settings.network.revocationUnsaved": "Отзыв разрешения не сохранён",
-  "settings.network.allowed": "Разрешено",
-  "settings.network.denied": "Не разрешено",
+  "settings.network.allowed": "вкл.",
+  "settings.network.denied": "выкл.",
   "settings.network.revocationWarning":
     "Отзыв не сохранён. Разрешение может всё ещё действовать.",
   "settings.network.consentHint":
@@ -626,7 +628,20 @@ export const ru = {
   "settings.network.disableUnsaved": "Отключение сети не сохранено",
   "settings.network.retryRevocation": "Повторить сохранение отзыва",
   "settings.network.allowPrivate": "Разрешить локальные адреса",
-  "settings.network.allowPrivateHint": "Для источников в роутере, NAS и других локальных сетях",
+  "settings.network.accessTitle": "Сеть для источников",
+  "settings.network.accessSummary": "Сеть {remote} · LAN {local}",
+  "settings.network.sourceHint":
+    "Разрешить загрузку плейлистов, проверку ссылок и просмотр каналов.",
+  "settings.network.sourceOnHint":
+    "При отключении просмотр и загрузки остановятся. Добавленные каналы сохранятся.",
+  "settings.network.allowPrivateHint":
+    "Доступ к плейлистам и каналам на домашнем роутере или сервере.",
+  "settings.network.privateNeedsNetwork":
+    "Для загрузки и просмотра также включите «Доступ источников к сети».",
+  "consent.local.title": "Разрешить локальные адреса?",
+  "consent.local.trust": "Источник использует локальный адрес. Продолжайте, только если доверяете ему.",
+  "consent.local.scope": "Настройка действует для всех источников. Её можно отключить в разделе «Настройки → Сеть для источников».",
+  "consent.local.allow": "Разрешить и продолжить",
   "settings.network.logos": "Логотипы каналов",
   "settings.network.requiresPermission":
     "Сначала разрешите источникам доступ к сети",

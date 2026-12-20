@@ -13,7 +13,9 @@ export class UrlValidationError extends Error {
     super(
       {
         invalid_url: t("url.error.invalid"),
-        unsafe_url: t("url.error.unsafe"),
+        unsafe_url: t(
+          privateNetworkBlocked ? "url.error.privateNetwork" : "url.error.unsafe",
+        ),
         unsupported_protocol: t("url.error.unsupported"),
         relative_without_base: t("url.error.relative"),
       }[code],

@@ -71,11 +71,13 @@ const QrCode = memo(function QrCode({ matrix }: { matrix: boolean[][] }) {
 export function TvQrTransfer({
   onReceive,
   focus,
+  nextFocusRight,
   blocked,
   busy,
 }: {
   onReceive: (payload: TvTransferPayload) => Promise<void>;
   focus: TvSourceFocus;
+  nextFocusRight?: number;
   blocked: boolean;
   busy: boolean;
 }) {
@@ -133,7 +135,7 @@ export function TvQrTransfer({
           pending.current = payload;
           setStatus({ phase: "received" });
         });
-        if (retrying.current) currentFocus.current.forget("retry");
+        if (retrying.current) currentFocus.current.forget("qrRetry");
         retrying.current = false;
         setStatus({ phase: "waiting", matrix });
       } catch (cause) {
@@ -165,7 +167,8 @@ export function TvQrTransfer({
       <>
         <QrCode matrix={status.matrix} />
         <Text style={caption}>
-          {short ? "连接同一 Wi-Fi" : "连接同一 Wi-Fi\n扫码发送链接或文件"}
+          手机和电视连接同一网络
+          {!short && "\n扫码发送链接或文件"}
         </Text>
       </>
     );
@@ -180,7 +183,8 @@ export function TvQrTransfer({
             {status.message}
           </Text>
           <TvButton
-            {...focus.bind("retry")}
+            {...focus.bind("qrRetry")}
+            nextFocusRight={nextFocusRight}
             title={status.connecting ? "正在连接…" : "重试连接"}
             disabled={blocked}
             compactAction

@@ -24,6 +24,10 @@ import type { BackupInput } from "../../data/backup";
 import { BackupControls } from "./BackupControls";
 import { About } from "./About";
 import { MINI_WINDOW_SPACE } from "../home/useFloatingWindow";
+import {
+  SourceNetworkSettings,
+  type SourceNetworkSettingsProps,
+} from "./SourceNetworkSettings";
 import { SettingIcon } from "./SettingIcon";
 import { ScreenModal } from "../common/ScreenModal";
 import { DiagnosticSettings } from "./DiagnosticSettings";
@@ -36,31 +40,23 @@ import {
 } from "./diagnosticAccess";
 import { UpdatePanel, type UpdatePanelHandle } from "../update/UpdatePanel";
 
-interface Props {
+interface Props extends SourceNetworkSettingsProps {
   sleepTimer: SleepTimer;
   repo?: Repository | null;
   onRestoreBackup?: (input: BackupInput) => Promise<void>;
   /** 显示在“管理节目来源”下方；来源未知时省略。 */
   sourceCount?: number;
-  remoteAllowed: boolean;
-  revokePending: boolean;
   artworkAllowed: boolean;
   artworkSaving: boolean;
   artworkRevokePending: boolean;
   onRetryArtworkRevoke: () => void;
   onArtworkChange: (value: boolean) => void;
   onManageSources: () => void;
-  onRevoke: () => void;
-  onAllowRemote: () => void;
   backgroundPlayback: boolean;
   onBackgroundPlaybackChange: (value: boolean) => void;
   miniPlayer: boolean;
   onMiniPlayerChange: (value: boolean) => void;
-  allowPrivateNetworks: boolean;
-  onAllowPrivateNetworksChange: (value: boolean) => void;
   onClearAll: () => Promise<void>;
-  dataError: string;
-  onDismissDataError: () => void;
   /** 停靠播放器以小窗形式悬浮在页面底部上方。 */
   reserveMiniBar?: boolean;
 }
@@ -159,52 +155,7 @@ export function SettingsScreen(props: Props) {
         />
       </SettingSection>
       <SettingSection label={t("settings.network")}>
-        <SettingRow
-          title={t("settings.network.sourceAccess")}
-          icon={<SettingIcon name="network" />}
-          status={
-            props.revokePending
-              ? { label: t("settings.network.revocationUnsaved"), tone: "warn" }
-              : undefined
-          }
-          trailing={
-            <MobileSwitch
-              accessibilityLabel={t("settings.network.sourceAccess")}
-              accessibilityHint={t("settings.network.consentHint")}
-              value={props.remoteAllowed}
-              disabled={props.revokePending}
-              onValueChange={(value) =>
-                value ? props.onAllowRemote() : props.onRevoke()
-              }
-            />
-          }
-        />
-        {props.revokePending && (
-          <SettingRow
-            title={t("settings.network.disableUnsaved")}
-            icon={<SettingIcon name="network" />}
-            trailing={
-              <Button
-                compact
-                label={t("settings.network.retryRevocation")}
-                onPress={props.onRevoke}
-              />
-            }
-          />
-        )}
-        <SettingRow
-          title={t("settings.network.allowPrivate")}
-          icon={<SettingIcon name="network" />}
-          caption={t("settings.network.allowPrivateHint")}
-          trailing={
-            <MobileSwitch
-              accessibilityLabel={t("settings.network.allowPrivate")}
-              accessibilityHint={t("settings.network.allowPrivateHint")}
-              value={props.allowPrivateNetworks}
-              onValueChange={props.onAllowPrivateNetworksChange}
-            />
-          }
-        />
+        <SourceNetworkSettings {...props} />
         <SettingRow
           title={t("settings.network.logos")}
           icon={<SettingIcon name="artwork" />}

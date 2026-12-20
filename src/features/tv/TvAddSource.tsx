@@ -11,10 +11,7 @@ import {
 import type { ImportPreview, Source } from "../../domain/types";
 import { useTvConfirmation } from "./useTvConfirmation";
 import { TvSourceForm } from "./TvSourceForm";
-import {
-  isTvAddSourceDirty,
-  shouldConfirmTvBackExit,
-} from "./tvSourceFormFlow";
+import { isTvAddSourceDirty } from "./tvSourceFormFlow";
 import type { TvSourcePageHandle } from "./useTvSourceEdit";
 import type { TvTransferPayload } from "./tvTransferNative";
 
@@ -66,17 +63,10 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
       !phase && !error && (name.trim() || !enabled) && !url.trim()
         ? "请输入订阅地址"
         : "";
-    const discard = () => {
-      if (task.current) return;
-      close();
-    };
-    const backCancel = async () => {
-      if (task.current) return;
-      if (
-        shouldConfirmTvBackExit({ dirty, canSave, hasError: !!error }) &&
-        !(await confirm.askDiscard())
-      )
-        return;
+    const cancel = async () => {
+      if (task.current || confirm.open) return;
+      // 未填完或校验失败的草稿也需要保护。空表单直接返回。
+      if (dirty && !(await confirm.askDiscard())) return;
       close();
     };
     const save = async (transfer?: TvTransferPayload) => {
@@ -95,7 +85,7 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
         setPhase("confirming");
         const accept = await confirm.ask(
           "允许局域网地址？",
-          "此来源需要访问局域网。仅在信任来源时开启，之后可在「设置 → 播放」中关闭。",
+          "此来源需要连接局域网内的设备。请确认来源可信。开启后对所有来源生效，可在「设置 → 播放」中关闭。",
           "允许并继续",
           "取消",
           false,
@@ -233,8 +223,7 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
           clearErrors();
         }}
         canSave={canSave}
-        cancel={discard}
-        backCancel={() => void backCancel()}
+        cancel={() => void cancel()}
         save={() => void save()}
         stop={phase === "reading" ? stop : undefined}
         error={

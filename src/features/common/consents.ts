@@ -5,6 +5,16 @@ import type { ConsentRequest } from "./ConsentDialog";
  * 绝不缩短；`points` 只用于引入完整内容。
  */
 
+export const LOCAL_NETWORK_CONSENT: ConsentRequest<"deny" | "allow"> = {
+  title: "consent.local.title",
+  points: ["consent.local.trust", "consent.local.scope"],
+  actions: [
+    { label: "common.cancel", value: "deny" },
+    { label: "consent.local.allow", value: "allow" },
+  ],
+  dismissValue: "deny",
+};
+
 export const ARTWORK_CONSENT: ConsentRequest<"deny" | "allow"> = {
   title: "consent.logos.title",
   points: [

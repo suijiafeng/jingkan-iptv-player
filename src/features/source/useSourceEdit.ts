@@ -7,6 +7,10 @@ import {
   type Selection,
 } from "./sourceSelectionDraft";
 import { normalizeRemoteUrl, UrlValidationError } from "../../domain/url";
+import {
+  withPrivateNetworkAccess,
+  type PrivateNetworkGuard,
+} from "./sourceNetworkAccess";
 import { subscriptionUrlKey } from "../../domain/sourceSubscriptions";
 import { t } from "../../i18n/core";
 import {
@@ -60,6 +64,7 @@ export interface SourceEditDeps {
   remoteRef: MutableRefObject<boolean>;
   permissionEpoch?: MutableRefObject<number>;
   guardRemote: (signal?: AbortSignal) => Promise<boolean>;
+  guardPrivateNetwork?: PrivateNetworkGuard;
   checkNetwork: (signal?: AbortSignal) => Promise<boolean>;
   reconcilePlayingSources: () => Promise<void>;
   reportPlaybackError: () => void;
@@ -326,8 +331,12 @@ export function useSourceEdit({
       const asset = result.assets[0];
       const signal = task.controller.signal;
       const content = await readPickedFile(asset.uri, signal);
-      const playlist = await parseM3U(content, { signal });
-      if (!currentTask(task)) return;
+      const playlist = await withPrivateNetworkAccess(
+        () => parseM3U(content, { signal }),
+        signal,
+        deps.guardPrivateNetwork,
+      );
+      if (!playlist || !currentTask(task)) return;
       const base = selection ?? (await readSourceSelection(repo, source));
       if (!currentTask(task)) return;
       const draft = draftWithPreview(source, base, {
@@ -372,7 +381,12 @@ export function useSourceEdit({
     const signal = task.controller.signal;
     const permitted = () => currentTask(task) && deps.remoteRef.current;
     try {
-      normalizeRemoteUrl(location);
+      const validatedUrl = await withPrivateNetworkAccess(
+        () => normalizeRemoteUrl(location),
+        signal,
+        deps.guardPrivateNetwork,
+      );
+      if (!validatedUrl || !currentTask(task)) return;
       if (
         subscriptionUrlKey(location) !== subscriptionUrlKey(source.location)
       ) {
@@ -393,15 +407,16 @@ export function useSourceEdit({
         return;
 
       const downloaded = await untilAborted(
-        downloadPlaylist(location, signal, true),
+        downloadPlaylist(validatedUrl, signal, true),
         signal,
       );
       if (!downloaded || !permitted()) return;
-      const playlist = await parseM3U(downloaded.text, {
-        baseUrl: downloaded.url,
+      const playlist = await withPrivateNetworkAccess(
+        () => parseM3U(downloaded.text, { baseUrl: downloaded.url, signal }),
         signal,
-      });
-      if (!permitted()) return;
+        deps.guardPrivateNetwork,
+      );
+      if (!playlist || !permitted()) return;
       const base = selection ?? (await readSourceSelection(repo, source));
       if (!permitted()) return;
       const draft = draftWithPreview(source, base, { playlist, location });

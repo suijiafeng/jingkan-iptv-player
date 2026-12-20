@@ -7,7 +7,6 @@ const {
 } = require("../src/features/tv/tvConfirmation.ts");
 const {
   isTvAddSourceDirty,
-  shouldConfirmTvBackExit,
   resolveTvFormRestoreFocus,
   resolveTvManagerRestoreFocus,
   tvChannelAnchorIndex,
@@ -93,27 +92,13 @@ test("isTvAddSourceDirty ignores whitespace-only name and url when enabled", () 
   assert.equal(isTvAddSourceDirty({ name: "", url: "", enabled: false }), true);
 });
 
-test("shouldConfirmTvBackExit prompts only when dirty, saveable, and error-free", () => {
-  assert.equal(
-    shouldConfirmTvBackExit({ dirty: false, canSave: true, hasError: false }),
-    false,
-  );
-  assert.equal(
-    shouldConfirmTvBackExit({ dirty: true, canSave: false, hasError: false }),
-    false,
-  );
-  assert.equal(
-    shouldConfirmTvBackExit({ dirty: true, canSave: true, hasError: true }),
-    false,
-  );
-  assert.equal(
-    shouldConfirmTvBackExit({ dirty: true, canSave: false, hasError: true }),
-    false,
-  );
-  assert.equal(
-    shouldConfirmTvBackExit({ dirty: true, canSave: true, hasError: false }),
-    true,
-  );
+test("只填名称或地址校验失败也属于未保存的电视草稿", () => {
+  for (const [name, url] of [
+    ["家里的节目单", ""],
+    ["", "http://"],
+  ]) {
+    assert.equal(isTvAddSourceDirty({ name, url, enabled: true }), true);
+  }
 });
 
 test("每次同步校验失败都回到地址，再次移到保存时不抢焦点", () => {

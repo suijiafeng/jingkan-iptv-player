@@ -53,12 +53,6 @@ export function useTvSourceFocus(initial: string, canSave: boolean) {
       active: inFooter && origin.key === key,
     };
   }
-  const restore = () => {
-    // 原行被虚拟列表回收时，下一次返回仍应允许退出。
-    if (!inFooter || requested === origin.key) return false;
-    request(origin.key);
-    return true;
-  };
   // 临时按钮消失后清理旧的原生焦点目标，用户已移开时保持当前位置。
   const forget = (key: string) => {
     if (origin.key === key) setOrigin({ key: initial });
@@ -70,7 +64,6 @@ export function useTvSourceFocus(initial: string, canSave: boolean) {
     request,
     bind,
     track,
-    restore,
     forget,
     origin,
     inFooter,

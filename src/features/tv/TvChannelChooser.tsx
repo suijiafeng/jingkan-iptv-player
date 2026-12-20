@@ -3,7 +3,6 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useRef,
   useState,
   type ComponentRef,
 } from "react";
@@ -100,7 +99,7 @@ export function TvChannelChooser({
   const [preferredEntry, setPreferredEntry] = useState<TvChooserFocus | null>(
     initialFocus,
   );
-  const focusedChannel = useRef<string | undefined>(undefined);
+  const [focusedChannel, setFocusedChannel] = useState<string>();
   const [pendingRemoval, setPendingRemoval] = useState<{
     rows: Channel[];
     index: number;
@@ -140,7 +139,7 @@ export function TvChannelChooser({
     { minHeight: Math.round(36 * scale) },
   ];
   const focusEntry = (key?: string) => {
-    focusedChannel.current = key;
+    setFocusedChannel(key);
     // A subsequent move takes precedence over an outstanding database write.
     setPendingRemoval(undefined);
     setPreferredEntry(null);
@@ -156,6 +155,11 @@ export function TvChannelChooser({
     preferredEntry === "channel" && entry.category === category
       ? entry.id
       : restore?.channelKey;
+  // 同一个频道可以出现在多个分组，收藏状态以最新列表中的当前行为准。
+  const hintKey = entryKey ?? focusedChannel;
+  const hintRow = hintKey
+    ? rows.find((row) => sourceGroupKey(row) === hintKey)
+    : undefined;
   return (
     <TVFocusGuideView
       autoFocus
@@ -306,7 +310,7 @@ export function TvChannelChooser({
                         onLongPress={() => {
                           if (
                             category === "favorites" &&
-                            focusedChannel.current === key
+                            focusedChannel === key
                           )
                             setPendingRemoval({ rows, index });
                           onFavorite(item);
@@ -335,10 +339,16 @@ export function TvChannelChooser({
       </View>
       <TvPanelFooter>
         <Text style={hintStyle}>方向键 浏览</Text>
-        {!!rows.length && (
+        {hintRow && (
           <>
-            <Text style={hintStyle}>OK 播放</Text>
-            <Text style={hintStyle}>{category === "favorites" ? "长按 OK 取消收藏" : "长按 OK 收藏"}</Text>
+            <Text style={hintStyle}>
+              {unavailableKeys?.has(sourceGroupKey(hintRow))
+                ? "OK 重试"
+                : "OK 播放"}
+            </Text>
+            <Text style={hintStyle}>
+              {hintRow.favorite ? "长按 OK 取消收藏" : "长按 OK 收藏"}
+            </Text>
           </>
         )}
       </TvPanelFooter>
@@ -400,11 +410,7 @@ function ChannelRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${channel.name}${status}${channel.favorite ? "，已收藏" : ""}`}
-      accessibilityHint={
-        unavailable
-          ? "按确定重试，长按确定切换收藏"
-          : "按确定播放，长按确定切换收藏"
-      }
+      accessibilityHint={`按确定${unavailable ? "重试" : "播放"}，长按确定${channel.favorite ? "取消收藏" : "收藏"}`}
       focusable
       hasTVPreferredFocus={preferred}
       onFocus={onFocus}

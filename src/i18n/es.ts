@@ -306,8 +306,7 @@ export const es = {
     "Faltan los datos del canal antes de la URL",
   "playlist.parse.invalidMetadata": "Datos del canal no válidos",
   "playlist.parse.invalidUrl": "URL no válida",
-  "playlist.parse.unsafeUrl":
-    "Dirección local, privada o de uso especial no admitida",
+  "playlist.parse.unsafeUrl": "Dirección restringida o acceso denegado",
   "playlist.parse.unsupportedUrl": "Tipo de dirección no admitido",
   "playlist.parse.relativeUrl":
     "Dirección relativa sin resolver en un archivo local",
@@ -315,7 +314,9 @@ export const es = {
   "playlist.parse.duplicateRoute": "Transmisión duplicada",
   "url.error.invalid": "Dirección no válida.",
   "url.error.unsafe":
-    "Por seguridad, no se admiten direcciones con credenciales ni direcciones locales, privadas o reservadas.",
+    "La dirección está restringida. Comprueba si el enlace contiene credenciales, un puerto bloqueado o una dirección reservada.",
+  "url.error.privateNetwork":
+    "El acceso a la red local está desactivado. No se puede conectar a esta dirección.",
   "url.error.unsupported": "Solo se admiten direcciones HTTP o HTTPS.",
   "url.error.relative":
     "Usa una dirección completa. Los archivos locales no permiten resolver direcciones relativas.",
@@ -366,7 +367,8 @@ export const es = {
   "consent.network.mobileDataPossible":
     "Es posible que estés usando datos móviles",
   "consent.network.mobileDataCost": "Pueden aplicarse cargos por datos móviles",
-  "consent.network.revocable": "Puedes retirar el permiso en los ajustes",
+  "consent.network.revocable":
+    "Puedes desactivarlo en Ajustes → Red de las fuentes",
   "common.decline": "Ahora no",
   "common.allow": "Permitir",
   "consent.network.disclosure":
@@ -630,8 +632,8 @@ export const es = {
   "settings.network.playback": "Reproducción y red",
   "settings.network.sourceAccess": "Acceso de las fuentes a la red",
   "settings.network.revocationUnsaved": "Retirada del permiso sin guardar",
-  "settings.network.allowed": "Permitido",
-  "settings.network.denied": "Sin permiso",
+  "settings.network.allowed": "activada",
+  "settings.network.denied": "desactivada",
   "settings.network.revocationWarning":
     "No se guardó la retirada. El permiso puede seguir activo.",
   "settings.network.consentHint":
@@ -639,7 +641,20 @@ export const es = {
   "settings.network.disableUnsaved": "Acceso a la red: cambio sin guardar",
   "settings.network.retryRevocation": "Volver a guardar la retirada",
   "settings.network.allowPrivate": "Permitir direcciones de red local",
-  "settings.network.allowPrivateHint": "Para fuentes de router, NAS u otras redes privadas",
+  "settings.network.accessTitle": "Red de las fuentes",
+  "settings.network.accessSummary": "Red {remote} · LAN {local}",
+  "settings.network.sourceHint":
+    "Permite descargar listas, comprobar enlaces y ver canales.",
+  "settings.network.sourceOnHint":
+    "Al desactivarlo, se detienen la reproducción y las descargas. Conservas los canales guardados.",
+  "settings.network.allowPrivateHint":
+    "Accede a listas y canales de tu router o servidor doméstico.",
+  "settings.network.privateNeedsNetwork":
+    "Para descargar o ver canales, activa también «Acceso de las fuentes a la red».",
+  "consent.local.title": "¿Permitir direcciones de red local?",
+  "consent.local.trust": "Esta fuente usa una dirección local. Continúa solo si confías en ella.",
+  "consent.local.scope": "Se aplica a todas las fuentes. Puedes desactivarlo en Ajustes → Red de las fuentes.",
+  "consent.local.allow": "Permitir y continuar",
   "settings.network.logos": "Logotipos de canales",
   "settings.network.requiresPermission":
     "Permite primero el acceso de las fuentes a la red",

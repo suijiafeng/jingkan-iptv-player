@@ -287,8 +287,7 @@ export const en = {
   "playlist.parse.missingMetadata": "Missing channel information before URL",
   "playlist.parse.invalidMetadata": "Invalid channel information",
   "playlist.parse.invalidUrl": "Invalid URL",
-  "playlist.parse.unsafeUrl":
-    "Local, private-network or special-purpose address is unsupported",
+  "playlist.parse.unsafeUrl": "Address restricted or access denied",
   "playlist.parse.unsupportedUrl": "Unsupported URL scheme",
   "playlist.parse.relativeUrl":
     "Relative URL cannot be resolved in a local file",
@@ -296,7 +295,9 @@ export const en = {
   "playlist.parse.duplicateRoute": "Duplicate stream",
   "url.error.invalid": "Invalid URL.",
   "url.error.unsafe":
-    "URLs containing credentials, local, private-network or special-purpose addresses are unsupported.",
+    "This address is restricted. Check the link for login details, a blocked port or a reserved address.",
+  "url.error.privateNetwork":
+    "Local network access is off. This address is unavailable.",
   "url.error.unsupported": "Only HTTP and HTTPS URLs are supported.",
   "url.error.relative":
     "Relative URLs in local files cannot be resolved. Use a full network URL.",
@@ -348,7 +349,8 @@ export const en = {
   "consent.network.mobileDataPossible":
     "You may be using mobile data; network requests will consume data",
   "consent.network.mobileDataCost": "Mobile networks may incur data charges",
-  "consent.network.revocable": "You can revoke access in Settings at any time",
+  "consent.network.revocable":
+    "Turn this off in Settings → Source network access",
   "common.decline": "Not now",
   "common.allow": "Allow",
   "consent.network.disclosure":
@@ -596,10 +598,10 @@ export const en = {
   "source.count": "{count} sources",
   "settings.network.privacy": "Network and privacy",
   "settings.network.playback": "Playback and network",
-  "settings.network.sourceAccess": "Source network access",
+  "settings.network.sourceAccess": "Allow network connections",
   "settings.network.revocationUnsaved": "Revocation not saved",
-  "settings.network.allowed": "Allowed",
-  "settings.network.denied": "Not allowed",
+  "settings.network.allowed": "on",
+  "settings.network.denied": "off",
   "settings.network.revocationWarning":
     "Revocation has not been saved; permission may still be active until saved.",
   "settings.network.consentHint":
@@ -607,9 +609,23 @@ export const en = {
   "settings.network.disableUnsaved": "Disabling network access was not saved",
   "settings.network.retryRevocation": "Retry saving revocation",
   "settings.network.allowPrivate": "Allow local network addresses",
-  "settings.network.allowPrivateHint": "For router, NAS, and other LAN sources",
+  "settings.network.accessTitle": "Source network access",
+  "settings.network.accessSummary": "Network {remote} · LAN {local}",
+  "settings.network.sourceHint":
+    "Allow playlist downloads, link checks and channel playback.",
+  "settings.network.sourceOnHint":
+    "Turning this off stops playback and downloads. Your saved channels stay in the app.",
+  "settings.network.allowPrivateHint":
+    "Access playlists and channels on a home router or server.",
+  "settings.network.privateNeedsNetwork":
+    "To download or play, also turn on “Allow network connections”.",
+  "consent.local.title": "Allow local network addresses?",
+  "consent.local.trust": "This source uses a local address. Continue only if you trust the source.",
+  "consent.local.scope": "This applies to all sources. Turn it off in Settings → Source network access.",
+  "consent.local.allow": "Allow and continue",
   "settings.network.logos": "Channel logos",
-  "settings.network.requiresPermission": "Allow source network access first",
+  "settings.network.requiresPermission":
+    "Turn on “Allow network connections” first",
   "settings.network.showLogos": "Show channel logos",
   "settings.network.logosUnsaved": "Disabling logos was not saved",
   "settings.network.retryPending": "Retry needed",
