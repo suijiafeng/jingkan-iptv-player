@@ -70,6 +70,7 @@ import {
 import {
   indexTvChannelOrder,
   nextTvChannel,
+  tvChannelCursor,
   unavailableLast,
 } from "./tvChannelOrder";
 import {
@@ -132,6 +133,7 @@ export default function TvApp() {
   const preferenceQueue = useRef<ReturnType<typeof createTvPreferenceQueue> | null>(null);
   const layerRef = useRef<Layer>(layer);
   const playbackRef = useRef(playback);
+  const restrictedChannel = useRef<Channel | undefined>(undefined);
   const actualSource = useRef<Channel | undefined>(undefined);
   const [actualSourceId, setActualSourceId] = useState<string>();
   const selectionGeneration = useRef(0);
@@ -200,6 +202,7 @@ export default function TvApp() {
         setActualSourceId(next?.sourceId);
         if (layerRef.current === "routes") setLayer("closed");
       }
+      restrictedChannel.current = undefined;
       playbackRef.current = next;
       setPlayback(next);
     },
@@ -517,18 +520,23 @@ export default function TvApp() {
       if (now - lastChannelStep.current < 280) return;
       lastChannelStep.current = now;
       const playing = playbackRef.current;
+      const cursor = tvChannelCursor(
+        playing,
+        restrictedChannel.current,
+        preferences.allowPrivateNetwork,
+      );
       let order = channelOrders.get(category);
       if (
         !order?.channels.length ||
-        (playing && !order.positions.has(sourceGroupKey(playing)))
+        (cursor && !order.positions.has(sourceGroupKey(cursor)))
       )
         order = channelOrders.get(
-          browseCategory(channels, catalog, playing, category),
+          browseCategory(channels, catalog, cursor, category),
         );
       if (!order?.channels.length) return;
       const next = nextTvChannel(
         order,
-        playing,
+        cursor,
         ["down", "longDown"].includes(event.eventType) ? 1 : -1,
         hideUnavailable ? unavailableKeys : undefined,
       );
@@ -591,6 +599,7 @@ export default function TvApp() {
         return;
       if (options.status === "restricted") {
         setChannel(undefined);
+        restrictedChannel.current = channel;
         setNotice("局域网访问已关闭，可在「设置 → 播放」中开启");
         return;
       }

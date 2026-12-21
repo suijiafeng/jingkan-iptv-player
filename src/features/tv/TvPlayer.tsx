@@ -165,9 +165,10 @@ function TvChannelPlayer({
           if (!initialLookupDone.current) {
             initialLookupDone.current = true;
             logDiagnostic("tv_routes_ready", channel.id);
-            const chosen = findManualTvRoute(rows, manualRoute);
+            const permitted = permittedRoutes(rows, allowPrivateNetwork);
+            const chosen = findManualTvRoute(permitted, manualRoute);
             const resumed = canStartWhileReading
-              ? rows.find(
+              ? permitted.find(
                   (row) =>
                     row.id === channel.id && row.streamUrl === channel.streamUrl,
                 )
@@ -176,7 +177,7 @@ function TvChannelPlayer({
               chosen ??
               resumed ??
               preferredRoute(
-                permittedRoutes(rows, allowPrivateNetwork).map((row) => ({
+                permitted.map((row) => ({
                   ...row,
                   ...routeEvidence?.(row.streamUrl),
                 })),
@@ -314,6 +315,7 @@ function TvChannelPlayer({
       const result = applyTvPlaybackFailure({
         round: failoverRound.current,
         current: source,
+        allSources: sourceQuery?.rows,
         sources: sources.map((row) => ({
           ...row,
           ...routeEvidence?.(row.streamUrl),

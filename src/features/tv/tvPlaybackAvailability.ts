@@ -11,6 +11,7 @@ export function applyTvPlaybackFailure({
   round,
   current,
   sources,
+  allSources = sources,
   failure,
   autoFallback,
   sourceListKnown,
@@ -18,6 +19,7 @@ export function applyTvPlaybackFailure({
   round: FailoverRound | null;
   current: Channel;
   sources: readonly Channel[];
+  allSources?: readonly Channel[];
   failure: AttemptFailure | "ended" | "offline";
   autoFallback: boolean;
   sourceListKnown: boolean;
@@ -40,9 +42,10 @@ export function applyTvPlaybackFailure({
       ? result.round
       : { ...result.round, autoSelected: null },
     next: autoFallback ? result.next : null,
+    // 换线只考虑已获许可的地址，隐藏整台则需要所有启用线路的失败证据。
     unavailable:
-      sources.length > 0 &&
-      sources.every((source) =>
+      allSources.length > 0 &&
+      allSources.every((source) =>
         result.round.triedUrls.includes(streamAddressKey(source.streamUrl)),
       ),
   };

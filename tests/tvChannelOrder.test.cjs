@@ -7,6 +7,7 @@ const {
   favoriteFocusAfterRemoval,
   indexTvChannelOrder,
   nextTvChannel,
+  tvChannelCursor,
 } = require("../src/features/tv/tvChannelOrder.ts");
 
 test("unavailable channel sorting preserves each partition and leaves input untouched", () => {
@@ -147,4 +148,29 @@ test("换台索引按逻辑频道定位当前线路，并沿用已分配的顺�
   const alternate = { id: "backup", groupKey: "shared" };
   assert.equal(nextTvChannel(order, alternate, 1), second);
   assert.equal(nextTvChannel(order, alternate, -1), failed);
+});
+
+test("首尾频道被局域网权限拦截后，上下键仍能继续换到中间的频道", () => {
+  const first = { id: "lan-first", groupKey: "first" };
+  const middle = { id: "public" };
+  const last = { id: "lan-last" };
+  const order = indexTvChannelOrder([first, middle, last]);
+  const step = (restricted, direction) =>
+    nextTvChannel(order, tvChannelCursor(undefined, restricted, false), direction);
+
+  assert.equal(step(last, 1), first);
+  assert.equal(step(first, 1), middle);
+  assert.equal(step(first, -1), last);
+  assert.equal(step(last, -1), middle);
+  assert.equal(step({ ...first, id: "alternate" }, 1), middle);
+  assert.equal(step({ id: "another-category" }, 1), first);
+  assert.equal(tvChannelCursor(middle, first, false), middle);
+});
+
+test("只有一个内网频道时重新授权后方向键可以再次选择该频道", () => {
+  const local = { id: "local" };
+  const order = indexTvChannelOrder([local]);
+  const cursor = tvChannelCursor(undefined, local, true);
+  assert.equal(nextTvChannel(order, cursor, 1), local);
+  assert.equal(nextTvChannel(order, cursor, -1), local);
 });

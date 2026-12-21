@@ -4,6 +4,7 @@ require("./register.cjs");
 const {
   applyTvPlaybackFailure,
 } = require("../src/features/tv/tvPlaybackAvailability.ts");
+const { permittedRoutes } = require("../src/features/player/playbackAccess.ts");
 
 const primary = {
   id: "primary",
@@ -92,4 +93,34 @@ test("结束、未知错误、离线与读取线路失败都不能成为整台�
     false,
   );
   assert.equal(failure({ sources: [] }).unavailable, false);
+});
+
+test("权限过滤的线路不参与换线，也不能当作整台不可用的证据", () => {
+  const local = {
+    ...primary,
+    id: "local",
+    streamUrl: "http://192.168.1.2/live",
+    lastPlayableAt: Date.now(),
+  };
+  const allSources = [local, primary, backup];
+  const sources = permittedRoutes(allSources, false);
+  const first = failure({ sources, allSources });
+  assert.equal(first.next, backup);
+  const second = failure({
+    sources,
+    allSources,
+    current: backup,
+    round: first.round,
+  });
+  assert.equal(second.next, null);
+  assert.equal(second.unavailable, false);
+  assert.equal(second.round.triedUrls.includes(local.streamUrl), false);
+
+  const final = failure({
+    sources: permittedRoutes(allSources, true),
+    allSources,
+    current: local,
+    round: second.round,
+  });
+  assert.equal(final.unavailable, true);
 });

@@ -63,6 +63,15 @@ export function indexTvChannelOrder(channels: readonly Channel[]) {
   return { channels, positions };
 }
 
+/** 受限时从刚选的频道继续。重新授权后允许从头选择，包括只有一台的情况。 */
+export function tvChannelCursor(
+  playing: Channel | undefined,
+  restricted: Channel | undefined,
+  allowPrivateNetwork: boolean,
+) {
+  return playing ?? (allowPrivateNetwork ? undefined : restricted);
+}
+
 /** Walk the original order once, including when the current channel just failed. */
 export function nextTvChannel(
   { channels, positions }: ReturnType<typeof indexTvChannelOrder>,
