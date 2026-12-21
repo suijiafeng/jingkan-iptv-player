@@ -4,7 +4,10 @@ const { test } = require("node:test");
 const { DatabaseSync } = require("node:sqlite");
 require("./register.cjs");
 const { Repository } = require("../src/data/channelRepository.ts");
-const { parseM3U } = require("../src/domain/m3u.ts");
+const { parseM3U, requireRefreshPreview } = require("../src/domain/m3u.ts");
+const {
+  withPrivateNetworkAccess,
+} = require("../src/features/source/sourceNetworkAccess.ts");
 const {
   isPrivateNetworkAllowed,
   normalizeRemoteUrl,
@@ -166,6 +169,63 @@ test("内网节目单可以离线备份、恢复和再次导出，无需恢复�
     assert.equal((await repository.listFavorites()).length, 1);
     await repository.exportBackupTo(async () => {});
   }
+});
+
+test("混合节目单被权限过滤后不能覆盖原频道，授权后可复用原文更新", async (context) => {
+  const { repository } = await createFixture(context);
+  context.after(() => setAllowPrivateNetworks(false));
+  const text = [
+    "#EXTM3U",
+    "#EXTINF:-1,公共",
+    "https://example.org/live",
+    "#EXTINF:-1,家庭",
+    "http://nas.lan/live",
+  ].join("\n");
+  setAllowPrivateNetworks(true);
+  const source = await repository.importSource({
+    name: "混合",
+    kind: "url",
+    location: "https://example.org/list.m3u",
+    preview: await parseM3U(text),
+  });
+  setAllowPrivateNetworks(false);
+  const partial = await parseM3U(text);
+  assert.equal(partial.channels.length, 1);
+  assert.equal(partial.privateNetworkBlocked, true);
+  await assert.rejects(
+    repository.refreshSource(source.id, source.revision, partial),
+    { privateNetworkBlocked: true },
+  );
+  const parse = () => parseM3U(text).then(requireRefreshPreview);
+  const { signal } = new AbortController();
+  const denied = await withPrivateNetworkAccess(parse, signal, async () => false);
+  assert.equal(denied, undefined);
+  const original = await repository.getSource(source.id);
+  assert.equal(original.revision, source.revision);
+  assert.equal(original.channelCount, 2);
+
+  let prompts = 0;
+  const complete = await withPrivateNetworkAccess(parse, signal, async () => {
+    prompts++;
+    setAllowPrivateNetworks(true);
+    return true;
+  });
+  assert.equal(prompts, 1);
+  const updated = await repository.refreshSource(source.id, source.revision, complete);
+  assert.equal(updated.channelCount, 2);
+  assert.equal(updated.revision, source.revision + 1);
+});
+
+test("替换 TXT 时保护同台的内网备线，受限端口不会误触发授权", async () => {
+  setAllowPrivateNetworks(false);
+  const prefix = "新闻,https://example.org/live#http://nas.lan";
+  const partial = await parseM3U(prefix + "/live");
+  assert.throws(() => requireRefreshPreview(partial), {
+    privateNetworkBlocked: true,
+  });
+  const invalid = await parseM3U(prefix + ":22/live");
+  assert.equal(invalid.issueCounts.unsafe_url, 1);
+  assert.equal(requireRefreshPreview(invalid).channels.length, 1);
 });
 
 test("流式备份可往返恢复超过 32 MiB 的频道库，截断时保留本机资料", async (context) => {

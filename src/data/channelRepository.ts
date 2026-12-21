@@ -9,6 +9,7 @@ import type {
   Source,
 } from "../domain/types";
 import { normalizeRemoteUrl } from "../domain/url";
+import { requireRefreshPreview } from "../domain/m3u";
 import { uniqueStreams } from "../domain/channelSources";
 import { subscriptionUrlKey } from "../domain/sourceSubscriptions";
 import {
@@ -459,7 +460,7 @@ export class Repository {
     preview: ImportPreview,
     options: RefreshOptions = {},
   ): Promise<Source> {
-    assertPreview(preview);
+    assertPreview(requireRefreshPreview(preview));
     if (options.content !== undefined) assertContent(options.content);
     if (
       options.name !== undefined &&

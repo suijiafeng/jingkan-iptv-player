@@ -401,5 +401,14 @@ export async function parseM3U(
   if (channels.length === 0)
     throw new M3UParseError("no_channels", privateNetworkBlocked);
   stats.valid = channels.length;
-  return { channels, stats, issues, issueCounts };
+  const preview: ImportPreview = { channels, stats, issues, issueCounts };
+  if (privateNetworkBlocked) preview.privateNetworkBlocked = true;
+  return preview;
+}
+
+/** 首次导入可预览公网频道，替换节目单时不能把受限线路当成来源已删除的线路。 */
+export function requireRefreshPreview(preview: ImportPreview): ImportPreview {
+  if (preview.privateNetworkBlocked)
+    throw new UrlValidationError("unsafe_url", true);
+  return preview;
 }

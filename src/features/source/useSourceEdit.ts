@@ -29,7 +29,11 @@ import {
   ImportIOError,
   readPickedFile,
 } from "../../data/importIO";
-import { M3UParseError, parseM3U } from "../../domain/m3u";
+import {
+  M3UParseError,
+  parseM3U,
+  requireRefreshPreview,
+} from "../../domain/m3u";
 import type { Channel, Source } from "../../domain/types";
 import { untilAborted } from "../../lib/abort";
 import { confirmDiscard } from "./confirmDiscard";
@@ -327,7 +331,7 @@ export function useSourceEdit({
       const signal = task.controller.signal;
       const content = await readPickedFile(asset.uri, signal);
       const playlist = await withPrivateNetworkAccess(
-        () => parseM3U(content, { signal }),
+        () => parseM3U(content, { signal }).then(requireRefreshPreview),
         signal,
         deps.guardPrivateNetwork,
       );
@@ -355,6 +359,7 @@ export function useSourceEdit({
           failure instanceof RepositoryError && failure.code === "stale_refresh"
             ? t("playlist.edit.stale")
             : failure instanceof ImportIOError ||
+                failure instanceof UrlValidationError ||
                 failure instanceof M3UParseError
               ? failure.message
               : t("playlist.check.readFailed"),
@@ -407,7 +412,10 @@ export function useSourceEdit({
       );
       if (!downloaded || !permitted()) return;
       const playlist = await withPrivateNetworkAccess(
-        () => parseM3U(downloaded.text, { baseUrl: downloaded.url, signal }),
+        () =>
+          parseM3U(downloaded.text, { baseUrl: downloaded.url, signal }).then(
+            requireRefreshPreview,
+          ),
         signal,
         deps.guardPrivateNetwork,
       );

@@ -112,6 +112,8 @@ export interface ImportIssue {
 
 export interface ImportPreview {
   channels: ParsedChannel[];
+  /** 至少一条有效线路因局域网权限被跳过，不能用此预览覆盖已有节目单。 */
+  privateNetworkBlocked?: true;
   stats: {
     valid: number;
     duplicates: number;
