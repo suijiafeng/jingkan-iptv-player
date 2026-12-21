@@ -503,6 +503,13 @@ class TvTransferModule(private val context: ReactApplicationContext) :
     job.timer = setTimeout(function() { stop(job, true); }, 30000);
     return job;
   }
+  function decodePlaylist(bytes) {
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch (error) {
+      return new TextDecoder("gbk", { fatal: true }).decode(bytes);
+    }
+  }
   cancel.onclick = function() { stop(pending, false); };
   window.addEventListener("pagehide", function() { stop(pending, false); });
   tabUrl.onclick = function() { setMode(false); };
@@ -531,14 +538,32 @@ class TvTransferModule(private val context: ReactApplicationContext) :
     show("reading");
     try {
       var reader = job.reader = new FileReader();
+      var binary = typeof TextDecoder === "function" && typeof reader.readAsArrayBuffer === "function";
+      var retriedGbk = false;
       reader.onload = function() {
         if (job !== pending) return;
-        send(job, { name: name, fileName: file.name, content: String(reader.result || "") });
+        var content;
+        try {
+          content = binary ? decodePlaylist(reader.result) : String(reader.result || "");
+          // 旧浏览器没有严格解码，出现替换字符时用原文件重读一次。
+          if (!binary && !retriedGbk && content.indexOf("\uFFFD") !== -1) {
+            retriedGbk = true;
+            reader.readAsText(file, "gbk");
+            return;
+          }
+        } catch (error) {
+          content = null;
+        }
+        if (!content || content.indexOf("\uFFFD") !== -1)
+          return finish(job, "ready", "无法识别文件编码，请选择 UTF-8 或 GBK 节目单。");
+        job.reader = null;
+        send(job, { name: name, fileName: file.name, content: content });
       };
       reader.onerror = reader.onabort = function() {
         finish(job, "ready", "读取文件失败，请重新选择");
       };
-      reader.readAsText(file);
+      if (binary) reader.readAsArrayBuffer(file);
+      else reader.readAsText(file, "utf-8");
     } catch (error) {
       finish(job, "ready", "无法读取文件，请重新选择");
     }

@@ -4,10 +4,12 @@ import { RepositoryError, type Repository } from "../../data/repository";
 import { parseM3U, M3UParseError } from "../../domain/m3u";
 import {
   normalizeRemoteUrl,
+  normalizeStoredUrl,
   safeHostname,
   UrlValidationError,
 } from "../../domain/url";
 import type { ImportPreview, Source } from "../../domain/types";
+import { withPrivateNetworkAccess } from "../source/sourceNetworkAccess";
 import { useTvConfirmation } from "./useTvConfirmation";
 import { requestTvPrivateNetwork } from "./tvSourceNetwork";
 import { TvSourceForm } from "./TvSourceForm";
@@ -92,7 +94,8 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
         });
       };
       try {
-        if (transfer && (name.trim() || url.trim())) {
+        const replacingDraft = transfer && (name.trim() || url.trim());
+        if (replacingDraft) {
           setPhase("confirming");
           const accept = await confirm.ask(
             "使用手机发来的来源？",
@@ -108,25 +111,23 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
         let text: string;
         let baseUrl: string | undefined;
         if (input.kind === "url") {
-          // 普通地址同步校验，确保本次保存和错误定位在同一轮更新。
-          try {
-            location = normalizeRemoteUrl(input.url);
-          } catch (cause) {
-            if (!(
-              cause instanceof UrlValidationError && cause.privateNetworkBlocked
-            ))
-              throw cause;
-            if (!(await requestPermission()) || signal.aborted)
-              return "cancelled";
-            location = normalizeRemoteUrl(input.url);
-          }
-          setPhase("reading");
-          const duplicate = await repository.findSourceByUrl(location);
+          // 同步定位格式错误。查重期间保持手机来源确认状态，避免两次确认之间抢焦点。
+          const lookupUrl = normalizeStoredUrl(input.url);
+          if (!replacingDraft) setPhase("reading");
+          const duplicate = await repository.findSourceByUrl(lookupUrl);
           if (signal.aborted) return "cancelled";
           if (duplicate) {
             existing(duplicate);
             return "duplicate";
           }
+          const validatedUrl = await withPrivateNetworkAccess(
+            () => normalizeRemoteUrl(lookupUrl),
+            signal,
+            requestPermission,
+          );
+          if (!validatedUrl || signal.aborted) return "cancelled";
+          location = validatedUrl;
+          setPhase("reading");
           const downloaded = await downloadPlaylist(location, signal, true);
           if (signal.aborted) return "cancelled";
           text = downloaded.text;

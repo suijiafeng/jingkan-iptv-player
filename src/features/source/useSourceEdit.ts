@@ -381,12 +381,6 @@ export function useSourceEdit({
     const signal = task.controller.signal;
     const permitted = () => currentTask(task) && deps.remoteRef.current;
     try {
-      const validatedUrl = await withPrivateNetworkAccess(
-        () => normalizeRemoteUrl(location),
-        signal,
-        deps.guardPrivateNetwork,
-      );
-      if (!validatedUrl || !currentTask(task)) return;
       if (
         subscriptionUrlKey(location) !== subscriptionUrlKey(source.location)
       ) {
@@ -395,6 +389,12 @@ export function useSourceEdit({
         if (existing && existing.id !== source.id)
           throw new RepositoryError("duplicate_source_url");
       }
+      const validatedUrl = await withPrivateNetworkAccess(
+        () => normalizeRemoteUrl(location),
+        signal,
+        deps.guardPrivateNetwork,
+      );
+      if (!validatedUrl || !currentTask(task)) return;
       if (
         !(await untilAborted(deps.guardRemote(signal), signal)) ||
         !permitted()
