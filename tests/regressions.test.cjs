@@ -6,6 +6,12 @@ require("./register.cjs");
 const { Repository } = require("../src/data/channelRepository.ts");
 const { parseM3U } = require("../src/domain/m3u.ts");
 const {
+  isPrivateNetworkAllowed,
+  normalizeRemoteUrl,
+  setAllowPrivateNetworks,
+} = require("../src/domain/url.ts");
+const { channelArtworkUrl } = require("../src/domain/channelArtwork.ts");
+const {
   BACKUP_STREAM_MAGIC,
   MAX_BACKUP_BYTES,
   parseBackup,
@@ -68,8 +74,7 @@ for (const logoUrl of [
     const text = await repository.exportBackup();
     assert.equal(JSON.parse(text).preferences.skipUnreachable, true);
     assert.equal(JSON.parse(text).preferences.swipeReverse, false);
-    const expectedLogo =
-      logoUrl === "https://example.com/logo.png" ? logoUrl : null;
+    const expectedLogo = logoUrl?.startsWith("http") ? logoUrl : null;
     assert.equal(JSON.parse(text).channels[0].logoUrl, expectedLogo);
     // 导出只处理快照，不改动设备上的原资料。
     assert.equal((await repository.getChannel(channel.id)).logoUrl, logoUrl);
@@ -96,11 +101,71 @@ test("不安全播放地址仍拒绝，恢复失败保留原资料", async (cont
   const { repository, channel } = await createFixture(context);
   const before = await repository.exportBackup();
   const backup = JSON.parse(before);
-  backup.channels[0].streamUrl = "http://127.0.0.1/live.m3u8";
-  await assert.rejects(repository.restoreBackup(JSON.stringify(backup)));
+  for (const url of [
+    "http://127.0.0.1:22/live.m3u8",
+    "http://user:password@192.168.1.1/live",
+    "http://239.1.1.1/live",
+    "file:///tmp/playlist",
+  ]) {
+    backup.channels[0].streamUrl = url;
+    await assert.rejects(repository.restoreBackup(JSON.stringify(backup)));
+  }
   const after = (await repository.listFavorites())[0];
   assert.equal(after.id, channel.id);
   assert.equal(after.streamUrl, channel.streamUrl);
+});
+
+test("内网节目单可以离线备份、恢复和再次导出，无需恢复联网权限", async (context) => {
+  const { repository } = await createFixture(context);
+  const location = "http://192.168.1.20/playlist.m3u";
+  const streamUrl = "http://127.0.0.1:8888/demo";
+  const logoUrl = "https://nas.lan/logo.png";
+  setAllowPrivateNetworks(true);
+  try {
+    await repository.importSource({
+      name: "LAN",
+      kind: "url",
+      location,
+      preview: await parseM3U(
+        `#EXTM3U\n#EXTINF:-1 tvg-logo="${logoUrl}",LAN\n${streamUrl}\n`,
+      ),
+    });
+  } finally {
+    setAllowPrivateNetworks(false);
+  }
+  await repository.setSetting("remoteAllowed", true);
+  await repository.setSetting("allowPrivateNetworks", true);
+  const json = await repository.exportBackup();
+  const chunks = [];
+  await repository.exportBackupTo(async (chunk) => chunks.push(chunk));
+  async function* lines() {
+    for (const chunk of chunks) yield* chunk.slice(0, -1).split("\n");
+  }
+  for (const input of [json, lines()]) {
+    await repository.restoreBackup(input);
+    assert.equal(await repository.getSetting("remoteAllowed", false), false);
+    assert.equal(
+      await repository.getSetting("allowPrivateNetworks", false),
+      false,
+    );
+    assert.equal(isPrivateNetworkAllowed(), false);
+    assert.equal(
+      (await repository.findSourceByUrl(location + "#copy"))?.name,
+      "LAN",
+    );
+    assert.throws(() => normalizeRemoteUrl(streamUrl), {
+      privateNetworkBlocked: true,
+    });
+    assert.equal(channelArtworkUrl(logoUrl), null);
+    const saved = JSON.parse(await repository.exportBackup());
+    assert.ok(saved.sources.some((source) => source.location === location));
+    assert.equal(
+      saved.channels.find((row) => row.streamUrl === streamUrl).logoUrl,
+      logoUrl,
+    );
+    assert.equal((await repository.listFavorites()).length, 1);
+    await repository.exportBackupTo(async () => {});
+  }
 });
 
 test("流式备份可往返恢复超过 32 MiB 的频道库，截断时保留本机资料", async (context) => {

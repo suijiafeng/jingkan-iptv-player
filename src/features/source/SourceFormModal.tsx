@@ -16,6 +16,7 @@ import { Notice } from "../../components/ui";
 import { ChoiceButton } from "../../components/ChoiceButton";
 
 import type { SourceFormState } from "./form";
+import type { Source } from "../../domain/types";
 import { ImportPreviewBody } from "./ImportPreview";
 import { sourceDraftChannels } from "./sourceChannelSelection";
 
@@ -27,6 +28,7 @@ interface Props {
   onUpdate: (patch: Partial<SourceFormState>) => void;
   onChooseFile: () => void;
   onPreview: () => void;
+  onOpenExisting: (source: Source) => void;
   onStop: () => void;
   onSave: () => void;
   /** 逐级返回：预览 → 编辑；编辑 → 离开，未保存时先确认。 */
@@ -44,6 +46,7 @@ export function SourceFormModal({
   onUpdate,
   onChooseFile,
   onPreview,
+  onOpenExisting,
   onStop,
   onSave,
   onBack,
@@ -186,16 +189,29 @@ export function SourceFormModal({
               </View>
             </ScrollView>
             <SourceEditActions
-              label={t(busy ? "common.stop" : "playlist.import.preview")}
+              label={t(
+                busy
+                  ? "common.stop"
+                  : form.duplicate
+                    ? "playlist.edit.title"
+                    : "playlist.import.preview",
+              )}
               disabled={!busy && !canPreview}
               onSubmit={() => {
                 Keyboard.dismiss();
                 if (busy) onStop();
+                else if (form.duplicate) onOpenExisting(form.duplicate);
                 else onPreview();
               }}
               onCancel={busy ? undefined : back}
             >
-              {error && !busy ? (
+              {form.duplicate ? (
+                <Text accessibilityLiveRegion="polite" style={styles.muted}>
+                  {t("playlist.import.duplicate", {
+                    sourceName: form.duplicate.name,
+                  })}
+                </Text>
+              ) : error && !busy ? (
                 <Text
                   accessibilityRole="alert"
                   style={[styles.muted, { color: colors.bad }]}

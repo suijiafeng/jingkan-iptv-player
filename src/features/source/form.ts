@@ -1,4 +1,4 @@
-import type { ImportPreview, SourceKind } from "../../domain/types";
+import type { ImportPreview, Source, SourceKind } from "../../domain/types";
 
 export type SourceFormState = {
   kind: SourceKind;
@@ -7,6 +7,7 @@ export type SourceFormState = {
   fileName: string;
   content: string;
   preview: ImportPreview | null;
+  duplicate?: Source;
 };
 
 export const initialForm = (kind: SourceKind = "url"): SourceFormState => ({

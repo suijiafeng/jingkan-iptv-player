@@ -13,7 +13,7 @@ import { requestTvPrivateNetwork } from "./tvSourceNetwork";
 import { TvSourceForm } from "./TvSourceForm";
 import { isTvAddSourceDirty } from "./tvSourceFormFlow";
 import type { TvSourcePageHandle } from "./useTvSourceEdit";
-import type { TvTransferPayload } from "./tvTransferNative";
+import type { TvTransferPayload, TvTransferResult } from "./tvTransferNative";
 
 interface Props {
   repository: Repository;
@@ -69,8 +69,11 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
       if (dirty && !(await confirm.askDiscard())) return;
       close();
     };
-    const save = async (transfer?: TvTransferPayload) => {
-      if (task.current || confirm.open || (!transfer && !url.trim())) return;
+    const save = async (
+      transfer?: TvTransferPayload,
+    ): Promise<TvTransferResult> => {
+      if (task.current || confirm.open || (!transfer && !url.trim()))
+        return "cancelled";
       const input = transfer ?? { kind: "url", url, name };
       const current = { controller: new AbortController(), saving: false };
       const { signal } = current.controller;
@@ -97,7 +100,7 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
             "使用手机来源",
             "继续编辑",
           );
-          if (!accept || signal.aborted) return;
+          if (!accept || signal.aborted) return "cancelled";
         }
         setTransferError("");
         if (!transfer) setError("");
@@ -113,18 +116,19 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
               cause instanceof UrlValidationError && cause.privateNetworkBlocked
             ))
               throw cause;
-            if (!(await requestPermission()) || signal.aborted) return;
+            if (!(await requestPermission()) || signal.aborted)
+              return "cancelled";
             location = normalizeRemoteUrl(input.url);
           }
           setPhase("reading");
           const duplicate = await repository.findSourceByUrl(location);
-          if (signal.aborted) return;
+          if (signal.aborted) return "cancelled";
           if (duplicate) {
             existing(duplicate);
-            return;
+            return "duplicate";
           }
           const downloaded = await downloadPlaylist(location, signal, true);
-          if (signal.aborted) return;
+          if (signal.aborted) return "cancelled";
           text = downloaded.text;
           baseUrl = downloaded.url;
         } else {
@@ -138,11 +142,12 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
         } catch (cause) {
           if (!(cause instanceof M3UParseError && cause.privateNetworkBlocked))
             throw cause;
-          if (!(await requestPermission()) || signal.aborted) return;
+          if (!(await requestPermission()) || signal.aborted)
+            return "cancelled";
           // 只重解析一次，复用手机文件或已下载的内容。
           preview = await parseM3U(text, { baseUrl, signal });
         }
-        if (signal.aborted) return;
+        if (signal.aborted) return "cancelled";
         // 写入开始后，即使旧的「停止」按键事件晚到也要保留保存结果。
         current.saving = true;
         setPhase("saving");
@@ -156,11 +161,13 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
           preview,
           enabled,
         });
-        if (signal.aborted) return;
-        if (source.alreadyExists) existing(source);
-        else added(source);
+        if (!signal.aborted) {
+          if (source.alreadyExists) existing(source);
+          else added(source);
+        }
+        return source.alreadyExists ? "duplicate" : "added";
       } catch (cause) {
-        if (signal.aborted) return;
+        if (signal.aborted) return "cancelled";
         if (
           cause instanceof UrlValidationError ||
           cause instanceof ImportIOError ||
@@ -183,6 +190,10 @@ export const TvAddSource = forwardRef<TvSourcePageHandle, Props>(
               : "添加失败，请重试。",
           );
         }
+        return cause instanceof UrlValidationError ||
+          cause instanceof M3UParseError
+          ? "invalid"
+          : "failed";
       } finally {
         if (task.current === current) {
           task.current = null;

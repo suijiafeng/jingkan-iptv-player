@@ -6,7 +6,7 @@ import {
   type BackupPreferences,
 } from "./backupPreferences";
 import { t } from "../i18n/core";
-import { normalizeRemoteUrl } from "../domain/url";
+import { normalizeStoredUrl } from "../domain/url";
 import {
   channelGroupKey,
   isIptvOrgId,
@@ -192,7 +192,7 @@ function createRowValidator(m3uGroupingVersion: unknown) {
       string(row.name);
       const location = string(row.location);
       if (row.kind === "url") {
-        normalizeRemoteUrl(location);
+        normalizeStoredUrl(location);
         if (row.content !== null) throw new BackupError();
       } else if (row.kind === "file") string(row.content, true);
       else throw new BackupError();
@@ -223,7 +223,7 @@ function createRowValidator(m3uGroupingVersion: unknown) {
       const name = string(row.name);
       const groupName = string(row.groupName, true);
       const tvgId = row.tvgId === null ? null : string(row.tvgId);
-      normalizeRemoteUrl(string(row.streamUrl));
+      normalizeStoredUrl(string(row.streamUrl));
       if (
         identityKey !== `url:${row.streamUrl}` &&
         (!tvgId || identityKey !== `id:${tvgId}`)
@@ -260,7 +260,7 @@ function createRowValidator(m3uGroupingVersion: unknown) {
       if (row.logoUrl !== null) {
         const logo = string(row.logoUrl, true);
         try {
-          logoUrl = normalizeRemoteUrl(logo);
+          logoUrl = normalizeStoredUrl(logo);
         } catch {
           // 台标是可选信息；旧资料中的相对或不安全地址不应阻断备份。
         }

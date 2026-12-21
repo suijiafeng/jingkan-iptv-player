@@ -17,6 +17,26 @@ const {
   defaultTvPreferences,
   readTvPreferences,
 } = require("../src/features/tv/tvPreferences.ts");
+const { canPlayRoute, permittedRoutes } = require("../src/features/player/playbackAccess.ts");
+
+test("收紧权限后优先线路和自动换线都不能选择已保存的内网地址", () => {
+  const local = { streamUrl: "http://10.0.2.2/live", lastPlayableAt: Date.now() };
+  const publicRoute = { streamUrl: "https://example.com/live" };
+  const routes = [local, publicRoute];
+  try {
+    setAllowPrivateNetworks(true);
+    assert.deepEqual(permittedRoutes(routes), routes);
+    setAllowPrivateNetworks(false);
+    assert.deepEqual(permittedRoutes(routes), [publicRoute]);
+    assert.deepEqual(permittedRoutes([local]), []);
+    assert.equal(canPlayRoute(local), false);
+    assert.equal(canPlayRoute(publicRoute), true);
+    assert.equal(canPlayRoute({ streamUrl: "http://[fd00::2]/stream" }), false);
+    assert.equal(canPlayRoute({ streamUrl: "http://tv.lan/test" }), false);
+  } finally {
+    setAllowPrivateNetworks(false);
+  }
+});
 
 test("default policy blocks LAN and private addresses", () => {
   setAllowPrivateNetworks(false);

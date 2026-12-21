@@ -300,7 +300,7 @@ export const en = {
     "Local network access is off. This address is unavailable.",
   "url.error.unsupported": "Only HTTP and HTTPS URLs are supported.",
   "url.error.relative":
-    "Relative URLs in local files cannot be resolved. Use a full network URL.",
+    "Enter the full URL, starting with http:// or https://.",
   "source.network": "Online source",
   "navigation.channels": "Channels",
   "navigation.recent": "Recent",
@@ -434,6 +434,10 @@ export const en = {
   "settings.data.clearFailed": "Could not clear data. Please try again.",
   "channel.unavailable": "This channel is no longer available",
   "channel.loadFailed": "Could not load channel. Please try again.",
+  "playlist.keepEditing": "Keep editing",
+  "playlist.backToDiscard": "Press Back again to discard unsaved changes.",
+  "playlist.import.duplicate":
+    "“{sourceName}” already uses this URL. Change the URL or edit the existing source.",
   "playlist.import.discardTitle": "Discard this import?",
   "playlist.import.discardDescription":
     "Unsaved inputs and previews will be discarded. Existing channels are unaffected.",

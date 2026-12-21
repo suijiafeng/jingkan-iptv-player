@@ -1,10 +1,10 @@
 import type { Source } from "./types";
-import { normalizeRemoteUrl } from "./url";
+import { normalizeStoredUrl } from "./url";
 
 /** HTTP 请求不发送片段；保留查询顺序、令牌值和路径的大小写。 */
 export function subscriptionUrlKey(location: string): string | null {
   try {
-    return normalizeRemoteUrl(location).split("#", 1)[0];
+    return normalizeStoredUrl(location).split("#", 1)[0];
   } catch {
     // 旧记录仍可单独管理，但不与其他订阅归并。
     return null;

@@ -11,9 +11,13 @@ export type TvTransferPayload =
   | { kind: "url"; name: string; url: string }
   | { kind: "file"; name: string; fileName: string; content: string };
 
+export type TvTransferResult =
+  "added" | "duplicate" | "cancelled" | "invalid" | "failed";
+
 interface NativeTvTransferModule {
   start: () => Promise<TvTransferSession>;
   stop: (token: string) => Promise<void>;
+  finish: (token: string, result: TvTransferResult) => Promise<void>;
   addListener: (eventName: string) => void;
   removeListeners: (count: number) => void;
 }
@@ -22,7 +26,8 @@ function getModule(): NativeTvTransferModule | null {
   const mod = NativeModules.TvTransfer as NativeTvTransferModule | undefined;
   return mod &&
     typeof mod.start === "function" &&
-    typeof mod.stop === "function"
+    typeof mod.stop === "function" &&
+    typeof mod.finish === "function"
     ? mod
     : null;
 }
@@ -42,6 +47,15 @@ export async function stopTvTransferServer(token: string): Promise<void> {
   const mod = getModule();
   if (!mod) return;
   await mod.stop(token);
+}
+
+export async function finishTvTransfer(
+  token: string,
+  result: TvTransferResult,
+) {
+  const mod = getModule();
+  if (!mod) return;
+  await mod.finish(token, result);
 }
 
 export function subscribeTvTransfer(

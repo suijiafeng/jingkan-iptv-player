@@ -589,9 +589,14 @@ export default function TvApp() {
         current.streamUrl !== channel.streamUrl
       )
         return;
+      if (options.status === "restricted") {
+        setChannel(undefined);
+        setNotice("局域网访问已关闭，可在「设置 → 播放」中开启");
+        return;
+      }
       setRouteOptions(options);
     },
-    [],
+    [setChannel],
   );
   const onAvailability = useCallback(
     (channel: Channel, unavailable: boolean) => {
@@ -767,6 +772,7 @@ export default function TvApp() {
             sourcesRevision={revision}
             contentFit={preferences.contentFit}
             autoFallback={preferences.autoFallback}
+            allowPrivateNetwork={preferences.allowPrivateNetwork}
             routeEvidence={routeEvidence}
             onStarted={onStarted}
             onAvailability={onAvailability}

@@ -17,7 +17,7 @@ import {
   ImportIOError,
   readPickedFile,
 } from "../../data/importIO";
-import { confirm } from "../common/confirm";
+import { confirmDiscard } from "../source/confirmDiscard";
 import { initialForm, type SourceFormState } from "../source/form";
 import {
   withPrivateNetworkAccess,
@@ -63,6 +63,7 @@ export function useSourceImport({
     generation = useRef(0),
     picking = useRef(false),
     saving = useRef(false),
+    confirming = useRef(false),
     fromManagement = useRef(false),
     pendingImport = useRef(false),
     pendingExistingSource = useRef<Source | null>(null);
@@ -122,21 +123,27 @@ export function useSourceImport({
     setFormError("");
     setStopped(false);
     setForm((current) =>
-      current ? { ...current, ...patch, preview: null } : current,
+      current
+        ? { ...current, ...patch, preview: null, duplicate: undefined }
+        : current,
     );
   };
   const closeForm = async () => {
-    if (saving.current) return;
-    if (
-      form &&
-      (form.name || form.url || form.content || busy) &&
-      !(await confirm(
-        t("playlist.import.discardTitle"),
-        t("playlist.import.discardDescription"),
-        t("playlist.import.discard"),
-      ))
-    )
-      return;
+    if (saving.current || confirming.current) return;
+    if (form && (form.name || form.url || form.content || busy)) {
+      confirming.current = true;
+      const task = generation.current;
+      try {
+        if (
+          !(await confirmDiscard("import")) ||
+          task !== generation.current ||
+          !mounted.current
+        )
+          return;
+      } finally {
+        confirming.current = false;
+      }
+    }
     cancelTask();
     setForm(null);
     setFormError("");
@@ -206,18 +213,18 @@ export function useSourceImport({
       let text = snapshot.content,
         baseUrl: string | undefined;
       if (snapshot.kind === "url") {
+        const existing = await repo.findSourceByUrl(snapshot.url);
+        if (task !== generation.current || abort.signal.aborted) return;
+        if (existing) {
+          setForm({ ...snapshot, duplicate: existing });
+          return;
+        }
         const url = await withPrivateNetworkAccess(
           () => normalizeRemoteUrl(snapshot.url),
           abort.signal,
           guardPrivateNetwork,
         );
         if (!url || task !== generation.current || abort.signal.aborted) return;
-        const existing = await repo.findSourceByUrl(url);
-        if (task !== generation.current || abort.signal.aborted) return;
-        if (existing) {
-          openExisting(existing);
-          return;
-        }
         if (!(await guardRemote(abort.signal)) || task !== generation.current)
           return;
         if (!(await checkNetwork(abort.signal)) || task !== generation.current)
@@ -237,7 +244,8 @@ export function useSourceImport({
         abort.signal,
         guardPrivateNetwork,
       );
-      if (!parsed || task !== generation.current || abort.signal.aborted) return;
+      if (!parsed || task !== generation.current || abort.signal.aborted)
+        return;
       setForm((current) =>
         current ? { ...current, preview: parsed } : current,
       );
@@ -278,7 +286,7 @@ export function useSourceImport({
       });
       if (source.alreadyExists) {
         changed();
-        openExisting(source);
+        setForm({ ...submitted, preview: null, duplicate: source });
         return;
       }
       pendingImport.current = true;
@@ -318,6 +326,7 @@ export function useSourceImport({
     backForm,
     chooseFile,
     preview,
+    openExisting,
     save,
     onFormDismiss,
     stopped,

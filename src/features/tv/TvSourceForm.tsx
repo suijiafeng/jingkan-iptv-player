@@ -22,7 +22,7 @@ import {
 import { createTvStyles } from "./tvTheme";
 import { TvSourceActions } from "./TvSourceActions";
 import { TvQrTransfer } from "./TvQrTransfer";
-import type { TvTransferPayload } from "./tvTransferNative";
+import type { TvTransferPayload, TvTransferResult } from "./tvTransferNative";
 import { TvSourceField, type FieldHandle } from "./TvSourceField";
 import { resolveTvFormRestoreFocus } from "./tvSourceFormFlow";
 import { useButtonTag, useTvSourceFocus } from "./useTvSourceFocus";
@@ -30,7 +30,7 @@ import type { TvConfirmation } from "./useTvConfirmation";
 import type { TvSourcePageHandle } from "./useTvSourceEdit";
 
 interface Props {
-  onTransfer?: (payload: TvTransferPayload) => Promise<void>;
+  onTransfer?: (payload: TvTransferPayload) => Promise<TvTransferResult>;
   name: string;
   url: string;
   file?: string;

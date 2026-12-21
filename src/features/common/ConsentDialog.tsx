@@ -22,6 +22,8 @@ export interface ConsentRequest<Value extends string = string> {
   actions: readonly ConsentAction<Value>[];
   /** 按返回、系统关闭或其它关闭方式时使用的回答值。 */
   dismissValue: Value;
+  /** 仅用于明确说明了第二次返回行为的草稿提示。中止或替换问题仍使用 dismissValue。 */
+  backValue?: Value;
 }
 
 /** 知情许可分为两层：先显示几个简短要点，再点一下即可查看完整说明。内容从未遗漏，只是折叠；每次打开时，完整说明默认收起。 */
@@ -47,7 +49,7 @@ export function ConsentDialog({
       transparent
       statusBarTranslucent
       animationType="fade"
-      onRequestClose={() => answer(request.dismissValue)}
+      onRequestClose={() => answer(request.backValue ?? request.dismissValue)}
     >
       <View style={dialogStyles.scrim}>
         <View

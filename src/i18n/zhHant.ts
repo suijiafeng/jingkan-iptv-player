@@ -253,7 +253,7 @@ export const zhHant = {
   "url.error.unsafe": "此位址受限。請檢查連結是否含有帳號密碼、受限連接埠或特殊用途位址。",
   "url.error.privateNetwork": "區域網路存取已關閉，無法連線至此位址。",
   "url.error.unsupported": "只支援 HTTP 或 HTTPS 網址。",
-  "url.error.relative": "本機檔案中的相對網址無法解析，請使用完整網址。",
+  "url.error.relative": "請輸入以 http:// 或 https:// 開頭的完整網址。",
   "source.network": "網路來源",
   "navigation.channels": "頻道",
   "navigation.recent": "最近",
@@ -372,6 +372,9 @@ export const zhHant = {
   "settings.data.clearFailed": "清空未完成，請再試一次",
   "channel.unavailable": "頻道已不可用",
   "channel.loadFailed": "頻道讀取未完成，請再試一次",
+  "playlist.keepEditing": "繼續編輯",
+  "playlist.backToDiscard": "再按一次返回將放棄未儲存的變更。",
+  "playlist.import.duplicate": "「{sourceName}」已使用此網址。可更換網址或編輯現有來源。",
   "playlist.import.discardTitle": "放棄這次匯入？",
   "playlist.import.discardDescription":
     "尚未儲存的輸入與預覽會被丟棄，已有頻道不受影響。",

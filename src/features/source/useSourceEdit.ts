@@ -32,7 +32,7 @@ import {
 import { M3UParseError, parseM3U } from "../../domain/m3u";
 import type { Channel, Source } from "../../domain/types";
 import { untilAborted } from "../../lib/abort";
-import { confirm } from "../common/confirm";
+import { confirmDiscard } from "./confirmDiscard";
 import {
   filterSourceChannelChoices,
   sameSourceChannelSelection,
@@ -254,12 +254,7 @@ export function useSourceEdit({
     if (!taskRef.current && !dirty) return alive.current;
     confirming.current = true;
     try {
-      const allowed = await (deps.confirmDiscard?.() ??
-        confirm(
-          t("playlist.edit.discardTitle"),
-          t("playlist.edit.discardChanges"),
-          t("playlist.edit.discard"),
-        ));
+      const allowed = await (deps.confirmDiscard?.() ?? confirmDiscard("edit"));
       if (!alive.current || !allowed) return false;
       stopTask();
       return true;

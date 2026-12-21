@@ -319,7 +319,7 @@ export const fr = {
     "L’accès au réseau local est désactivé. Cette adresse est inaccessible.",
   "url.error.unsupported": "Seules les adresses HTTP et HTTPS sont acceptées.",
   "url.error.relative":
-    "Utilisez une adresse complète. Les adresses relatives des fichiers locaux ne peuvent pas être résolues.",
+    "Saisissez une adresse complète commençant par http:// ou https://.",
   "source.network": "Source réseau",
   "navigation.channels": "Chaînes",
   "navigation.recent": "Récents",
@@ -459,6 +459,11 @@ export const fr = {
   "settings.data.clearFailed": "Impossible d’effacer les données. Réessayez.",
   "channel.unavailable": "Chaîne indisponible",
   "channel.loadFailed": "Impossible de lire la chaîne. Réessayez.",
+  "playlist.keepEditing": "Continuer à modifier",
+  "playlist.backToDiscard":
+    "Appuyez à nouveau sur Retour pour abandonner les modifications non enregistrées.",
+  "playlist.import.duplicate":
+    "« {sourceName} » utilise déjà cette adresse. Changez l’adresse ou modifiez la source existante.",
   "playlist.import.discardTitle": "Abandonner cette importation ?",
   "playlist.import.discardDescription":
     "La saisie et l’aperçu non enregistrés seront perdus. Les chaînes existantes seront conservées.",

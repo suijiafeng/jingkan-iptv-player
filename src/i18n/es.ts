@@ -319,7 +319,7 @@ export const es = {
     "El acceso a la red local está desactivado. No se puede conectar a esta dirección.",
   "url.error.unsupported": "Solo se admiten direcciones HTTP o HTTPS.",
   "url.error.relative":
-    "Usa una dirección completa. Los archivos locales no permiten resolver direcciones relativas.",
+    "Introduce la dirección completa con http:// o https:// al principio.",
   "source.network": "Fuente de red",
   "navigation.channels": "Canales",
   "navigation.recent": "Recientes",
@@ -458,6 +458,11 @@ export const es = {
     "No se pudieron borrar los datos. Inténtalo de nuevo.",
   "channel.unavailable": "Canal no disponible",
   "channel.loadFailed": "No se pudo leer el canal. Inténtalo de nuevo.",
+  "playlist.keepEditing": "Seguir editando",
+  "playlist.backToDiscard":
+    "Pulsa Atrás de nuevo para descartar los cambios sin guardar.",
+  "playlist.import.duplicate":
+    "«{sourceName}» ya utiliza esta dirección. Cambia la dirección o edita la fuente existente.",
   "playlist.import.discardTitle": "¿Descartar esta importación?",
   "playlist.import.discardDescription":
     "Se perderán los datos sin guardar y la vista previa. Los canales existentes se conservarán.",

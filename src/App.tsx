@@ -88,6 +88,8 @@ export default function App() {
     mounted,
     permissionEpoch: settings.permissionEpoch,
     guardRemote: settings.guardRemote,
+    guardPrivateNetwork: settings.guardPrivateNetwork,
+    allowPrivateNetworks: settings.allowPrivateNetworks,
     channels,
     listSettled: list.listSettled,
     fullList: list.fullList,
@@ -433,9 +435,10 @@ export default function App() {
                   settings.saveToggle("miniPlayer", value)
                 }
                 allowPrivateNetworks={settings.allowPrivateNetworks}
-                onAllowPrivateNetworksChange={(value) =>
-                  settings.saveToggle("allowPrivateNetworks", value)
-                }
+                onAllowPrivateNetworksChange={(value) => {
+                  if (!value) playback.revokePrivatePlayback();
+                  void settings.saveToggle("allowPrivateNetworks", value);
+                }}
                 onClearAll={controls.clearAll}
                 dataError={error}
                 onDismissDataError={() => setError("")}

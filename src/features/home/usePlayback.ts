@@ -1,12 +1,14 @@
 import { showToast } from "../../components/Toast";
 import { t } from "../../i18n/core";
-import { useRef, useState, type MutableRefObject } from "react";
+import { useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { Repository } from "../../data/repository";
 import { uniqueStreams } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
 import { logDiagnostic } from "../settings/diagnostics";
 import { readPlaybackSelection, reconcilePlaybackQueue } from "./playbackQueue";
 import { displayRoutes, preferredRoute } from "../player/sourceFailover";
+import { canPlayRoute, permittedRoutes } from "../player/playbackAccess";
+import type { PrivateNetworkGuard } from "../source/sourceNetworkAccess";
 
 /**
  * 管理当前播放内容、换台队列及前一个频道。每个异步步骤都会重新检查：
@@ -18,6 +20,8 @@ export function usePlayback({
   mounted,
   permissionEpoch,
   guardRemote,
+  guardPrivateNetwork,
+  allowPrivateNetworks,
   channels,
   listSettled,
   fullList,
@@ -26,7 +30,9 @@ export function usePlayback({
   setError: (message: string) => void;
   mounted: MutableRefObject<boolean>;
   permissionEpoch: MutableRefObject<number>;
-  guardRemote: () => Promise<boolean>;
+  guardRemote: (signal: AbortSignal) => Promise<boolean>;
+  guardPrivateNetwork: PrivateNetworkGuard;
+  allowPrivateNetworks: boolean;
   channels: Channel[];
   listSettled: MutableRefObject<boolean>;
   fullList: MutableRefObject<Promise<Channel[]>>;
@@ -34,10 +40,14 @@ export function usePlayback({
   const [playing, setPlaying] = useState<Channel | null>(null),
     // 应用内浮窗独立于切到后台或锁屏时的播放偏好。
     [playerMini, setPlayerMini] = useState(false),
-    [playingSources, setPlayingSources] = useState<Channel[]>([]),
+    [allRoutes, setAllRoutes] = useState<Channel[]>([]),
     [playQueue, setPlayQueue] = useState<Channel[]>([]);
+  const playingSources = useMemo(
+    () => permittedRoutes(allRoutes, allowPrivateNetworks),
+    [allRoutes, allowPrivateNetworks],
+  );
   const playGeneration = useRef(0);
-  const pendingPlay = useRef<number | null>(null);
+  const pendingPlay = useRef<AbortController | null>(null);
   const queueGeneration = useRef(0);
   const currentPlaying = useRef<Channel | null>(null);
   const updatePlaying = (channel: Channel | null) => {
@@ -58,7 +68,7 @@ export function usePlayback({
       fresh?.active && fresh.groupKey
         ? fresh.groupKey
         : (current.groupKey ?? current.id);
-    const alternatives = displayRoutes(
+    const routes = displayRoutes(
       uniqueStreams(
         await repo.listChannelSources(groupKey, current.id),
         current.id,
@@ -74,7 +84,8 @@ export function usePlayback({
     )
       return;
     setPlayQueue((queue) => reconcilePlaybackQueue(queue, visible));
-    setPlayingSources(alternatives);
+    const alternatives = permittedRoutes(routes);
+    setAllRoutes(routes);
     const next =
       alternatives.find((source) => source.id === current.id) ??
       preferredRoute(alternatives) ??
@@ -88,7 +99,9 @@ export function usePlayback({
     if (!repo || !channel.active) return;
     logDiagnostic("channel_selected", currentPlaying.current?.id, channel.id);
     const task = ++playGeneration.current;
-    pendingPlay.current = task;
+    pendingPlay.current?.abort();
+    const request = new AbortController();
+    pendingPlay.current = request;
     const queueTask = queueGeneration.current;
     const epoch = permissionEpoch.current;
     const stillWanted = () =>
@@ -98,7 +111,7 @@ export function usePlayback({
     // 从当前可见页面开始；补全播放队列不能延迟起播。
     const wholeList = listSettled.current ? null : fullList.current;
     try {
-      if (!(await guardRemote()) || epoch !== permissionEpoch.current) return;
+      if (!(await guardRemote(request.signal)) || !stillWanted()) return;
       const queue = queueFrom ?? channels;
       // 只读取当前频道，使播放器立即打开；加载一万条以上
       // 先加载整个频道目录，在模拟器上曾耗时约 5 秒。
@@ -111,7 +124,13 @@ export function usePlayback({
         stillWanted,
       );
       if (!selection || !stillWanted()) return;
-      const alternatives = selection.sources;
+      let alternatives = permittedRoutes(selection.sources);
+      // 有公网线路时直接播放。只有点播的频道全部需要内网时才询问一次。
+      if (selection.sources.length && !alternatives.length) {
+        if (!(await guardPrivateNetwork(request.signal)) || !stillWanted())
+          return;
+        alternatives = permittedRoutes(selection.sources);
+      }
       // 队列可能仍持有已隐藏或移除的代表行；同一频道的可见备用线路仍可播放。
       const preferred = preferredRoute(alternatives);
       if (!preferred) {
@@ -119,7 +138,7 @@ export function usePlayback({
         return;
       }
       setPlayQueue(selection.queue);
-      setPlayingSources(alternatives);
+      setAllRoutes(selection.sources);
       if (preferred.lastPlayableAt != null)
         logDiagnostic("remembered_stream_selected", preferred.id);
       updatePlaying(preferred);
@@ -138,20 +157,35 @@ export function usePlayback({
     } catch {
       if (stillWanted()) setError(t("channel.loadFailed"));
     } finally {
-      if (pendingPlay.current === task) pendingPlay.current = null;
+      if (pendingPlay.current === request) pendingPlay.current = null;
     }
   };
 
-  const stopPlayback = () => {
+  const cancelSelection = () => {
     ++playGeneration.current;
+    pendingPlay.current?.abort();
     pendingPlay.current = null;
+  };
+
+  const stopPlayback = () => {
+    cancelSelection();
     updatePlaying(null);
-    setPlayingSources([]);
+    setAllRoutes([]);
   };
 
   const closePlayer = () => {
     stopPlayback();
     setPlayerMini(false);
+  };
+
+  const revokePrivatePlayback = () => {
+    const current = currentPlaying.current;
+    if (current && !canPlayRoute(current, false)) {
+      closePlayer();
+      showToast(t("url.error.privateNetwork"));
+    } else {
+      cancelSelection();
+    }
   };
 
   /** 只切换同一逻辑频道的其它来源。 */
@@ -162,6 +196,7 @@ export function usePlayback({
       currentPlaying.current?.id !== playing.id ||
       currentPlaying.current.streamUrl !== playing.streamUrl ||
       !source.active ||
+      !canPlayRoute(source) ||
       !playingSources.some(
         (available) =>
           available.id === source.id &&
@@ -183,7 +218,7 @@ export function usePlayback({
     { includeSources = true } = {},
   ) => {
     if (currentPlaying.current) updatePlaying(patch(currentPlaying.current));
-    if (includeSources) setPlayingSources((items) => items.map(patch));
+    if (includeSources) setAllRoutes((items) => items.map(patch));
     setPlayQueue((items) => items.map(patch));
   };
 
@@ -196,6 +231,7 @@ export function usePlayback({
     play,
     reconcilePlayingSources,
     stopPlayback,
+    revokePrivatePlayback,
     closePlayer,
     selectSource,
     patchChannels,

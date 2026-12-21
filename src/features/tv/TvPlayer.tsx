@@ -19,6 +19,7 @@ import type { Repository } from "../../data/channelRepository";
 import { channelTitle } from "../../domain/channelLabels";
 import { uniqueStreams } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
+import { permittedRoutes } from "../player/playbackAccess";
 import { logDiagnostic } from "../settings/diagnostics";
 import {
   PlaybackController,
@@ -45,7 +46,7 @@ import {
 } from "./tvManualRoutes";
 
 export type TvRouteOptions =
-  | { status: "loading" | "empty" }
+  | { status: "loading" | "empty" | "restricted" }
   | { status: "error"; retry: () => void }
   | { status: "ready"; current: Channel; routes: Channel[] };
 
@@ -58,6 +59,7 @@ export interface TvPlayerProps {
   startImmediately?: boolean;
   contentFit: VideoContentFit;
   autoFallback: boolean;
+  allowPrivateNetwork: boolean;
   sleepDeadline?: number | null;
   sourcesRevision?: number;
   routeEvidence?: (url: string) => Partial<Channel> | undefined;
@@ -120,6 +122,7 @@ function TvChannelPlayer({
   manualRoute,
   startImmediately = false,
   autoFallback,
+  allowPrivateNetwork,
   sourcesRevision,
   routeEvidence,
   onStarted,
@@ -173,7 +176,7 @@ function TvChannelPlayer({
               chosen ??
               resumed ??
               preferredRoute(
-                rows.map((row) => ({
+                permittedRoutes(rows, allowPrivateNetwork).map((row) => ({
                   ...row,
                   ...routeEvidence?.(row.streamUrl),
                 })),
@@ -216,6 +219,7 @@ function TvChannelPlayer({
       active = false;
     };
   }, [
+    allowPrivateNetwork,
     canStartWhileReading,
     channel.id,
     channel.streamUrl,
@@ -231,8 +235,8 @@ function TvChannelPlayer({
     // A failed lookup still leaves the selected URL playable. A successful
     // lookup is authoritative about which lines are still enabled.
     if (!sourceQuery?.rows || sourceQuery.repository !== repository)
-      return [channel];
-    const rows = sourceQuery.rows.map((row) => {
+      return permittedRoutes([channel], allowPrivateNetwork);
+    const rows = permittedRoutes(sourceQuery.rows, allowPrivateNetwork).map((row) => {
       const route = row.id === channel.id && row.streamUrl === channel.streamUrl
         ? { ...channel, lastPlayableAt: row.lastPlayableAt, lastPlaybackFailureAt: row.lastPlaybackFailureAt }
         : row;
@@ -248,7 +252,7 @@ function TvChannelPlayer({
       rows,
       selectedSourceId ?? initialSourceId ?? channel.id,
     );
-  }, [channel, repository, selectedSourceId, initialSourceId, sourceQuery, results]);
+  }, [allowPrivateNetwork, channel, repository, selectedSourceId, initialSourceId, sourceQuery, results]);
   const source =
     sources.find(
       ({ id }) => id === (selectedSourceId ?? initialSourceId ?? channel.id),
@@ -262,6 +266,8 @@ function TvChannelPlayer({
     if (!onRouteOptionsChange) return;
     if (!sourceQuerySettled) {
       onRouteOptionsChange(channel, { status: "loading" });
+    } else if (!source && (sourceQuery.rows?.length ?? 1) > 0) {
+      onRouteOptionsChange(channel, { status: "restricted" });
     } else if (!sourceQuery.succeeded) {
       onRouteOptionsChange(channel, {
         status: "error",

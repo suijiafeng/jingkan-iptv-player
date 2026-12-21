@@ -63,6 +63,7 @@ export function SourceDialogs({
       onUpdate={importer.updateForm}
       onChooseFile={() => void importer.chooseFile()}
       onPreview={() => void importer.preview()}
+      onOpenExisting={importer.openExisting}
       onStop={importer.cancelTask}
       onSave={() => void importer.save()}
       onBack={() => void importer.backForm()}

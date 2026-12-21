@@ -249,7 +249,7 @@ export const zhHans = {
   "url.error.unsafe": "此地址受限。请检查链接是否包含账号密码、受限端口或特殊用途地址。",
   "url.error.privateNetwork": "局域网访问已关闭，无法连接此地址。",
   "url.error.unsupported": "只支持 HTTP 或 HTTPS 网络地址。",
-  "url.error.relative": "本地文件中的相对地址无法解析，请使用完整网络地址。",
+  "url.error.relative": "请输入以 http:// 或 https:// 开头的完整地址。",
   "source.network": "网络来源",
   "navigation.channels": "频道",
   "navigation.recent": "最近",
@@ -368,6 +368,9 @@ export const zhHans = {
   "settings.data.clearFailed": "清空未完成，请重试",
   "channel.unavailable": "频道已不可用",
   "channel.loadFailed": "频道读取未完成，请重试",
+  "playlist.keepEditing": "继续编辑",
+  "playlist.backToDiscard": "再按一次返回将放弃未保存的修改。",
+  "playlist.import.duplicate": "「{sourceName}」已使用此地址。可更换地址，或编辑已有来源。",
   "playlist.import.discardTitle": "放弃这次导入？",
   "playlist.import.discardDescription":
     "尚未保存的输入与预览会被丢弃，已有频道不受影响。",

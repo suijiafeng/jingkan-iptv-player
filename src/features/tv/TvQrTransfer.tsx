@@ -9,11 +9,13 @@ import {
 import { ActivityIndicator, Text, View } from "react-native";
 import { encodeQrMatrix } from "./qrMatrix";
 import {
+  finishTvTransfer,
   isTvTransferSupported,
   startTvTransferServer,
   stopTvTransferServer,
   subscribeTvTransfer,
   type TvTransferPayload,
+  type TvTransferResult,
 } from "./tvTransferNative";
 import { createTvStyles, useTvTheme } from "./tvTheme";
 import { TvButton, TvLayoutContext, TvTextScaleContext } from "./TvUi";
@@ -75,7 +77,7 @@ export function TvQrTransfer({
   blocked,
   busy,
 }: {
-  onReceive: (payload: TvTransferPayload) => Promise<void>;
+  onReceive: (payload: TvTransferPayload) => Promise<TvTransferResult>;
   focus: TvSourceFocus;
   nextFocusRight?: number;
   blocked: boolean;
@@ -89,24 +91,30 @@ export function TvQrTransfer({
   const [status, setStatus] = useState<Status>({ phase: "starting" });
   const [attempt, setAttempt] = useState(0);
   const retrying = useRef(false);
-  const pending = useRef<TvTransferPayload | null>(null);
+  const pending = useRef<{ token: string; payload: TvTransferPayload } | null>(
+    null,
+  );
   const currentFocus = useRef(focus);
   useLayoutEffect(() => {
     currentFocus.current = focus;
   }, [focus]);
 
-  // 放弃修改等弹窗期间暂存一次提交。退出页面会一并丢弃，继续编辑才处理。
+  // 确认框关闭后才处理。开始处理后由本次保存负责回执，即使保存成功已退出添加页。
   useEffect(() => {
     if (blocked || status.phase !== "received" || !pending.current) return;
-    const payload = pending.current;
+    const { token, payload } = pending.current;
     pending.current = null;
-    void onReceive(payload).then(
-      () => {
+    const receive = async () => {
+      const result = await onReceive(payload).catch(() => "failed" as const);
+      try {
+        await finishTvTransfer(token, result);
         setStatus({ phase: "starting" });
         setAttempt((value) => value + 1);
-      },
-      () => setStatus({ phase: "error", message: "接收失败，请重新连接。" }),
-    );
+      } catch {
+        setStatus({ phase: "error", message: "未能回传结果，请重新连接。" });
+      }
+    };
+    void receive();
   }, [blocked, status, onReceive]);
 
   useEffect(() => {
@@ -119,6 +127,12 @@ export function TvQrTransfer({
       closed = true;
       unsubscribe?.();
       if (token) void stopTvTransferServer(token).catch(() => undefined);
+      if (pending.current) {
+        void finishTvTransfer(pending.current.token, "cancelled").catch(
+          () => undefined,
+        );
+        pending.current = null;
+      }
     };
     const start = async () => {
       try {
@@ -131,8 +145,9 @@ export function TvQrTransfer({
         const matrix = encodeQrMatrix(session.url);
         unsubscribe = subscribeTvTransfer(token, (payload) => {
           if (closed) return;
-          close();
-          pending.current = payload;
+          unsubscribe?.();
+          token = undefined; // 原生端已停止监听，仅保留这一次提交的应答连接。
+          pending.current = { token: session.token, payload };
           setStatus({ phase: "received" });
         });
         if (retrying.current) currentFocus.current.forget("qrRetry");

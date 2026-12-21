@@ -307,7 +307,7 @@ export const ru = {
     "Доступ к локальной сети отключён. Подключиться к этому адресу нельзя.",
   "url.error.unsupported": "Поддерживаются только адреса HTTP и HTTPS.",
   "url.error.relative":
-    "Укажите полный сетевой адрес. Относительные адреса в локальном файле не распознаются.",
+    "Введите полный адрес, начиная с http:// или https://.",
   "source.network": "Сетевой источник",
   "navigation.channels": "Каналы",
   "navigation.recent": "Недавние",
@@ -446,6 +446,11 @@ export const ru = {
   "settings.data.clearFailed": "Не удалось удалить данные. Попробуйте ещё раз.",
   "channel.unavailable": "Канал недоступен",
   "channel.loadFailed": "Не удалось загрузить канал. Попробуйте ещё раз.",
+  "playlist.keepEditing": "Продолжить правку",
+  "playlist.backToDiscard":
+    "Нажмите «Назад» ещё раз, чтобы отменить несохранённые изменения.",
+  "playlist.import.duplicate":
+    "Этот адрес уже используется в источнике «{sourceName}». Измените адрес или отредактируйте источник.",
   "playlist.import.discardTitle": "Отменить импорт?",
   "playlist.import.discardDescription":
     "Несохранённые данные и предпросмотр будут сброшены. Существующие каналы сохранятся.",

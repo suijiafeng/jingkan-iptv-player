@@ -20,15 +20,19 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.Locale
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 
 class TvTransferModule(private val context: ReactApplicationContext) :
   ReactContextBaseJavaModule(context) {
 
   private class Session(val token: String, val server: ServerSocket) {
     val clients = mutableSetOf<Socket>()
+    val result = ArrayBlockingQueue<String>(1)
   }
 
   @Volatile private var active: Session? = null
+  private var awaitingResult: Session? = null
 
   override fun getName() = "TvTransfer"
 
@@ -47,6 +51,7 @@ class TvTransferModule(private val context: ReactApplicationContext) :
   fun start(promise: Promise) {
     try {
       stopInternal()
+      awaitingResult?.result?.offer("cancelled")
       val ip = findLanIpv4()
       if (ip == null) {
         promise.reject("no_lan_ip", "未检测到局域网 IPv4 地址")
@@ -82,11 +87,22 @@ class TvTransferModule(private val context: ReactApplicationContext) :
   @Synchronized
   fun stop(token: String, promise: Promise) {
     if (active?.token == token) stopInternal()
+    // JS 页面可能在事件到达监听器之前就已卸载。
+    awaitingResult?.takeIf { it.token == token }?.result?.offer("cancelled")
     promise.resolve(null)
   }
 
+  @ReactMethod
+  @Synchronized
+  fun finish(token: String, result: String, promise: Promise) {
+    awaitingResult?.takeIf { it.token == token }?.result?.offer(result)
+    promise.resolve(null)
+  }
+
+  @Synchronized
   override fun invalidate() {
     stopInternal()
+    awaitingResult?.result?.offer("cancelled")
     super.invalidate()
   }
 
@@ -223,7 +239,7 @@ class TvTransferModule(private val context: ReactApplicationContext) :
           }
         }
         when (deliver(session, client, payload)) {
-          200 -> sendJson(output, 200, true, "已发送到电视，请在电视上查看导入结果。")
+          200 -> replyAfterImport(session, output)
           403 -> sendJson(output, 403, false, "二维码已失效，请重新扫码")
           else -> sendJson(output, 503, false, "电视暂时无法接收，请稍后重试")
         }
@@ -247,8 +263,32 @@ class TvTransferModule(private val context: ReactApplicationContext) :
       return 503
     }
     session.clients.remove(client)
+    awaitingResult = session
     stopInternal()
     return 200
+  }
+
+  // 只在原请求的工作线程上等待。二维码已作废，不再开放监听端口或暴露查询接口。
+  private fun replyAfterImport(session: Session, output: OutputStream) {
+    val result = try {
+      session.result.poll(120, TimeUnit.SECONDS) ?: "timeout"
+    } catch (_: InterruptedException) {
+      Thread.currentThread().interrupt()
+      "timeout"
+    } finally {
+      synchronized(this) {
+        if (awaitingResult === session) awaitingResult = null
+      }
+    }
+    val message = when (result) {
+      "added" -> "电视已添加节目来源。"
+      "duplicate" -> "电视上已有此来源，未重复添加。"
+      "cancelled" -> "电视已取消导入。如需再发，请重新扫码。"
+      "invalid" -> "电视无法解析节目单，请检查地址或文件后重新扫码。"
+      "timeout" -> "等待电视超时，请先在电视上查看导入结果。"
+      else -> "电视导入失败，请查看电视上的提示后重新扫码。"
+    }
+    sendJson(output, 200, result == "added" || result == "duplicate", message, result)
   }
 
   private fun readLineAscii(input: BufferedInputStream): String? {
@@ -276,10 +316,11 @@ class TvTransferModule(private val context: ReactApplicationContext) :
     return null
   }
 
-  private fun sendJson(output: OutputStream, status: Int, ok: Boolean, message: String) {
+  private fun sendJson(output: OutputStream, status: Int, ok: Boolean, message: String, result: String? = null) {
     val json = JSONObject().apply {
       put("ok", ok)
       put("message", message)
+      if (result != null) put("result", result)
     }.toString()
     sendResponse(output, status, "application/json; charset=utf-8", json)
   }
@@ -388,14 +429,14 @@ class TvTransferModule(private val context: ReactApplicationContext) :
     <button type="button" class="tab" id="tab-url" aria-controls="pane-url" aria-pressed="true">链接</button>
     <button type="button" class="tab" id="tab-file" aria-controls="pane-file" aria-pressed="false">文件</button>
   </div>
-  <form id="form">
+  <form id="form" novalidate>
     <div id="pane-url">
       <label for="url">订阅地址<span>M3U / TXT</span></label>
       <input id="url" type="url" placeholder="https://" autocomplete="off" autocapitalize="off" spellcheck="false" />
     </div>
     <div id="pane-file" hidden>
       <label for="file">节目单文件<span>M3U / TXT，最大 8 MiB</span></label>
-      <input id="file" type="file" accept=".m3u,.m3u8,.txt,text/plain,audio/x-mpegurl" disabled />
+      <input id="file" type="file" disabled />
     </div>
     <label for="name">名称<span>选填</span></label>
     <input id="name" type="text" maxlength="80" />
@@ -434,10 +475,10 @@ class TvTransferModule(private val context: ReactApplicationContext) :
     cancel.hidden = state !== "reading" && state !== "sending";
     cancel.textContent = state === "reading" ? "取消读取" : "停止等待";
     btn.textContent = {
-      ready: "发送到电视", reading: "正在读取文件…", sending: "正在发送…",
+      ready: "发送到电视", reading: "正在读取文件…", sending: "等待电视处理…",
       sent: "已发送", expired: ""
     }[state];
-    msg.className = state === "sent" ? "ok" : expired ? "expired" : "";
+    msg.className = state === "sent" ? "ok" : expired || state === "sending" ? "expired" : "";
     if (expired && !paneUrl.hidden && urlInput.value.trim())
       message += "长按上方地址可复制链接。";
     msg.textContent = message || "";
@@ -451,9 +492,9 @@ class TvTransferModule(private val context: ReactApplicationContext) :
   function stop(job, timeout) {
     if (!job || job !== pending) return;
     var message = job.sending
-      ? (timeout ? "发送超时" : "已停止等待") + "，请先确认电视是否已收到。"
+      ? (timeout ? "等待超时" : "已停止等待") + "，请先在电视上查看结果。如需再发，请重新扫码。"
       : (timeout ? "读取超时，请重试。" : "已取消读取。");
-    finish(job, "ready", message);
+    finish(job, job.sending ? "expired" : "ready", message);
     if (job.reader && job.reader.readyState === 1) job.reader.abort();
     if (job.controller) job.controller.abort();
   }
@@ -474,11 +515,16 @@ class TvTransferModule(private val context: ReactApplicationContext) :
     if (!paneUrl.hidden) {
       var url = urlInput.value.trim();
       if (!url) return show("ready", "请输入订阅地址");
+      if (!/^https?:\/\/[^\s/]/i.test(url))
+        return show("ready", "请输入以 http:// 或 https:// 开头的完整地址。");
       send(begin(), { name: name, url: url });
       return;
     }
     var file = fileInput.files && fileInput.files[0];
     if (!file) return show("ready", "请选择节目单文件");
+    // Android 文件选择器可能只取 accept 的首个 MIME 类型，统一在读取前检查扩展名。
+    if (!/\.(m3u8?|txt)$/i.test(file.name))
+      return show("ready", "请选择 M3U、M3U8 或 TXT 文件。");
     if (file.size > 8 * 1024 * 1024) return show("ready", "文件超过 8 MiB 上限");
     if (!file.size) return show("ready", "文件为空，请重新选择");
     var job = begin();
@@ -498,8 +544,10 @@ class TvTransferModule(private val context: ReactApplicationContext) :
     }
   };
   function send(job, payload) {
-    show("sending");
+    show("sending", "请留意电视上的确认提示。");
     job.sending = true;
+    clearTimeout(job.timer);
+    job.timer = setTimeout(function() { stop(job, true); }, 140000);
     try {
       if (typeof AbortController !== "undefined") job.controller = new AbortController();
       fetch("/submit?t=$token", {
@@ -512,6 +560,8 @@ class TvTransferModule(private val context: ReactApplicationContext) :
         if (response.status === 403 || response.status === 410)
           return finish(job, "expired", "二维码已失效。请在电视上打开「添加来源」，重新扫码。");
         return response.json().then(function(data) {
+          if (data.result)
+            return finish(job, data.ok ? "sent" : "expired", data.message);
           if (!response.ok || !data.ok)
             return finish(job, "ready", data.message || "发送失败，请重试");
           finish(job, "sent", data.message || "请在电视上查看导入结果");

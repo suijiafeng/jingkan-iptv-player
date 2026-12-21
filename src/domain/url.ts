@@ -203,6 +203,11 @@ export function normalizeRemoteUrl(
   return url.toString();
 }
 
+/** 仅用于本地备份和订阅查重。访问地址时仍需按当前权限校验。 */
+export function normalizeStoredUrl(url: string): string {
+  return normalizeRemoteUrl(url, undefined, { allowPrivateNetwork: true });
+}
+
 export function safeHostname(input: string): string {
   try {
     return new URL(input).hostname;
