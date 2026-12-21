@@ -25,11 +25,21 @@ export class UrlValidationError extends Error {
 }
 
 let allowPrivateNetworksPolicy = false;
+const privateNetworkListeners = new Set<() => void>();
 
 export const ALLOW_PRIVATE_NETWORKS_SETTING = "allowPrivateNetworks";
 
 export function setAllowPrivateNetworks(allowed: boolean): void {
+  if (allowPrivateNetworksPolicy === allowed) return;
   allowPrivateNetworksPolicy = allowed;
+  for (const listener of privateNetworkListeners) listener();
+}
+
+export function subscribePrivateNetwork(listener: () => void) {
+  privateNetworkListeners.add(listener);
+  return () => {
+    privateNetworkListeners.delete(listener);
+  };
 }
 
 export function isPrivateNetworkAllowed(): boolean {

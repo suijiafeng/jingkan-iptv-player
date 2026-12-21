@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 require("./register.cjs");
 const { parseM3U } = require("../src/domain/m3u.ts");
+const { channelArtworkUrl } = require("../src/domain/channelArtwork.ts");
 const {
   withPrivateNetworkAccess,
 } = require("../src/features/source/sourceNetworkAccess.ts");
@@ -11,6 +12,7 @@ const {
   isPrivateNetworkUrl,
   normalizeRemoteUrl,
   setAllowPrivateNetworks,
+  subscribePrivateNetwork,
   UrlValidationError,
 } = require("../src/domain/url.ts");
 const {
@@ -36,6 +38,30 @@ test("收紧权限后优先线路和自动换线都不能选择已保存的内�
   } finally {
     setAllowPrivateNetworks(false);
   }
+});
+
+test("内网台标随授权和撤销更新，重复设置或取消订阅后不再通知", (context) => {
+  setAllowPrivateNetworks(false);
+  const local = "https://nas.lan/logo.png";
+  const remote = "https://example.org/logo.png";
+  const changes = [];
+  const unsubscribe = subscribePrivateNetwork(() => {
+    changes.push([channelArtworkUrl(local), channelArtworkUrl(remote)]);
+  });
+  context.after(() => {
+    unsubscribe();
+    setAllowPrivateNetworks(false);
+  });
+  assert.equal(channelArtworkUrl(local), null);
+  setAllowPrivateNetworks(true);
+  setAllowPrivateNetworks(true);
+  setAllowPrivateNetworks(false);
+  unsubscribe();
+  setAllowPrivateNetworks(true);
+  assert.deepEqual(changes, [
+    [local, remote],
+    [null, remote],
+  ]);
 });
 
 test("default policy blocks LAN and private addresses", () => {

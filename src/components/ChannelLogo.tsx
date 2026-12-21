@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { channelArtworkUrl } from "../domain/channelArtwork";
+import { subscribePrivateNetwork } from "../domain/url";
 import { channelMonogram } from "../domain/channelLabels";
 import { createThemedStyles, useTheme, sizes } from "../theme";
 
@@ -20,7 +21,9 @@ export function ChannelLogo({
   showLoadingPlaceholder = false,
 }: ChannelLogoProps) {
   const logoStyles = useLogoStyles();
-  const safeUri = enabled ? channelArtworkUrl(uri) : null;
+  // 频道行可能被 memo 复用，台标地址仍须随局域网许可变化重新校验。
+  const getUri = () => (enabled ? channelArtworkUrl(uri) : null);
+  const safeUri = useSyncExternalStore(subscribePrivateNetwork, getUri, getUri);
   return (
     <View
       accessible={false}
