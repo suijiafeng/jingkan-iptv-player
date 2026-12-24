@@ -7,6 +7,7 @@ interface MiniPlayerControlsProps {
   name: string;
   detail: string;
   playing: boolean;
+  loading: boolean;
   muted: boolean;
   onTogglePlayPause: () => void;
   onToggleMute: () => void;
@@ -17,10 +18,11 @@ interface MiniPlayerControlsProps {
 }
 
 export function MiniPlayerControls({
-  locale, name, detail, playing, muted, onTogglePlayPause, onToggleMute,
+  locale, name, detail, playing, loading, muted, onTogglePlayPause, onToggleMute,
   onExpand, onClose, onRetry, onNextRoute,
 }: MiniPlayerControlsProps) {
-  const playLabel = t(locale, onRetry ? '重试' : playing ? '暂停' : '播放');
+  const pending = loading && !playing && !onRetry;
+  const playLabel = t(locale, onRetry ? '重试' : playing ? '暂停' : pending ? '加载中…' : '播放');
   const soundLabel = t(locale, muted ? '取消静音' : '静音');
   const expandLabel = t(locale, '展开播放器');
   const closeLabel = t(locale, '关闭播放器');
@@ -31,7 +33,7 @@ export function MiniPlayerControls({
       <div className="mini-info">
         <span className="block truncate" title={name}>{name}</span>
         <div className="flex items-center gap-1.5 text-xs text-muted">
-          {playing && !onRetry && <AudioLines size={14} className="shrink-0 text-accent" aria-hidden="true" />}
+          {playing && !loading && !onRetry && <AudioLines size={14} className="shrink-0 text-accent" aria-hidden="true" />}
           <span className="truncate" title={detail} role={onRetry ? 'alert' : undefined}>{detail}</span>
         </div>
       </div>
@@ -44,7 +46,7 @@ export function MiniPlayerControls({
           {muted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
         </button>
       )}
-      <button type="button" className="mini-play" onClick={onRetry ?? onTogglePlayPause}
+      <button type="button" className="mini-play disabled:opacity-50" disabled={pending} onClick={onRetry ?? onTogglePlayPause}
         aria-label={playLabel} title={playLabel}>
         <PlayIcon size={16} fill={onRetry ? 'none' : 'currentColor'} aria-hidden="true" />
       </button>

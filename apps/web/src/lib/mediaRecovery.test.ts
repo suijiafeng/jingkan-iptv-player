@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { updateRecentPlayback } from '../data/storage';
 import { createMediaRecoveryBudget, createPlaybackDeadline, nextRouteIndex, preferredRouteId } from './mediaRecovery';
 
 const routes = ['a', 'b', 'c'].map((id) => ({ id, sourceId: 'source', url: `https://example.com/${id}` }));
@@ -14,6 +15,35 @@ test('remembers successful playback by channel and route ID across playlist reor
   assert.equal(preferredRouteId({ ...channel, routes: [routes[2], routes[0], routes[1]] }, history), 'b');
   assert.equal(preferredRouteId({ ...channel, routes: [routes[2], routes[0]] }, history), 'c');
   assert.equal(preferredRouteId(channel, []), 'a');
+});
+
+test('starting a new route moves the channel to the top without replacing a stable preference', () => {
+  const other = { channelId: 'other', routeId: 'a', playedAt: 2 };
+  const history = [other, { channelId: 'merged', routeId: 'b', playedAt: 1 }];
+  const members = ['tv', 'merged'];
+  const play = { channelId: 'tv', routeId: 'c', playedAt: 3 };
+  const started = updateRecentPlayback(history, members, { ...play, phase: 'started' });
+  assert.ok(started);
+  assert.deepEqual(started, [{ channelId: 'tv', routeId: 'b', playedAt: 3 }, other]);
+  assert.equal(preferredRouteId(channel, started), 'b');
+
+  const stable = updateRecentPlayback(started, members, { ...play, phase: 'stable' });
+  assert.ok(stable);
+  assert.deepEqual(stable, [play, other]);
+  assert.equal(preferredRouteId(channel, stable), 'c');
+  assert.equal(updateRecentPlayback(stable, members, { ...play, phase: 'stable' }), null);
+});
+
+test('brief first playback records history only and late confirmations respect newer plays or deletion', () => {
+  const play = { channelId: 'tv', routeId: 'b', playedAt: 1 };
+  const started = updateRecentPlayback([], ['tv'], { ...play, phase: 'started' });
+  assert.ok(started);
+  assert.equal(started[0].routeId, undefined);
+  assert.equal(preferredRouteId(channel, started), 'a');
+  const newer = updateRecentPlayback(started, ['tv'], { ...play, phase: 'started', routeId: 'c', playedAt: 2 });
+  assert.ok(newer);
+  assert.equal(updateRecentPlayback(newer, ['tv'], { ...play, phase: 'stable' }), null);
+  assert.equal(updateRecentPlayback([], ['tv'], { ...play, phase: 'stable' }), null);
 });
 
 test('failover wraps once and skips already failed addresses even under another route ID', () => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type {
   ParsedPlaylistPreview,
+  PlaybackHistoryEvent,
   PlaylistSource,
   ProbeResult,
   SourceKind,
@@ -12,8 +13,8 @@ import {
 } from '../domain/playlistParser';
 import { SAMPLE_M3U_CONTENT, SAMPLE_M3U_NAME } from '../domain/samplePlaylists';
 import {
-  pushRecentEntry,
   updateAppData,
+  updateRecentPlayback,
   type AppStorageData,
 } from '../data/storage';
 import { keepChannelReferences, projectRecentEntries } from '../data/channelReferences';
@@ -87,15 +88,14 @@ export function useAppLibrary(data: AppStorageData, commitLibrary: CommitData) {
     [savedRecentEntries, catalog]
   );
 
-  const recordRecentPlayback = useCallback((channelId: string, routeId: string) => {
-    const group = catalog.visibleByMember.get(channelId);
-    const route = group?.routes.find((item) => item.id === routeId);
+  const recordRecentPlayback = useCallback((event: PlaybackHistoryEvent) => {
+    const group = catalog.visibleByMember.get(event.channelId);
+    const route = group?.routes.find((item) => item.id === event.routeId);
     if (!group || !route) return;
-    const members = new Set(group.memberIds);
     commitLibrary((previous) => {
       if (!previous.sources.some((source) => source.id === route.sourceId && source.enabled)) return null;
-      const remaining = previous.recentEntries.filter((entry) => !members.has(entry.channelId));
-      return { recentEntries: pushRecentEntry(remaining, group.id, routeId) };
+      const recentEntries = updateRecentPlayback(previous.recentEntries, group.memberIds, event);
+      return recentEntries ? { recentEntries } : null;
     });
   }, [catalog, commitLibrary]);
 

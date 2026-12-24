@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import Hls from 'hls.js';
-import type { ChannelRecord, PlaybackPreferences } from '../types';
+import type { ChannelRecord, PlaybackHistoryEvent, PlaybackPreferences } from '../types';
 import {
   buildStreamProxyPath,
   isExplicitHlsUrl,
@@ -21,7 +21,7 @@ interface UseHlsPlaybackOptions {
   volume: number;
   isMuted: boolean;
   onSelectRouteIndex: (nextIndex: number) => void;
-  onPlaybackStarted: (channelId: string, routeId: string) => void;
+  onPlaybackHistory: (event: PlaybackHistoryEvent) => void;
   onAutoplayMuted?: () => void;
   onNativeAudioChange?: (muted: boolean, volume: number) => void;
 }
@@ -34,14 +34,17 @@ export function useHlsPlayback({
   volume,
   isMuted,
   onSelectRouteIndex,
-  onPlaybackStarted,
+  onPlaybackHistory,
   onAutoplayMuted,
   onNativeAudioChange,
 }: UseHlsPlaybackOptions) {
+  const activeRoute = channel?.routes[activeRouteIndex] ?? channel?.routes[0] ?? null;
+  const activeStreamUrl = activeRoute?.url ?? null;
+  const channelId = channel?.id;
   const hlsInstanceRef = useRef<Hls | null>(null);
   // Only an automatic switch carries failures into the next playback attempt.
   const pendingFallback = useRef<{ channelId: string; url: string; failed: Set<string> } | null>(null);
-  const latest = useRef({ channel, onSelectRouteIndex, onPlaybackStarted, preferences });
+  const latest = useRef({ channel, activeRoute, onSelectRouteIndex, onPlaybackHistory, preferences });
   const deadlineRef = useRef<ReturnType<typeof createPlaybackDeadline> | null>(null);
   const volumeRef = useRef(volume);
   const isMutedRef = useRef(isMuted);
@@ -52,7 +55,7 @@ export function useHlsPlayback({
   isMutedRef.current = isMuted;
   onAutoplayMutedRef.current = onAutoplayMuted;
   onNativeAudioChangeRef.current = onNativeAudioChange;
-  latest.current = { channel, onSelectRouteIndex, onPlaybackStarted, preferences };
+  latest.current = { channel, activeRoute, onSelectRouteIndex, onPlaybackHistory, preferences };
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -64,10 +67,6 @@ export function useHlsPlayback({
     totalRoutes: number;
   } | null>(null);
   const [retryCounter, setRetryCounter] = useState(0);
-
-  const activeRoute = channel?.routes[activeRouteIndex] ?? channel?.routes[0] ?? null;
-  const activeStreamUrl = activeRoute?.url ?? null;
-  const channelId = channel?.id;
 
   // Keep HTMLMediaElement volume and mute synced
   useEffect(() => {
@@ -105,12 +104,13 @@ export function useHlsPlayback({
     let playbackRequested = false;
     let hasPlayed = false;
     let sourceAttempt = 0;
-    let recorded = false;
-    let lastMediaTime = 0;
+    let playedAt: number | undefined;
+    let routeConfirmed = false;
+    let lastMediaTime: number | null = null;
     let failoverTimeoutId: number | null = null;
     const mediaRecovery = createMediaRecoveryBudget();
     const requiresProxy = shouldProxyStreamUrl(activeStreamUrl, IS_STATIC_PREVIEW ? 'https:' : undefined);
-    let hasAttemptedProxy = IS_STATIC_PREVIEW || requiresProxy;
+    let canRetryViaProxy = !IS_STATIC_PREVIEW && !requiresProxy;
 
     const destroyHls = () => {
       if (hlsInstanceRef.current) {
@@ -119,9 +119,6 @@ export function useHlsPlayback({
       }
     };
 
-    setPlaybackStatus('loading');
-    setIsPlaying(false);
-    setIsBuffering(false);
     setCurrentTime(0);
     setDuration(NaN);
 
@@ -133,6 +130,8 @@ export function useHlsPlayback({
     const handleRouteFailure = () => {
       if (isDisposed || failureHandled) return;
       failureHandled = true;
+      setIsPlaying(false);
+      setIsBuffering(false);
       deadline.clear();
       destroyHls();
       resetNativeVideoElement();
@@ -154,8 +153,6 @@ export function useHlsPlayback({
     };
     const reportError = () => {
       setFailoverTarget(null);
-      setIsPlaying(false);
-      setIsBuffering(false);
       setPlaybackStatus('error');
     };
 
@@ -211,6 +208,13 @@ export function useHlsPlayback({
       }
     };
 
+    // First-frame timeouts and network errors share one proxy retry per route.
+    const retryViaProxyOrFail = () => {
+      if (!canRetryViaProxy) return handleRouteFailure();
+      canRetryViaProxy = false;
+      attachSource(true);
+    };
+
     // HAVE_CURRENT_DATA and canplay can both precede a stalled first frame.
     // Keep a single deadline through play/waiting until playing is observed.
     const deadline = createPlaybackDeadline(() => {
@@ -219,11 +223,8 @@ export function useHlsPlayback({
         if (playbackRequested && !videoElement.paused && !videoElement.seeking) {
           handleRouteFailure();
         }
-      } else if (!hasAttemptedProxy && fallbackIndex() < 0) {
-        hasAttemptedProxy = true;
-        attachSource(true);
       } else {
-        handleRouteFailure();
+        retryViaProxyOrFail();
       }
     });
     deadlineRef.current = deadline;
@@ -234,6 +235,9 @@ export function useHlsPlayback({
       sourceAttempt++;
       hasPlayed = false;
       playbackRequested = false;
+      setPlaybackStatus('loading');
+      setIsPlaying(false);
+      setIsBuffering(false);
       mediaRecovery.reset();
       destroyHls();
       resetNativeVideoElement();
@@ -288,17 +292,8 @@ export function useHlsPlayback({
             return;
           }
 
-          // If a direct HTTPS stream hits CORS or network errors, retry once via same-origin proxy
-          if (
-            !hasAttemptedProxy &&
-            errorData.type === Hls.ErrorTypes.NETWORK_ERROR
-          ) {
-            hasAttemptedProxy = true;
-            attachSource(true);
-            return;
-          }
-
-          handleRouteFailure();
+          if (errorData.type === Hls.ErrorTypes.NETWORK_ERROR) retryViaProxyOrFail();
+          else handleRouteFailure();
         });
 
         hls.loadSource(targetSourceUrl);
@@ -320,6 +315,12 @@ export function useHlsPlayback({
         deadline.start(timeoutMs());
       }
     };
+    const recordHistory = (phase: PlaybackHistoryEvent['phase']) => {
+      const current = latest.current;
+      if (current.channel?.id !== channelId || current.activeRoute?.url !== activeStreamUrl) return;
+      playedAt ??= Date.now();
+      current.onPlaybackHistory({ phase, channelId, routeId: current.activeRoute.id, playedAt });
+    };
     const onPlaying = () => {
       if (isDisposed || failureHandled) return;
       deadline.clear();
@@ -330,12 +331,7 @@ export function useHlsPlayback({
       setIsPlaying(true);
       setIsBuffering(false);
       setPlaybackStatus('playing');
-      const current = latest.current;
-      const playingRoute = current.channel?.routes.find((route) => route.url === activeStreamUrl);
-      if (!recorded && current.channel?.id === channelId && playingRoute) {
-        recorded = true;
-        current.onPlaybackStarted(channelId, playingRoute.id);
-      }
+      if (playedAt === undefined) recordHistory('started');
     };
     const onWaiting = () => {
       if (isDisposed || failureHandled || !playbackRequested) return;
@@ -348,20 +344,28 @@ export function useHlsPlayback({
       pausePlayback();
     };
     const onSeeking = () => {
+      // Even a short seek can look like a normal timeupdate after seeking ends.
+      lastMediaTime = null;
       mediaRecovery.interrupt();
       if (hasPlayed) deadline.clear();
     };
     const onTimeUpdate = () => {
+      if (isDisposed || failureHandled) return;
       const time = videoElement.currentTime;
-      if (hasPlayed && deadline.active && time !== lastMediaTime && !videoElement.seeking) {
+      const elapsed = lastMediaTime === null || videoElement.seeking ? 0 : time - lastMediaTime;
+      if (hasPlayed && deadline.active && elapsed > 0) {
         deadline.clear();
         setIsBuffering(false);
       }
-      if (hasPlayed && !videoElement.paused && !videoElement.seeking && mediaRecovery.advance(time - lastMediaTime)) {
+      if (hasPlayed && playbackRequested && !videoElement.paused && mediaRecovery.advance(elapsed)) {
         // After stable playback a later outage gets a fresh set of alternatives.
         failed.clear();
+        if (!routeConfirmed && playedAt !== undefined) {
+          routeConfirmed = true;
+          recordHistory('stable');
+        }
       }
-      lastMediaTime = time;
+      lastMediaTime = videoElement.seeking ? null : time;
       setCurrentTime(time);
     };
     const onDurationChange = () => setDuration(videoElement.duration);
@@ -372,12 +376,7 @@ export function useHlsPlayback({
     const onNativeError = () => {
       if (isDisposed || failureHandled) return;
       if (!tryHlsEngine || !Hls.isSupported()) {
-        if (!hasAttemptedProxy) {
-          hasAttemptedProxy = true;
-          attachSource(true);
-          return;
-        }
-        handleRouteFailure();
+        retryViaProxyOrFail();
       }
     };
 

@@ -2,6 +2,7 @@ import type {
   ChannelRecord,
   LanguagePreference,
   NetworkPermissions,
+  PlaybackHistoryEvent,
   PlaybackPreferences,
   PlaylistSource,
   RecentEntry,
@@ -159,17 +160,22 @@ export function updateAppData(
   return next;
 }
 
-export function pushRecentEntry(
-  current: RecentEntry[],
-  channelId: string,
-  routeId?: string,
-  nowMs: number = Date.now()
-): RecentEntry[] {
-  const filtered = current.filter((item) => item.channelId !== channelId);
-  return [{ channelId, routeId, playedAt: nowMs }, ...filtered].slice(
-    0,
-    MAX_RECENT_CHANNELS
-  );
+export function updateRecentPlayback(
+  current: readonly RecentEntry[],
+  memberIds: readonly string[],
+  { phase, channelId, routeId, playedAt }: PlaybackHistoryEvent
+): RecentEntry[] | null {
+  if (phase === 'stable') {
+    // A delayed confirmation must not restore deleted history or replace a newer play.
+    const entry = current.find((item) => item.channelId === channelId);
+    if (!entry || entry.playedAt !== playedAt || entry.routeId === routeId) return null;
+    return current.map((item) => item === entry ? { ...item, routeId } : item);
+  }
+
+  const members = new Set(memberIds);
+  const previous = current.find((item) => members.has(item.channelId));
+  const remaining = current.filter((item) => !members.has(item.channelId));
+  return [{ channelId, routeId: previous?.routeId, playedAt }, ...remaining].slice(0, MAX_RECENT_CHANNELS);
 }
 
 export function clearAllStoredData(): boolean {

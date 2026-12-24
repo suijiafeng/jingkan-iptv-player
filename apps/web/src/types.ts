@@ -52,7 +52,15 @@ export interface ChannelRecord {
 
 export interface RecentEntry {
   channelId: string;
+  /** Last stable route, which can differ from the most recent attempt. */
   routeId?: string;
+  playedAt: number;
+}
+
+export interface PlaybackHistoryEvent {
+  phase: 'started' | 'stable';
+  channelId: string;
+  routeId: string;
   playedAt: number;
 }
 

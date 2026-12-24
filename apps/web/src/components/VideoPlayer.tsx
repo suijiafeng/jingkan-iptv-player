@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type {
   ChannelRecord,
+  PlaybackHistoryEvent,
   PlaybackPreferences,
   ResolvedLocale,
 } from '../types';
@@ -46,7 +47,7 @@ interface VideoPlayerProps {
   preferences: PlaybackPreferences;
   onSelectChannel: (channel: ChannelRecord) => void;
   onSelectRouteIndex: (index: number) => void;
-  onPlaybackStarted: (channelId: string, routeId: string) => void;
+  onPlaybackHistory: (event: PlaybackHistoryEvent) => void;
   onOpenRouteDrawer: () => void;
   onToggleFavorite: (channelId: string) => void;
   onToggleDesktopSidebar: () => void;
@@ -77,7 +78,7 @@ export function VideoPlayer({
   preferences,
   onSelectChannel,
   onSelectRouteIndex,
-  onPlaybackStarted,
+  onPlaybackHistory,
   onOpenRouteDrawer,
   onToggleFavorite,
   onToggleDesktopSidebar,
@@ -262,7 +263,7 @@ export function VideoPlayer({
     volume,
     isMuted,
     onSelectRouteIndex,
-    onPlaybackStarted,
+    onPlaybackHistory,
     onAutoplayMuted: handleAutoplayMuted,
     onNativeAudioChange: handleNativeAudioChange,
   });
@@ -802,7 +803,8 @@ export function VideoPlayer({
             : isChannelLoading ? t(locale, '加载中…')
             : isAudioOnly ? t(locale, '仅播放声音')
             : activeQuality || translateCategory(locale, channel.group)}
-          playing={isPlaying && !isChannelLoading && !failoverTarget}
+          playing={isPlaying}
+          loading={isChannelLoading || Boolean(failoverTarget)}
           muted={isMuted || volume === 0}
           onTogglePlayPause={togglePlayPause}
           onToggleMute={handleToggleMute}

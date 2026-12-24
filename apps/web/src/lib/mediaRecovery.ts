@@ -3,7 +3,7 @@ import type { ChannelRecord, ChannelRoute, RecentEntry } from '../types';
 const STABLE_PLAYBACK_SECONDS = 10;
 const AUDIO_CODEC_RETRY_DELAY_MS = 1500;
 
-/** History is written on "playing", so failed attempts never become the default. */
+/** A recent entry keeps the previous stable route until its replacement proves stable. */
 export function preferredRouteId(channel: ChannelRecord, history: readonly RecentEntry[]) {
   const lastId = history.find((entry) => entry.channelId === channel.id)?.routeId;
   return channel.routes.find((route) => route.id === lastId)?.id ?? channel.routes[0]?.id;

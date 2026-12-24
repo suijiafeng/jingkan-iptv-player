@@ -325,7 +325,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
                   preferences={settings.preferences}
                   onSelectChannel={handleSelectChannel}
                   onSelectRouteIndex={handleSelectRouteIndex}
-                  onPlaybackStarted={library.recordRecentPlayback}
+                  onPlaybackHistory={library.recordRecentPlayback}
                   onOpenRouteDrawer={() => setIsRouteDrawerOpen(true)}
                   onToggleFavorite={library.toggleFavoriteChannel}
                   onToggleDesktopSidebar={() =>
