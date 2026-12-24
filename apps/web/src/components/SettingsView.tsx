@@ -11,6 +11,7 @@ import { detectLocalRegion, t } from '../i18n/core';
 import { IS_STATIC_PREVIEW } from '../previewMode';
 import { parseAndValidateBackupJson, type RestoreBackupResult } from '../data/backup';
 import { ConfirmDialog } from './ModalSurface';
+import { SelectField } from './SelectField';
 import { SettingSwitch } from './SettingSwitch';
 import './settings.css';
 
@@ -171,60 +172,30 @@ export function SettingsView({
         <div id="settings-general" tabIndex={-1}>
           <h2 className="section-title">{t(locale, '语言与外观')}</h2>
           <div className="settings-rows">
-            <div className="setting-row flex-wrap">
-              <span>{t(locale, '语言')}</span>
-              <div
-                className="setting-choice"
-                role="radiogroup"
-                aria-label={t(locale, '语言')}
+            <div className="setting-row">
+              <label htmlFor="pref-language">{t(locale, '语言')}</label>
+              <SelectField
+                id="pref-language"
+                value={languagePref}
+                onChange={(e) => onChangeLanguage(e.currentTarget.value as LanguagePreference)}
               >
-                {(
-                  [
-                    { id: 'system', label: t(locale, '跟随系统') },
-                    { id: 'zh-CN', label: '简体中文' },
-                    { id: 'en', label: 'English' },
-                  ] as { id: LanguagePreference; label: string }[]
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={languagePref === opt.id}
-                    onClick={() => onChangeLanguage(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+                <option value="system">{t(locale, '跟随系统')}</option>
+                <option value="zh-CN" lang="zh-CN">简体中文</option>
+                <option value="en" lang="en">English</option>
+              </SelectField>
             </div>
 
-            <div className="setting-row flex-wrap">
-              <span>{t(locale, '主题')}</span>
-              <div
-                className="setting-choice"
-                role="radiogroup"
-                aria-label={t(locale, '主题')}
+            <div className="setting-row">
+              <label htmlFor="pref-theme">{t(locale, '主题')}</label>
+              <SelectField
+                id="pref-theme"
+                value={preferences.theme}
+                onChange={(e) => onChangePreferences({ theme: e.currentTarget.value as ThemePreference })}
               >
-                {(
-                  [
-                    { id: 'dark', label: t(locale, '深色') },
-                    { id: 'light', label: t(locale, '浅色') },
-                    { id: 'system', label: t(locale, '跟随系统') },
-                  ] as { id: ThemePreference; label: string }[]
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={preferences.theme === opt.id}
-                    onClick={() =>
-                      onChangePreferences({ theme: opt.id })
-                    }
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+                <option value="dark">{t(locale, '深色')}</option>
+                <option value="light">{t(locale, '浅色')}</option>
+                <option value="system">{t(locale, '跟随系统')}</option>
+              </SelectField>
             </div>
           </div>
         </div>
@@ -284,7 +255,7 @@ export function SettingsView({
             />
             <div className="setting-row">
               <label htmlFor="pref-timeout">{t(locale, '换线前等待')}</label>
-              <select
+              <SelectField
                 id="pref-timeout"
                 value={preferences.failoverTimeoutSec}
                 onChange={(e) =>
@@ -292,14 +263,14 @@ export function SettingsView({
                     failoverTimeoutSec: Number(e.target.value),
                   })
                 }
-                className="h-10 px-3 rounded-lg bg-surface border border-field-line text-sm tabular-nums"
+                className="tabular-nums"
               >
                 {[5, 8, 12, 15, 20].map((sec) => (
                   <option key={sec} value={sec}>
                     {t(locale, '{sec} 秒', { sec })}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </div>
           </div>
         </div>

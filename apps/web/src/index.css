@@ -181,6 +181,42 @@
   }
   .field::placeholder { color: var(--muted); }
   .field:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+  .select-field { position: relative; min-width: 0; }
+  .select-field select {
+    display: block;
+    appearance: none;
+    width: 100%;
+    height: 40px;
+    padding-inline: 12px 36px;
+    border: 1px solid var(--field-line);
+    border-radius: 8px;
+    color: var(--foreground);
+    background: var(--surface);
+    font-size: 14px;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: border-color .16s ease-out;
+  }
+  .select-field svg {
+    position: absolute;
+    inset-inline-end: 12px;
+    top: 50%;
+    translate: 0 -50%;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .select-field select:enabled:hover {
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--field-line));
+  }
+  .select-field:is(:hover, :focus-within) svg { color: var(--accent); }
+  .select-field select:focus-visible {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  @media (forced-colors: active) {
+    .select-field select { appearance: auto; padding-inline-end: 4px; }
+    .select-field svg { display: none; }
+  }
 }
 
 .app-header {
@@ -266,7 +302,7 @@
   border-radius: 8px;
   transition: color .16s ease-out, background-color .16s ease-out;
 }
-:is(.settings-index, .setting-choice, .channel-groups) button:hover,
+:is(.settings-index, .channel-groups) button:hover,
 .header-tool:hover {
   background: var(--wash);
   color: var(--foreground);

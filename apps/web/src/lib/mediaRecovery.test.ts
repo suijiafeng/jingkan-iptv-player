@@ -1,6 +1,43 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMediaRecoveryBudget, createPlaybackDeadline } from './mediaRecovery';
+import { createMediaRecoveryBudget, createPlaybackDeadline, nextRouteIndex, preferredRouteId } from './mediaRecovery';
+
+const routes = ['a', 'b', 'c'].map((id) => ({ id, sourceId: 'source', url: `https://example.com/${id}` }));
+const channel = { id: 'tv', identityKey: 'tv', name: 'TV', group: 'Live', routes };
+
+test('remembers successful playback by channel and route ID across playlist reordering', () => {
+  const history = [
+    { channelId: 'other', routeId: 'c', playedAt: 2 },
+    { channelId: 'tv', routeId: 'b', playedAt: 1 },
+  ];
+  assert.equal(preferredRouteId(channel, history), 'b');
+  assert.equal(preferredRouteId({ ...channel, routes: [routes[2], routes[0], routes[1]] }, history), 'b');
+  assert.equal(preferredRouteId({ ...channel, routes: [routes[2], routes[0]] }, history), 'c');
+  assert.equal(preferredRouteId(channel, []), 'a');
+});
+
+test('failover wraps once and skips already failed addresses even under another route ID', () => {
+  const [a, b, c] = routes;
+  const withDuplicate = [...routes, { ...b, id: 'duplicate' }];
+  const failed = new Set([b.url]);
+  assert.equal(nextRouteIndex(withDuplicate, b.url, failed), 2);
+  failed.add(c.url);
+  assert.equal(nextRouteIndex(withDuplicate, c.url, failed), 0);
+  failed.add(a.url);
+  assert.equal(nextRouteIndex(withDuplicate, a.url, failed), -1);
+  assert.equal(nextRouteIndex([a], a.url, new Set()), -1);
+  assert.equal(nextRouteIndex([a], b.url, new Set()), -1);
+});
+
+test('short playback, buffering and seeks do not restart a failover round', () => {
+  const budget = createMediaRecoveryBudget();
+  for (let i = 0; i < 9; i++) assert.equal(budget.advance(1), false);
+  budget.interrupt();
+  assert.equal(budget.advance(1), false);
+  assert.equal(budget.advance(60), false);
+  for (let i = 0; i < 9; i++) assert.equal(budget.advance(1), false);
+  assert.equal(budget.advance(1), true);
+});
 
 test('stable playback restores recovery attempts', () => {
   const budget = createMediaRecoveryBudget();

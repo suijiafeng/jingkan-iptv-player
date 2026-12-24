@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from './ModalSurface';
+import { SelectField } from './SelectField';
 import { useChannelWindow } from '../hooks/useChannelWindow';
 import { MAX_RECENT_CHANNELS } from '../data/storage';
 import { CHANNEL_ROW_HEIGHT } from '../lib/channelWindow';
@@ -40,7 +41,7 @@ interface ChannelListViewProps {
   recentEntries: RecentEntry[];
   activeChannelId: string | null;
   showChannelLogos: boolean;
-  onSelectChannel: (channel: ChannelRecord, preferredRoute?: string) => void;
+  onSelectChannel: (channel: ChannelRecord) => void;
   onToggleFavorite: (channelId: string) => void;
   onRemoveRecent?: (channelId: string) => void;
   onClearRecent?: () => void;
@@ -305,11 +306,11 @@ export function ChannelListView({
             {isFilterPanelOpen && (
               <div className="grid grid-cols-2 gap-2">
                 {filters.map(({ title, value, setValue, options }) => (
-                  <select key={title} value={value} onChange={(e) => setValue(e.target.value)}
-                    aria-label={title} className="h-10 min-w-0 px-2 rounded-lg bg-surface border border-field-line text-[13px]">
+                  <SelectField key={title} value={value} onChange={(e) => setValue(e.target.value)}
+                    aria-label={title} className="text-[13px]">
                     <option value="all">{title}</option>
                     {options.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-                  </select>
+                  </SelectField>
                 ))}
                 {hasActiveFilters && filteredChannels.length > 0 && (
                   <button type="button" onClick={resetFilters}
@@ -391,7 +392,7 @@ export function ChannelListView({
                   }}
                   className={`channel-row group ${selected ? 'selected' : ''}`}
                 >
-                  <button type="button" onClick={() => onSelectChannel(ch, recentItem?.routeId)}
+                  <button type="button" onClick={() => onSelectChannel(ch)}
                     className="flex-1 h-full min-w-0 flex items-center gap-3 text-left"
                     aria-current={selected ? 'true' : undefined} title={ch.name}>
                     <span className="channel-index" aria-hidden="true"

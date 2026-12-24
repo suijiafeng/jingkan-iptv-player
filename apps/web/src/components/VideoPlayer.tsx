@@ -40,7 +40,6 @@ interface VideoPlayerProps {
   locale: ResolvedLocale;
   channel: ChannelRecord | null;
   lastChannel?: ChannelRecord;
-  lastRouteId?: string;
   allChannels: ChannelRecord[];
   activeRouteIndex: number;
   isFavorite: boolean;
@@ -48,7 +47,7 @@ interface VideoPlayerProps {
   isDesktopSidebarOpen: boolean;
   disableShortcuts?: boolean;
   preferences: PlaybackPreferences;
-  onSelectChannel: (channel: ChannelRecord, preferredRoute?: string) => void;
+  onSelectChannel: (channel: ChannelRecord) => void;
   onSelectRouteIndex: (index: number) => void;
   onPlaybackStarted: (channelId: string, routeId: string) => void;
   onOpenRouteDrawer: () => void;
@@ -72,7 +71,6 @@ export function VideoPlayer({
   locale,
   channel,
   lastChannel,
-  lastRouteId,
   allChannels,
   activeRouteIndex,
   isFavorite,
@@ -592,7 +590,7 @@ export function VideoPlayer({
               <StandbySurface>
                 {lastChannel ? (
                   <button type="button"
-                    onClick={() => onSelectChannel(lastChannel, lastRouteId)}>
+                    onClick={() => onSelectChannel(lastChannel)}>
                     <Play size={16} fill="currentColor" aria-hidden="true" />
                     {t(locale, '继续观看')}
                     <span className="truncate font-medium opacity-85">{lastChannel.name}</span>

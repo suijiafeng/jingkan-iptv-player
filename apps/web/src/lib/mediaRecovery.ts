@@ -1,5 +1,25 @@
+import type { ChannelRecord, ChannelRoute, RecentEntry } from '../types';
+
 const STABLE_PLAYBACK_SECONDS = 10;
 const AUDIO_CODEC_RETRY_DELAY_MS = 1500;
+
+/** History is written on "playing", so failed attempts never become the default. */
+export function preferredRouteId(channel: ChannelRecord, history: readonly RecentEntry[]) {
+  const lastId = history.find((entry) => entry.channelId === channel.id)?.routeId;
+  return channel.routes.find((route) => route.id === lastId)?.id ?? channel.routes[0]?.id;
+}
+
+/** Follow the displayed order, wrapping once when playback started mid-list. */
+export function nextRouteIndex(routes: readonly ChannelRoute[], currentUrl: string, failed: ReadonlySet<string>) {
+  const current = routes.findIndex((route) => route.url === currentUrl);
+  if (current < 0) return -1;
+  for (let offset = 1; offset < routes.length; offset++) {
+    const index = (current + offset) % routes.length;
+    const url = routes[index].url;
+    if (url !== currentUrl && !failed.has(url)) return index;
+  }
+  return -1;
+}
 
 export function createMediaRecoveryBudget() {
   let attempts = 0;
@@ -17,14 +37,15 @@ export function createMediaRecoveryBudget() {
     interrupt() {
       stableSeconds = 0;
     },
-    advance(seconds: number) {
-      if (!attempts) return;
+    advance(seconds: number): boolean {
       if (!(seconds > 0 && seconds <= 2)) {
         if (seconds !== 0) stableSeconds = 0;
-        return;
+        return false;
       }
       stableSeconds += seconds;
-      if (stableSeconds >= STABLE_PLAYBACK_SECONDS) reset();
+      if (stableSeconds < STABLE_PLAYBACK_SECONDS) return false;
+      reset();
+      return true;
     },
     recover(now: number): 'recover' | 'swap-audio-codec' | null {
       stableSeconds = 0;

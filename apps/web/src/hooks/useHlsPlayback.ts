@@ -8,7 +8,7 @@ import {
   shouldProxyStreamUrl,
 } from '../domain/streamProxy';
 import { clampVolume, isAutoplayBlockedError } from '../lib/audioPolicy';
-import { createMediaRecoveryBudget, createPlaybackDeadline } from '../lib/mediaRecovery';
+import { createMediaRecoveryBudget, createPlaybackDeadline, nextRouteIndex } from '../lib/mediaRecovery';
 import { IS_STATIC_PREVIEW } from '../previewMode';
 
 export type StreamPlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
@@ -39,7 +39,8 @@ export function useHlsPlayback({
   onNativeAudioChange,
 }: UseHlsPlaybackOptions) {
   const hlsInstanceRef = useRef<Hls | null>(null);
-  const attemptedRoutes = useRef(new Set<string>());
+  // Only an automatic switch carries failures into the next playback attempt.
+  const pendingFallback = useRef<{ channelId: string; url: string; failed: Set<string> } | null>(null);
   const latest = useRef({ channel, onSelectRouteIndex, onPlaybackStarted, preferences });
   const deadlineRef = useRef<ReturnType<typeof createPlaybackDeadline> | null>(null);
   const volumeRef = useRef(volume);
@@ -68,12 +69,6 @@ export function useHlsPlayback({
   const activeStreamUrl = activeRoute?.url ?? null;
   const channelId = channel?.id;
 
-  // Reset attempted route tracking whenever channel changes
-  useEffect(() => {
-    attemptedRoutes.current.clear();
-    setFailoverTarget(null);
-  }, [channelId]);
-
   // Keep HTMLMediaElement volume and mute synced
   useEffect(() => {
     const videoElement = videoRef.current;
@@ -89,6 +84,9 @@ export function useHlsPlayback({
   // Only route changes or an explicit retry should reattach the video.
   useEffect(() => {
     const videoElement = videoRef.current;
+    const pending = pendingFallback.current;
+    pendingFallback.current = null;
+    setFailoverTarget(null);
     if (!videoElement || !channelId || !activeStreamUrl) {
       if (hlsInstanceRef.current) {
         hlsInstanceRef.current.destroy();
@@ -99,6 +97,9 @@ export function useHlsPlayback({
       return;
     }
 
+    const failed = pending?.channelId === channelId && pending.url === activeStreamUrl
+      ? pending.failed
+      : new Set<string>();
     let isDisposed = false;
     let failureHandled = false;
     let playbackRequested = false;
@@ -124,31 +125,32 @@ export function useHlsPlayback({
     setCurrentTime(0);
     setDuration(NaN);
 
+    const fallbackIndex = () => {
+      const { channel, preferences } = latest.current;
+      if (!preferences.autoFailover || channel?.id !== channelId) return -1;
+      return nextRouteIndex(channel.routes, activeStreamUrl, failed);
+    };
     const handleRouteFailure = () => {
       if (isDisposed || failureHandled) return;
       failureHandled = true;
       deadline.clear();
       destroyHls();
       resetNativeVideoElement();
-      attemptedRoutes.current.add(activeStreamUrl);
+      failed.add(activeStreamUrl);
 
-      const selectFallback = (delay: boolean): boolean => {
-        const current = latest.current;
-        if (!current.preferences.autoFailover || current.channel?.id !== channelId) return false;
-        const nextIndex = current.channel.routes.findIndex((route) => !attemptedRoutes.current.has(route.url));
-        if (nextIndex === -1) return false;
-        if (delay) {
-          setFailoverTarget({ nextRouteNumber: nextIndex + 1, totalRoutes: current.channel.routes.length });
-          failoverTimeoutId = window.setTimeout(() => {
-            failoverTimeoutId = null;
-            if (!isDisposed && !selectFallback(false)) reportError();
-          }, 900);
-        } else current.onSelectRouteIndex(nextIndex);
-        return true;
-      };
-      if (!selectFallback(true)) {
-        reportError();
-      }
+      const next = fallbackIndex();
+      const routes = latest.current.channel?.routes;
+      if (next < 0 || !routes) return reportError();
+      setFailoverTarget({ nextRouteNumber: next + 1, totalRoutes: routes.length });
+      failoverTimeoutId = window.setTimeout(() => {
+        if (isDisposed) return;
+        // A playlist update or a settings change can invalidate the proposed route.
+        const index = fallbackIndex();
+        const route = latest.current.channel?.routes[index];
+        if (!route) return reportError();
+        pendingFallback.current = { channelId, url: route.url, failed };
+        latest.current.onSelectRouteIndex(index);
+      }, 900);
     };
     const reportError = () => {
       setFailoverTarget(null);
@@ -217,7 +219,7 @@ export function useHlsPlayback({
         if (playbackRequested && !videoElement.paused && !videoElement.seeking) {
           handleRouteFailure();
         }
-      } else if (!hasAttemptedProxy) {
+      } else if (!hasAttemptedProxy && fallbackIndex() < 0) {
         hasAttemptedProxy = true;
         attachSource(true);
       } else {
@@ -355,8 +357,9 @@ export function useHlsPlayback({
         deadline.clear();
         setIsBuffering(false);
       }
-      if (hlsInstanceRef.current && hasPlayed && !videoElement.paused && !videoElement.seeking) {
-        mediaRecovery.advance(time - lastMediaTime);
+      if (hasPlayed && !videoElement.paused && !videoElement.seeking && mediaRecovery.advance(time - lastMediaTime)) {
+        // After stable playback a later outage gets a fresh set of alternatives.
+        failed.clear();
       }
       lastMediaTime = time;
       setCurrentTime(time);
@@ -443,7 +446,6 @@ export function useHlsPlayback({
   );
 
   const retryActiveRoute = useCallback(() => {
-    attemptedRoutes.current.clear();
     setRetryCounter((count) => count + 1);
   }, []);
 

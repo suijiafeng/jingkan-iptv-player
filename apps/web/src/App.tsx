@@ -7,6 +7,7 @@ import { useSourceProber } from './hooks/useSourceProber';
 import { clearAllStoredData, loadAppData, updateAppData, type AppStorageData } from './data/storage';
 import { createBackupPayload, type RestoreBackupResult } from './data/backup';
 import { downloadJsonFile } from './lib/formatters';
+import { preferredRouteId } from './lib/mediaRecovery';
 import { resolveLocale, t } from './i18n/core';
 import { OnboardingView } from './components/OnboardingView';
 import { VideoPlayer } from './components/VideoPlayer';
@@ -125,14 +126,14 @@ function Workspace({ data, commit, reload, writeFailed }: {
   }, [activeChannel, activeMemberIds, activeRouteIndex]);
 
   const handleSelectChannel = useCallback(
-    (channel: ChannelRecord, preferredRoute?: string) => {
+    (channel: ChannelRecord) => {
       const selected = library.visibleByMember.get(channel.id);
       if (!selected) return;
       setActiveMemberIds(selected.memberIds);
-      setActiveRouteId(selected.routes.find((route) => route.id === preferredRoute)?.id ?? selected.routes[0]?.id);
+      setActiveRouteId(preferredRouteId(selected, library.recentEntries));
       setIsManualMiniMode(false);
     },
-    [library.visibleByMember]
+    [library.visibleByMember, library.recentEntries]
   );
 
   const handleSelectRouteIndex = useCallback((index: number) => {
@@ -309,7 +310,6 @@ function Workspace({ data, commit, reload, writeFailed }: {
                   locale={settings.locale}
                   channel={activeChannel}
                   lastChannel={lastPlayed && library.visibleByMember.get(lastPlayed.channelId)}
-                  lastRouteId={lastPlayed?.routeId}
                   allChannels={library.mergedChannels}
                   activeRouteIndex={activeRouteIndex}
                   isFavorite={

@@ -80,36 +80,7 @@
   font-size: 15px;
 }
 .setting-row label { cursor: pointer; }
-.setting-choice {
-  display: flex;
-  flex-wrap: wrap;
-  background: var(--wash);
-  border-radius: 12px;
-  padding: 4px;
-  gap: 4px;
-}
-.setting-choice button {
-  min-height: 36px;
-  padding-inline: 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--secondary);
-  transition: color .16s ease-out, background-color .16s ease-out;
-}
-.setting-choice button[aria-checked=true] {
-  color: var(--accent);
-  background: var(--rail);
-  box-shadow: 0 0 0 1px var(--line);
-}
-:root:not(.dark) .setting-choice {
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--field-line);
-}
-:root:not(.dark) .setting-choice button[aria-checked=true] {
-  background: var(--selected);
-  box-shadow: none;
-}
+.setting-row .select-field { flex: none; width: 160px; max-width: 46%; }
 .setting-switch {
   width: 44px;
   height: 40px;
@@ -180,9 +151,4 @@
   .source-row .setting-switch { grid-area: 1 / 2; }
   .source-actions { grid-column: 1 / -1; gap: 8px; }
   .source-actions .quiet-button { margin-right: auto; }
-  .setting-choice { width: min(224px, 100%); }
-  .setting-choice button { flex: 1; padding-inline: 4px; white-space: nowrap; }
-}
-@container (max-width: 315px) {
-  .setting-choice { width: 100%; }
 }
