@@ -1,5 +1,7 @@
 import { MAX_URLS_PER_SOURCE_PROBE } from '../hooks/useSourceProber';
 import { useState } from 'react';
+import { SettingSwitch } from './SettingSwitch';
+import { ConfirmDialog } from './ModalSurface';
 import {
   Activity,
   FileText,
@@ -7,7 +9,7 @@ import {
   Loader2,
   Pencil,
   Plus,
-  Power,
+  ChevronDown,
   Trash2,
 } from 'lucide-react';
 import type { PlaylistSource, ResolvedLocale } from '../types';
@@ -41,84 +43,59 @@ export function SourcesView({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   return (
-    <section aria-labelledby="playlist-sources-heading" className="space-y-3">
+    <section aria-labelledby="playlist-sources-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="playlist-sources-heading" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          {t(locale, '节目来源管理')}
+        <h2 id="playlist-sources-heading" className="section-title">
+          {t(locale, '节目来源')}
         </h2>
 
         <button
           type="button"
           onClick={onAddSource}
-          className="min-h-[42px] px-4 py-2 rounded-xl text-sm font-medium text-white bg-[#2E7D6B] hover:bg-[#256657] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          className="primary-action px-3 min-h-9"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>{t(locale, '导入节目单')}</span>
+          <span>{t(locale, '添加节目单')}</span>
         </button>
       </div>
 
       {sources.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 p-5">
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+        <div className="mt-2 border-t border-line py-4">
+          <p className="text-sm text-muted">
             {t(locale, '暂无节目来源')}
           </p>
         </div>
       ) : (
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 divide-y divide-slate-100 dark:divide-white/5 overflow-hidden">
+        <div className="settings-rows mt-2">
           {sources.map((src) => {
             const isProbing = probingSourceId === src.id;
             const isConfirmingDelete = confirmDeleteId === src.id;
 
             return (
-              <div key={src.id} className="p-5 space-y-3.5">
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2.5">
-                      {src.kind === 'url' ? (
-                        <Link2
-                          className="w-4 h-4 text-[#2E7D6B] dark:text-[#4DB6A0] shrink-0"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <FileText
-                          className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {src.name}
-                      </h3>
-                      <span
-                        className={`text-xs font-medium shrink-0 ${
-                          src.enabled
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-slate-400 dark:text-slate-500'
-                        }`}
-                      >
-                        {src.enabled ? t(locale, '已启用') : t(locale, '已停用')}
-                      </span>
-                    </div>
-
-                    <div className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">
-                      {src.kind === 'url' ? src.url : src.fileName}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400 pt-0.5 tabular-nums">
-                      <span>{t(locale, '共 {count} 个频道', { count: src.channelCount })}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{t(locale, '{count} 条线路', { count: src.routeCount })}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono">{src.encoding}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {t(locale, '更新于')} {formatRelativeTime(locale, src.updatedAt)}
-                      </span>
-                    </div>
+              <div key={src.id} className="py-3 space-y-2">
+                <div className="source-row">
+                  <div className="min-w-0">
+                    <details className="source-details">
+                      <summary>
+                        {src.kind === 'url'
+                          ? <Link2 size={16} className="shrink-0 text-muted" aria-hidden="true" />
+                          : <FileText size={16} className="shrink-0 text-muted" aria-hidden="true" />}
+                        <span className="truncate" title={src.name}>{src.name}</span>
+                        <ChevronDown size={16} className="shrink-0 text-muted" aria-hidden="true" />
+                      </summary>
+                      <div className="text-[13px] text-muted pl-6 py-2 space-y-1">
+                        <p className="wrap-anywhere">{src.kind === 'url' ? src.url : src.fileName}</p>
+                        <p>{src.encoding} · {t(locale, '更新于')} {formatRelativeTime(locale, src.updatedAt)}</p>
+                      </div>
+                    </details>
+                    <p className="pl-6 text-[13px] text-muted tabular-nums">
+                      {t(locale, '共 {count} 个频道', { count: src.channelCount })} · {t(locale, '{count} 条线路', { count: src.routeCount })}
+                    </p>
 
                     {src.healthSummary && (
-                      <div className="text-xs font-mono tabular-nums pt-1 text-slate-600 dark:text-slate-300">
+                      <div className="text-xs tabular-nums pt-1 pl-6 text-secondary">
                         {t(locale, '可用')}:{' '}
-                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                        <span className="text-accent font-medium">
                           {formatNumber(locale, src.healthSummary.reachable)} /{' '}
                           {formatNumber(locale, src.healthSummary.checked)}
                         </span>
@@ -133,42 +110,32 @@ export function SourcesView({
                   </div>
 
                   {/* Controls */}
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="source-actions flex flex-wrap items-center gap-1">
                     {onProbeSource && (
                       <button
                         type="button"
                         onClick={() => isProbing ? onStopProbe() : onProbeSource(src.id)}
                         disabled={probingSourceId !== null && !isProbing}
-                        className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/80 dark:hover:bg-white/10 disabled:opacity-60 transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                        className="quiet-button px-2 text-[13px] disabled:opacity-60"
                       >
                         {isProbing ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                         ) : (
-                          <Activity className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Activity className="w-4 h-4" aria-hidden="true" />
                         )}
                         <span>
                           {isProbing ? t(locale, '停止检测') : src.routeCount > MAX_URLS_PER_SOURCE_PROBE
                             ? t(locale, '抽检前 {count} 个地址', { count: MAX_URLS_PER_SOURCE_PROBE })
-                            : t(locale, '检测可用性')}
+                            : t(locale, '检测线路')}
                         </span>
                       </button>
                     )}
 
                     <button
                       type="button"
-                      onClick={() => onToggleSourceEnabled(src.id)}
-                      aria-label={`${src.enabled ? t(locale, '停用') : t(locale, '启用')} ${src.name}`}
-                      className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/80 dark:hover:bg-white/10 transition-colors flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      <Power className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{src.enabled ? t(locale, '停用') : t(locale, '启用')}</span>
-                    </button>
-
-                    <button
-                      type="button"
                       onClick={() => onEditSource(src)}
                       aria-label={`${t(locale, '编辑')} ${src.name}`}
-                      className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] flex items-center justify-center transition-colors"
+                      title={t(locale, '编辑')} className="tool-button"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
@@ -177,11 +144,16 @@ export function SourcesView({
                       type="button"
                       onClick={() => setConfirmDeleteId(src.id)}
                       aria-label={`${t(locale, '删除')} ${src.name}`}
-                      className="min-h-[40px] min-w-[40px] px-2.5 rounded-lg text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center transition-colors"
+                      title={t(locale, '删除')} className="tool-button hover:text-rose-600 dark:hover:text-rose-300"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
+                  <SettingSwitch
+                    label={t(locale, '启用来源「{name}」', { name: src.name })}
+                    checked={src.enabled}
+                    onChange={() => onToggleSourceEnabled(src.id)}
+                  />
                 </div>
 
                 {failedProbeSourceId === src.id && (
@@ -191,34 +163,17 @@ export function SourcesView({
                 )}
 
                 {isConfirmingDelete && (
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="min-w-0 wrap-anywhere text-[13px] leading-5 text-rose-700 dark:text-rose-300">
-                      {t(
-                        locale,
-                        '确认删除来源「{name}」？将同时移除该来源下的频道与线路。',
-                        { name: src.name }
-                      )}
-                    </span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10"
-                      >
-                        {t(locale, '取消')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onDeleteSource(src.id);
-                          setConfirmDeleteId(null);
-                        }}
-                        className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-white bg-rose-600 hover:bg-rose-700"
-                      >
-                        {t(locale, '确认删除')}
-                      </button>
-                    </div>
-                  </div>
+                  <ConfirmDialog
+                    locale={locale}
+                    title={t(locale, '删除节目来源')}
+                    message={t(locale, '「{name}」下的频道和线路也会删除。', { name: src.name })}
+                    action={t(locale, '删除')}
+                    onCancel={() => setConfirmDeleteId(null)}
+                    onConfirm={() => {
+                      onDeleteSource(src.id);
+                      setConfirmDeleteId(null);
+                    }}
+                  />
                 )}
               </div>
             );

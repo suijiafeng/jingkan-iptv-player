@@ -62,7 +62,7 @@ export function PlayerControlBar({
   onToggleFullscreen,
 }: PlayerControlBarProps) {
   const iconButtonClass =
-    'min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center transition-colors';
+    'min-h-10 min-w-10 rounded-lg flex items-center justify-center transition-colors';
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
@@ -75,7 +75,7 @@ export function PlayerControlBar({
             fullscreenHint.visible ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          <div className="rounded-lg bg-black/75 px-3 py-1 text-[11px] text-white/95">
+          <div className="rounded-lg bg-black/75 px-3 py-1 text-xs text-white/95">
             {fullscreenHint.text}
           </div>
         </div>
@@ -84,10 +84,10 @@ export function PlayerControlBar({
       <div
         className={`pointer-events-none text-white transition-opacity duration-200 ${
           isMiniMode
-            ? 'px-2.5 pt-7 pb-2 bg-gradient-to-t from-black/85 via-black/45 to-transparent rounded-b-2xl'
+            ? 'px-2 pt-7 pb-2 bg-gradient-to-t from-black/85 via-black/45 to-transparent rounded-b-xl'
             : isFullscreen
-              ? 'px-4 sm:px-6 pt-10 pb-3.5 bg-gradient-to-t from-black/88 via-black/45 to-transparent'
-              : 'px-3 sm:px-4 pt-8 pb-2.5 bg-gradient-to-t from-black/88 via-black/45 to-transparent lg:rounded-b-2xl'
+              ? 'px-4 sm:px-6 pt-10 pb-4 bg-gradient-to-t from-black/88 via-black/45 to-transparent'
+              : 'px-3 sm:px-4 pt-8 pb-3 bg-gradient-to-t from-black/88 via-black/45 to-transparent'
         } ${visible ? 'opacity-100' : 'opacity-0'}`}
       >
         <div
@@ -98,7 +98,7 @@ export function PlayerControlBar({
         >
         {/* Ultra-slim seek bar (only when stream duration is finite and not in mini mode) */}
         {!isMiniMode && canSeek && (
-          <div className="flex items-center gap-2.5 pb-1.5 text-[11px] font-mono tabular-nums text-white/75 drop-shadow">
+          <div className="flex items-center gap-3 pb-2 text-xs font-mono tabular-nums text-white/75 drop-shadow">
             <span>{formatMediaClock(currentTime)}</span>
             <input
               type="range"
@@ -111,7 +111,7 @@ export function PlayerControlBar({
                 onUserInteraction?.();
               }}
               aria-label={t(locale, '播放进度')}
-              className="flex-1 h-1 accent-[#4DB6A0] cursor-pointer"
+              className="flex-1 min-w-0 h-2 accent-mint cursor-pointer"
             />
             <span>{formatMediaClock(duration)}</span>
           </div>
@@ -120,7 +120,7 @@ export function PlayerControlBar({
         {/* Core playback transport bar */}
         <div className="flex items-center justify-between gap-2">
           {/* Left: Play/Pause + Volume */}
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => {
@@ -128,9 +128,9 @@ export function PlayerControlBar({
                 onUserInteraction?.();
               }}
               aria-label={isPlaying ? t(locale, '暂停') : t(locale, '播放')}
-              className="min-h-[36px] min-w-[36px] rounded-lg bg-black/35 hover:bg-white/20 backdrop-blur-sm text-white flex items-center justify-center shrink-0 transition-colors"
+              className="min-h-10 min-w-10 rounded-lg hover:bg-white/15 text-white flex items-center justify-center shrink-0 transition-colors"
             >
-              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              {isPlaying ? <Pause className="size-[18px]" /> : <Play className="size-[18px]" />}
             </button>
 
             <button
@@ -143,9 +143,9 @@ export function PlayerControlBar({
               className={`${iconButtonClass} text-white/85 hover:text-white hover:bg-white/15 shrink-0`}
             >
               {isMuted || volume === 0 ? (
-                <VolumeX className="w-4 h-4" />
+                <VolumeX className="size-[18px]" />
               ) : (
-                <Volume2 className="w-4 h-4" />
+                <Volume2 className="size-[18px]" />
               )}
             </button>
 
@@ -161,12 +161,12 @@ export function PlayerControlBar({
                   onUserInteraction?.();
                 }}
                 aria-label={t(locale, '音量')}
-                className="hidden sm:block w-20 h-1 accent-[#4DB6A0] cursor-pointer opacity-85 hover:opacity-100 transition-opacity shrink-0"
+                className="hidden sm:block w-20 h-2 accent-mint cursor-pointer opacity-85 hover:opacity-100 transition-opacity shrink-0"
               />
             )}
 
             {isMiniMode && (
-              <span className="text-xs font-medium text-white truncate pl-1 drop-shadow">
+              <span className="hidden lg:block text-xs font-medium text-white truncate pl-1">
                 {channel.name}
               </span>
             )}
@@ -186,7 +186,7 @@ export function PlayerControlBar({
                 title={t(locale, '画中画')}
                 className={`${iconButtonClass} text-white/85 hover:text-white hover:bg-white/15`}
               >
-                <PictureInPicture2 className="w-4 h-4" />
+                <PictureInPicture2 className="size-[18px]" />
               </button>
             )}
 
@@ -202,9 +202,9 @@ export function PlayerControlBar({
                 className={`${iconButtonClass} text-white/90 hover:text-white hover:bg-white/15`}
               >
                 {isFullscreen ? (
-                  <Minimize2 className="w-4 h-4" />
+                  <Minimize2 className="size-[18px]" />
                 ) : (
-                  <Maximize2 className="w-4 h-4" />
+                  <Maximize2 className="size-[18px]" />
                 )}
               </button>
             )}

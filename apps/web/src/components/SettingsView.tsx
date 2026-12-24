@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, Trash2, Upload } from 'lucide-react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { ChevronDown, Database, Download, Info, ListVideo, Monitor, PlayCircle, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import type {
   LanguagePreference,
   NetworkPermissions,
@@ -9,6 +9,18 @@ import type {
 } from '../types';
 import { detectLocalRegion, t } from '../i18n/core';
 import { IS_STATIC_PREVIEW } from '../previewMode';
+import { parseAndValidateBackupJson, type RestoreBackupResult } from '../data/backup';
+import { ConfirmDialog } from './ModalSurface';
+import { SettingSwitch } from './SettingSwitch';
+import './settings.css';
+
+const sections = [
+  { id: 'sources', name: '节目来源', icon: ListVideo },
+  { id: 'general', name: '语言与外观', icon: Monitor },
+  { id: 'network', name: '联网与隐私', icon: ShieldCheck },
+  { id: 'playback', name: '播放偏好', icon: PlayCircle },
+  { id: 'backup', name: '备份与数据', icon: Database },
+] as const;
 
 interface SettingsViewProps {
   locale: ResolvedLocale;
@@ -20,39 +32,97 @@ interface SettingsViewProps {
   onChangePreferences: (next: Partial<PlaybackPreferences>) => void;
   onChangePermissions: (next: Partial<NetworkPermissions>) => void;
   onExportBackup: () => void;
-  onImportBackupText: (jsonText: string) => { ok: boolean; message: string };
+  onRestoreBackup: (restored: RestoreBackupResult) => { ok: boolean; message: string };
   onClearAllData: () => boolean;
 }
 
-function ToggleSwitch({
-  id,
-  checked,
-  onChange,
-  label,
-}: {
-  id: string;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  label: string;
-}) {
+function SwitchRow(props: ComponentProps<typeof SettingSwitch> & { id: string }) {
   return (
-    <button
-      id={id}
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2E7D6B]/55 ${
-        checked ? 'bg-[#2E7D6B]' : 'bg-slate-300 dark:bg-white/15'
-      }`}
-    >
-      <span
-        className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-          checked ? 'translate-x-6' : 'translate-x-1'
-        }`}
-      />
-    </button>
+    <div className="setting-row">
+      <label htmlFor={props.id}>{props.label}</label>
+      <SettingSwitch {...props} />
+    </div>
+  );
+}
+
+function SectionTitle({ title, helpLabel, children }: {
+  title: string;
+  helpLabel: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="flex items-center gap-1">
+        <h2 className="section-title">{title}</h2>
+        <button type="button" className="tool-button" aria-label={helpLabel}
+          title={helpLabel} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Info size={16} aria-hidden="true" />
+        </button>
+      </div>
+      {open && <div className="section-help">{children}</div>}
+    </>
+  );
+}
+
+function SettingsIndex({ locale }: { locale: ResolvedLocale }) {
+  const [current, setCurrent] = useState<string>('sources');
+
+  useEffect(() => {
+    const targets = sections.map(({ id }) => document.getElementById(`settings-${id}`)!);
+    const update = () => {
+      const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+      const top = (document.querySelector('.app-header')?.clientHeight ?? 0) + 48;
+      const focused = targets.indexOf(document.activeElement as HTMLElement);
+      let index = 0;
+      targets.forEach((section, i) => {
+        if (section.getBoundingClientRect().top <= top) index = i;
+      });
+      if (atEnd && window.scrollY > 0) {
+        // Short sections near the end cannot scroll all the way to the header.
+        index = focused >= 0 && targets[focused].getBoundingClientRect().top >= top - 48
+          ? focused : targets.length - 1;
+      }
+      setCurrent(sections[index].id);
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    const observer = new ResizeObserver(update);
+    targets.forEach(target => observer.observe(target));
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
+  const jumpTo = (id: string) => {
+    const section = document.getElementById(`settings-${id}`);
+    setCurrent(id);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: 'start' });
+  };
+
+  return (
+    <div className="settings-index">
+      <h1>{t(locale, '设置')}</h1>
+      <nav aria-label={t(locale, '设置')}>
+        {sections.map(({ id, name, icon: Icon }) => (
+          <button key={id} type="button" aria-current={current === id ? 'location' : undefined}
+            onClick={() => jumpTo(id)}>
+            <Icon size={16} aria-hidden="true" /> {t(locale, name)}
+          </button>
+        ))}
+      </nav>
+      <label className="settings-jump">
+        {t(locale, '跳转到')} <ChevronDown size={16} aria-hidden="true" />
+        <select aria-label={t(locale, '跳转到')} value="" onChange={(e) => jumpTo(e.target.value)}>
+          <option value="" disabled>{t(locale, '跳转到')}</option>
+          {sections.map(({ id, name }) => <option key={id} value={id}>{t(locale, name)}</option>)}
+        </select>
+      </label>
+    </div>
   );
 }
 
@@ -66,11 +136,11 @@ export function SettingsView({
   onChangePreferences,
   onChangePermissions,
   onExportBackup,
-  onImportBackupText,
+  onRestoreBackup,
   onClearAllData,
 }: SettingsViewProps) {
   const backupInputRef = useRef<HTMLInputElement | null>(null);
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [pending, setPending] = useState<RestoreBackupResult | 'clear' | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const restoreSequence = useRef(0);
@@ -85,8 +155,7 @@ export function SettingsView({
     try {
       const text = await file.text();
       if (sequence !== restoreSequence.current) return;
-      const result = onImportBackupText(text);
-      setFeedback({ kind: result.ok ? 'ok' : 'err', text: result.message });
+      setPending(parseAndValidateBackupJson(text));
     } catch {
       if (sequence !== restoreSequence.current) return;
       setFeedback({ kind: 'err', text: t(locale, '备份文件格式无效或已损坏。') });
@@ -94,399 +163,241 @@ export function SettingsView({
   };
 
   return (
-    <section className="max-w-3xl mx-auto space-y-8 pb-6">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-          {t(locale, '设置')}
-        </h1>
-      </div>
+    <section className="settings-page">
+      <SettingsIndex locale={locale} />
+      <div className="settings-content">
+        <div id="settings-sources" tabIndex={-1}>{sourceManagement}</div>
 
-      {sourceManagement}
-
-      {/* 1. General & Appearance */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          {t(locale, '通用与界面')}
-        </h2>
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 divide-y divide-slate-100 dark:divide-white/5">
-          <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1 max-w-md">
-              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                {t(locale, '界面语言')}
+        <div id="settings-general" tabIndex={-1}>
+          <h2 className="section-title">{t(locale, '语言与外观')}</h2>
+          <div className="settings-rows">
+            <div className="setting-row flex-wrap">
+              <span>{t(locale, '语言')}</span>
+              <div
+                className="setting-choice"
+                role="radiogroup"
+                aria-label={t(locale, '语言')}
+              >
+                {(
+                  [
+                    { id: 'system', label: t(locale, '跟随系统') },
+                    { id: 'zh-CN', label: '简体中文' },
+                    { id: 'en', label: 'English' },
+                  ] as { id: LanguagePreference; label: string }[]
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={languagePref === opt.id}
+                    onClick={() => onChangeLanguage(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                {t(
-                  locale,
-                  '切换界面语言不会中断当前播放，也不会修改频道名称、来源名称或自定义分组。'
-                )}
-              </p>
             </div>
-            <div
-              className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.05] shrink-0"
-              role="radiogroup"
-              aria-label={t(locale, '界面语言')}
-            >
-              {(
-                [
-                  { id: 'system', label: t(locale, '跟随系统') },
-                  { id: 'zh-CN', label: '简体中文' },
-                  { id: 'en', label: 'English' },
-                ] as { id: LanguagePreference; label: string }[]
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={languagePref === opt.id}
-                  onClick={() => onChangeLanguage(opt.id)}
-                  className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                    languagePref === opt.id
-                      ? 'bg-white dark:bg-[#1E2634] text-slate-900 dark:text-slate-100 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
 
-          <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-              {t(locale, '外观主题')}
-            </div>
-            <div
-              className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.05] shrink-0"
-              role="radiogroup"
-              aria-label={t(locale, '外观主题')}
-            >
-              {(
-                [
-                  { id: 'dark', label: t(locale, '深色') },
-                  { id: 'light', label: t(locale, '浅色') },
-                  { id: 'system', label: t(locale, '跟随系统') },
-                ] as { id: ThemePreference; label: string }[]
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={preferences.theme === opt.id}
-                  onClick={() =>
-                    onChangePreferences({ theme: opt.id })
-                  }
-                  className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                    preferences.theme === opt.id
-                      ? 'bg-white dark:bg-[#1E2634] text-slate-900 dark:text-slate-100 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Network & Privacy Permissions */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          {t(locale, '联网与隐私授权')}
-        </h2>
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 divide-y divide-slate-100 dark:divide-white/5">
-          {!IS_STATIC_PREVIEW && (
-            <div className="p-5 flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <label
-                  htmlFor="perm-playlist-net"
-                  className="text-sm font-medium text-slate-900 dark:text-slate-100 block"
-                >
-                  {t(locale, '节目来源联网授权')}
-                </label>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {t(locale, '允许拉取远程节目单链接、检测地址可用性等联网操作。')}
-                </p>
-              </div>
-              <ToggleSwitch
-                id="perm-playlist-net"
-                checked={permissions.allowPlaylistNetwork}
-                onChange={(val) =>
-                  onChangePermissions({ allowPlaylistNetwork: val })
-                }
-                label={t(locale, '节目来源联网授权')}
-              />
-            </div>
-          )}
-
-          <div className="p-5 flex items-center justify-between gap-4">
-            <div className="space-y-0.5">
-              <label
-                htmlFor="perm-channel-logos"
-                className="text-sm font-medium text-slate-900 dark:text-slate-100 block"
+            <div className="setting-row flex-wrap">
+              <span>{t(locale, '主题')}</span>
+              <div
+                className="setting-choice"
+                role="radiogroup"
+                aria-label={t(locale, '主题')}
               >
-                {t(locale, '显示频道台标')}
-              </label>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t(locale, '默认关闭。开启后将向台标所在外部服务器发起图片请求。')}
-              </p>
-            </div>
-            <ToggleSwitch
-              id="perm-channel-logos"
-              checked={permissions.showChannelLogos}
-              onChange={(val) =>
-                onChangePermissions({ showChannelLogos: val })
-              }
-              label={t(locale, '显示频道台标')}
-            />
-          </div>
-
-          <div className="p-5 flex items-center justify-between gap-4">
-            <div className="space-y-0.5">
-              <label
-                htmlFor="perm-lang-lookup"
-                className="text-sm font-medium text-slate-900 dark:text-slate-100 block"
-              >
-                {t(locale, '自动补全语言 (iptv-org)')}
-              </label>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t(locale, '导入时根据频道标识与公开数据库补全地区与语言字段。')}
-              </p>
-            </div>
-            <ToggleSwitch
-              id="perm-lang-lookup"
-              checked={permissions.allowLanguageLookup}
-              onChange={(val) =>
-                onChangePermissions({ allowLanguageLookup: val })
-              }
-              label={t(locale, '自动补全语言 (iptv-org)')}
-            />
-          </div>
-
-          <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="space-y-0.5">
-              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                {t(locale, '本地地区识别')}
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t(locale, '仅参考系统语言与时区，不进行 IP 查询或 GPS 定位。')}
-              </p>
-            </div>
-            <div className="text-xs font-mono text-slate-600 dark:text-slate-300 shrink-0">
-              {localRegion.regionLabel} · {localRegion.timeZone}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Playback Preferences */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          {t(locale, '播放偏好')}
-        </h2>
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 divide-y divide-slate-100 dark:divide-white/5">
-          <div className="p-5 flex items-center justify-between gap-4">
-            <div className="space-y-0.5">
-              <label
-                htmlFor="pref-audio-only"
-                className="text-sm font-medium text-slate-900 dark:text-slate-100 block"
-              >
-                {t(locale, '默认纯音频模式')}
-              </label>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t(locale, '以省电纯音频方式播放频道，不渲染视频画面。')}
-              </p>
-            </div>
-            <ToggleSwitch
-              id="pref-audio-only"
-              checked={preferences.audioOnlyDefault}
-              onChange={(val) =>
-                onChangePreferences({ audioOnlyDefault: val })
-              }
-              label={t(locale, '默认纯音频模式')}
-            />
-          </div>
-
-          <div className="p-5 flex items-center justify-between gap-4">
-            <div className="space-y-0.5">
-              <label
-                htmlFor="pref-bg-play"
-                className="text-sm font-medium text-slate-900 dark:text-slate-100 block"
-              >
-                {t(locale, '后台播放')}
-              </label>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t(locale, '切换至其他页面或应用内浮窗时保持音频继续播放。')}
-              </p>
-            </div>
-            <ToggleSwitch
-              id="pref-bg-play"
-              checked={preferences.backgroundPlayback}
-              onChange={(val) =>
-                onChangePreferences({ backgroundPlayback: val })
-              }
-              label={t(locale, '后台播放')}
-            />
-          </div>
-
-          <div className="p-5 flex items-center justify-between gap-4">
-            <div className="space-y-0.5">
-              <label
-                htmlFor="pref-failover"
-                className="text-sm font-medium text-slate-900 dark:text-slate-100 block"
-              >
-                {t(locale, '线路故障自动切换')}
-              </label>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t(locale, '连接超时或发生媒体错误时自动尝试当前频道的其他线路。')}
-              </p>
-            </div>
-            <ToggleSwitch
-              id="pref-failover"
-              checked={preferences.autoFailover}
-              onChange={(val) =>
-                onChangePreferences({ autoFailover: val })
-              }
-              label={t(locale, '线路故障自动切换')}
-            />
-          </div>
-
-          <div className="p-5 flex items-center justify-between gap-4">
-            <label
-              htmlFor="pref-timeout"
-              className="text-sm font-medium text-slate-900 dark:text-slate-100"
-            >
-              {t(locale, '故障切换超时')}
-            </label>
-            <select
-              id="pref-timeout"
-              value={preferences.failoverTimeoutSec}
-              onChange={(e) =>
-                onChangePreferences({
-                  failoverTimeoutSec: Number(e.target.value),
-                })
-              }
-              className="h-10 px-3 rounded-xl bg-slate-100 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-            >
-              {[5, 8, 12, 15, 20].map((sec) => (
-                <option key={sec} value={sec}>
-                  {t(locale, '{sec} 秒', { sec })}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* 4. Local Backup & Data */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          {t(locale, '本地备份与数据')}
-        </h2>
-        <div className="rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/6 p-5 space-y-4">
-          <div className="space-y-1.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            <p>
-              {t(
-                locale,
-                '备份包含来源、频道、收藏及播放偏好，不包含最近播放、界面语言和联网/台标授权。恢复备份会替换当前资料并重置相关许可。'
-              )}
-            </p>
-            <p>
-              {t(locale, '备份文件未加密，可能包含完整来源地址与令牌，请妥善保存。')}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                try {
-                  onExportBackup();
-                  setFeedback({ kind: 'ok', text: t(locale, '已导出备份文件') });
-                } catch {
-                  setFeedback({ kind: 'err', text: t(locale, '备份导出失败，请重试。') });
-                }
-              }}
-              className="min-h-[42px] px-4 py-2 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/80 dark:hover:bg-white/10 transition-colors flex items-center gap-2 whitespace-nowrap"
-            >
-              <Download className="w-4 h-4" aria-hidden="true" />
-              <span>{t(locale, '导出 JSON 备份')}</span>
-            </button>
-
-            <input
-              ref={backupInputRef}
-              type="file"
-              accept="application/json,.json"
-              onChange={(e) => void handleRestoreFile(e.target.files?.[0] ?? null)}
-              className="hidden"
-              id="backup-file-restore"
-            />
-            <button
-              type="button"
-              onClick={() => backupInputRef.current?.click()}
-              className="min-h-[42px] px-4 py-2 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/80 dark:hover:bg-white/10 transition-colors flex items-center gap-2 whitespace-nowrap"
-            >
-              <Upload className="w-4 h-4" aria-hidden="true" />
-              <span>{t(locale, '恢复 JSON 备份')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setConfirmClear(true)}
-              className="min-h-[42px] px-4 py-2 rounded-xl text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors flex items-center gap-2 whitespace-nowrap"
-            >
-              <Trash2 className="w-4 h-4" aria-hidden="true" />
-              <span>{t(locale, '清除所有数据')}</span>
-            </button>
-          </div>
-
-          {confirmClear && (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-[13px] leading-5 text-rose-700 dark:text-rose-300">
-                {t(
-                  locale,
-                  '确认清除所有本地数据？将移除来源、频道、收藏、最近播放并重置偏好设置（不会影响已导出的文件）。'
-                )}
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setConfirmClear(false)}
-                  className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/10"
-                >
-                  {t(locale, '取消')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    restoreSequence.current++;
-                    if (!onClearAllData()) {
-                      setFeedback({ kind: 'err', text: t(locale, '清除失败，请检查浏览器存储后重试。') });
-                      return;
+                {(
+                  [
+                    { id: 'dark', label: t(locale, '深色') },
+                    { id: 'light', label: t(locale, '浅色') },
+                    { id: 'system', label: t(locale, '跟随系统') },
+                  ] as { id: ThemePreference; label: string }[]
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={preferences.theme === opt.id}
+                    onClick={() =>
+                      onChangePreferences({ theme: opt.id })
                     }
-                    setConfirmClear(false);
-                    setFeedback({ kind: 'ok', text: t(locale, '已清除所有本地数据') });
-                  }}
-                  className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-white bg-rose-600 hover:bg-rose-700"
-                >
-                  {t(locale, '确认删除')}
-                </button>
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
-          )}
+          </div>
+        </div>
 
-          {feedback && (
-            <div
-              role={feedback.kind === 'ok' ? 'status' : 'alert'}
-              className={`text-[13px] leading-5 ${
-                feedback.kind === 'ok'
-                  ? 'text-emerald-700 dark:text-emerald-300'
-                  : 'text-rose-700 dark:text-rose-300'
-              }`}
-            >
-              {feedback.text}
+        <div id="settings-network" tabIndex={-1}>
+          <SectionTitle title={t(locale, '联网与隐私')} helpLabel={t(locale, '查看联网与隐私说明')}>
+            {!IS_STATIC_PREVIEW && <p>{t(locale, '允许联网后可下载远程节目单和检测线路。')}</p>}
+            <p>{t(locale, '开启台标会向外部服务器请求图片。')}</p>
+            <p>{t(locale, '导入时按 iptv-org 规则补全地区和语言。')}</p>
+            <p>{t(locale, '本机地区')} · {localRegion.regionLabel} · {localRegion.timeZone}</p>
+            <p>{t(locale, '根据系统语言和时区判断，不查询 IP 或 GPS')}</p>
+          </SectionTitle>
+          <div className="settings-rows">
+            {!IS_STATIC_PREVIEW && (
+              <SwitchRow
+                id="perm-playlist-net"
+                label={t(locale, '允许节目单联网')}
+                checked={permissions.allowPlaylistNetwork}
+                onChange={(value) => onChangePermissions({ allowPlaylistNetwork: value })}
+              />
+            )}
+            <SwitchRow
+              id="perm-channel-logos"
+              label={t(locale, '从网络加载台标')}
+              checked={permissions.showChannelLogos}
+              onChange={(value) => onChangePermissions({ showChannelLogos: value })}
+            />
+            <SwitchRow
+              id="perm-lang-lookup"
+              label={t(locale, '自动补全地区和语言')}
+              checked={permissions.allowLanguageLookup}
+              onChange={(value) => onChangePermissions({ allowLanguageLookup: value })}
+            />
+          </div>
+        </div>
+
+        <div id="settings-playback" tabIndex={-1}>
+          <h2 className="section-title">{t(locale, '播放偏好')}</h2>
+          <div className="settings-rows">
+            <SwitchRow
+              id="pref-audio-only"
+              label={t(locale, '默认只听声音')}
+              checked={preferences.audioOnlyDefault}
+              onChange={(value) => onChangePreferences({ audioOnlyDefault: value })}
+            />
+            <SwitchRow
+              id="pref-bg-play"
+              label={t(locale, '后台播放')}
+              checked={preferences.backgroundPlayback}
+              onChange={(value) => onChangePreferences({ backgroundPlayback: value })}
+            />
+            <SwitchRow
+              id="pref-failover"
+              label={t(locale, '播放失败时自动换线')}
+              checked={preferences.autoFailover}
+              onChange={(value) => onChangePreferences({ autoFailover: value })}
+            />
+            <div className="setting-row">
+              <label htmlFor="pref-timeout">{t(locale, '换线前等待')}</label>
+              <select
+                id="pref-timeout"
+                value={preferences.failoverTimeoutSec}
+                onChange={(e) =>
+                  onChangePreferences({
+                    failoverTimeoutSec: Number(e.target.value),
+                  })
+                }
+                className="h-10 px-3 rounded-lg bg-surface border border-line text-sm tabular-nums"
+              >
+                {[5, 8, 12, 15, 20].map((sec) => (
+                  <option key={sec} value={sec}>
+                    {t(locale, '{sec} 秒', { sec })}
+                  </option>
+                ))}
+              </select>
             </div>
-          )}
+          </div>
+        </div>
+
+        <div id="settings-backup" tabIndex={-1}>
+          <SectionTitle title={t(locale, '备份与数据')} helpLabel={t(locale, '查看备份说明')}>
+            {t(locale, 'JSON 备份包含节目来源、频道、收藏和播放偏好。')}
+          </SectionTitle>
+          <div className="backup-actions space-y-3 pt-4">
+            <p className="text-[13px] leading-5 text-muted">
+              {t(locale, '备份未加密，可能含来源地址和令牌')}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    onExportBackup();
+                    setFeedback({ kind: 'ok', text: t(locale, '备份已导出') });
+                  } catch {
+                    setFeedback({ kind: 'err', text: t(locale, '备份导出失败，请重试。') });
+                  }
+                }}
+                className="quiet-button bg-surface border border-line"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                <span>{t(locale, '导出备份')}</span>
+              </button>
+
+              <input
+                ref={backupInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={(e) => void handleRestoreFile(e.target.files?.[0] ?? null)}
+                className="hidden"
+                id="backup-file-restore"
+              />
+              <button
+                type="button"
+                onClick={() => backupInputRef.current?.click()}
+                className="quiet-button bg-surface border border-line"
+              >
+                <Upload className="w-4 h-4" aria-hidden="true" />
+                <span>{t(locale, '恢复备份')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  restoreSequence.current++;
+                  setPending('clear');
+                }}
+                className="quiet-button text-rose-700 dark:text-rose-300 hover:bg-rose-500/10 sm:ml-auto"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                <span>{t(locale, '清除所有数据')}</span>
+              </button>
+            </div>
+
+            {pending && (
+              <ConfirmDialog
+                locale={locale}
+                title={t(locale, pending === 'clear' ? '清除所有数据' : '恢复备份')}
+                message={pending === 'clear'
+                  ? t(locale, '将删除本机的来源、频道、收藏和播放记录，并重置设置。已导出的备份会保留。')
+                  : t(locale, '将用备份中的 {sources} 个来源和 {channels} 个频道覆盖本机数据，清空最近播放，重置语言、联网和台标权限。', {
+                      sources: pending.sources.length, channels: pending.channels.length,
+                    })}
+                action={t(locale, pending === 'clear' ? '确认清空' : '确认恢复')}
+                onCancel={() => {
+                  if (pending !== 'clear') setFeedback({ kind: 'ok', text: t(locale, '已取消恢复') });
+                  setPending(null);
+                }}
+                onConfirm={() => {
+                  setPending(null);
+                  if (pending !== 'clear') {
+                    const result = onRestoreBackup(pending);
+                    setFeedback({ kind: result.ok ? 'ok' : 'err', text: result.message });
+                  } else if (!onClearAllData()) {
+                    setFeedback({ kind: 'err', text: t(locale, '清除失败，请检查浏览器存储后重试。') });
+                  }
+                }}
+              />
+            )}
+
+            {feedback && (
+              <div
+                role={feedback.kind === 'ok' ? 'status' : 'alert'}
+                className={`text-[13px] leading-5 ${
+                  feedback.kind === 'ok'
+                    ? 'text-accent'
+                    : 'text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                {feedback.text}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </section>

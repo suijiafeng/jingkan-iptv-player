@@ -1,4 +1,4 @@
-// 从同一组几何生成手机和电视的播放标志。`--tv` 只生成电视资源。
+// 默认生成手机图标，`--tv` 和 `--web` 分别生成电视和 Web 图标。
 // 四倍超采样让小尺寸启动图标仍保持清晰。
 const fs = require("node:fs");
 const path = require("node:path");
@@ -149,8 +149,11 @@ function writeAsset(name, contents) {
   fs.writeFileSync(path.join(root, "assets", name), contents);
 }
 
-if (process.argv.includes("--tv")) {
-  writeAsset("tv-brand.svg", svg(1024, 1024, TV_ICON_SCALE));
+const tvBrand = svg(1024, 1024, TV_ICON_SCALE);
+if (process.argv.includes("--web")) {
+  fs.writeFileSync(path.join(root, "apps/web/src/assets/mark.svg"), tvBrand);
+} else if (process.argv.includes("--tv")) {
+  writeAsset("tv-brand.svg", tvBrand);
   writeAsset("tv-banner.svg", svg(320, 180, TV_BANNER_SCALE));
   writeAsset("tv-icon.png", png(1024, 1024, TV_ICON_SCALE));
   writeAsset("tv-adaptive-icon.png", png(1024, 1024, TV_ADAPTIVE_SCALE, true));

@@ -2,10 +2,14 @@ import { ModalCloseButton, ModalSurface } from './ModalSurface';
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  CheckCircle2,
-  FileText,
-  Link2,
+  ArrowRight,
+  Check,
+  Search,
+  ClipboardList,
+  FolderOpen,
+  Link,
   Loader2,
+  Settings,
   Upload,
 } from 'lucide-react';
 import type {
@@ -16,6 +20,7 @@ import type {
 import type { ImportCommitPayload } from '../hooks/useAppLibrary';
 import {
   MAX_PLAYLIST_BYTES,
+  MAX_PLAYLIST_ENTRIES,
   PlaylistParseError,
   decodePlaylistBytes,
   parsePlaylistText,
@@ -28,11 +33,17 @@ import {
   SAMPLE_TXT_NAME,
 } from '../domain/samplePlaylists';
 import { formatNumber, t, translateCategory } from '../i18n/core';
-import { playlistFetchMessage, playlistParseMessage, type PlaylistErrorMessage } from '../i18n/playlistErrors';
+import { playlistFetchMessage, playlistParseMessage, playlistUrlMessage, type PlaylistErrorMessage } from '../i18n/playlistErrors';
 import { formatByteSize } from '../lib/formatters';
 import { IS_STATIC_PREVIEW } from '../previewMode';
 
-export type ImportMode = 'url' | 'file' | 'paste';
+const importMethods = ([
+  { mode: 'url', icon: Link, title: '链接' },
+  { mode: 'file', icon: FolderOpen, title: '文件' },
+  { mode: 'paste', icon: ClipboardList, title: '粘贴' },
+] as const).filter((item) => !IS_STATIC_PREVIEW || item.mode !== 'url');
+
+export type ImportMode = typeof importMethods[number]['mode'];
 
 interface ImportModalProps {
   initialMode: ImportMode;
@@ -42,6 +53,7 @@ interface ImportModalProps {
   defaultAutoCompleteLanguage: boolean;
   onRequestNetworkAuth: (onAuthorized: () => void) => void;
   onConfirmImport: (payload: ImportCommitPayload) => 'saved' | 'stale' | 'failed';
+  onOpenSettings?: () => void;
   onClose: () => void;
 }
 
@@ -53,6 +65,7 @@ export function ImportModal({
   defaultAutoCompleteLanguage,
   onRequestNetworkAuth,
   onConfirmImport,
+  onOpenSettings,
   onClose,
 }: ImportModalProps) {
   const [mode, setMode] = useState<ImportMode>(editingSource && IS_STATIC_PREVIEW && initialMode === 'url' ? 'file' : initialMode);
@@ -75,6 +88,7 @@ export function ImportModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const fileSequence = useRef(0);
   const [readingFile, setReadingFile] = useState(false);
+  const [draggingFile, setDraggingFile] = useState(false);
   const previewRequest = useRef<AbortController | null>(null);
 
   useEffect(() => () => {
@@ -86,7 +100,7 @@ export function ImportModal({
   useEffect(() => {
     if (!allowPlaylistNetwork && previewRequest.current) {
       previewRequest.current.abort();
-      setErrorMsg({ key: '联网许可已撤回，已取消获取节目单。' });
+      setErrorMsg({ key: '已关闭联网，下载已取消' });
     }
   }, [allowPlaylistNetwork]);
 
@@ -165,7 +179,7 @@ export function ImportModal({
       if (err instanceof PlaylistParseError) {
         setErrorMsg(playlistParseMessage(err.code));
       } else {
-        setErrorMsg({ key: '无法连接到目标服务器，请检查网络或节目单地址。' });
+        setErrorMsg({ key: '连接失败，请检查网络和地址' });
       }
     } finally {
       if (previewRequest.current === request) {
@@ -179,15 +193,10 @@ export function ImportModal({
     setErrorMsg(null);
 
     if (mode === 'url') {
-      const trimmedUrl = urlInput.trim();
-      if (!trimmedUrl) {
-        setErrorMsg({ key: '请输入节目单链接' });
-        return;
-      }
-      const urlCheck = validateExternalHttpUrl(trimmedUrl);
+      const urlCheck = validateExternalHttpUrl(urlInput);
       const url = urlCheck.normalizedUrl;
       if (!urlCheck.valid || !url) {
-        setErrorMsg({ key: '仅支持公网 HTTP / HTTPS 地址，不接受含用户名密码、本机或局域网地址。' });
+        setErrorMsg(playlistUrlMessage(urlCheck.reason));
         return;
       }
 
@@ -205,7 +214,9 @@ export function ImportModal({
     // Local file or pasted text
     const textToParse = mode === 'file' ? fileDecodedText : pasteText;
     if (!textToParse.trim()) {
-      setErrorMsg({ key: '请选择本地文件或粘贴节目单内容' });
+      setErrorMsg(mode === 'file' && selectedFileName
+        ? playlistParseMessage('EMPTY_CONTENT')
+        : { key: mode === 'file' ? '先选择文件' : '先粘贴节目单' });
       return;
     }
 
@@ -235,11 +246,16 @@ export function ImportModal({
     if (!preparedImport) return;
     const result = onConfirmImport(preparedImport);
     if (result !== 'saved') {
-      setErrorMsg({ key: result === 'stale' ? '来源已更改或删除，请重新打开编辑页。' : '浏览器存储空间不足或无法写入，请释放空间后重试。' });
+      setErrorMsg({ key: result === 'stale' ? '来源已更改或删除，请返回设置查看' : '保存失败，请检查浏览器存储空间和权限' });
       return;
     }
     onClose();
   };
+
+  const limits = t(locale, '最多 {size} MiB · {count} 条', {
+    size: MAX_PLAYLIST_BYTES / (1024 * 1024),
+    count: formatNumber(locale, MAX_PLAYLIST_ENTRIES),
+  });
 
   const filteredPreviewChannels = preview
     ? preview.channels.filter((ch) => {
@@ -257,107 +273,68 @@ export function ImportModal({
     <ModalSurface
       titleId="import-modal-title"
       onDismiss={onClose}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm sm:p-4"
     >
-      <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-ui-line dark:border-white/6">
-          <h2
-            id="import-modal-title"
-            tabIndex={-1}
-            className="outline-none text-base font-semibold text-slate-900 dark:text-slate-100"
-          >
+      <div className="sheet">
+        <div className="sheet-head">
+          <h2 id="import-modal-title" tabIndex={-1}>
             {step === 'preview'
               ? t(locale, '导入预览')
               : editingSource
                 ? t(locale, '编辑节目来源')
-                : t(locale, '添加或导入节目单')}
+                : t(locale, '添加节目单')}
           </h2>
-          <ModalCloseButton label={t(locale, '取消')} onClose={onClose} />
+          {onOpenSettings && step === 'input' && (
+            <button type="button" onClick={onOpenSettings} disabled={loading}
+              title={t(locale, '设置与备份')} aria-label={t(locale, '设置与备份')}
+              className="ml-auto tool-button">
+              <Settings size={18} aria-hidden="true" />
+            </button>
+          )}
+          <ModalCloseButton label={t(locale, '关闭')} onClose={onClose} />
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-5">
-          {errorMsg && (
-            <div
-              role="alert"
-              className="flex items-start gap-2 text-[13px] leading-5 text-rose-700 dark:text-rose-300"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{t(locale, errorMsg.key, errorMsg.params)}</span>
-            </div>
-          )}
+        <div className="sheet-body">
           {step === 'input' ? (
             <fieldset disabled={loading} className="min-w-0 space-y-5">
-              {/* Segmented mode selector */}
               <div
-                className={`grid ${IS_STATIC_PREVIEW ? 'grid-cols-2' : 'grid-cols-3'} gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/[0.05]`}
+                className="method-tabs"
                 role="tablist"
-                aria-label={t(locale, '添加或导入节目单')}
+                aria-label={t(locale, '导入方式')}
               >
-                {(
-                  [
-                    { id: 'url', label: t(locale, '远程链接'), icon: Link2 },
-                    { id: 'file', label: t(locale, '本地文件'), icon: Upload },
-                    { id: 'paste', label: t(locale, '直接粘贴'), icon: FileText },
-                  ] as const
-                ).filter((item) => !IS_STATIC_PREVIEW || item.id !== 'url').map((item) => {
-                  const Icon = item.icon;
-                  const active = mode === item.id;
+                {importMethods.map(({ mode: itemMode, title, icon: Icon }) => {
+                  const active = mode === itemMode;
                   return (
                     <button
-                      key={item.id}
+                      key={itemMode}
                       type="button"
                       role="tab"
                       aria-selected={active}
                       onClick={() => {
-                        if (mode !== item.id && readingFile) {
+                        if (mode !== itemMode && readingFile) {
                           fileSequence.current++;
                           setReadingFile(false);
                         }
-                        setMode(item.id);
+                        setMode(itemMode);
                         setErrorMsg(null);
                       }}
-                      className={`min-h-[40px] px-3 py-2 rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
-                        active
-                          ? 'bg-white dark:bg-[#1E2634] text-slate-900 dark:text-slate-100 shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                      }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>{item.label}</span>
+                      <Icon className="hidden min-[390px]:block w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{t(locale, title)}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Source Name */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="source-name-input"
-                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {t(locale, '来源名称')}
-                </label>
-                <input
-                  id="source-name-input"
-                  type="text"
-                  value={sourceName}
-                  onChange={(e) => setSourceName(e.target.value)}
-                  placeholder={t(locale, '例如：家庭高清源')}
-                  className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                />
-              </div>
-
               {/* Mode-specific input */}
               {mode === 'url' && (
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="playlist-url-input"
-                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                  >
-                    {t(locale, '节目单地址 (HTTP / HTTPS)')}
-                  </label>
+                <div className="space-y-2">
+                  <div className="flex items-baseline flex-wrap justify-between gap-x-2">
+                    <label htmlFor="playlist-url-input" className="text-sm font-medium text-secondary">
+                      {t(locale, '节目单地址')}
+                    </label>
+                    <span className="text-xs text-muted">{limits}</span>
+                  </div>
                   <input
                     id="playlist-url-input"
                     type="url"
@@ -366,23 +343,20 @@ export function ImportModal({
                       setUrlInput(e.target.value);
                       setErrorMsg(null);
                     }}
-                    placeholder="https://example.com/playlist.m3u"
-                    className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handlePreviewClick();
+                    }}
+                    placeholder="https://example.com/tv.m3u"
+                    className="field"
                   />
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {t(
-                      locale,
-                      '单份节目单上限 8 MiB、20,000 条。仅接受公网 HTTP/HTTPS 地址，不接受含账号密码、本机或局域网地址。'
-                    )}
+                  <p className="text-[13px] leading-5 text-muted">
+                    {t(locale, '仅限公网 HTTP/HTTPS 地址，不含账号或密码')}
                   </p>
                 </div>
               )}
 
               {mode === 'file' && (
                 <div className="space-y-2">
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                    {t(locale, '选择 M3U / TXT 文件')}
-                  </label>
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -397,19 +371,28 @@ export function ImportModal({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full min-h-[120px] px-4 py-6 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0C1018] hover:border-[#2E7D6B]/55 dark:hover:border-[#4DB6A0]/55 transition-colors flex flex-col items-center justify-center gap-2 text-center"
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      setDraggingFile(true);
+                    }}
+                    onDragLeave={() => setDraggingFile(false)}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      setDraggingFile(false);
+                      void handleFileChange(event.dataTransfer.files[0] ?? null);
+                    }}
+                    className={`w-full px-4 py-7 rounded-xl border border-dashed hover:border-accent transition-colors flex flex-col items-center justify-center gap-2 text-center [&>*]:pointer-events-none ${
+                      draggingFile ? 'border-accent bg-accent/10' : 'border-muted/50 bg-canvas'
+                    }`}
                   >
-                    <Upload className="w-6 h-6 text-slate-400 dark:text-slate-500" aria-hidden="true" />
-                    <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                      {readingFile ? t(locale, '正在读取文件…') : selectedFileName || t(locale, editingSource ? '选择替换文件' : '选择 M3U / TXT 文件')}
+                    <Upload className="w-5 h-5 mb-1 text-accent" aria-hidden="true" />
+                    <span className="max-w-full truncate text-sm font-medium">
+                      {readingFile ? t(locale, '读取中…') : selectedFileName || t(locale, editingSource ? '更换文件' : '选择或拖入文件')}
                     </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                    <span className="text-xs text-muted text-balance">
                       {selectedFileName
                         ? `${fileEncoding} · ${formatByteSize(fileByteLength)}`
-                        : t(
-                            locale,
-                            '支持 .m3u、.m3u8、.txt，自动识别 UTF-8 / GBK 编码，最大 8 MiB'
-                          )}
+                        : <>M3U / M3U8 / TXT · UTF-8 / GBK<br />{limits}</>}
                     </span>
                   </button>
                 </div>
@@ -420,11 +403,11 @@ export function ImportModal({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
                       htmlFor="playlist-paste-input"
-                      className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                      className="text-sm font-medium text-secondary"
                     >
-                      {t(locale, '粘贴 M3U 或 TXT 节目单内容')}
+                      {t(locale, '节目单内容')}
                     </label>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -432,9 +415,9 @@ export function ImportModal({
                           setSourceName(SAMPLE_M3U_NAME);
                           setErrorMsg(null);
                         }}
-                        className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium text-[#2E7D6B] dark:text-[#4DB6A0] hover:bg-[#2E7D6B]/10 transition-colors whitespace-nowrap"
+                        className="min-h-8 px-2 rounded-md text-xs font-medium text-accent hover:bg-accent/10"
                       >
-                        {t(locale, '填入 M3U 格式示例')}
+                        {t(locale, 'M3U 示例')}
                       </button>
                       <button
                         type="button"
@@ -443,25 +426,43 @@ export function ImportModal({
                           setSourceName(SAMPLE_TXT_NAME);
                           setErrorMsg(null);
                         }}
-                        className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+                        className="min-h-8 px-2 rounded-md text-xs font-medium text-accent hover:bg-accent/10"
                       >
-                        {t(locale, '填入 TXT 格式示例')}
+                        {t(locale, 'TXT 示例')}
                       </button>
                     </div>
                   </div>
                   <textarea
                     id="playlist-paste-input"
-                    rows={8}
+                    rows={6}
                     value={pasteText}
                     onChange={(e) => {
                       setPasteText(e.target.value);
                       setErrorMsg(null);
                     }}
-                    placeholder={`#EXTM3U\n#EXTINF:-1 tvg-id="Demo.cn" tvg-quality="1080p" group-title="综合",示例频道\nhttps://example.com/live/demo-hd.m3u8`}
-                    className="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-xs font-mono leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                    placeholder={t(locale, '粘贴 M3U 或 TXT 内容')}
+                    className="field py-3 text-xs font-mono leading-relaxed"
                   />
+                  <p className="text-xs text-muted">{limits}</p>
                 </div>
               )}
+
+              {/* Source Name */}
+              <div className="space-y-2">
+                <label
+                  htmlFor="source-name-input"
+                  className="block text-sm font-medium text-secondary"
+                >
+                  {t(locale, '来源名称')} <span className="text-xs font-normal text-muted">{t(locale, '（选填）')}</span>
+                </label>
+                <input
+                  id="source-name-input"
+                  type="text"
+                  value={sourceName}
+                  onChange={(e) => setSourceName(e.target.value)}
+                  className="field"
+                />
+              </div>
 
               {/* Auto-complete language option */}
               <label className="flex items-start gap-3 cursor-pointer select-none">
@@ -469,10 +470,10 @@ export function ImportModal({
                   type="checkbox"
                   checked={autoCompleteLanguage}
                   onChange={(e) => setAutoCompleteLanguage(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-white/20 accent-[#2E7D6B]"
+                  className="mt-0.5 size-4 shrink-0 accent-accent"
                 />
-                <span className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  {t(locale, '导入时自动补全语言（基于 iptv-org 公开规则）')}
+                <span className="text-[13px] leading-5 text-secondary">
+                  {t(locale, '自动补全地区和语言')}
                 </span>
               </label>
 
@@ -480,9 +481,9 @@ export function ImportModal({
           ) : (
             preview && (
               <div className="space-y-4">
-                <div className="space-y-1.5">
-                  <p className="text-[15px] leading-6 tabular-nums text-slate-900 dark:text-slate-100">
-                    <span className="inline-block font-medium">
+                <div className="space-y-2">
+                  <p className="text-base leading-6 tabular-nums text-foreground">
+                    <span className="inline-block font-medium text-accent">
                       {t(locale, '合并后 {count} 个频道', { count: formatNumber(locale, preview.channels.length) })}
                     </span>
                     <span aria-hidden="true"> · </span>
@@ -494,7 +495,7 @@ export function ImportModal({
                       {t(locale, '{count} 个分组', { count: formatNumber(locale, preview.groups.length) })}
                     </span>
                   </p>
-                  <p className="text-[13px] leading-5 text-slate-500 dark:text-slate-400">
+                  <p className="text-xs font-mono text-muted">
                     <span className="sr-only">{t(locale, '格式')} </span>{preview.format.toUpperCase()}
                     <span aria-hidden="true"> · </span>
                     <span className="sr-only">{t(locale, '编码')} </span>{preview.encoding}
@@ -502,9 +503,9 @@ export function ImportModal({
                 </div>
 
                 {(preview.skippedInvalidUrls > 0 || preview.skippedMalformedLines > 0) && (
-                  <div role="status" className="space-y-1 text-[13px] leading-5 text-slate-500 dark:text-slate-400">
+                  <div role="status" className="space-y-1 text-[13px] leading-5 text-muted">
                     {preview.skippedInvalidUrls > 0 && (
-                      <p>{t(locale, '已跳过 {count} 条不合法或受限的本机/局域网地址', {
+                      <p>{t(locale, '已跳过 {count} 个无效或受限地址', {
                         count: formatNumber(locale, preview.skippedInvalidUrls),
                       })}</p>
                     )}
@@ -516,40 +517,47 @@ export function ImportModal({
                   </div>
                 )}
 
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {t(
+                <details className="text-[13px] text-muted leading-5">
+                  <summary className="cursor-pointer w-fit hover:text-accent">{t(locale, '线路合并规则')}</summary>
+                  <p className="mt-2">{t(
                     locale,
-                    '相同地址或已识别的 tvg-id 会合并。同一来源内，名称、分组和标注属性相符的线路也可能合并。'
-                  )}
-                </p>
+                    '地址或有效 tvg-id 相同的线路会合并。同一来源中，名称、分组和属性都相同的线路也可能合并。'
+                  )}</p>
+                </details>
 
-                {/* Preview filter */}
-                <input
-                  type="search"
-                  value={previewSearch}
-                  onChange={(e) => setPreviewSearch(e.target.value)}
-                  placeholder={t(locale, '搜索频道名称或分组…')}
-                  aria-label={t(locale, '搜索频道名称或分组…')}
-                  className="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-[#0C1018] border border-ui-line dark:border-white/7 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
-                />
+                <div className="relative">
+                  <Search className="absolute left-3 top-3 text-muted pointer-events-none" size={16} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={previewSearch}
+                    onChange={(e) => setPreviewSearch(e.target.value)}
+                    placeholder={t(locale, '搜索频道或分组')}
+                    aria-label={t(locale, '搜索频道或分组')}
+                    className="field min-h-10 pl-10"
+                  />
+                </div>
 
                 {filteredPreviewChannels.length > 120 && (
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
-                    {t(locale, '显示前 120 个匹配频道，可搜索全部 {count} 个频道。', { count: preview.channels.length })}
+                  <p className="text-xs text-secondary">
+                    {t(locale, '仅显示前 120 条，可搜索全部 {count} 个频道', { count: preview.channels.length })}
                   </p>
                 )}
                 {/* Preview channel list */}
-                <div className="rounded-xl border border-ui-line dark:border-white/6 divide-y divide-slate-100 dark:divide-white/4 max-h-[260px] overflow-y-auto">
+                <div className="preview-list">
+                  {!filteredPreviewChannels.length && (
+                    <p className="p-5 text-sm text-center text-muted">{t(locale, '没找到频道')}</p>
+                  )}
                   {filteredPreviewChannels.slice(0, 120).map((ch, idx) => (
                     <div
                       key={`${ch.identityKey}-${idx}`}
-                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-sm"
+                      className="flex items-center gap-3 min-h-14 text-sm pr-2"
                     >
-                      <div className="min-w-0">
-                        <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                      <span className="font-mono text-[13px] text-muted" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-foreground truncate">
                           {ch.name}
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
+                        <div className="text-xs text-muted flex items-center gap-2 truncate">
                           <span>{translateCategory(locale, ch.group)}</span>
                           {ch.tvgId && (
                             <>
@@ -565,9 +573,11 @@ export function ImportModal({
                           )}
                         </div>
                       </div>
-                      <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                        {t(locale, '{count} 条线路', { count: ch.routes.length })}
-                      </div>
+                      {ch.routes.length > 1 && (
+                        <div className="text-xs tabular-nums text-muted whitespace-nowrap shrink-0">
+                          {t(locale, '{count} 条线路', { count: ch.routes.length })}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -576,14 +586,23 @@ export function ImportModal({
           )}
         </div>
 
+        {errorMsg && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 text-[13px] px-5 py-3 bg-rose-500/5 border-t border-rose-400/15 leading-5 text-rose-700 dark:text-rose-300"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{t(locale, errorMsg.key, errorMsg.params)}</span>
+          </div>
+        )}
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 px-6 py-4 border-t border-ui-line dark:border-white/6 bg-slate-50/70 dark:bg-white/[0.02]">
+        <div className="sheet-footer">
           {step === 'input' ? (
             <>
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[42px] px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+                className="quiet-button"
               >
                 {t(locale, '取消')}
               </button>
@@ -591,10 +610,11 @@ export function ImportModal({
                 type="button"
                 onClick={() => void handlePreviewClick()}
                 disabled={loading || (mode === 'file' && readingFile)}
-                className="min-h-[42px] px-5 py-2 rounded-lg text-sm font-medium text-white bg-[#2E7D6B] hover:bg-[#256657] disabled:opacity-60 transition-colors flex items-center gap-2 whitespace-nowrap"
+                className="primary-action disabled:opacity-60"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                <span>{loading ? t(locale, '正在获取并解析…') : t(locale, '预览')}</span>
+                <span>{loading ? t(locale, '下载中…') : t(locale, '预览')}</span>
+                {!loading && <ArrowRight size={16} aria-hidden="true" />}
               </button>
             </>
           ) : (
@@ -605,18 +625,18 @@ export function ImportModal({
                   setErrorMsg(null);
                   setStep('input');
                 }}
-                className="min-h-[42px] px-4 py-2 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
+                className="quiet-button"
               >
-                {t(locale, '返回修改')}
+                {t(locale, '返回')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirm}
-                className="min-h-[42px] px-5 py-2 rounded-lg text-sm font-medium text-white bg-[#2E7D6B] hover:bg-[#256657] transition-colors flex items-center gap-2 whitespace-nowrap"
+                className="primary-action"
               >
-                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                <Check className="w-4 h-4" aria-hidden="true" />
                 <span>
-                  {editingSource ? t(locale, '保存更改') : t(locale, '确认导入')}
+                  {editingSource ? t(locale, '保存') : t(locale, '导入')}
                 </span>
               </button>
             </>

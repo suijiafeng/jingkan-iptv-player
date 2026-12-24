@@ -1,8 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ConfirmDialog } from './ModalSurface';
 import { useChannelWindow } from '../hooks/useChannelWindow';
+import { MAX_RECENT_CHANNELS } from '../data/storage';
 import { CHANNEL_ROW_HEIGHT } from '../lib/channelWindow';
 import {
+  AudioLines,
+  ChevronDown,
   Clock,
+  Play,
   PanelRightClose,
   Search,
   SlidersHorizontal,
@@ -17,6 +22,7 @@ import type {
   ResolvedLocale,
 } from '../types';
 import {
+  formatNumber,
   formatRelativeTime,
   t,
   translateCategory,
@@ -53,7 +59,7 @@ function ChannelLogoAvatar({
   if (failed) return null;
 
   return (
-    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/[0.05] border border-ui-line/80 dark:border-white/6 flex items-center justify-center overflow-hidden shrink-0">
+    <div className="w-8 h-8 rounded-lg bg-surface border border-line flex items-center justify-center overflow-hidden shrink-0">
       <img
         src={logo}
         alt={name}
@@ -82,7 +88,7 @@ export function ChannelListView({
 }: ChannelListViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
-  const [groupFilter, setGroupFilter] = useState('all');
+  const [groupFilter, setGroupFilter] = useState('');
   const [countryFilter, setCountryFilter] = useState('all');
   const [languageFilter, setLanguageFilter] = useState('all');
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
@@ -150,7 +156,7 @@ export function ChannelListView({
       if (sourceFilter !== 'all' && !ch.routes.some((r) => r.sourceId === sourceFilter)) {
         return false;
       }
-      if (groupFilter !== 'all' && ch.group !== groupFilter) {
+      if (groupFilter && ch.group !== groupFilter) {
         return false;
       }
       if (countryFilter !== 'all' && ch.country !== countryFilter) {
@@ -187,374 +193,253 @@ export function ChannelListView({
   if (focusedIndex >= 0 && focusedIndex < start) visibleIndices.unshift(focusedIndex);
   if (focusedIndex >= end) visibleIndices.push(focusedIndex);
 
-  const activeFacetCount =
-    (sourceFilter !== 'all' ? 1 : 0) +
-    (groupFilter !== 'all' ? 1 : 0) +
-    (countryFilter !== 'all' ? 1 : 0) +
-    (languageFilter !== 'all' ? 1 : 0);
-
-  const hasActiveFilters = searchQuery.trim() !== '' || activeFacetCount > 0;
-  const hasFilterFacets =
-    mode === 'channels' &&
-    (facets.sources.length > 1 ||
-      facets.countries.length > 0 ||
-      facets.languages.length > 0 ||
-      facets.groups.length > 1);
-
+  const filters = useMemo(() => [
+    {
+      title: t(locale, '全部来源'), value: sourceFilter, setValue: setSourceFilter,
+      options: facets.sources.length > 1 ? facets.sources.map((s) => ({ value: s.id, label: s.name })) : [],
+    },
+    {
+      title: t(locale, '全部地区'), value: countryFilter, setValue: setCountryFilter,
+      options: facets.countries.map((value) => ({ value, label: translateCountry(locale, value) })),
+    },
+    {
+      title: t(locale, '全部语言'), value: languageFilter, setValue: setLanguageFilter,
+      options: facets.languages.map((value) => ({ value, label: translateLanguage(locale, value) })),
+    },
+  ].filter((f) => f.options.length > 0), [facets, locale, sourceFilter, countryFilter, languageFilter]);
+  const activeFacetCount = filters.filter((f) => f.value !== 'all').length;
+  const hasActiveFilters = searchQuery.trim() !== '' || groupFilter !== '' || activeFacetCount > 0;
   const resetFilters = () => {
     setSearchQuery('');
     setSourceFilter('all');
-    setGroupFilter('all');
+    setGroupFilter('');
     setCountryFilter('all');
     setLanguageFilter('all');
   };
 
+  const [confirmClear, setConfirmClear] = useState(false);
+  const groupRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = groupRef.current;
+    const active = row?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (!row || !active) return;
+    if (active.offsetLeft < row.scrollLeft) row.scrollLeft = active.offsetLeft;
+    else if (active.offsetLeft + active.offsetWidth > row.scrollLeft + row.clientWidth) {
+      row.scrollLeft = active.offsetLeft + active.offsetWidth - row.clientWidth;
+    }
+  }, [groupFilter, locale]);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [searchQuery, sourceFilter, groupFilter, countryFilter, languageFilter]);
+
+  const title = t(locale, mode === 'recent' ? '最近播放' : mode === 'favorites' ? '收藏' : '频道列表');
+  const allDisabled = sources.length > 0 && sources.every((source) => !source.enabled);
+  const emptyTab = mode !== 'channels' && baseChannels.length === 0;
+  const EmptyIcon = emptyTab ? (mode === 'favorites' ? Star : Clock) : Search;
+  const groupOptions = useMemo(() => (
+    facets.groups.length > 3 && mode === 'channels'
+      ? facets.groups.map((group) => (
+          <option key={group} value={group}>{translateCategory(locale, group)}</option>
+        ))
+      : null
+  ), [facets.groups, locale, mode]);
+  const quickGroups = facets.groups.slice(0, 3);
+  if (groupFilter && !quickGroups.includes(groupFilter)) quickGroups[2] = groupFilter;
+
   return (
-    <section className="space-y-3">
-      {/* Compact Quiet Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-medium text-slate-700 dark:text-slate-300">
-            {mode === 'favorites'
-              ? t(locale, '收藏')
-              : mode === 'recent'
-                ? t(locale, '最近')
-                : t(locale, '频道')}
+    <section className="channel-browser" aria-label={title}>
+      <div className="channel-tools">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2">
+            {title}
+            {filteredChannels.length > 0 && (
+              <span title={mode === 'recent'
+                ? t(locale, '最多保留最近播放的 {count} 个频道', { count: MAX_RECENT_CHANNELS })
+                : t(locale, '共 {count} 个频道', { count: filteredChannels.length })}>
+                {formatNumber(locale, filteredChannels.length)}
+              </span>
+            )}
           </h2>
-          <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-            {t(locale, '共 {count} 个频道', { count: filteredChannels.length })}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1">
-          {mode === 'recent' && recentEntries.length > 0 && onClearRecent && (
-            <button
-              type="button"
-              onClick={() => { if (window.confirm(t(locale, '清空所有最近播放记录？'))) onClearRecent(); }}
-              className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors flex items-center gap-1 whitespace-nowrap"
-            >
-              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t(locale, '清空记录')}</span>
-            </button>
-          )}
-
-          {onCollapseDesktopSidebar && (
-            <button
-              type="button"
-              onClick={onCollapseDesktopSidebar}
-              aria-label={t(locale, '收起列表')}
-              title={t(locale, '收起列表')}
-              className="hidden lg:flex min-h-[34px] min-w-[34px] rounded-lg items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-white/[0.06] transition-colors"
-            >
-              <PanelRightClose className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Compact Search + Collapsible Filter Toggle */}
-      {(mode === 'channels' || baseChannels.length > 0) && (
-        <div className="space-y-2.5">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 min-w-0">
-              <Search
-                className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t(locale, '搜索频道名称或分组…')}
-                aria-label={t(locale, '搜索频道名称或分组…')}
-                className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/80 dark:bg-white/[0.03] border border-ui-line/80 dark:border-white/[0.08] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-              />
-            </div>
-
-            {hasFilterFacets && (
+          <div className="flex items-center">
+            {mode === 'recent' && recentEntries.length > 0 && onClearRecent && (
               <button
                 type="button"
-                onClick={() => setIsFilterPanelOpen((previous) => !previous)}
-                aria-expanded={isFilterPanelOpen}
-                className={`h-10 px-3 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition-colors shrink-0 ${
-                  isFilterPanelOpen || activeFacetCount > 0
-                    ? 'bg-[#2E7D6B]/12 border-[#2E7D6B]/30 text-[#2E7D6B] dark:text-[#4DB6A0]'
-                    : 'bg-white/80 dark:bg-white/[0.03] border-ui-line/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
+                onClick={() => setConfirmClear(true)}
+                className="flex items-center gap-1.5 min-h-9 px-2 text-xs text-muted hover:text-rose-500"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{t(locale, '筛选')}</span>
-                {activeFacetCount > 0 && (
-                  <span className="font-mono tabular-nums text-[11px]">
-                    {activeFacetCount}
-                  </span>
-                )}
+                <Trash2 size={16} aria-hidden="true" /> {t(locale, '清空记录')}
+              </button>
+            )}
+            {onCollapseDesktopSidebar && (
+              <button type="button" onClick={onCollapseDesktopSidebar}
+                aria-label={t(locale, '收起列表')} title={t(locale, '收起列表')}
+                className="hidden lg:grid size-9 place-items-center rounded-lg text-muted hover:bg-surface hover:text-accent">
+                <PanelRightClose size={16} aria-hidden="true" />
               </button>
             )}
           </div>
-
-          {/* On-Demand Filter Panel (hidden by default to minimize visual noise) */}
-          {hasFilterFacets && isFilterPanelOpen && (
-            <div className="p-3 rounded-xl bg-white/70 dark:bg-white/[0.025] border border-ui-line/80 dark:border-white/[0.07] space-y-2.5">
-              {(facets.sources.length > 1 ||
-                facets.countries.length > 0 ||
-                facets.languages.length > 0) && (
-                <div className="grid grid-cols-2 gap-2">
-                  {facets.sources.length > 1 && (
-                    <select
-                      value={sourceFilter}
-                      onChange={(e) => setSourceFilter(e.target.value)}
-                      aria-label={t(locale, '全部来源')}
-                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200"
-                    >
-                      <option value="all">{t(locale, '全部来源')}</option>
-                      {facets.sources.map((src) => (
-                        <option key={src.id} value={src.id}>
-                          {src.name}
-                        </option>
-                      ))}
-                    </select>
+        </div>
+        {!emptyTab && !allDisabled && (
+          <>
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search size={16} className="text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <input type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t(locale, '搜索频道或分组')} aria-label={t(locale, '搜索频道或分组')}
+                  className="field" />
+              </div>
+              {mode === 'channels' && filters.length > 0 && (
+                <button type="button" onClick={() => setIsFilterPanelOpen((previous) => !previous)}
+                  aria-expanded={isFilterPanelOpen} aria-label={t(locale, '筛选')} title={t(locale, '筛选')}
+                  data-filtered={activeFacetCount > 0} className="channel-filter tool-button relative">
+                  <SlidersHorizontal size={16} aria-hidden="true" />
+                  {activeFacetCount > 0 && (
+                    <span>{activeFacetCount}</span>
                   )}
-
-                  {facets.countries.length > 0 && (
-                    <select
-                      value={countryFilter}
-                      onChange={(e) => setCountryFilter(e.target.value)}
-                      aria-label={t(locale, '全部地区')}
-                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200"
-                    >
-                      <option value="all">{t(locale, '全部地区')}</option>
-                      {facets.countries.map((cc) => (
-                        <option key={cc} value={cc}>
-                          {translateCountry(locale, cc)}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-
-                  {facets.languages.length > 0 && (
-                    <select
-                      value={languageFilter}
-                      onChange={(e) => setLanguageFilter(e.target.value)}
-                      aria-label={t(locale, '全部语言')}
-                      className="w-full min-w-0 h-9 px-2.5 rounded-lg bg-white dark:bg-[#141923] border border-ui-line dark:border-white/7 text-xs text-slate-700 dark:text-slate-200"
-                    >
-                      <option value="all">{t(locale, '全部语言')}</option>
-                      {facets.languages.map((lang) => (
-                        <option key={lang} value={lang}>
-                          {translateLanguage(locale, lang)}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
+                </button>
               )}
+            </div>
 
-              {facets.groups.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setGroupFilter('all')}
-                    className={`min-h-[30px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      groupFilter === 'all'
-                        ? 'bg-[#2E7D6B] text-white'
-                        : 'bg-slate-200/70 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10'
-                    }`}
-                  >
-                    {t(locale, '全部分组')}
-                  </button>
-                  {facets.groups.map((grp) => {
-                    const active = groupFilter === grp;
+            {isFilterPanelOpen && (
+              <div className="grid grid-cols-2 gap-2">
+                {filters.map(({ title, value, setValue, options }) => (
+                  <select key={title} value={value} onChange={(e) => setValue(e.target.value)}
+                    aria-label={title} className="h-10 min-w-0 px-2 rounded-lg bg-surface border border-line text-[13px]">
+                    <option value="all">{title}</option>
+                    {options.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                  </select>
+                ))}
+                {hasActiveFilters && filteredChannels.length > 0 && (
+                  <button type="button" onClick={resetFilters}
+                    className="min-h-9 text-accent text-xs font-medium">{t(locale, '重置筛选')}</button>
+                )}
+              </div>
+            )}
+
+            {mode === 'channels' && facets.groups.length > 1 && (
+              <div className="channel-groups" role="group" aria-label={t(locale, '分组')}>
+                <div ref={groupRef} className="quick-groups">
+                  {['', ...quickGroups].map((group) => {
+                    const label = group ? translateCategory(locale, group) : t(locale, '全部');
                     return (
-                      <button
-                        key={grp}
-                        type="button"
-                        onClick={() => setGroupFilter(grp)}
-                        className={`min-h-[30px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                          active
-                            ? 'bg-[#2E7D6B] text-white'
-                            : 'bg-slate-200/70 dark:bg-white/[0.05] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10'
-                        }`}
-                      >
-                        {translateCategory(locale, grp)}
+                      <button key={group} type="button" title={label} aria-pressed={groupFilter === group}
+                        onClick={() => setGroupFilter(group)}>
+                        {label}
                       </button>
                     );
                   })}
-
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={resetFilters}
-                      className="min-h-[30px] px-2 py-1 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap shrink-0"
-                    >
-                      {t(locale, '重置筛选')}
-                    </button>
-                  )}
                 </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+                {facets.groups.length > quickGroups.length && (
+                  <label className="relative ml-auto grid place-items-center size-8 shrink-0 rounded-lg text-muted hover:bg-surface focus-within:outline-2 focus-within:outline-accent">
+                    <ChevronDown size={16} aria-hidden="true" />
+                    <select className="absolute inset-0 w-full cursor-pointer opacity-0"
+                      aria-label={t(locale, '全部分组')} title={t(locale, '全部分组')}
+                      value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)}>
+                      <option value="">{t(locale, '全部分组')}</option>
+                      {groupOptions}
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
 
-      {/* Channel List or Empty State */}
-      {filteredChannels.length === 0 ? (
-        <div className="rounded-xl bg-white/70 dark:bg-white/[0.02] border border-ui-line/80 dark:border-white/[0.06] px-6 py-10 text-center space-y-2">
-          <div className="mx-auto w-9 h-9 rounded-lg bg-slate-100 dark:bg-white/[0.04] flex items-center justify-center text-slate-400">
-            {mode === 'favorites' ? (
-              <Star className="w-4 h-4" aria-hidden="true" />
-            ) : mode === 'recent' ? (
-              <Clock className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Search className="w-4 h-4" aria-hidden="true" />
+      <div ref={scrollRef} className="channel-scroll">
+        {filteredChannels.length === 0 ? (
+          <div className="channel-empty">
+            <EmptyIcon size={24} aria-hidden="true" />
+            <p className="text-sm text-secondary">
+              {allDisabled ? t(locale, '在设置中启用节目来源')
+                : emptyTab ? t(locale, mode === 'favorites' ? '点星标收藏频道' : '还没有播放记录')
+                : t(locale, '没找到频道')}
+            </p>
+            {hasActiveFilters && (
+              <button type="button" onClick={resetFilters} className="mt-3 min-h-10 px-4 rounded-xl text-sm font-medium text-accent hover:bg-accent/10">
+                {t(locale, '重置筛选')}
+              </button>
             )}
           </div>
-          <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-            {sources.length > 0 && sources.every((source) => !source.enabled)
-              ? t(locale, '节目来源均已停用')
-              : mode === 'favorites' && baseChannels.length === 0
-              ? t(locale, '还没有收藏频道')
-              : mode === 'recent' && baseChannels.length === 0
-                ? t(locale, '暂无最近播放记录')
-                : t(locale, '未找到匹配的频道')}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
-            {sources.length > 0 && sources.every((source) => !source.enabled)
-              ? t(locale, '在设置中启用节目来源即可查看频道。')
-              : mode === 'favorites' && baseChannels.length === 0
-              ? t(locale, '在频道列表或播放器中点击星标即可收藏常看频道。')
-              : mode === 'recent' && baseChannels.length === 0
-                ? t(locale, '播放过的频道会按时间保存在这里（最多保留 100 条）。')
-                : t(locale, '请尝试调整搜索词或清除部分筛选条件。')}
-          </p>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="mt-2 min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#2E7D6B] dark:text-[#4DB6A0] hover:bg-[#2E7D6B]/10 transition-colors"
-            >
-              {t(locale, '重置筛选')}
-            </button>
-          )}
-        </div>
-      ) : (
-        <div
-          ref={listRef}
-          role="list"
-          onBlurCapture={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setFocusedId(null);
-          }}
-          className="relative rounded-xl bg-white/70 dark:bg-white/[0.02] border border-ui-line/80 dark:border-white/[0.06] overflow-hidden"
-          style={virtual ? { height: filteredChannels.length * CHANNEL_ROW_HEIGHT + 2 } : undefined}
-          data-testid="channel-list"
-        >
-          {visibleIndices.map((index) => {
-            const ch = filteredChannels[index];
-            const isPlayingThis = ch.id === activeChannelId;
-            const isFav = favoriteIdSet.has(ch.id);
-            const firstQuality = translateQuality(
-              locale,
-              ch.routes.find((r) => r.quality)?.quality
-            );
-            const recentItem = mode === 'recent' ? recentByChannelId.get(ch.id) : undefined;
+        ) : (
+          <div ref={listRef} role="list"
+            onBlurCapture={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setFocusedId(null);
+            }}
+            className="relative"
+            style={virtual ? { height: filteredChannels.length * CHANNEL_ROW_HEIGHT } : undefined}
+            data-testid="channel-list"
+          >
+            {visibleIndices.map((index) => {
+              const ch = filteredChannels[index];
+              const selected = ch.id === activeChannelId;
+              const isFav = favoriteIdSet.has(ch.id);
+              const recentItem = mode === 'recent' ? recentByChannelId.get(ch.id) : undefined;
+              const quality = translateQuality(locale, ch.routes.find((r) => r.quality)?.quality);
+              const routeInfo = ch.routes.length > 1 ? t(locale, '{count} 条线路', { count: ch.routes.length }) : quality;
+              const meta = [translateCategory(locale, ch.group), recentItem && routeInfo].filter(Boolean).join(' · ');
+              const detail = recentItem ? formatRelativeTime(locale, recentItem.playedAt) : routeInfo;
 
-            // Quiet 2-part inline metadata to eliminate peripheral visual clutter
-            const metaParts: string[] = [translateCategory(locale, ch.group)];
-            if (ch.routes.length > 1) {
-              metaParts.push(t(locale, '{count} 条线路', { count: ch.routes.length }));
-            } else if (firstQuality) {
-              metaParts.push(firstQuality);
-            }
-            if (recentItem) {
-              metaParts.push(formatRelativeTime(locale, recentItem.playedAt));
-            }
-
-            return (
-              <div
-                key={ch.id}
-                role="listitem"
-                aria-posinset={index + 1}
-                aria-setsize={filteredChannels.length}
-                onFocusCapture={() => setFocusedId(ch.id)}
-                style={virtual ? {
-                  position: 'absolute', top: index * CHANNEL_ROW_HEIGHT,
-                  insetInline: 0, height: CHANNEL_ROW_HEIGHT,
-                } : undefined}
-                className={`group flex items-center justify-between gap-2 px-3 transition-colors ${
-                  index < filteredChannels.length - 1
-                    ? 'border-b border-ui-line/60 dark:border-white/[0.05]'
-                    : ''
-                } ${
-                  isPlayingThis
-                    ? 'bg-[#2E7D6B]/10 dark:bg-[#2E7D6B]/15'
-                    : 'hover:bg-slate-100/70 dark:hover:bg-white/[0.03]'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectChannel(ch, recentItem?.routeId)}
-                  className="flex-1 min-w-0 py-2.5 min-h-[52px] flex items-center gap-2.5 text-left"
+              return (
+                <div key={ch.id} role="listitem" aria-posinset={index + 1} aria-setsize={filteredChannels.length}
+                  onFocusCapture={() => setFocusedId(ch.id)}
+                  style={{
+                    height: CHANNEL_ROW_HEIGHT,
+                    ...(virtual ? { position: 'absolute', top: index * CHANNEL_ROW_HEIGHT, insetInline: 0 } : {}),
+                  }}
+                  className={`channel-row group ${selected ? 'selected' : ''}`}
                 >
-                  {showChannelLogos && ch.logo && (
-                    <ChannelLogoAvatar logo={ch.logo} name={ch.name} />
-                  )}
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      {isPlayingThis && (
-                        <span
-                          className="w-1.5 h-1.5 rounded-full bg-[#2E7D6B] dark:bg-[#4DB6A0] shrink-0"
-                          aria-hidden="true"
-                        />
+                  <button type="button" onClick={() => onSelectChannel(ch, recentItem?.routeId)}
+                    className="flex-1 h-full min-w-0 flex items-center gap-3 text-left"
+                    aria-current={selected ? 'true' : undefined} title={ch.name}>
+                    <span className="channel-index" aria-hidden="true"
+                      style={{ width: `${Math.max(2, String(filteredChannels.length).length)}ch` }}>
+                      {selected ? <AudioLines size={18} /> : (
+                        <>
+                          <span className="group-hover:hidden">{String(index + 1).padStart(2, '0')}</span>
+                          <Play className="hidden group-hover:block text-accent fill-current" size={16} />
+                        </>
                       )}
-                      <span
-                        className={`text-sm font-medium truncate ${
-                          isPlayingThis
-                            ? 'text-[#2E7D6B] dark:text-[#4DB6A0]'
-                            : 'text-slate-800 dark:text-slate-200'
-                        }`}
-                      >
-                        {ch.name}
-                      </span>
-                    </div>
-
-                    <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 truncate">
-                      {metaParts.join(' · ')}
-                    </div>
-                  </div>
-                </button>
-
-                {/* Subtle row actions */}
-                <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onToggleFavorite(ch.id)}
-                    aria-label={`${isFav ? t(locale, '取消收藏') : t(locale, '收藏频道')} ${ch.name}`}
-                    aria-pressed={isFav}
-                    className={`min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center transition-all ${
-                      isFav
-                        ? 'text-amber-500 dark:text-amber-400 opacity-100'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-current' : ''}`} />
+                    </span>
+                    {showChannelLogos && ch.logo && <ChannelLogoAvatar key={ch.logo} logo={ch.logo} name={ch.name} />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-medium truncate">{ch.name}</span>
+                      <span className="block mt-0.5 text-xs text-muted truncate">{meta}</span>
+                    </span>
+                    {detail && <span className="channel-detail truncate" title={detail}>{detail}</span>}
                   </button>
-
+                  <button type="button" onClick={() => onToggleFavorite(ch.id)}
+                    aria-label={`${isFav ? t(locale, '取消收藏') : t(locale, '收藏频道')} ${ch.name}`}
+                    aria-pressed={isFav} className="favorite tool-button ml-1">
+                    <Star size={16} aria-hidden="true" />
+                  </button>
                   {mode === 'recent' && onRemoveRecent && (
-                    <button
-                      type="button"
-                      onClick={() => onRemoveRecent(ch.id)}
+                    <button type="button" onClick={() => onRemoveRecent(ch.id)}
                       aria-label={`${t(locale, '移除')} ${ch.name}`}
-                      className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-rose-500 transition-all"
-                    >
-                      <X className="w-3.5 h-3.5" />
+                      className="grid shrink-0 place-items-center size-9 text-muted hover:text-rose-500">
+                      <X size={16} aria-hidden="true" />
                     </button>
                   )}
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {confirmClear && onClearRecent && (
+        <ConfirmDialog
+          locale={locale}
+          title={t(locale, '清空最近播放？')}
+          message={t(locale, '收藏的频道会保留')}
+          action={t(locale, '清空')}
+          onCancel={() => setConfirmClear(false)}
+          onConfirm={() => {
+            onClearRecent();
+            setConfirmClear(false);
+          }}
+        />
       )}
     </section>
   );

@@ -1,0 +1,146 @@
+.standby {
+  --mint: #8ce7d4;
+  display: grid;
+  place-items: center;
+  color: #f1f5f5;
+  background: #0b1115;
+}
+
+.standby-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+
+/* The TV icon's outer margin blends into the full-bleed standby background. */
+.standby-mark { scale: 1.375; pointer-events: none; }
+
+.welcome {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 32px 24px 84px;
+}
+
+.welcome h1 {
+  margin: 20px 0 44px;
+  font-size: 36px;
+  font-weight: 550;
+  line-height: 48px;
+}
+
+.standby button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding-inline: 24px 28px;
+  border-radius: 10px;
+  color: #092b26;
+  background: var(--mint);
+  font-size: 17px;
+  font-weight: 500;
+  transition: background-color .16s ease-out;
+}
+
+.standby button:hover { background: #a4eedd; }
+.standby button:active { background: #78d4c0; }
+.standby button:focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+.standby button svg { flex-shrink: 0; }
+
+/* Half-tile offsets keep every fifth and tenth tick aligned to the center. */
+.tuning-scale {
+  --minor: linear-gradient(90deg, #c8dcd841 1px, transparent 1px);
+  --major: linear-gradient(90deg, #c8dcd865 1px, transparent 1px);
+  position: absolute;
+  inset-inline: 6%;
+  bottom: max(12%, env(safe-area-inset-bottom));
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background:
+    var(--major) calc(50% + 40px) center / 80px 24px repeat-x,
+    var(--major) calc(50% + 20px) center / 40px 16px repeat-x,
+    var(--minor) calc(50% + 4px) center / 8px 8px repeat-x;
+  mask-image: linear-gradient(90deg, transparent, black 32% 68%, transparent);
+  pointer-events: none;
+}
+
+.tuning-scale::after {
+  content: '';
+  width: 3px;
+  height: 36px;
+  background: var(--mint);
+}
+
+@media (max-width: 640px), (max-height: 560px) {
+  .welcome .standby-mark { width: 84px; }
+  .welcome h1 { margin: 16px 0 36px; font-size: 28px; line-height: 36px; }
+  .welcome button { min-height: 48px; font-size: 16px; }
+  .welcome .tuning-scale { bottom: max(8%, env(safe-area-inset-bottom)); }
+}
+
+@media (max-height: 420px) {
+  .welcome { padding-block: 24px 72px; }
+  .welcome .standby-mark { width: 60px; }
+  .welcome h1 { margin: 12px 0 24px; font-size: 24px; line-height: 32px; }
+  .welcome .tuning-scale { bottom: max(4%, env(safe-area-inset-bottom)); transform: scaleY(.75); }
+}
+
+.player-standby {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  padding: 0 6%;
+  border-bottom: 1px solid #ffffff0f;
+}
+
+.player-standby .standby-content {
+  gap: clamp(12px, 3cqw, 24px);
+  padding-bottom: 5%;
+  color: #bfcdcd;
+  font-size: clamp(14px, 2cqw, 18px);
+}
+
+.player-standby .standby-mark { width: clamp(44px, 10cqw, 88px); }
+.player-standby .tuning-scale { bottom: 8%; transform: scaleY(.75); }
+.player-standby button {
+  max-width: 100%;
+  min-height: 40px;
+  padding-inline: 16px;
+  gap: 8px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+@container (max-width: 480px) {
+  .player-standby .tuning-scale { bottom: 0; transform: scaleY(.45); }
+}
+
+.audio-stage {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  padding-inline: 16px;
+}
+.audio-stage .standby-content { gap: 4px; padding-bottom: 32px; }
+.audio-stage button { font-size: 14px; min-height: 36px; margin-top: 12px; padding-inline: 16px; }
+@container (max-height: 320px) {
+  .audio-stage .tuning-scale { display: none; }
+  .audio-stage .standby-content > svg { display: none; }
+  .audio-stage .standby-content { padding-bottom: 16px; }
+  /* The channel bar already shows the name below compact players. */
+  .stage-frame .audio-stage .standby-content { padding-bottom: 80px; }
+  .stage-frame .audio-stage .standby-content p:first-of-type { display: none; }
+  .stage-frame .audio-stage button { margin-top: 4px; }
+}
+@media (min-width: 1024px) {
+  .player-standby { border-bottom: none; }
+  .player-standby .standby-mark { width: clamp(64px, 10cqw, 100px); }
+  .player-standby .tuning-scale { transform: none; bottom: 10%; }
+  .player-standby button { font-size: 16px; min-height: 48px; padding-inline: 20px; }
+}

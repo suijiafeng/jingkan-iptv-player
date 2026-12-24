@@ -38,7 +38,7 @@ test('localizes the import summary and warnings in both languages', () => {
   assert.equal(t('en', '{count} 个分组', { count: 12 }), '12 groups');
   assert.equal(t('zh-CN', '已忽略 {count} 行无法识别的内容', { count: 2 }), '已忽略 2 行无法识别的内容');
   assert.equal(t('en', '已忽略 {count} 行无法识别的内容', { count: 2 }), 'Ignored 2 unrecognized lines');
-  assert.match(t('en', '已跳过 {count} 条不合法或受限的本机/局域网地址', { count: 1 }), /1 invalid or restricted URL\b/);
+  assert.match(t('en', '已跳过 {count} 个无效或受限地址', { count: 1 }), /1 invalid or restricted URL\b/);
 });
 
 test('translates built-in categories only at render time and preserves custom groups', () => {

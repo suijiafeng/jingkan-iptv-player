@@ -550,7 +550,7 @@ export function parsePlaylistText(
   if (isSingleChannelHlsManifest(trimmedPayload)) {
     throw new PlaylistParseError(
       'HLS_MEDIA_PLAYLIST',
-      '检测到单个频道的 HLS 播放清单，不能直接作为频道列表导入。'
+      '这是单个频道的播放地址，请改用节目单'
     );
   }
 
@@ -566,7 +566,7 @@ export function parsePlaylistText(
   if (outcome.items.length === 0) {
     throw new PlaylistParseError(
       'NO_VALID_CHANNELS',
-      '未解析到有效的 HTTP/HTTPS 频道条目。请检查格式与地址是否合法。'
+      '没找到有效的 HTTP/HTTPS 频道，请检查格式和地址'
     );
   }
 
@@ -586,7 +586,7 @@ export function parsePlaylistText(
 
   const warnings: string[] = [];
   if (outcome.skippedInvalidUrls > 0) {
-    warnings.push(`已跳过 ${outcome.skippedInvalidUrls} 条不合法或受限的本机/局域网地址`);
+    warnings.push(`已跳过 ${outcome.skippedInvalidUrls} 个无效或受限地址`);
   }
   if (outcome.skippedMalformedLines > 0) {
     warnings.push(`已忽略 ${outcome.skippedMalformedLines} 行无法识别的内容`);

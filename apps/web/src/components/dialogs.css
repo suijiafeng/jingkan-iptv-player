@@ -1,0 +1,87 @@
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 16px;
+  margin: 0;
+  color: var(--foreground);
+  background: transparent;
+}
+.dialog-overlay[open] { display: grid; grid-template-columns: minmax(0,1fr); place-items: center; }
+.dialog-overlay::backdrop { background: rgb(2 7 9 / 68%); backdrop-filter: blur(4px); }
+.sheet {
+  --inset: 28px;
+  width: min(100%, 560px);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  animation: sheet-in .2s cubic-bezier(.22,1,.36,1);
+}
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.sheet-head, .sheet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 20px var(--inset) 0;
+}
+.sheet-head h2 { font-size: 20px; font-weight: 500; outline: none; }
+.sheet-head button:last-child { margin-right: -12px; }
+.sheet-body { padding: 16px var(--inset) 24px; overflow-y: auto; }
+.sheet-footer {
+  border-top: 1px solid var(--line);
+  padding-block: 16px max(16px, env(safe-area-inset-bottom));
+}
+.sheet-footer .quiet-button { margin-left: -12px; }
+.sheet-footer .primary-action { min-width: 112px; }
+.method-tabs { display: flex; gap: 4px; margin-bottom: 24px; }
+.method-tabs button {
+  min-width: 92px;
+  gap: 8px;
+  font-size: 14px;
+  padding-inline: 12px;
+  min-height: 40px;
+}
+.preview-list { max-height: 280px; overflow: auto; }
+.preview-list > div + div { border-top: 1px solid var(--line); }
+.auth-sheet { width: min(100%, 448px); }
+.route-sheet { width: min(100%, 480px); }
+.route-list { padding: 16px 12px max(12px, env(safe-area-inset-bottom)); overflow: auto; }
+.route-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 12px calc(var(--inset) - 12px);
+  text-align: left;
+  border-radius: 8px;
+  transition: background-color .16s ease-out;
+}
+.route-option:hover { background: var(--wash); }
+.route-option[aria-current] { color: var(--accent); background: var(--selected); }
+@media (max-width: 639px) {
+  .dialog-overlay[open] { padding: 0; align-items: end; }
+  .sheet { --inset: 20px; max-height: 94dvh; border-radius: 16px 16px 0 0; }
+  .sheet-head { padding-top: 12px; }
+  .sheet-head h2 { font-size: 18px; }
+  .method-tabs { margin-bottom: 20px; }
+  .method-tabs button { flex: 1; min-width: 0; padding-inline: 4px; font-size: 13px; }
+  .sheet-body { padding-block: 12px 20px; }
+  .sheet-body input.field { font-size: 16px; }
+  .auth-sheet, .route-sheet, .sheet { width: 100%; }
+}
+@media (max-height: 480px) {
+  .sheet-head { padding-top: 8px; }
+  .sheet-footer { padding-block: 8px; }
+  .sheet-body { padding-block: 8px 12px; }
+}

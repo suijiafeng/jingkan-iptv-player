@@ -1,16 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Clock,
-  Settings,
-  Star,
-  Tv,
-} from 'lucide-react';
+import { AppNavigation } from './components/AppNavigation';
 import type { ActiveTab, ChannelRecord, PlaylistSource } from './types';
 import { useAppLibrary, type CommitData, type ImportCommitPayload } from './hooks/useAppLibrary';
 import { useAppSettings } from './hooks/useAppSettings';
 import { useSourceProber } from './hooks/useSourceProber';
 import { clearAllStoredData, loadAppData, updateAppData, type AppStorageData } from './data/storage';
-import { createBackupPayload, parseAndValidateBackupJson } from './data/backup';
+import { createBackupPayload, type RestoreBackupResult } from './data/backup';
 import { downloadJsonFile } from './lib/formatters';
 import { resolveLocale, t } from './i18n/core';
 import { OnboardingView } from './components/OnboardingView';
@@ -56,9 +51,11 @@ export default function App() {
 
   if (!data) {
     const locale = resolveLocale('system');
-    return <main className="mx-auto max-w-lg space-y-4 p-6">
-      <p role="alert">{t(locale, '未能读取本机资料，请检查浏览器存储后重试。')}</p>
-      <button type="button" onClick={reload}>{t(locale, '重试')}</button>
+    return <main className="standby min-h-dvh text-center p-6">
+      <div className="standby-content gap-6">
+        <p role="alert">{t(locale, '无法读取本机数据，请检查浏览器存储')}</p>
+        <button type="button" onClick={reload}>{t(locale, '重试')}</button>
+      </div>
     </main>;
   }
 
@@ -99,7 +96,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
   >(null);
 
   useEffect(() => {
-    if (activeTab === 'settings') window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }, [activeTab]);
 
   const activeChannel = useMemo(() => {
@@ -189,17 +186,13 @@ function Workspace({ data, commit, reload, writeFailed }: {
     downloadJsonFile(`jingkan-tv-backup-${dateStamp}.json`, backupPayload);
   }, []);
 
-  const handleImportBackupText = useCallback(
-    (jsonText: string): { ok: boolean; message: string } => {
+  const handleRestoreBackup = useCallback(
+    (restored: RestoreBackupResult): { ok: boolean; message: string } => {
       try {
-        const restored = parseAndValidateBackupJson(jsonText);
-        if (!window.confirm(t(settings.locale, '用备份中的 {sources} 个来源、{channels} 个频道替换当前资料并清空最近播放？', {
-          sources: restored.sources.length, channels: restored.channels.length,
-        }))) return { ok: true, message: t(settings.locale, '已取消恢复') };
         if (!library.replaceLibraryFromBackup(restored)) {
           return {
             ok: false,
-            message: t(settings.locale, '浏览器存储空间不足或无法写入，请释放空间后重试。'),
+            message: t(settings.locale, '保存失败，请检查浏览器存储空间和权限'),
           };
         }
         stopProbe();
@@ -210,7 +203,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
           ok: true,
           message: t(
             nextLocale,
-            '已恢复备份：{sources} 个来源，{channels} 个频道，{favorites} 个收藏。权限与界面语言已重置。',
+            '已恢复 {sources} 个来源、{channels} 个频道和 {favorites} 个收藏。权限和语言已重置。',
             {
               sources: restored.sources.length,
               channels: restored.channels.length,
@@ -252,101 +245,71 @@ function Workspace({ data, commit, reload, writeFailed }: {
     []
   );
 
-  const navigationItems: { id: ActiveTab; label: string; icon: typeof Tv }[] = [
-    { id: 'channels', label: t(settings.locale, '频道'), icon: Tv },
-    { id: 'favorites', label: t(settings.locale, '收藏'), icon: Star },
-    { id: 'recent', label: t(settings.locale, '最近'), icon: Clock },
-    { id: 'settings', label: t(settings.locale, '设置'), icon: Settings },
-  ];
-
-  const isPlayerTab =
-    activeTab === 'channels' || activeTab === 'favorites' || activeTab === 'recent';
-  const shouldShowOnboarding = library.sources.length === 0 && isPlayerTab;
+  const isPlayerTab = activeTab !== 'settings';
+  const hasSources = library.sources.length > 0;
+  const shouldShowOnboarding = !hasSources && isPlayerTab;
   const shouldFloatPlayer =
     Boolean(activeChannel) &&
     (isManualMiniMode || (!isPlayerTab && settings.preferences.backgroundPlayback));
-  const shouldDockPlayer = !shouldShowOnboarding && isPlayerTab && !shouldFloatPlayer;
+  const lastPlayed = library.recentEntries.find((entry) => library.visibleByMember.has(entry.channelId));
+  const shouldDockPlayer = hasSources && isPlayerTab && !shouldFloatPlayer;
+
+  const hideSidebar = isDesktopSidebarCollapsed && Boolean(activeChannel);
 
   return (
-    <div className="isolate min-h-screen flex flex-col bg-[#F6F7F9] dark:bg-[#0B0E14] text-slate-900 dark:text-slate-100">
-      {/* Quiet Slim Top Bar */}
-      <header className="sticky top-0 z-30 h-[52px] sm:h-14 bg-white/85 dark:bg-[#0B0E14]/88 backdrop-blur-md border-b border-ui-line/80 dark:border-white/[0.06]">
-        <div className="max-w-[1600px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6 md:grid md:grid-cols-[1fr_auto_1fr]">
-          <button
-            type="button"
-            onClick={() => setActiveTab('channels')}
-            className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 md:justify-self-start"
-          >
-            {t(settings.locale, '静看 TV')}
-          </button>
-
-          <nav className="hidden md:flex items-center gap-6" aria-label="Primary">
-            {navigationItems.map((item) => {
-              const isCurrent = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  aria-current={isCurrent ? 'page' : undefined}
-                  className={`py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 ${
-                    isCurrent
-                      ? 'text-slate-900 dark:text-slate-100 border-[#2E7D6B]/55 dark:border-[#4DB6A0]/55'
-                      : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      </header>
+    <div className="isolate min-h-dvh flex flex-col bg-canvas text-foreground">
+      {!shouldShowOnboarding && (
+        <AppNavigation
+          activeTab={activeTab}
+          locale={settings.locale}
+          hasSources={hasSources}
+          onNavigate={(tab) => {
+            setActiveTab(tab);
+            setIsDesktopSidebarCollapsed(false);
+          }}
+          onChangeTheme={(theme) => settings.updatePreferences({ theme })}
+          onImport={isPlayerTab ? () => openImportDialog(DEFAULT_IMPORT_MODE) : undefined}
+        />
+      )}
 
       {writeFailed && !isNetworkAuthOpen && !isImportModalOpen && (
-        <p role="alert" className="sticky top-14 z-40 bg-[#F6F7F9] dark:bg-[#0B0E14] px-4 py-3 text-center text-sm text-rose-700 dark:text-rose-300">
-          {t(settings.locale, '浏览器存储空间不足或无法写入，请释放空间后重试。')}
+        <p role="alert" className="sticky top-[var(--header-height)] z-40 bg-canvas px-4 py-3 text-center text-sm text-rose-700 dark:text-rose-300">
+          {t(settings.locale, '保存失败，请检查浏览器存储空间和权限')}
         </p>
       )}
       {/* Main Content Workspace */}
       <main
-        className={`flex-1 w-full max-w-[1600px] mx-auto pb-24 md:pb-10 ${
+        className={`flex-1 w-full mx-auto ${
           shouldShowOnboarding
-            ? 'px-0 md:px-8 md:pt-6'
+            ? 'relative'
             : shouldDockPlayer
-            ? 'px-0 pt-0 lg:px-8 lg:py-6'
-            : 'px-4 sm:px-6 lg:px-8 py-5 sm:py-6'
+            ? 'pb-24 md:pb-8 lg:pb-0'
+            : 'workspace-page max-w-[1600px] px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8 pb-24 md:pb-10'
         }`}
       >
         {shouldShowOnboarding ? (
           <OnboardingView
             locale={settings.locale}
-            onStartImport={(mode) => openImportDialog(mode)}
+            onStartImport={() => openImportDialog(DEFAULT_IMPORT_MODE)}
           />
         ) : (
           <div
             className={
               shouldDockPlayer
-                ? isDesktopSidebarCollapsed && Boolean(activeChannel)
+                ? hideSidebar
                   ? 'grid grid-cols-1 gap-4 lg:block'
-                  : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_316px] xl:grid-cols-[minmax(0,1fr)_340px] gap-4 lg:gap-7 items-start'
+                  : 'library-dock grid grid-cols-1 items-start'
                 : 'w-full'
             }
           >
-            {/* Persistent VideoPlayer: sticky across all viewports, never remounts */}
+            {/* Keep the same player mounted when switching between docked and floating mode. */}
             {(shouldDockPlayer || shouldFloatPlayer) && (
-              <div
-                className={
-                  shouldDockPlayer
-                    ? isDesktopSidebarCollapsed && Boolean(activeChannel)
-                      ? 'sticky top-[52px] sm:top-14 lg:top-[72px] z-20 lg:max-w-[1280px] lg:mx-auto'
-                      : 'sticky top-[52px] sm:top-14 lg:top-[72px] z-20'
-                    : 'contents'
-                }
-              >
+              <div className={shouldDockPlayer ? 'player-column' : 'contents'}>
                 <VideoPlayer
                   locale={settings.locale}
                   channel={activeChannel}
+                  lastChannel={lastPlayed && library.visibleByMember.get(lastPlayed.channelId)}
+                  lastRouteId={lastPlayed?.routeId}
                   allChannels={library.mergedChannels}
                   activeRouteIndex={activeRouteIndex}
                   isFavorite={
@@ -387,13 +350,13 @@ function Workspace({ data, commit, reload, writeFailed }: {
             <div
               className={
                 shouldDockPlayer
-                  ? isDesktopSidebarCollapsed && Boolean(activeChannel)
-                    ? 'px-4 sm:px-6 lg:hidden'
-                    : 'px-4 sm:px-6 lg:px-0'
+                  ? hideSidebar
+                    ? 'lg:hidden'
+                    : 'min-w-0'
                   : isPlayerTab
-                    ? 'max-w-4xl mx-auto'
+                    ? 'max-w-4xl mx-auto lg:mr-84 min-[1570px]:mx-auto'
                     : shouldFloatPlayer
-                      ? 'w-full lg:pr-84 pb-44 lg:pb-12'
+                      ? 'w-full lg:pr-84 lg:pb-12'
                       : 'w-full'
               }
             >
@@ -446,7 +409,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
                   onChangePreferences={settings.updatePreferences}
                   onChangePermissions={settings.updatePermissions}
                   onExportBackup={handleExportBackup}
-                  onImportBackupText={handleImportBackupText}
+                  onRestoreBackup={handleRestoreBackup}
                   onClearAllData={handleClearAllData}
                 />
               )}
@@ -454,33 +417,6 @@ function Workspace({ data, commit, reload, writeFailed }: {
           </div>
         )}
       </main>
-
-      {/* Mobile Bottom Tab Bar */}
-      <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-[#0B0E14]/95 backdrop-blur-md border-t border-ui-line dark:border-white/7 grid grid-cols-4 items-center"
-        aria-label="Mobile Navigation"
-      >
-        {navigationItems.map((item) => {
-          const Icon = item.icon;
-          const isCurrent = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              aria-current={isCurrent ? 'page' : undefined}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                isCurrent
-                  ? 'text-[#2E7D6B] dark:text-[#4DB6A0]'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              <Icon className="w-5 h-5" aria-hidden="true" />
-              <span className="text-[11px] font-medium leading-none">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
 
       {/* Modals & Drawers */}
       {isImportModalOpen && <ImportModal
@@ -491,6 +427,10 @@ function Workspace({ data, commit, reload, writeFailed }: {
         defaultAutoCompleteLanguage={settings.permissions.allowLanguageLookup}
         onRequestNetworkAuth={requireNetworkAuthorization}
         onConfirmImport={handleConfirmImport}
+        onOpenSettings={shouldShowOnboarding ? () => {
+          setIsImportModalOpen(false);
+          setActiveTab('settings');
+        } : undefined}
         onClose={() => {
           setIsImportModalOpen(false);
           setEditingSource(null);
