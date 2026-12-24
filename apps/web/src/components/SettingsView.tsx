@@ -292,7 +292,7 @@ export function SettingsView({
                     failoverTimeoutSec: Number(e.target.value),
                   })
                 }
-                className="h-10 px-3 rounded-lg bg-surface border border-line text-sm tabular-nums"
+                className="h-10 px-3 rounded-lg bg-surface border border-field-line text-sm tabular-nums"
               >
                 {[5, 8, 12, 15, 20].map((sec) => (
                   <option key={sec} value={sec}>
@@ -323,7 +323,7 @@ export function SettingsView({
                     setFeedback({ kind: 'err', text: t(locale, '备份导出失败，请重试。') });
                   }
                 }}
-                className="quiet-button bg-surface border border-line"
+                className="quiet-button bg-surface border border-field-line"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 <span>{t(locale, '导出备份')}</span>
@@ -340,7 +340,7 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={() => backupInputRef.current?.click()}
-                className="quiet-button bg-surface border border-line"
+                className="quiet-button bg-surface border border-field-line"
               >
                 <Upload className="w-4 h-4" aria-hidden="true" />
                 <span>{t(locale, '恢复备份')}</span>

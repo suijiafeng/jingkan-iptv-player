@@ -14,6 +14,7 @@
   --color-muted: var(--muted);
   --color-surface: var(--surface);
   --color-line: var(--line);
+  --color-field-line: var(--field-line);
   --color-canvas: var(--canvas);
 }
 
@@ -23,8 +24,8 @@
     --accent: #00795e;
     --muted: #506073;
     --surface: #fff;
-    --line: #1436531f;
-    --field-line: #cad7df;
+    --line: #c2cfd9;
+    --field-line: #a2b4c3;
     --canvas: #fff;
     --foreground: #101923;
     --secondary: #253345;
@@ -157,7 +158,7 @@
   :root:not(.dark) .toolbar-import {
     color: var(--accent);
     background: #f0fcf7;
-    box-shadow: inset 0 0 0 1px #c4ecdc;
+    box-shadow: inset 0 0 0 1px #8bcfba;
   }
   :root:not(.dark) .toolbar-import:enabled:hover { background: var(--selected); }
   :is(.tool-button, .quiet-button, .toolbar-import):enabled:hover {
@@ -346,10 +347,21 @@
 }
 .shortcut-legend { display: none; }
 @media (min-width: 1024px) {
-  .library-dock { grid-template-columns: minmax(0,1fr) clamp(344px, 28vw, 416px); }
+  .library-dock {
+    --player-inset: 24px;
+    grid-template-columns: minmax(0, 1fr) clamp(344px, 28vw, 416px);
+    padding-inline: var(--player-inset) 8px;
+  }
+  .library-dock .player-column { padding-top: var(--player-inset); }
+  .library-dock .player-column [data-fullscreen="false"] {
+    border-radius: 12px;
+    outline: 1px solid var(--line);
+    overflow: clip;
+  }
+  .library-dock [data-testid="player-channel-bar"] { padding-inline: 0; }
   .player-column .stage-frame {
     aspect-ratio: auto;
-    height: max(320px, calc(100dvh - var(--header-height) - 80px));
+    height: calc(max(400px, 100dvh - var(--header-height)) - 80px - var(--player-inset, 0px));
   }
   .shortcut-legend {
     display: flex;
@@ -434,16 +446,23 @@
 .channel-scroll { padding: 8px; }
 @media (min-width: 1024px), (min-width: 640px) and (max-height: 560px) {
   .library-dock .channel-browser {
-    --gutter: 24px;
+    --gutter: 16px;
     display: flex;
     flex-direction: column;
     height: max(400px, calc(100dvh - var(--header-height)));
-    background: var(--rail);
-    border-left: 1px solid var(--line);
   }
-  .library-dock .channel-tools { padding-top: 20px; gap: 16px; }
   .library-dock .channel-scroll { overflow-y: auto; overscroll-behavior: contain; }
   .library-dock .channel-scroll:has(.channel-empty) { display: grid; align-items: center; flex: 1; padding-bottom: 16%; }
+}
+@media (min-width: 1024px) {
+  /* The 8px grid gap and 16px list gutter match the player's outer inset. */
+  .library-dock .channel-tools {
+    margin-inline: var(--gutter);
+    padding-inline: 0;
+    padding-top: 20px;
+    gap: 16px;
+  }
+  .library-dock .channel-tools h2 { line-height: 36px; }
 }
 .channel-row {
   display: flex;
@@ -488,7 +507,11 @@
   .library-dock .stage-frame { aspect-ratio: auto; height: calc(var(--available) - 68px); }
   .library-dock .stage-frame:has(.player-standby) { height: var(--available); }
   .library-dock [data-testid="player-channel-bar"] { height: 68px; padding-inline: 12px; }
-  .library-dock .channel-browser { --gutter: 16px; height: var(--available); }
+  .library-dock .channel-browser {
+    height: var(--available);
+    background: var(--rail);
+    border-left: 1px solid var(--line);
+  }
   .library-dock .channel-tools { padding-block: 8px; gap: 8px; max-height: 70%; overflow-y: auto; flex-shrink: 0; }
   .library-dock .channel-tools h2 { font-size: 16px; line-height: 24px; }
   .library-dock .channel-groups button { padding-inline: 8px; }

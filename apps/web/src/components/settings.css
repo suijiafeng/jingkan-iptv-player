@@ -104,7 +104,7 @@
 }
 :root:not(.dark) .setting-choice {
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--field-line);
 }
 :root:not(.dark) .setting-choice button[aria-checked=true] {
   background: var(--selected);

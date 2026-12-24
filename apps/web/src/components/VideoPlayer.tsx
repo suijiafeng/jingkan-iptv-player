@@ -686,7 +686,7 @@ export function VideoPlayer({
                         onSelectRouteIndex((activeRouteIndex + 1) % channel.routes.length)
                       }
                       title={t(locale, '下一条线路')}
-                      className="min-h-9 px-3 text-xs font-medium rounded-lg bg-surface border border-line hover:text-accent"
+                      className="min-h-9 px-3 text-xs font-medium rounded-lg bg-surface border border-field-line hover:text-accent"
                     >
                       {isMiniMode && <SkipForward size={16} className="lg:hidden" aria-hidden="true" />}
                       <span className={isMiniMode ? 'max-lg:sr-only' : ''}>{t(locale, '下一条线路')}</span>

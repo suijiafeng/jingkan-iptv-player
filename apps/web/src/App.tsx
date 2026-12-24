@@ -297,8 +297,8 @@ function Workspace({ data, commit, reload, writeFailed }: {
             className={
               shouldDockPlayer
                 ? hideSidebar
-                  ? 'grid grid-cols-1 gap-4 lg:block'
-                  : 'library-dock grid grid-cols-1 items-start'
+                  ? 'grid grid-cols-1 gap-2 lg:block'
+                  : 'library-dock grid grid-cols-1 items-start gap-2'
                 : 'w-full'
             }
           >

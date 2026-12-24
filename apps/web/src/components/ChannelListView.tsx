@@ -306,7 +306,7 @@ export function ChannelListView({
               <div className="grid grid-cols-2 gap-2">
                 {filters.map(({ title, value, setValue, options }) => (
                   <select key={title} value={value} onChange={(e) => setValue(e.target.value)}
-                    aria-label={title} className="h-10 min-w-0 px-2 rounded-lg bg-surface border border-line text-[13px]">
+                    aria-label={title} className="h-10 min-w-0 px-2 rounded-lg bg-surface border border-field-line text-[13px]">
                     <option value="all">{title}</option>
                     {options.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
                   </select>
