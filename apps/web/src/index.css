@@ -20,18 +20,20 @@
 @layer base {
   :root {
     --header-height: 64px;
-    --accent: #126d5d;
-    --muted: #596a70;
+    --accent: #00795e;
+    --muted: #506073;
     --surface: #fff;
-    --line: #1524251c;
-    --canvas: #f7f9f9;
-    --foreground: #152326;
-    --secondary: #425558;
+    --line: #1436531f;
+    --field-line: #cad7df;
+    --canvas: #fff;
+    --foreground: #101923;
+    --secondary: #253345;
+    --tab-label: var(--secondary);
     --on-accent: white;
     --rail: #fff;
-    --well: #eef2f2;
-    --wash: color-mix(in srgb, var(--foreground) 5%, transparent);
-    --selected: color-mix(in srgb, var(--accent) 9%, transparent);
+    --well: #fff;
+    --wash: #f4f8fa;
+    --selected: #e1faf1;
     color-scheme: light;
     --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -41,13 +43,17 @@
     --accent: var(--color-mint);
     --muted: #92a5ac;
     --secondary: #b9c9cd;
+    --tab-label: var(--muted);
     --on-accent: #092b26;
     --rail: #0f171b;
     --well: #0b1115;
     --surface: #151f24;
     --line: #ffffff14;
+    --field-line: var(--line);
     --canvas: #0b1115;
     --foreground: #f1f5f5;
+    --wash: color-mix(in srgb, var(--foreground) 5%, transparent);
+    --selected: color-mix(in srgb, var(--accent) 9%, transparent);
     color-scheme: dark;
   }
 
@@ -148,6 +154,12 @@
   .tool-button { padding: 0; color: var(--secondary); }
   .quiet-button { color: var(--secondary); }
   .toolbar-import { color: var(--foreground); background: var(--wash); }
+  :root:not(.dark) .toolbar-import {
+    color: var(--accent);
+    background: #f0fcf7;
+    box-shadow: inset 0 0 0 1px #c4ecdc;
+  }
+  :root:not(.dark) .toolbar-import:enabled:hover { background: var(--selected); }
   :is(.tool-button, .quiet-button, .toolbar-import):enabled:hover {
     background: var(--wash);
     color: var(--accent);
@@ -163,7 +175,7 @@
     padding-inline: 12px;
     font-size: 14px;
     background: var(--well);
-    border: 1px solid var(--line);
+    border: 1px solid var(--field-line);
     border-radius: 8px;
   }
   .field::placeholder { color: var(--muted); }
@@ -206,7 +218,7 @@
   justify-content: center;
   border-radius: 8px;
   font-weight: 500;
-  color: var(--muted);
+  color: var(--tab-label);
   transition: color .16s ease-out;
 }
 :is(.desktop-tabs, .mobile-tabs, .method-tabs) button:hover {
@@ -373,7 +385,8 @@
 .channel-tools:has(.channel-groups) { padding-bottom: 8px; }
 .channel-tools h2 { font-size: 20px; font-weight: 500; line-height: 32px; }
 .channel-tools h2 span { font: 13px var(--font-mono); color: var(--muted); }
-.channel-tools .field { min-height: 40px; padding-left: 40px; background: var(--wash); border: none; }
+.channel-tools .field { min-height: 40px; padding-left: 40px; }
+:root.dark .channel-tools .field { background: var(--wash); border: none; }
 .channel-groups { display: flex; align-items: center; gap: 8px; }
 .quick-groups {
   display: flex;

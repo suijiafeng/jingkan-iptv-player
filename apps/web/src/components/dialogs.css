@@ -12,6 +12,7 @@
 }
 .dialog-overlay[open] { display: grid; grid-template-columns: minmax(0,1fr); place-items: center; }
 .dialog-overlay::backdrop { background: rgb(2 7 9 / 68%); backdrop-filter: blur(4px); }
+:root:not(.dark) .dialog-overlay::backdrop { background: rgb(6 20 32 / 34%); backdrop-filter: blur(2px); }
 .sheet {
   --inset: 28px;
   width: min(100%, 560px);
