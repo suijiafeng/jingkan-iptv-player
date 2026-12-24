@@ -4,17 +4,13 @@ import {
   Headphones,
   Keyboard,
   Loader2,
-  Maximize2,
-  Minimize2,
   Pause,
   Play,
   RefreshCw,
-  SkipForward,
   Sun,
   Tv,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import type {
   ChannelRecord,
@@ -30,10 +26,11 @@ import {
   resolveRestoreVolume,
 } from '../lib/audioPolicy';
 import { resolveAdjacentChannelIndex } from '../lib/keyboardShortcuts';
-import { t, translateQuality } from '../i18n/core';
+import { t, translateCategory, translateQuality } from '../i18n/core';
 import { IS_STATIC_PREVIEW } from '../previewMode';
 import { StandbySurface } from './StandbySurface';
 import { PlayerChannelBar } from './player/PlayerChannelBar';
+import { MiniPlayerControls } from './player/MiniPlayerControls';
 import { PlayerControlBar } from './player/PlayerControlBar';
 
 interface VideoPlayerProps {
@@ -74,7 +71,7 @@ export function VideoPlayer({
   allChannels,
   activeRouteIndex,
   isFavorite,
-  isMiniMode,
+  isMiniMode: miniRequested,
   isDesktopSidebarOpen,
   disableShortcuts = false,
   preferences,
@@ -110,6 +107,7 @@ export function VideoPlayer({
   const [hasControlsFocus, setHasControlsFocus] = useState(false);
 
   const isFullscreen = isNativeFullscreen || isPseudoFullscreen;
+  const isMiniMode = miniRequested && !isFullscreen;
 
   const clearHideControlsTimer = useCallback(() => {
     if (hideControlsTimerRef.current !== null) {
@@ -401,8 +399,8 @@ export function VideoPlayer({
     isMuted,
     onChangeVolume: setVolume,
     onUnmute: handleUnmute,
-    onTap: handleStageTap,
-    onDoubleTap: handleStageDoubleTap,
+    onTap: isMiniMode ? () => onToggleMiniMode(false) : handleStageTap,
+    onDoubleTap: isMiniMode ? undefined : handleStageDoubleTap,
   });
 
   const handleShortcutTogglePlayPause = useCallback(() => {
@@ -532,10 +530,14 @@ export function VideoPlayer({
     playbackStatus !== 'error' &&
     (isMouseInside || isTapOverlayOpen || (isFullscreen && showFullscreenEntryHint));
 
+  const selectNextRoute = () => {
+    if (channel) onSelectRouteIndex((activeRouteIndex + 1) % channel.routes.length);
+  };
+
   const stageWrapperClassName = isPseudoFullscreen
     ? 'fixed inset-0 z-50 w-screen h-screen bg-black rounded-none border-0'
     : isMiniMode
-      ? 'relative w-32 sm:w-40 shrink-0 lg:fixed lg:bottom-5 lg:right-4 lg:z-40 lg:w-80 rounded-xl bg-black border border-white/10'
+      ? 'mini-screen'
       : 'relative w-full bg-black';
 
   return (
@@ -567,7 +569,7 @@ export function VideoPlayer({
           {...gestureHandlers}
         >
           {/* Clipped visual media & backdrop layer so More menu popover is never clipped */}
-          <div className={`absolute inset-0 overflow-hidden ${isMiniMode ? 'rounded-xl' : ''}`}>
+          <div className="absolute inset-0 overflow-hidden">
             <video
               ref={videoElementRef}
               playsInline
@@ -603,19 +605,25 @@ export function VideoPlayer({
               </StandbySurface>
             )}
 
-            {channel && isAudioOnly && playbackStatus !== 'error' && (
+            {channel && isAudioOnly && playbackStatus !== 'error' && !isMiniMode && (
               <div className="standby audio-stage">
                 <div className="standby-content">
                   <Headphones size={28} className="text-mint" aria-hidden="true" />
                   <p className="max-w-full truncate font-medium">{channel.name}</p>
                   <p className="text-[13px] text-[#b9c9cd]">{t(locale, '仅播放声音')}</p>
-                  {!isMiniMode && (
-                    <button type="button" onClick={() => setIsAudioOnly(false)}>
-                      {t(locale, '恢复画面')}
-                    </button>
-                  )}
+                  <button type="button" onClick={() => setIsAudioOnly(false)}>
+                    {t(locale, '恢复画面')}
+                  </button>
                 </div>
-                {!isMiniMode && <div className="tuning-scale" aria-hidden="true" />}
+                <div className="tuning-scale" aria-hidden="true" />
+              </div>
+            )}
+
+            {isMiniMode && !isChannelLoading && !failoverTarget && (playbackStatus === 'error' || isAudioOnly) && (
+              <div className="standby absolute inset-0">
+                {playbackStatus === 'error'
+                  ? <AlertTriangle size={22} className="text-white/70" aria-hidden="true" />
+                  : <Headphones size={24} className="text-mint" aria-hidden="true" />}
               </div>
             )}
 
@@ -627,12 +635,12 @@ export function VideoPlayer({
                 aria-live="polite"
                 className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/35"
               >
-                <div className="rounded-lg bg-black/75 px-4 py-2 flex items-center gap-2 text-white">
+                <div className={isMiniMode ? '' : 'rounded-lg bg-black/75 px-4 py-2 flex items-center gap-2 text-white'}>
                   <Loader2
                     className="w-4 h-4 text-mint animate-spin shrink-0"
                     aria-hidden="true"
                   />
-                  <span className="text-xs font-medium text-white">
+                  <span className={isMiniMode ? 'sr-only' : 'text-xs font-medium text-white'}>
                     {t(locale, '加载中…')}
                   </span>
                 </div>
@@ -641,7 +649,7 @@ export function VideoPlayer({
 
             {/* Automatic Route Failover Notice */}
             {channel && failoverTarget && (
-              <div className="absolute top-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
+              <div className={isMiniMode ? 'sr-only' : 'absolute top-3 left-3 right-3 z-20 flex justify-center pointer-events-none'}>
                 <div role="status" className="rounded-lg bg-black/80 px-3 py-2 text-xs text-amber-200">
                   {t(locale, '连接失败，正在切换到线路 {next}/{total}…', {
                     next: failoverTarget.nextRouteNumber,
@@ -652,13 +660,13 @@ export function VideoPlayer({
             )}
 
             {/* Stream Error Fallback Overlay */}
-            {channel && playbackStatus === 'error' && (
+            {channel && !isMiniMode && playbackStatus === 'error' && (
               <div role="alert" className="absolute inset-0 z-10 bg-canvas flex flex-col items-center justify-center px-3 text-center overflow-auto">
-                {!isMiniMode && <AlertTriangle className="w-6 h-6 text-muted mb-3 max-sm:hidden" aria-hidden="true" />}
-                <p className={isMiniMode ? 'max-lg:sr-only text-sm' : 'text-sm font-medium'}>
+                <AlertTriangle className="w-6 h-6 text-muted mb-3 max-sm:hidden" aria-hidden="true" />
+                <p className="text-sm font-medium">
                   {t(locale, '线路暂时不可用')}
                 </p>
-                {!isMiniMode && (IS_STATIC_PREVIEW || channel.routes.length === 1) && (
+                {(IS_STATIC_PREVIEW || channel.routes.length === 1) && (
                   <p className="text-xs text-muted mt-1 max-w-md leading-relaxed">
                     {t(
                       locale,
@@ -668,26 +676,23 @@ export function VideoPlayer({
                     )}
                   </p>
                 )}
-                <div className={`flex flex-wrap items-center justify-center gap-2 ${isMiniMode ? 'lg:mt-3' : 'mt-3'}`}>
+                <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
                   <button
                     type="button"
                     onClick={retryActiveRoute}
                     className="primary-action gap-2 px-3 min-h-9 text-xs" title={t(locale, '重试')}
                   >
                     <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                    <span className={isMiniMode ? 'max-lg:sr-only' : ''}>{t(locale, '重试')}</span>
+                    {t(locale, '重试')}
                   </button>
                   {channel.routes.length > 1 && (
                     <button
                       type="button"
-                      onClick={() =>
-                        onSelectRouteIndex((activeRouteIndex + 1) % channel.routes.length)
-                      }
+                      onClick={selectNextRoute}
                       title={t(locale, '下一条线路')}
                       className="min-h-9 px-3 text-xs font-medium rounded-lg bg-surface border border-field-line hover:text-accent"
                     >
-                      {isMiniMode && <SkipForward size={16} className="lg:hidden" aria-hidden="true" />}
-                      <span className={isMiniMode ? 'max-lg:sr-only' : ''}>{t(locale, '下一条线路')}</span>
+                      {t(locale, '下一条线路')}
                     </button>
                   )}
                 </div>
@@ -740,7 +745,7 @@ export function VideoPlayer({
           </div>
 
           {/* One-Tap Unmute Recovery Prompt when strict browser autoplay policy forces muted start */}
-          {channel && playbackStatus !== 'error' && isAutoplayMuted && isMuted && (
+          {channel && !isMiniMode && playbackStatus !== 'error' && isAutoplayMuted && isMuted && (
             <div
               data-player-controls="true"
               className="absolute top-3 left-3 z-30"
@@ -757,69 +762,15 @@ export function VideoPlayer({
             </div>
           )}
 
-          {/* Fullscreen Top-Right Exit Control (appears on hover/tap for easy touch exit) */}
-          {isFullscreen && isMiniMode && channel && (
-            <div
-              data-player-controls="true"
-              className={`absolute top-4 right-4 z-30 transition-opacity duration-200 ${
-                isOverlayControlsVisible
-                  ? 'opacity-100 pointer-events-auto'
-                  : 'opacity-0 pointer-events-none'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => void handleToggleFullscreen()}
-                aria-label={t(locale, '退出全屏')}
-                className="min-h-10 px-3 rounded-lg bg-black/75 hover:bg-black/90 text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
-              >
-                <Minimize2 className="w-4 h-4" aria-hidden="true" />
-                <span>{t(locale, '退出全屏')}</span>
-              </button>
-            </div>
-          )}
-
-          {/* Mini-Player Quick Expand / Close Overlay (follows hover/tap visibility) */}
-          {isMiniMode && channel && !isFullscreen && (
-            <div
-              data-player-controls="true"
-              className={`absolute top-2 right-2 z-20 hidden lg:flex items-center gap-1 transition-opacity duration-200 ${
-                isOverlayControlsVisible || playbackStatus === 'error'
-                  ? 'opacity-100 pointer-events-auto'
-                  : 'opacity-0 pointer-events-none'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => onToggleMiniMode(false)}
-                aria-label={t(locale, '展开播放器')}
-                className="min-h-[32px] min-w-[32px] rounded-lg bg-black/65 text-white hover:bg-black/90 flex items-center justify-center"
-              >
-                <Maximize2 className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={onClosePlayer}
-                aria-label={t(locale, '关闭播放器')}
-                className="min-h-[32px] min-w-[32px] rounded-lg bg-black/65 text-white hover:bg-black/90 flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {/* In-Player Bottom Overlay Control Bar */}
-          {channel && (
+          {channel && !isMiniMode && (
             <PlayerControlBar
               locale={locale}
-              channel={channel}
               isPlaying={isPlaying}
               isMuted={isMuted}
               volume={volume}
               currentTime={currentTime}
               duration={duration}
               canSeek={canSeek}
-              isMiniMode={isMiniMode}
               isFullscreen={isFullscreen}
               isPipSupported={isPipSupported}
               visible={isOverlayControlsVisible}
@@ -842,20 +793,24 @@ export function VideoPlayer({
         </div>
       </div>
 
-      {isMiniMode && channel && !isFullscreen && (
-        <div className="flex min-w-0 flex-1 items-center gap-1 lg:hidden">
-          <button type="button" onClick={() => onToggleMiniMode(false)}
-            className="min-w-0 flex-1 text-left" aria-label={t(locale, '展开播放器')}>
-            <span className="block truncate text-sm font-medium">{channel.name}</span>
-            <span className="mt-1 flex items-center gap-2 text-xs text-muted">
-              <Maximize2 size={16} className="shrink-0" aria-hidden="true" />
-              {t(locale, playbackStatus === 'error' ? '线路暂时不可用' : '展开播放器')}
-            </span>
-          </button>
-          <button type="button" aria-label={t(locale, '关闭播放器')} onClick={onClosePlayer} className="tool-button">
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
+      {isMiniMode && channel && (
+        <MiniPlayerControls
+          locale={locale}
+          name={channel.name}
+          detail={playbackStatus === 'error' ? t(locale, '线路暂时不可用')
+            : failoverTarget ? t(locale, '线路 {number}', { number: failoverTarget.nextRouteNumber }) + '…'
+            : isChannelLoading ? t(locale, '加载中…')
+            : isAudioOnly ? t(locale, '仅播放声音')
+            : activeQuality || translateCategory(locale, channel.group)}
+          playing={isPlaying && !isChannelLoading && !failoverTarget}
+          muted={isMuted || volume === 0}
+          onTogglePlayPause={togglePlayPause}
+          onToggleMute={handleToggleMute}
+          onExpand={() => onToggleMiniMode(false)}
+          onClose={onClosePlayer}
+          onRetry={playbackStatus === 'error' ? retryActiveRoute : undefined}
+          onNextRoute={playbackStatus === 'error' && channel.routes.length > 1 ? selectNextRoute : undefined}
+        />
       )}
 
       {!channel && allChannels.length > 0 && (

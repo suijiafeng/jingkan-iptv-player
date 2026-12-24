@@ -59,7 +59,7 @@
   }
 
   @media (max-width: 767px) {
-    :root { --header-height: 60px; }
+    :root { --header-height: 60px; --tabs-height: 64px; }
   }
 
   button:enabled { cursor: pointer; }
@@ -265,7 +265,7 @@
   font-weight: 600;
   color: var(--accent);
 }
-:is(.desktop-tabs, .mobile-tabs, .method-tabs) button::after {
+:is(.desktop-tabs, .method-tabs) button::after {
   content: '';
   position: absolute;
   inset-inline: 0;
@@ -279,7 +279,7 @@
   transform: scaleX(.55);
   transition: opacity .14s ease-out, transform .18s ease-out;
 }
-:is(.desktop-tabs, .mobile-tabs, .method-tabs) button:is([aria-current], [aria-selected=true])::after {
+:is(.desktop-tabs, .method-tabs) button:is([aria-current], [aria-selected=true])::after {
   opacity: 1;
   transform: scaleX(1);
 }
@@ -291,7 +291,6 @@
   white-space: nowrap;
 }
 .desktop-tabs svg { display: none; }
-.mobile-tabs button::after { top: -6px; bottom: auto; width: 36px; }
 .mobile-tabs button[aria-current] svg, .header-tool[aria-current] svg { stroke-width: 2; }
 .header-tool {
   align-items: center;
@@ -326,7 +325,7 @@
     inset: auto 0 0;
     z-index: 30;
     padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
-    height: calc(64px + env(safe-area-inset-bottom));
+    height: calc(var(--tabs-height) + env(safe-area-inset-bottom));
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
@@ -343,30 +342,109 @@
   .desktop-tabs button { min-width: 80px; padding-inline: 4px; }
 }
 
-/* The compact player stays in the document flow on smaller screens. */
-.mini-dock { display: contents; }
+/* Keep playback controls outside the floating picture. */
+.mini-dock {
+  position: fixed;
+  inset: auto 24px 24px auto;
+  z-index: 40;
+  width: 320px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), 0 8px 28px #061c2d20, 0 2px 6px #061c2d0d;
+}
+.dark .mini-dock { box-shadow: 0 0 0 1px var(--line), 0 8px 32px #0006; }
+.mini-screen {
+  position: relative;
+  overflow: clip;
+  cursor: zoom-in;
+  border-radius: 16px 16px 0 0;
+  background: black;
+}
+.mini-controls {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 40px;
+  gap: 2px;
+  padding: 8px;
+}
+.mini-info {
+  display: grid;
+  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-left: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.mini-controls button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  border-radius: 8px;
+  color: var(--secondary);
+  transition: color .16s ease-out, background-color .16s ease-out;
+}
+.mini-controls button svg { stroke-width: 1.75; }
+.mini-controls .mini-close { color: var(--muted); }
+.mini-controls button:hover { background: var(--wash); color: var(--accent); }
+.mini-controls .mini-play { position: relative; color: var(--accent); }
+.mini-play::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--selected);
+}
+.mini-play svg { position: relative; }
+.mini-controls .mini-play:hover { background: transparent; }
+.mini-play:hover::before { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+
 @media (max-width: 1023px) {
-  .workspace-page:has(.mini-dock) { padding-top: 0; --mini-offset: 96px; }
+  :root:has(.mini-dock) {
+    --mini-bottom: calc(var(--tabs-height, 0px) + 12px + env(safe-area-inset-bottom));
+    --mini-clearance: calc(var(--mini-bottom) + 96px);
+    scroll-padding-bottom: var(--mini-clearance);
+  }
+  .workspace-page:has(.mini-dock) { padding-bottom: var(--mini-clearance); }
   .mini-dock {
-    position: sticky;
-    top: var(--header-height);
-    z-index: 20;
+    inset: auto 0 var(--mini-bottom);
+    margin-inline: auto;
+    width: min(calc(100% - 24px), 520px);
     display: flex;
     align-items: center;
-    gap: 16px;
-    height: var(--mini-offset);
-    background: var(--canvas);
-    border-bottom: 1px solid var(--line);
-    margin-bottom: 16px;
+    gap: 12px;
+    padding: 8px 4px 8px 8px;
   }
-  .mini-dock:has([data-fullscreen=true]) { z-index: 50; }
-  .mini-dock .audio-stage .standby-content { padding: 0; }
-  .mini-dock .audio-stage p:first-of-type { display: none; }
-  .mini-dock .audio-stage { padding-inline: 4px; }
+  .mini-screen { flex: 0 0 104px; border-radius: 10px; }
+  .mini-controls { flex: 1; min-width: 0; padding: 0; }
+  .mini-info { grid-area: 1 / 1; padding: 0; }
+  /* The channel name is the expand target on compact screens. */
+  .mini-controls .mini-expand { grid-area: 1 / 1; position: relative; background: transparent; }
+  .mini-expand svg { display: none; }
   .workspace-page .channel-browser { --gutter: 16px; margin-inline: -16px; }
 }
-@media (min-width: 640px) and (max-width: 1023px) {
-  .workspace-page:has(.mini-dock) { --mini-offset: 112px; }
+@media (max-width: 767px) {
+  .workspace-page:has(.mini-dock):has(.channel-browser) { padding-top: 0; }
+  /* Keep scrolling text out of the gap between the player and the tab bar. */
+  .workspace-page:has(.mini-dock)::after {
+    content: '';
+    position: fixed;
+    inset: auto 0 0;
+    height: var(--mini-clearance);
+    z-index: 25;
+    background: linear-gradient(transparent, var(--canvas) 24px);
+  }
+}
+@media (max-width: 359px) {
+  .mini-dock { gap: 8px; }
+  .mini-screen { flex-basis: 88px; }
+  .mini-controls { grid-auto-columns: 36px; gap: 0; }
+  .mini-play::before { width: 32px; height: 32px; }
 }
 
 /* Player and channel rail */

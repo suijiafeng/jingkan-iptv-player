@@ -1,5 +1,5 @@
 .settings-page {
-  --section-offset: calc(var(--header-height) + var(--mini-offset, 0px) + 28px);
+  --section-offset: calc(var(--header-height) + 28px);
   max-width: 1080px;
   margin: auto;
   display: flex;

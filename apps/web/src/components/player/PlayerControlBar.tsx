@@ -7,20 +7,18 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { ChannelRecord, ResolvedLocale } from '../../types';
+import type { ResolvedLocale } from '../../types';
 import { formatMediaClock } from '../../lib/formatters';
 import { t } from '../../i18n/core';
 
 interface PlayerControlBarProps {
   locale: ResolvedLocale;
-  channel: ChannelRecord;
   isPlaying: boolean;
   isMuted: boolean;
   volume: number;
   currentTime: number;
   duration: number;
   canSeek: boolean;
-  isMiniMode: boolean;
   isFullscreen: boolean;
   isPipSupported: boolean;
   visible: boolean;
@@ -40,14 +38,12 @@ interface PlayerControlBarProps {
 
 export function PlayerControlBar({
   locale,
-  channel,
   isPlaying,
   isMuted,
   volume,
   currentTime,
   duration,
   canSeek,
-  isMiniMode,
   isFullscreen,
   isPipSupported,
   visible,
@@ -67,7 +63,7 @@ export function PlayerControlBar({
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
       {/* Subtle horizontally centered hint floating just above the control bar */}
-      {!isMiniMode && fullscreenHint && (
+      {fullscreenHint && (
         <div
           data-testid="fullscreen-hover-hint"
           data-visible={fullscreenHint.visible ? 'true' : 'false'}
@@ -83,11 +79,9 @@ export function PlayerControlBar({
 
       <div
         className={`pointer-events-none text-white transition-opacity duration-200 ${
-          isMiniMode
-            ? 'px-2 pt-7 pb-2 bg-gradient-to-t from-black/85 via-black/45 to-transparent rounded-b-xl'
-            : isFullscreen
-              ? 'px-4 sm:px-6 pt-10 pb-4 bg-gradient-to-t from-black/88 via-black/45 to-transparent'
-              : 'px-3 sm:px-4 pt-8 pb-3 bg-gradient-to-t from-black/88 via-black/45 to-transparent'
+          isFullscreen
+            ? 'px-4 sm:px-6 pt-10 pb-4 bg-gradient-to-t from-black/88 via-black/45 to-transparent'
+            : 'px-3 sm:px-4 pt-8 pb-3 bg-gradient-to-t from-black/88 via-black/45 to-transparent'
         } ${visible ? 'opacity-100' : 'opacity-0'}`}
       >
         <div
@@ -96,8 +90,8 @@ export function PlayerControlBar({
           onMouseLeave={() => onControlsHoverChange?.(false)}
           className={visible ? 'pointer-events-auto' : 'pointer-events-none'}
         >
-        {/* Ultra-slim seek bar (only when stream duration is finite and not in mini mode) */}
-        {!isMiniMode && canSeek && (
+        {/* Seek bar for finite streams */}
+        {canSeek && (
           <div className="flex items-center gap-3 pb-2 text-xs font-mono tabular-nums text-white/75 drop-shadow">
             <span>{formatMediaClock(currentTime)}</span>
             <input
@@ -149,32 +143,24 @@ export function PlayerControlBar({
               )}
             </button>
 
-            {!isMiniMode && (
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={isMuted ? 0 : volume}
-                onChange={(event) => {
-                  onChangeVolume(Number(event.target.value));
-                  onUserInteraction?.();
-                }}
-                aria-label={t(locale, '音量')}
-                className="hidden sm:block w-20 h-2 accent-mint cursor-pointer opacity-85 hover:opacity-100 transition-opacity shrink-0"
-              />
-            )}
-
-            {isMiniMode && (
-              <span className="hidden lg:block text-xs font-medium text-white truncate pl-1">
-                {channel.name}
-              </span>
-            )}
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={isMuted ? 0 : volume}
+              onChange={(event) => {
+                onChangeVolume(Number(event.target.value));
+                onUserInteraction?.();
+              }}
+              aria-label={t(locale, '音量')}
+              className="hidden sm:block w-20 h-2 accent-mint cursor-pointer opacity-85 hover:opacity-100 transition-opacity shrink-0"
+            />
           </div>
 
           {/* Right: Picture-in-Picture icon (docked) + Fullscreen toggle */}
           <div className="flex items-center gap-1 shrink-0">
-            {!isMiniMode && !isFullscreen && isPipSupported && (
+            {!isFullscreen && isPipSupported && (
               <button
                 type="button"
                 data-testid="pip-button"
@@ -190,24 +176,22 @@ export function PlayerControlBar({
               </button>
             )}
 
-            {!isMiniMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  onToggleFullscreen();
-                  onUserInteraction?.();
-                }}
-                aria-label={isFullscreen ? t(locale, '退出全屏') : t(locale, '全屏')}
-                title={isFullscreen ? t(locale, '退出全屏') : t(locale, '全屏')}
-                className={`${iconButtonClass} text-white/90 hover:text-white hover:bg-white/15`}
-              >
-                {isFullscreen ? (
-                  <Minimize2 className="size-[18px]" />
-                ) : (
-                  <Maximize2 className="size-[18px]" />
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                onToggleFullscreen();
+                onUserInteraction?.();
+              }}
+              aria-label={isFullscreen ? t(locale, '退出全屏') : t(locale, '全屏')}
+              title={isFullscreen ? t(locale, '退出全屏') : t(locale, '全屏')}
+              className={`${iconButtonClass} text-white/90 hover:text-white hover:bg-white/15`}
+            >
+              {isFullscreen ? (
+                <Minimize2 className="size-[18px]" />
+              ) : (
+                <Maximize2 className="size-[18px]" />
+              )}
+            </button>
           </div>
         </div>
       </div>
