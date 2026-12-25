@@ -144,7 +144,7 @@ export function SourcesView({
                       type="button"
                       onClick={() => setConfirmDeleteId(src.id)}
                       aria-label={`${t(locale, '删除')} ${src.name}`}
-                      title={t(locale, '删除')} className="tool-button hover:text-rose-600 dark:hover:text-rose-300"
+                      title={t(locale, '删除')} className="tool-button hover:text-danger"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -157,7 +157,7 @@ export function SourcesView({
                 </div>
 
                 {failedProbeSourceId === src.id && (
-                  <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
+                  <p role="alert" className="text-xs text-danger">
                     {t(locale, '检测未完成，请重试。')}
                   </p>
                 )}

@@ -6,40 +6,45 @@ export const ThemeModeContext = createContext<ThemeMode>("dark");
 
 export const darkColors = {
   bg: "#0B1115",
-  surface: "#131D23",
+  surface: "#152026",
   panelOverlay: "#0B1115F5",
-  raised: "#1C2A31",
+  raised: "#1A272E",
   text: "#F1F5F5",
-  muted: "#A6B6BD",
+  secondary: "#B8C7CC",
+  muted: "#8C9FA6",
   /** 行旁未选中的星标或图标：使用次要色的 60% 不透明度。 */
-  mutedFaint: "#A6B6BD99",
+  mutedFaint: "#8C9FA699",
   accent: "#8CE7D4",
   accentBorder: "#8CE7D480",
-  /** 选中筛选标签的底色：强调色的 16% 不透明度。 */
-  accentSoft: "#8CE7D429",
+  /** 选中筛选标签与当前频道行的底色：统一暗室薄荷柔选底。 */
+  accentSoft: "#8CE7D424",
   ink: "#092B26",
-  line: "#22323A",
-  warn: "#F3C58B",
-  bad: "#FFB4AC",
+  line: "#24343D",
+  fieldLine: "#2D404B",
+  warn: "#F0C284",
+  bad: "#F59B95",
 };
 
 const lightColors: typeof darkColors = {
-  bg: "#F4F6F6",
-  surface: "#FFFFFF",
-  panelOverlay: "#F4F6F6F5",
-  raised: "#E9EEEE",
-  text: "#18282A",
-  muted: "#4C6265",
-  mutedFaint: "#4C6265B3",
-  accent: "#00695C",
-  accentBorder: "#00695C80",
-  accentSoft: "#00695C17",
-  ink: "#FFFFFF",
-  line: "#DEE6E5",
-  warn: "#855015",
-  bad: "#A42624",
+  bg: "#F6F8F8",
+  surface: "#FCFDFD",
+  panelOverlay: "#F6F8F8F5",
+  raised: "#F1F5F5",
+  text: "#101E20",
+  secondary: "#314548",
+  muted: "#52676B",
+  mutedFaint: "#52676BB3",
+  accent: "#006B5E",
+  accentBorder: "#006B5E66",
+  accentSoft: "#E3F4EF",
+  ink: "#FCFDFD",
+  line: "#D4DFDF",
+  fieldLine: "#B8C8C8",
+  warn: "#8A4F10",
+  bad: "#B4282A",
 };
-export const controls = { radius: 10, pressedOpacity: 0.7 };
+export const radii = { xs: 6, sm: 8, md: 10, lg: 14, xl: 16 } as const;
+export const controls = { radius: radii.md, pressedOpacity: 0.7 };
 /** 以 16 号正文为基准；频道页与播放器面板共享字号和行高，文字继续跟随系统字体缩放。 */
 export const type = {
   /** 大标题。 */
@@ -101,16 +106,16 @@ const sharedStyles = (colors: typeof darkColors) =>
       minHeight: sizes.field,
       paddingHorizontal: 12,
       paddingVertical: 8,
-      borderRadius: controls.radius,
+      borderRadius: radii.md,
       borderWidth: 1,
-      borderColor: colors.line,
+      borderColor: colors.fieldLine,
       backgroundColor: colors.raised,
       color: colors.text,
       ...type.body,
     },
     card: {
       backgroundColor: colors.surface,
-      borderRadius: 12,
+      borderRadius: radii.lg,
       borderWidth: 1,
       borderColor: colors.line,
       padding: 16,

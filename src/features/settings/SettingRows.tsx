@@ -1,9 +1,12 @@
 import React from "react";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
-import { createThemedStyles, useTheme, controls, type } from "../../theme";
+import { Image, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { createThemedStyles, radii, useTheme, controls, type } from "../../theme";
+import { mobileColors } from "../../mobileTheme";
 import { Button } from "../../components/ui";
 
-/** 用间距和可选标题区分设置分组。 */
+const chevronIcon = require("../../../assets/tv-icons/chevron.png");
+
+/** 用内嵌分组表面容器与可选标题区分设置分组。 */
 export function SettingSection({
   label,
   children,
@@ -12,12 +15,19 @@ export function SettingSection({
   label?: string;
   children: React.ReactNode;
 }) {
-  const { styles } = useTheme();
   const rowStyles = useRowStyles();
+  const items = React.Children.toArray(children).filter(Boolean);
   return (
     <View style={rowStyles.section}>
-      {!!label && <Text style={styles.muted}>{label}</Text>}
-      {children}
+      {!!label && <Text style={rowStyles.sectionLabel}>{label}</Text>}
+      <View style={rowStyles.group}>
+        {items.map((child, index) => (
+          <React.Fragment key={index}>
+            {index > 0 && <View style={rowStyles.divider} />}
+            {child}
+          </React.Fragment>
+        ))}
+      </View>
     </View>
   );
 }
@@ -169,20 +179,41 @@ export function RowAction({
 export function Chevron() {
   const rowStyles = useRowStyles();
   return (
-    <Text accessible={false} style={rowStyles.chevron}>
-      ›
-    </Text>
+    <Image
+      accessible={false}
+      source={chevronIcon}
+      style={rowStyles.chevron}
+    />
   );
 }
 
-const useRowStyles = createThemedStyles(({ colors }) => ({
-  section: { gap: 4 },
+const useRowStyles = createThemedStyles(({ colors, mode }) => ({
+  section: { gap: 8 },
+  sectionLabel: {
+    ...type.muted,
+    fontWeight: "500",
+    color: colors.muted,
+    paddingHorizontal: 6,
+  },
+  group: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    overflow: "hidden",
+  },
+  divider: {
+    height: 1,
+    backgroundColor: mobileColors[mode].divider,
+    marginLeft: 14,
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     minHeight: 48,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   pressed: { opacity: controls.pressedOpacity },
   dimmed: { opacity: 0.4 },
@@ -222,7 +253,7 @@ const useRowStyles = createThemedStyles(({ colors }) => ({
   value: { ...type.body, color: colors.muted, flexShrink: 1 },
   pill: {
     ...type.caption,
-    borderRadius: 6,
+    borderRadius: radii.xs,
     paddingHorizontal: 8,
     paddingVertical: 1,
     overflow: "hidden",
@@ -230,5 +261,5 @@ const useRowStyles = createThemedStyles(({ colors }) => ({
   pill_accent: { color: colors.accent, backgroundColor: colors.accentSoft },
   pill_muted: { color: colors.muted, backgroundColor: colors.raised },
   pill_warn: { color: colors.ink, backgroundColor: colors.warn },
-  chevron: { ...type.heading, color: colors.muted, paddingHorizontal: 4 },
+  chevron: { width: 16, height: 16, tintColor: colors.muted },
 }));

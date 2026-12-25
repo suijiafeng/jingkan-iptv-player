@@ -80,5 +80,27 @@ class GenerateTvIcons {
       pen.draw(path(3, 12, 9, 18, 21, 6));
     });
     icon("minus", pen -> pen.fillRoundRect(3, 10, 18, 4, 4, 4));
+    icon("close", pen -> {
+      pen.drawLine(6, 6, 18, 18);
+      pen.drawLine(18, 6, 6, 18);
+    });
+    Shape starShape = path(
+      12, 2.5,
+      14.95, 8.5,
+      21.55, 9.45,
+      16.78, 14.1,
+      17.9, 20.65,
+      12, 17.55,
+      6.1, 20.65,
+      7.22, 14.1,
+      2.45, 9.45,
+      9.05, 8.5,
+      12, 2.5
+    );
+    icon("star", pen -> pen.draw(starShape));
+    icon("star-filled", pen -> {
+      pen.fill(starShape);
+      pen.draw(starShape);
+    });
   }
 }

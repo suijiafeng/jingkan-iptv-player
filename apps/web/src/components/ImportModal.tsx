@@ -589,7 +589,7 @@ export function ImportModal({
         {errorMsg && (
           <div
             role="alert"
-            className="flex items-start gap-2 text-[13px] px-5 py-3 bg-rose-500/5 border-t border-rose-400/15 leading-5 text-rose-700 dark:text-rose-300"
+            className="flex items-start gap-2 text-[13px] px-5 py-3 bg-[var(--danger-soft)] border-t border-line leading-5 text-danger"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{t(locale, errorMsg.key, errorMsg.params)}</span>

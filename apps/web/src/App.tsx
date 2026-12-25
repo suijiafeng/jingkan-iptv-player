@@ -274,7 +274,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
       )}
 
       {writeFailed && !isNetworkAuthOpen && !isImportModalOpen && (
-        <p role="alert" className="sticky top-[var(--header-height)] z-40 bg-canvas px-4 py-3 text-center text-sm text-rose-700 dark:text-rose-300">
+        <p role="alert" className="sticky top-[var(--header-height)] z-40 bg-canvas px-4 py-3 text-center text-sm text-danger">
           {t(settings.locale, '保存失败，请检查浏览器存储空间和权限')}
         </p>
       )}

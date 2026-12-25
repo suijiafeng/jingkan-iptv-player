@@ -124,24 +124,15 @@
     position: relative;
     gap: 12px;
     min-height: 40px;
-    padding-inline: 16px;
-    border-radius: 8px;
+    padding-inline: 14px;
+    border-radius: 10px;
     font-size: 14px;
     text-align: left;
     color: var(--secondary);
     transition: color .16s ease-out, background-color .16s ease-out;
   }
   .settings-index svg { flex-shrink: 0; }
-  .settings-index button[aria-current] { font-weight: 550; }
-  .settings-index button[aria-current]::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    width: 3px;
-    height: 20px;
-    border-radius: 2px;
-    background: currentColor;
-  }
+  .settings-index button[aria-current] { font-weight: 600; }
   .settings-jump { display: none; }
 }
 @container (max-width: 560px) {

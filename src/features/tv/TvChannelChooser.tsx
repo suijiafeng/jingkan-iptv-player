@@ -1,4 +1,4 @@
-import { createTvStyles } from "./tvTheme";
+import { createTvStyles, useTvTheme } from "./tvTheme";
 import {
   useCallback,
   useContext,
@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import type { Channel } from "../../domain/types";
 import { sourceGroupKey } from "../player/sourceFailover";
+import { TvIcon } from "./TvIcon";
 import { TvMarqueeText } from "./TvMarqueeText";
 import {
   TvButton,
@@ -404,6 +405,7 @@ function ChannelRow({
   onLongPress: () => void;
 }) {
   const styles = useStyles();
+  const { tvColors } = useTvTheme();
   const scale = useContext(TvTextScaleContext);
   const status = unavailable ? "，暂不可用" : playing ? "，正在播放" : "";
   const statusSize = { fontSize: 13 * scale };
@@ -449,7 +451,11 @@ function ChannelRow({
             />
           </View>
           {channel.favorite && (
-            <Text style={[styles.badge, focused && styles.focusedText]}>★</Text>
+            <TvIcon
+              name="starFilled"
+              size={14}
+              color={focused ? tvColors.ink : tvColors.accent}
+            />
           )}
           {playing && (
             <Text
@@ -548,7 +554,6 @@ const useStyles = createTvStyles(({ tvColors, tvFocusSurface }) => ({
   },
   unavailableName: { color: tvColors.secondary },
   unavailableBadge: { color: tvColors.warning },
-  badge: { color: tvColors.accent, fontSize: 12 },
   empty: { flex: 1, justifyContent: "center", alignItems: "center", gap: 12 },
   emptyTitle: { color: tvColors.text, textAlign: "center" },
 }));

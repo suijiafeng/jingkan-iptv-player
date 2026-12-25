@@ -76,7 +76,7 @@ export function ConfirmDialog({ locale, title, message, action, onCancel, onConf
         <p className="sheet-body text-sm leading-6 text-secondary wrap-anywhere">{message}</p>
         <div className="sheet-footer">
           <button type="button" className="quiet-button" onClick={onCancel}>{t(locale, '取消')}</button>
-          <button type="button" className="quiet-button bg-rose-700 text-white hover:bg-rose-800 hover:text-white"
+          <button type="button" className="danger-action"
             onClick={onConfirm}>{action}</button>
         </div>
       </div>

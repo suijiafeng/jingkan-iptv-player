@@ -2,6 +2,7 @@ import { t } from "../../i18n/core";
 import { useEffect, useState } from "react";
 import {
   BackHandler,
+  Image,
   Keyboard,
   Pressable,
   ScrollView,
@@ -24,6 +25,9 @@ import {
 
 export type Tab = "all" | "favorites" | "recent" | "settings";
 export type ListTab = Exclude<Tab, "settings">;
+
+const searchIcon = require("../../../assets/tv-icons/search.png");
+const closeIcon = require("../../../assets/tv-icons/close.png");
 
 export interface HeaderProps {
   tab: ListTab;
@@ -48,6 +52,11 @@ export function ChannelSearchInput(
   const partStyles = usePartStyles();
   return (
     <View style={[partStyles.searchRow, { flex: 1 }]}>
+      <Image
+        accessible={false}
+        source={searchIcon}
+        style={partStyles.searchIcon}
+      />
       <TextInput
         accessibilityLabel={t("channel.search.placeholder")}
         style={partStyles.searchInput}
@@ -69,9 +78,11 @@ export function ChannelSearchInput(
             pressed && partStyles.controlPressed,
           ]}
         >
-          <Text accessible={false} style={partStyles.clearText}>
-            ×
-          </Text>
+          <Image
+            accessible={false}
+            source={closeIcon}
+            style={partStyles.clearIcon}
+          />
         </Pressable>
       )}
     </View>
@@ -150,7 +161,11 @@ export function ChannelFilterBar(props: HeaderProps) {
                   pressed && partStyles.controlPressed,
                 ]}
               >
-                <Text style={partStyles.sourceText}>×</Text>
+                <Image
+                  accessible={false}
+                  source={closeIcon}
+                  style={partStyles.clearIcon}
+                />
               </Pressable>
             )}
           </View>
@@ -310,11 +325,14 @@ const usePartStyles = createThemedStyles(({ colors, mode }) => ({
     paddingHorizontal: 12,
     justifyContent: "center",
     borderRadius: controls.radius,
-    backgroundColor: mobileColors[mode].search,
+    borderWidth: 1,
+    borderColor: mobileColors[mode].searchBorder,
+    backgroundColor: colors.surface,
   },
   sourceToggleOn: {
     borderTopRightRadius: 0,
     borderBottomRightRadius: 0,
+    borderColor: colors.accentBorder,
     backgroundColor: colors.accentSoft,
   },
   sourceGroup: { flexDirection: "row", flexShrink: 1, maxWidth: "60%" },
@@ -323,6 +341,9 @@ const usePartStyles = createThemedStyles(({ colors, mode }) => ({
     minHeight: sizes.field,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1,
+    borderLeftWidth: 0,
+    borderColor: colors.accentBorder,
     borderTopRightRadius: controls.radius,
     borderBottomRightRadius: controls.radius,
     backgroundColor: colors.accentSoft,
@@ -333,14 +354,23 @@ const usePartStyles = createThemedStyles(({ colors, mode }) => ({
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
+    paddingLeft: 12,
     backgroundColor: mobileColors[mode].search,
+    borderWidth: 1,
+    borderColor: mobileColors[mode].searchBorder,
     borderRadius: controls.radius,
+  },
+  searchIcon: {
+    width: 16,
+    height: 16,
+    tintColor: colors.muted,
+    marginRight: 8,
   },
   searchInput: {
     flex: 1,
     minWidth: 0,
     minHeight: sizes.field,
-    paddingHorizontal: 14,
+    paddingRight: 12,
     paddingVertical: 8,
     color: colors.text,
     ...type.body,
@@ -352,6 +382,6 @@ const usePartStyles = createThemedStyles(({ colors, mode }) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  clearText: { ...type.muted, color: colors.accent },
+  clearIcon: { width: 14, height: 14, tintColor: colors.accent },
   controlPressed: { opacity: controls.pressedOpacity },
 }));

@@ -455,16 +455,22 @@ const useStyles = createTvStyles(
       backgroundColor: tvColors.dangerSurfaceStrong,
       borderColor: tvColors.dangerBorderStrong,
     },
-    dangerFocusedSubtle: { backgroundColor: "#edb1a9", borderColor: "#edb1a9" },
-    dangerFocusedStrong: { backgroundColor: "#ff9598", borderColor: "#ff9598" },
+    dangerFocusedSubtle: {
+      backgroundColor: tvColors.dangerFocusSubtle,
+      borderColor: tvColors.dangerFocusSubtle,
+    },
+    dangerFocusedStrong: {
+      backgroundColor: tvColors.dangerFocusStrong,
+      borderColor: tvColors.dangerFocusStrong,
+    },
     dangerFocused: {
       ...tvFocusOutline,
       outlineColor: tvColors.dangerBorderStrong,
-      backgroundColor: "#ffaaa9",
-      borderColor: "#ffaaa9",
+      backgroundColor: tvColors.dangerFocus,
+      borderColor: tvColors.dangerFocus,
     },
     dangerLabel: { color: tvColors.dangerText, textShadowColor: "transparent" },
-    dangerFocusedLabel: { color: "#321317" },
+    dangerFocusedLabel: { color: tvColors.dangerFocusInk },
     buttonTitle: {
       color: tvColors.text,
       fontWeight: "600",
@@ -485,7 +491,7 @@ const useStyles = createTvStyles(
       ...StyleSheet.absoluteFill,
       justifyContent: "center",
       alignItems: "center",
-      backgroundColor: "rgba(4,9,15,0.76)",
+      backgroundColor: "rgba(5,9,12,0.76)",
     },
     dialog: {
       width: "100%",

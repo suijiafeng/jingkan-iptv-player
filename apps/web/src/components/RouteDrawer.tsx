@@ -61,7 +61,7 @@ export function RouteDrawer({
                   <span className="block truncate text-[15px] font-medium" title={routeName}>{routeName}</span>
                   <span className="block text-muted text-xs mt-1 truncate" title={detail}>{detail}</span>
                   {route.lastProbe && (
-                    <span className={`block text-xs mt-1 tabular-nums ${route.lastProbe.ok ? 'text-accent' : 'text-rose-600 dark:text-rose-300'}`}>
+                    <span className={`block text-xs mt-1 tabular-nums ${route.lastProbe.ok ? 'text-accent' : 'text-danger'}`}>
                       {route.lastProbe.ok ? t(locale, '可用') : t(locale, '无法连接')}
                       {route.lastProbe.ok && route.lastProbe.latencyMs !== undefined && ` · ${route.lastProbe.latencyMs} ms`}
                     </span>

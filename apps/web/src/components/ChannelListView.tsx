@@ -240,14 +240,12 @@ export function ChannelListView({
   const emptyTab = mode !== 'channels' && baseChannels.length === 0;
   const EmptyIcon = emptyTab ? (mode === 'favorites' ? Star : Clock) : Search;
   const groupOptions = useMemo(() => (
-    facets.groups.length > 3 && mode === 'channels'
+    facets.groups.length > 5 && mode === 'channels'
       ? facets.groups.map((group) => (
           <option key={group} value={group}>{translateCategory(locale, group)}</option>
         ))
       : null
   ), [facets.groups, locale, mode]);
-  const quickGroups = facets.groups.slice(0, 3);
-  if (groupFilter && !quickGroups.includes(groupFilter)) quickGroups[2] = groupFilter;
 
   return (
     <section className="channel-browser" aria-label={title}>
@@ -268,7 +266,7 @@ export function ChannelListView({
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                className="flex items-center gap-1.5 min-h-9 px-2 text-xs text-muted hover:text-rose-500"
+                className="flex items-center gap-1.5 min-h-9 px-2 text-xs text-muted hover:text-danger"
               >
                 <Trash2 size={16} aria-hidden="true" /> {t(locale, '清空记录')}
               </button>
@@ -322,7 +320,7 @@ export function ChannelListView({
             {mode === 'channels' && facets.groups.length > 1 && (
               <div className="channel-groups" role="group" aria-label={t(locale, '分组')}>
                 <div ref={groupRef} className="quick-groups">
-                  {['', ...quickGroups].map((group) => {
+                  {['', ...facets.groups].map((group) => {
                     const label = group ? translateCategory(locale, group) : t(locale, '全部');
                     return (
                       <button key={group} type="button" title={label} aria-pressed={groupFilter === group}
@@ -332,8 +330,8 @@ export function ChannelListView({
                     );
                   })}
                 </div>
-                {facets.groups.length > quickGroups.length && (
-                  <label className="relative ml-auto grid place-items-center size-8 shrink-0 rounded-lg text-muted hover:bg-surface focus-within:outline-2 focus-within:outline-accent">
+                {groupOptions && (
+                  <label className="relative ml-auto grid place-items-center size-8 shrink-0 rounded-lg text-muted hover:bg-wash focus-within:outline-2 focus-within:outline-accent">
                     <ChevronDown size={16} aria-hidden="true" />
                     <select className="absolute inset-0 w-full cursor-pointer opacity-0"
                       aria-label={t(locale, '全部分组')} title={t(locale, '全部分组')}
@@ -419,7 +417,7 @@ export function ChannelListView({
                   {mode === 'recent' && onRemoveRecent && (
                     <button type="button" onClick={() => onRemoveRecent(ch.id)}
                       aria-label={`${t(locale, '移除')} ${ch.name}`}
-                      className="grid shrink-0 place-items-center size-9 text-muted hover:text-rose-500">
+                      className="grid shrink-0 place-items-center size-9 text-muted hover:text-danger">
                       <X size={16} aria-hidden="true" />
                     </button>
                   )}

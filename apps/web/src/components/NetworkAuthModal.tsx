@@ -35,7 +35,7 @@ export function NetworkAuthModal({
           <ModalCloseButton label={t(locale, '取消')} onClose={onCancel} />
         </div>
         <div className="sheet-body space-y-3 text-sm leading-6 text-secondary">
-          {writeFailed && <p className="text-rose-700 dark:text-rose-300" role="alert">{t(locale, '保存失败，请检查浏览器存储空间和权限')}</p>}
+          {writeFailed && <p className="text-danger" role="alert">{t(locale, '保存失败，请检查浏览器存储空间和权限')}</p>}
           <p>{t(locale, '联网后可下载节目单、检测线路。台标需单独开启。')}</p>
           <p className="text-muted">{t(locale, '服务器可能收到你的 IP 和请求头。可在设置中关闭联网。')}</p>
         </div>

@@ -1,7 +1,7 @@
 import { useTheme } from "../../theme";
 import { t } from "../../i18n/core";
 import { useRef, useState } from "react";
-import { Platform, Text } from "react-native";
+import { Platform, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { StorageAccessFramework, deleteAsync } from "expo-file-system/legacy";
@@ -23,7 +23,7 @@ export function BackupControls({
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
-  const { styles } = useTheme();
+  const { styles, colors } = useTheme();
   const running = useRef(false);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -113,13 +113,22 @@ export function BackupControls({
   return (
     <>
       {Platform.OS === "android" && (
-        <SettingRow
-          title={t("backup.exportAction")}
-          trailing={<Chevron />}
-          icon={<SettingIcon name="backup" />}
-          dimmed={busy || disabled}
-          onPress={busy || disabled ? undefined : () => void exportFile()}
-        />
+        <>
+          <SettingRow
+            title={t("backup.exportAction")}
+            trailing={<Chevron />}
+            icon={<SettingIcon name="backup" />}
+            dimmed={busy || disabled}
+            onPress={busy || disabled ? undefined : () => void exportFile()}
+          />
+          <View
+            style={{
+              height: 1,
+              backgroundColor: colors.line,
+              marginLeft: 14,
+            }}
+          />
+        </>
       )}
       <SettingRow
         title={t("backup.restoreAction")}
@@ -128,12 +137,12 @@ export function BackupControls({
         dimmed={busy || disabled}
         onPress={busy || disabled ? undefined : () => void restoreFile()}
       />
-      <Text style={[styles.caption, { padding: 12 }]}>
+      <Text style={[styles.caption, { paddingHorizontal: 14, paddingBottom: 12 }]}>
         {t("settings.backupHint")}
       </Text>
       {(busy || !!message) && (
         <Text
-          style={[styles.caption, { padding: 12 }]}
+          style={[styles.caption, { paddingHorizontal: 14, paddingBottom: 12 }]}
           accessibilityLiveRegion="polite"
         >
           {busy ? t("backup.processing") : message}

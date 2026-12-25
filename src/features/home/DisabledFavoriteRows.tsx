@@ -23,9 +23,6 @@ export function DisabledFavoriteRow({
   const { title } = channelTitle(channel.name);
   return (
     <View style={[rowStyles.channel, { height }]}>
-      <Text accessible={false} style={rowStyles.star}>
-        ☆
-      </Text>
       <View style={rowStyles.copy}>
         <Text numberOfLines={1} style={rowStyles.name}>
           {title}
@@ -70,17 +67,11 @@ const useRowStyles = createThemedStyles(({ colors }) => ({
   channel: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingLeft: 4,
+    gap: 12,
+    paddingLeft: 12,
     paddingRight: 4,
   },
   copy: { flex: 1, gap: 2 },
   name: { ...type.rowTitle, color: colors.muted },
-  star: {
-    fontSize: 20,
-    width: sizes.touch,
-    textAlign: "center",
-    color: colors.muted,
-  },
   enable: { minHeight: sizes.button, maxWidth: "45%" },
 }));

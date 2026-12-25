@@ -611,17 +611,28 @@ export function VideoPlayer({
                 <div className="standby-content">
                   <Headphones size={28} className="text-mint" aria-hidden="true" />
                   <p className="max-w-full truncate font-medium">{channel.name}</p>
-                  <p className="text-[13px] text-[#b9c9cd]">{t(locale, '仅播放声音')}</p>
+                  {isChannelLoading ? (
+                    <p
+                      data-testid="player-loading-overlay"
+                      role="status"
+                      aria-live="polite"
+                      className="flex items-center gap-1.5 text-[13px] text-[#8c9fa6]"
+                    >
+                      <Loader2 className="w-3.5 h-3.5 text-mint animate-spin shrink-0" aria-hidden="true" />
+                      <span>{t(locale, '加载中…')}</span>
+                    </p>
+                  ) : (
+                    <p className="text-[13px] text-[#8c9fa6]">{t(locale, '仅播放声音')}</p>
+                  )}
                   <button type="button" onClick={() => setIsAudioOnly(false)}>
                     {t(locale, '恢复画面')}
                   </button>
                 </div>
-                <div className="tuning-scale" aria-hidden="true" />
               </div>
             )}
 
             {isMiniMode && !isChannelLoading && !failoverTarget && (playbackStatus === 'error' || isAudioOnly) && (
-              <div className="standby absolute inset-0">
+              <div className="standby mini-stage-fallback absolute inset-0">
                 {playbackStatus === 'error'
                   ? <AlertTriangle size={22} className="text-white/70" aria-hidden="true" />
                   : <Headphones size={24} className="text-mint" aria-hidden="true" />}
@@ -629,7 +640,7 @@ export function VideoPlayer({
             )}
 
             {/* Channel Loading / Buffering Overlay */}
-            {isChannelLoading && channel && (
+            {isChannelLoading && channel && (!isAudioOnly || isMiniMode) && (
               <div
                 data-testid="player-loading-overlay"
                 role="status"
@@ -651,7 +662,7 @@ export function VideoPlayer({
             {/* Automatic Route Failover Notice */}
             {channel && failoverTarget && (
               <div className={isMiniMode ? 'sr-only' : 'absolute top-3 left-3 right-3 z-20 flex justify-center pointer-events-none'}>
-                <div role="status" className="rounded-lg bg-black/80 px-3 py-2 text-xs text-amber-200">
+                <div role="status" className="rounded-lg bg-black/80 px-3 py-2 text-xs text-[#f0c284]">
                   {t(locale, '连接失败，正在切换到线路 {next}/{total}…', {
                     next: failoverTarget.nextRouteNumber,
                     total: failoverTarget.totalRoutes,
@@ -662,13 +673,13 @@ export function VideoPlayer({
 
             {/* Stream Error Fallback Overlay */}
             {channel && !isMiniMode && playbackStatus === 'error' && (
-              <div role="alert" className="absolute inset-0 z-10 bg-canvas flex flex-col items-center justify-center px-3 text-center overflow-auto">
-                <AlertTriangle className="w-6 h-6 text-muted mb-3 max-sm:hidden" aria-hidden="true" />
+              <div role="alert" className="stage-error">
+                <AlertTriangle className="w-6 h-6 text-[#8c9fa6] mb-3 max-sm:hidden" aria-hidden="true" />
                 <p className="text-sm font-medium">
                   {t(locale, '线路暂时不可用')}
                 </p>
                 {(IS_STATIC_PREVIEW || channel.routes.length === 1) && (
-                  <p className="text-xs text-muted mt-1 max-w-md leading-relaxed">
+                  <p className="text-xs text-[#8c9fa6] mt-1 max-w-md leading-relaxed">
                     {t(
                       locale,
                       IS_STATIC_PREVIEW
@@ -681,7 +692,7 @@ export function VideoPlayer({
                   <button
                     type="button"
                     onClick={retryActiveRoute}
-                    className="primary-action gap-2 px-3 min-h-9 text-xs" title={t(locale, '重试')}
+                    className="stage-error-primary" title={t(locale, '重试')}
                   >
                     <RefreshCw className="w-4 h-4" aria-hidden="true" />
                     {t(locale, '重试')}
@@ -691,7 +702,7 @@ export function VideoPlayer({
                       type="button"
                       onClick={selectNextRoute}
                       title={t(locale, '下一条线路')}
-                      className="min-h-9 px-3 text-xs font-medium rounded-lg bg-surface border border-field-line hover:text-accent"
+                      className="stage-error-secondary"
                     >
                       {t(locale, '下一条线路')}
                     </button>

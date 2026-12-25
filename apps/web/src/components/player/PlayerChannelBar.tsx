@@ -38,7 +38,7 @@ export function PlayerChannelBar({
           {translateCategory(locale, channel.group)}{activeQuality && ` · ${activeQuality}`}
         </p>
       </div>
-      <button className="tool-button bg-surface gap-2 px-3" type="button" onClick={onOpenRouteDrawer}>
+      <button className="route-button gap-2 px-3" type="button" onClick={onOpenRouteDrawer}>
         <Radio size={18} className="text-accent" aria-hidden="true" />
         <span className="sr-only sm:not-sr-only">{t(locale, '线路')}</span>
         <span className="tabular-nums">{activeRouteIndex + 1}/{channel.routes.length}</span>

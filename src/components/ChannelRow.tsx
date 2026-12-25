@@ -4,6 +4,7 @@ import { memo, useMemo, useRef } from "react";
 import {
   View,
   Alert,
+  Image,
   Text,
   Pressable,
   useWindowDimensions,
@@ -15,6 +16,9 @@ import { mobileColors } from "../mobileTheme";
 import { ChannelLogo } from "./ChannelLogo";
 import { isChannelUnavailable } from "../domain/channelAvailability";
 import { useAvailabilityNow } from "../lib/useAvailabilityNow";
+
+const starOutlineIcon = require("../../assets/tv-icons/star.png");
+const starFilledIcon = require("../../assets/tv-icons/star-filled.png");
 
 /** 行间距，由列表作为分隔条或内容间距加入。 */
 export const CHANNEL_ROW_GAP = 4;
@@ -135,7 +139,6 @@ export const ChannelRow = memo(function ChannelRow({
     <View
       style={[
         rowStyles.row,
-        favoritesTab && rowStyles.favoriteRow,
         current && rowStyles.currentRow,
         { height: rowHeight },
       ]}
@@ -237,11 +240,14 @@ export const ChannelRow = memo(function ChannelRow({
           pressed && { backgroundColor: colors.raised },
         ]}
       >
-        <Text
-          style={[rowStyles.starIcon, channel.favorite && rowStyles.starOn]}
-        >
-          {channel.favorite ? "★" : "☆"}
-        </Text>
+        <Image
+          accessible={false}
+          source={channel.favorite ? starFilledIcon : starOutlineIcon}
+          style={[
+            rowStyles.starIcon,
+            channel.favorite && rowStyles.starOn,
+          ]}
+        />
       </Pressable>
     </View>
   );
@@ -254,12 +260,6 @@ const useRowStyles = createThemedStyles(({ colors, mode }) => ({
     paddingLeft: 12,
     paddingRight: 4,
     overflow: "hidden",
-  },
-  favoriteRow: {
-    flexDirection: "row-reverse",
-    paddingLeft: 4,
-    paddingRight: 12,
-    gap: 12,
   },
   text: { flex: 1, gap: 2 },
   currentRow: {
@@ -278,8 +278,12 @@ const useRowStyles = createThemedStyles(({ colors, mode }) => ({
   // 检测未连通的频道仍可点按重试，说明文字保留完整对比度。
   unreachableLogo: { opacity: 0.5 },
   unreachableTitle: { color: colors.muted },
-  starIcon: { fontSize: 20, color: mobileColors[mode].starOutline },
-  starOn: { color: colors.accent },
+  starIcon: {
+    width: 18,
+    height: 18,
+    tintColor: mobileColors[mode].starOutline,
+  },
+  starOn: { tintColor: colors.accent },
   star: {
     minWidth: sizes.touch,
     minHeight: sizes.touch,

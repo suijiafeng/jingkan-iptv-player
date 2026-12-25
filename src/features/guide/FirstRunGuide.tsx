@@ -1,10 +1,12 @@
 import { t } from "../../i18n/core";
-import { ScrollView, Text, View } from "react-native";
+import { Image, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
 import { Button } from "../../components/ui";
 import type { SourceKind } from "../../domain/types";
-import { createThemedStyles, useTheme, sizes } from "../../theme";
+import { createThemedStyles, radii, useTheme, sizes } from "../../theme";
+
+const brandIcon = require("../../../assets/icon.png");
 
 /** 引导的结束方式：开始添加第一份节目单，或者稍后再添加。 */
 export type GuideExit = SourceKind | null;
@@ -43,6 +45,11 @@ export function FirstRunGuide({
           contentContainerStyle={guideStyles.content}
         >
           <View style={guideStyles.page}>
+            <Image
+              accessible={false}
+              source={brandIcon}
+              style={guideStyles.mark}
+            />
             <Text accessibilityRole="header" style={guideStyles.title}>
               {t("app.name")}
             </Text>
@@ -58,7 +65,7 @@ export function FirstRunGuide({
                 onPress={() => onFinish("file")}
               />
             </View>
-            <Text style={styles.muted}>{t("onboarding.description")}</Text>
+            <Text style={guideStyles.note}>{t("onboarding.description")}</Text>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -78,13 +85,28 @@ const useGuideStyles = createThemedStyles(({ styles, colors }) => ({
   content: { flexGrow: 1, justifyContent: "center" },
   page: {
     alignSelf: "center",
+    alignItems: "center",
     width: "100%",
-    maxWidth: 520,
+    maxWidth: 440,
     paddingHorizontal: 24,
     paddingVertical: 32,
     gap: 8,
   },
-  title: { ...styles.title, fontSize: 28, lineHeight: 36 },
-  body: { ...styles.body, color: colors.muted },
-  actions: { marginTop: 16, gap: 8, marginBottom: 8 },
+  mark: {
+    width: 64,
+    height: 64,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.line,
+    marginBottom: 8,
+  },
+  title: {
+    ...styles.title,
+    fontSize: 28,
+    lineHeight: 36,
+    textAlign: "center",
+  },
+  body: { ...styles.body, color: colors.muted, textAlign: "center" },
+  actions: { width: "100%", marginTop: 20, gap: 10, marginBottom: 8 },
+  note: { ...styles.muted, textAlign: "center" },
 }));

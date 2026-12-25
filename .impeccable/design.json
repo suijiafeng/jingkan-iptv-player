@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-25T18:10:00+08:00",
+  "title": "Design System: 静看 TV (Jingkan TV)",
+  "extensions": {
+    "colorMeta": {
+      "light-accent": {
+        "role": "primary",
+        "displayName": "Deep Jade",
+        "canonical": "#006B5E",
+        "tonalRamp": ["#07211E", "#0C3832", "#005248", "#006B5E", "#268A7D", "#6BB3A9", "#B4DDD7", "#E3F4EF"]
+      },
+      "dark-accent": {
+        "role": "primary",
+        "displayName": "Signal Mint",
+        "canonical": "#8CE7D4",
+        "tonalRamp": ["#092B26", "#11463E", "#19665B", "#2F8C7E", "#52B5A5", "#8CE7D4", "#B8F1E5", "#E4FAF5"]
+      },
+      "light-canvas": {
+        "role": "neutral",
+        "displayName": "Porcelain Canvas",
+        "canonical": "#F6F8F8",
+        "tonalRamp": ["#101E20", "#314548", "#52676B", "#809599", "#B8C8C8", "#D4DFDF", "#F1F5F5", "#FCFDFD"]
+      },
+      "dark-canvas": {
+        "role": "neutral",
+        "displayName": "Obsidian Canvas",
+        "canonical": "#0B1115",
+        "tonalRamp": ["#0B1115", "#0F171C", "#152026", "#1A272E", "#24343D", "#52676B", "#8C9FA6", "#F1F5F5"]
+      },
+      "light-danger": {
+        "role": "semantic",
+        "displayName": "Signal Crimson",
+        "canonical": "#B4282A",
+        "tonalRamp": ["#3B0C0D", "#681517", "#901F21", "#B4282A", "#D25254", "#E88B8C", "#F6C2C2", "#FCEAEA"]
+      },
+      "light-warn": {
+        "role": "semantic",
+        "displayName": "Warning Amber",
+        "canonical": "#8A4F10",
+        "tonalRamp": ["#2E1904", "#542F08", "#70400C", "#8A4F10", "#B5732A", "#D9A05B", "#F0C284", "#FBF0DE"]
+      }
+    },
+    "typographyMeta": {
+      "brand-title": { "displayName": "Brand Title", "purpose": "Standalone welcome and startup titles." },
+      "heading": { "displayName": "Heading", "purpose": "Section headers, rail titles, and modal titles." },
+      "body": { "displayName": "Body / Row Title", "purpose": "Channel names, settings labels, and form controls." },
+      "label": { "displayName": "Label / Chip", "purpose": "Buttons, tabs, and filter chips." },
+      "caption": { "displayName": "Caption", "purpose": "Secondary channel group and helper metadata." },
+      "data-mono": { "displayName": "Tabular Data Mono", "purpose": "Channel numbers, route ratios, counts, latency, and clocks." }
+    },
+    "shadows": [
+      { "name": "float-light", "value": "0 8px 28px rgba(16, 30, 32, 0.10), 0 2px 6px rgba(16, 30, 32, 0.05)", "purpose": "Floating mini-player dock and modal sheets in Light mode." },
+      { "name": "float-dark", "value": "0 10px 32px rgba(0, 0, 0, 0.45)", "purpose": "Floating mini-player dock, modal sheets, and TV overlays in Dark mode." }
+    ],
+    "motion": [
+      { "name": "ease-quiet", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "State transitions, switch thumbs, and sheet entry." },
+      { "name": "duration-fast", "value": "160ms", "purpose": "Hover, color, border, and selection transitions." },
+      { "name": "duration-sheet", "value": "200ms", "purpose": "Dialog and drawer entrance." }
+    ],
+    "breakpoints": [
+      { "name": "compact", "value": "640px" },
+      { "name": "mobile", "value": "768px" },
+      { "name": "desktop", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button (Dark)",
+      "kind": "button",
+      "refersTo": "button-primary-dark",
+      "description": "Main commitment CTA on dark surfaces (e.g., Add Playlist, Retry).",
+      "html": "<button class=\"ds-btn-primary-dark\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>添加节目单</button>",
+      "css": ".ds-btn-primary-dark { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 20px; border: none; border-radius: 10px; background: #8CE7D4; color: #092B26; font: 600 14px/1.4 -apple-system, 'PingFang SC', sans-serif; cursor: pointer; transition: background-color 160ms cubic-bezier(.22,1,.36,1); } .ds-btn-primary-dark:hover { background: #A2EFE0; } .ds-btn-primary-dark:focus-visible { outline: 2px solid #8CE7D4; outline-offset: 2px; }"
+    },
+    {
+      "name": "Primary Button (Light)",
+      "kind": "button",
+      "refersTo": "button-primary-light",
+      "description": "Main commitment CTA on light surfaces with 6.1:1 ink contrast.",
+      "html": "<button class=\"ds-btn-primary-light\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>添加节目单</button>",
+      "css": ".ds-btn-primary-light { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 20px; border: none; border-radius: 10px; background: #006B5E; color: #FCFDFD; font: 600 14px/1.4 -apple-system, 'PingFang SC', sans-serif; cursor: pointer; transition: background-color 160ms cubic-bezier(.22,1,.36,1); } .ds-btn-primary-light:hover { background: #00584D; } .ds-btn-primary-light:focus-visible { outline: 2px solid #006B5E; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary / Route Button (Light)",
+      "kind": "button",
+      "refersTo": "button-secondary-light",
+      "description": "Crisp bordered action control for route switching and secondary choices.",
+      "html": "<button class=\"ds-btn-route-light\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#006B5E\" stroke-width=\"1.6\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5\"/></svg><span>线路</span><span class=\"ds-mono\">1/2</span></button>",
+      "css": ".ds-btn-route-light { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid #B8C8C8; border-radius: 10px; background: #FCFDFD; color: #314548; font: 500 14px/1.4 -apple-system, 'PingFang SC', sans-serif; cursor: pointer; transition: border-color 160ms, color 160ms, background-color 160ms; } .ds-btn-route-light:hover { border-color: #006B5E; color: #006B5E; background: #F1F5F5; } .ds-btn-route-light:focus-visible { outline: 2px solid #006B5E; outline-offset: 2px; } .ds-mono { font-family: ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Search Input (Light)",
+      "kind": "input",
+      "refersTo": "input-light",
+      "description": "Recessed search input framed with crisp field border for zero-fog legibility.",
+      "html": "<div class=\"ds-search-light\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#52676B\" stroke-width=\"1.6\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7.5\"/><path d=\"m20 20-3.5-3.5\"/></svg><input type=\"search\" placeholder=\"搜索频道或分组\" /></div>",
+      "css": ".ds-search-light { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 10px; background: #F1F5F5; border: 1px solid #B8C8C8; transition: border-color 160ms; } .ds-search-light:focus-within { border-color: #006B5E; outline: 1px solid #006B5E; } .ds-search-light input { border: none; background: transparent; width: 100%; color: #101E20; font: 400 14px/1.4 -apple-system, 'PingFang SC', sans-serif; outline: none; } .ds-search-light input::placeholder { color: #52676B; }"
+    },
+    {
+      "name": "Channel Row (Active Light)",
+      "kind": "custom",
+      "refersTo": "channel-row-active-light",
+      "description": "Active channel row with soft jade tint, bold accent title, bare tabular metadata, and vector star.",
+      "html": "<div class=\"ds-ch-row\"><div class=\"ds-ch-txt\"><div class=\"ds-ch-name\">综合示范频道</div><div class=\"ds-ch-meta\">综合</div></div><span class=\"ds-ch-det\">2 条线路</span><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"#006B5E\" stroke=\"#006B5E\" stroke-width=\"1.6\"><polygon points=\"12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2\"/></svg></div>",
+      "css": ".ds-ch-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: #E3F4EF; color: #006B5E; font-family: -apple-system, 'PingFang SC', sans-serif; } .ds-ch-txt { flex: 1; min-width: 0; } .ds-ch-name { font-size: 15px; font-weight: 600; } .ds-ch-meta { font-size: 12px; color: #52676B; margin-top: 2px; } .ds-ch-det { font: 500 12px/1.4 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Settings Group (Light)",
+      "kind": "card",
+      "refersTo": "settings-group-light",
+      "description": "Mobile inset-grouped surface container with hairline internal dividers.",
+      "html": "<div class=\"ds-set-group\"><div class=\"ds-set-row\"><span>节目来源</span><span class=\"ds-set-val\">2 份</span></div><div class=\"ds-set-row ds-set-div\"><span>后台播放</span><span class=\"ds-switch-on\"><i></i></span></div></div>",
+      "css": ".ds-set-group { background: #FCFDFD; border: 1px solid #D4DFDF; border-radius: 14px; overflow: hidden; font-family: -apple-system, 'PingFang SC', sans-serif; color: #101E20; } .ds-set-row { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 10px 14px; font-size: 15px; } .ds-set-div { border-top: 1px solid #E5EDED; } .ds-set-val { font-size: 14px; color: #52676B; font-variant-numeric: tabular-nums; } .ds-switch-on { width: 42px; height: 24px; border-radius: 9999px; background: #006B5E; position: relative; } .ds-switch-on i { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FCFDFD; }"
+    },
+    {
+      "name": "TV Focused Row (Dark)",
+      "kind": "nav",
+      "refersTo": "tv-focus-dark",
+      "description": "High-contrast 10-foot D-pad focus slab on Android TV.",
+      "html": "<div class=\"ds-tv-focus\"><span class=\"ds-tv-num\">01</span><span class=\"ds-tv-name\">综合示范频道</span><span class=\"ds-tv-state\">播放中</span></div>",
+      "css": ".ds-tv-focus { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-radius: 10px; background: #8CE7D4; color: #092B26; font-family: -apple-system, 'PingFang SC', sans-serif; } .ds-tv-num { font: 500 13px/1 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; } .ds-tv-name { flex: 1; font-size: 18px; font-weight: 600; } .ds-tv-state { font-size: 13px; font-weight: 600; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Receiver (静谧接收器)",
+    "overview": "静看 TV is designed like a calm, precision-built home television receiver rather than a loud streaming storefront. Across browsers, smartphones, and living-room televisions, the interface stays intentionally spare: bright, crisp, high-boundary daylight surfaces when operating in Light mode; deep obsidian cyan-slate surfaces in Dark mode; and one disciplined signal-mint/deep-jade accent reserved strictly for active playback, selection, focus, and primary confirmation.\n\nEvery surface follows one visual soul with three native ergonomics. Color hue, border clarity, semantic status vocabulary, role-based corner radii, and 1.6px geometric icon weight stay strictly unified across Web, iOS/Android Mobile, and Android TV. Interaction architecture adapts faithfully to pointer/keyboard, thumb touch, and 10-foot D-pad focus without decorative flourishes, broadcast tuning-scale ticks, or explanatory filler text.",
+    "keyCharacteristics": [
+      "Unified Cyan-Slate Hue Axis (~185°): Both Dark and Light neutrals share the same subtle cool-jade undertone so switching themes or devices feels like the same instrument.",
+      "Crisp Porcelain Light Boundaries: High-luminance #FCFDFD panels sit cleanly against an airy #F6F8F8 canvas with crisp 1px hairlines—never hazy gray-on-gray fog and never borderless pure #FFFFFF stacks.",
+      "Zero-Noise Restraint: No decorative tuning-scale tick bars, no pill boxes around list metadata, no promotional copy, and no side-bars on rounded tabs.",
+      "Earned Platform Ergonomics: Desktop docked stage + virtualized rail on Web, inset grouped settings and 48dp touch rows on Mobile, and high-contrast solid D-pad focus slabs with 3-tier overlay opacity on Android TV."
+    ],
+    "rules": [
+      {
+        "name": "The Unlit Screen Rule",
+        "body": "Every media viewport—whether in Light or Dark mode—remains a dark obsidian screen (#0B1115 with #F1F5F5 ink and #8CE7D4 controls) across standby, audio-only, buffering, failover, and stream-error states. A television screen never turns glaring white when a broadcast drops. Full-page onboarding follows the user's active light/dark theme.",
+        "section": "colors"
+      },
+      {
+        "name": "The Crisp Edge Rule",
+        "body": "Never place a recessed gray input without a border onto a gray sidebar. Light-mode interactive zones use bright #FCFDFD surfaces separated from #F6F8F8 canvases by #D4DFDF hairlines, with inputs framed by #B8C8C8.",
+        "section": "colors"
+      },
+      {
+        "name": "The Single-Signal Accent Rule",
+        "body": "Mint/Deep Jade communicates active selection, primary commitment, and current focus only—never decorative dividers, idle borders, or secondary status fills.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fixed-Rail Alignment Rule",
+        "body": "In lists that have a dedicated fixed-width leading column (such as Web's monospace channel index), active playback may swap that slot's glyph without shifting text. In lists without a fixed leading slot (such as Mobile's channel and favorites rows), never insert a state-only leading icon—keep every row's primary label locked to one strict vertical left axis across idle and playing states.",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "Do use the unified cyan-slate/porcelain tokens across Web, Mobile, and Android TV (#F6F8F8 / #FCFDFD / #006B5E Light; #0B1115 / #152026 / #8CE7D4 Dark).",
+      "Do keep every video viewport state (standby, audio-only, loading, failover, stream error) on dark #0B1115 glass in both Light and Dark themes.",
+      "Do frame Light-mode inputs and secondary controls with #B8C8C8 borders so interactive boundaries read crisply without muddying backgrounds.",
+      "Do render all icons with a consistent 1.5px–1.75px geometric stroke (Lucide on Web; tinted 96×96 alpha-mask PNGs in assets/tv-icons/ or matching geometric views on Native).",
+      "Do preserve fontScale Dynamic Type scaling on Mobile, 10-foot D-pad focus memory on TV, and prefers-reduced-motion across all three platforms."
+    ],
+    "donts": [
+      "Don't render decorative broadcast tuning-scale tick bars (.tuning-scale) on onboarding, standby, or audio-only screens—they distract focus and add visual fatigue.",
+      "Don't insert a state-only leading icon into a list that has no fixed leading column (such as Mobile channel/favorites rows); keep every row's title locked to one vertical left axis.",
+      "Don't use pure #FFFFFF simultaneously for canvas, rail, surface, and buttons in Light mode, or dark muddy gray-on-gray without crisp borders.",
+      "Don't use Unicode glyphs (★, ☆, ×, ›, ▾) as UI icons on Mobile or Android TV.",
+      "Don't attach a vertical side bar (::before left stripe) to rounded navigation buttons or wrap channel-row metadata (2 条线路, 1080p, 播放中) in extra pill boxes.",
+      "Don't hardcode theme-agnostic danger colors (such as #FFAAA9) or scatter un-tokenized utility reds/ambers across components."
+    ]
+  }
+}

@@ -323,7 +323,7 @@ export function SettingsView({
                   restoreSequence.current++;
                   setPending('clear');
                 }}
-                className="quiet-button text-rose-700 dark:text-rose-300 hover:bg-rose-500/10 sm:ml-auto"
+                className="quiet-button text-danger hover:bg-[var(--danger-soft)] hover:text-danger sm:ml-auto"
               >
                 <Trash2 className="w-4 h-4" aria-hidden="true" />
                 <span>{t(locale, '清除所有数据')}</span>
@@ -362,7 +362,7 @@ export function SettingsView({
                 className={`text-[13px] leading-5 ${
                   feedback.kind === 'ok'
                     ? 'text-accent'
-                    : 'text-rose-700 dark:text-rose-300'
+                    : 'text-danger'
                 }`}
               >
                 {feedback.text}

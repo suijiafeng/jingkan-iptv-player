@@ -1,8 +1,9 @@
 import { createTvStyles } from "./tvTheme";
 import { useContext } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { routeQuality } from "../../domain/channelSources";
 import type { Channel } from "../../domain/types";
+import { radii } from "../../theme";
 import {
   TvButton,
   TvDialog,
@@ -10,13 +11,28 @@ import {
   TvTextScaleContext,
 } from "./TvUi";
 
+const tvBrandIcon = require("../../../assets/tv-icon.png");
+
 export function TvStartScreen({ onAdd }: { onAdd: () => void }) {
   const styles = useStyles();
   const { x, y, compact } = useContext(TvLayoutContext);
   const scale = useContext(TvTextScaleContext);
+  const markSize = Math.round((compact ? 56 : 68) * scale);
   return (
     <View style={[styles.screen, { paddingHorizontal: x, paddingVertical: y }]}>
-      <View style={[styles.intro, { gap: compact ? 12 : 16 }]}>
+      <View style={[styles.intro, { gap: compact ? 10 : 14 }]}>
+        <Image
+          accessible={false}
+          source={tvBrandIcon}
+          style={[
+            styles.mark,
+            {
+              width: markSize,
+              height: markSize,
+              borderRadius: Math.round(markSize * 0.24),
+            },
+          ]}
+        />
         <Text
           accessibilityRole="header"
           style={[styles.heading, { fontSize: (compact ? 32 : 44) * scale }]}
@@ -190,6 +206,12 @@ const useStyles = createTvStyles(({ tvColors }) => ({
     justifyContent: "center",
   },
   intro: { maxWidth: "100%", alignItems: "center" },
+  mark: {
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: tvColors.subtleBorder,
+    marginBottom: 4,
+  },
   heading: { color: tvColors.text, fontWeight: "600" },
   hint: { color: tvColors.secondary, textAlign: "center" },
   add: { alignSelf: "center", minWidth: 144, marginTop: 8 },

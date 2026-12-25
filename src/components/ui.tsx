@@ -11,6 +11,7 @@ import {
 import { createThemedStyles, useTheme, controls, sizes, type } from "../theme";
 
 const checkIcon = require("../../assets/tv-icons/check.png");
+const chevronIcon = require("../../assets/tv-icons/chevron.png");
 
 /** 为列表末尾的勾选标记保留固定宽度，切换时不挤动文字。 */
 export function SelectionCheck({ selected }: { selected: boolean }) {
@@ -77,7 +78,7 @@ export function Button({
           borderColor:
             !disabled && (primary || selectedFilter)
               ? colors.accent
-              : colors.line,
+              : colors.fieldLine,
           opacity: pressed && !disabled ? controls.pressedOpacity : 1,
         },
         style,
@@ -198,7 +199,11 @@ export function BackBar({
           pressed && { backgroundColor: colors.raised },
         ]}
       >
-        <View accessible={false} style={uiStyles.chevron} />
+        <Image
+          accessible={false}
+          source={chevronIcon}
+          style={uiStyles.backIcon}
+        />
       </Pressable>
       {title !== undefined && (
         <Text
@@ -226,15 +231,11 @@ const useUiStyles = createThemedStyles(({ colors, styles }) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  // 箭头：旋转正方形的两条边框。
-  chevron: {
-    marginLeft: 6,
-    width: 13,
-    height: 13,
-    borderLeftWidth: 2.5,
-    borderBottomWidth: 2.5,
-    borderColor: colors.text,
-    transform: [{ rotate: "45deg" }],
+  backIcon: {
+    width: 18,
+    height: 18,
+    tintColor: colors.text,
+    transform: [{ rotate: "180deg" }],
   },
   backTitle: { ...styles.navigationLabel, flex: 1 },
   button: {

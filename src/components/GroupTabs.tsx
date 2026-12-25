@@ -2,8 +2,7 @@ import { groupLabel } from "../domain/channelLabels";
 import { t } from "../i18n/core";
 import React, { useCallback, useEffect, useRef } from "react";
 import { Pressable, ScrollView, Text, type ViewStyle } from "react-native";
-import { controls, createThemedStyles, sizes, type } from "../theme";
-import { mobileColors } from "../mobileTheme";
+import { controls, createThemedStyles, radii, sizes, type } from "../theme";
 
 interface Props {
   groups: string[];
@@ -143,19 +142,19 @@ export function GroupTabs({
   );
 }
 
-const useGroupStyles = createThemedStyles(({ colors, mode }) => ({
+const useGroupStyles = createThemedStyles(({ colors }) => ({
   scroller: { flexGrow: 0, flexShrink: 0 },
   content: { gap: 8, paddingBottom: 2 },
   item: {
     minHeight: sizes.chip,
-    borderRadius: controls.radius,
+    borderRadius: radii.sm,
     paddingHorizontal: 13,
     paddingVertical: 5,
     justifyContent: "center",
     alignItems: "center",
   },
-  selected: { backgroundColor: mobileColors[mode].selectedGroup },
-  label: { ...type.chip, color: colors.muted },
-  selectedLabel: { color: colors.text },
+  selected: { backgroundColor: colors.accentSoft },
+  label: { ...type.chip, color: colors.secondary },
+  selectedLabel: { color: colors.accent, fontWeight: "600" },
   pressed: { opacity: controls.pressedOpacity },
 }));

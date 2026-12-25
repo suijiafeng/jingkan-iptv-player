@@ -18,6 +18,9 @@ const icons = {
   chevron: require("../../../assets/tv-icons/chevron.png"),
   check: require("../../../assets/tv-icons/check.png"),
   minus: require("../../../assets/tv-icons/minus.png"),
+  close: require("../../../assets/tv-icons/close.png"),
+  star: require("../../../assets/tv-icons/star.png"),
+  starFilled: require("../../../assets/tv-icons/star-filled.png"),
 };
 
 export function TvIcon({
