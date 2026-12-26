@@ -7,6 +7,7 @@ export function useSourceProber(
   rawChannels: ChannelRecord[],
   sources: PlaylistSource[],
   allowed: boolean,
+  allowPrivateNetworks: boolean,
   onApplyProbeResults: (source: PlaylistSource, results: ProbeResult[]) => void
 ) {
   const [probingSourceId, setProbingSourceId] = useState<string | null>(null);
@@ -51,7 +52,10 @@ export function useSourceProber(
           signal: controller.signal,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ urls: candidateUrls }),
+          body: JSON.stringify({
+            urls: candidateUrls,
+            allowPrivateNetwork: allowPrivateNetworks,
+          }),
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
@@ -71,7 +75,7 @@ export function useSourceProber(
         }
       }
     },
-    [rawChannels, sources, onApplyProbeResults]
+    [rawChannels, sources, allowPrivateNetworks, onApplyProbeResults]
   );
 
   return {

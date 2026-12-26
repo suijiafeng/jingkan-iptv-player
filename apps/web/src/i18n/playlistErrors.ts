@@ -30,6 +30,8 @@ export function playlistUrlMessage(reason: UrlValidationResult['reason']): Playl
       return { key: '请去掉链接中的账号和密码' };
     case 'local_or_private_host':
       return { key: '不支持本机或局域网地址' };
+    case 'blocked_port':
+      return { key: '不支持使用该受限端口的地址' };
     default:
       return { key: '请检查节目单地址' };
   }
@@ -37,6 +39,10 @@ export function playlistUrlMessage(reason: UrlValidationResult['reason']): Playl
 
 export function playlistFetchMessage(code: unknown, upstreamStatus: unknown, httpStatus: number): PlaylistErrorMessage {
   switch (code) {
+    case 'PRIVATE_NETWORK_DISABLED':
+      return { key: '本机或局域网地址默认关闭，可在「设置 → 联网与隐私」中开启' };
+    case 'PRIVATE_UPSTREAM_ADDRESS_DISABLED':
+      return { key: '域名解析到了内网或代理虚拟地址（如 Fake-IP），可在「设置 → 联网与隐私」开启本机和局域网地址' };
     case 'INVALID_URL':
       return { key: '仅限公网 HTTP/HTTPS 地址，不含账号或密码' };
     case 'TOO_LARGE':

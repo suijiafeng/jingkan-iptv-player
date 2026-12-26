@@ -18,7 +18,7 @@ function sanitizeChannelForBackup(channel: ChannelRecord): ChannelRecord | null 
   }
   const validRoutes = Array.isArray(channel.routes)
     ? channel.routes
-        .filter((r) => r && typeof r.id === 'string' && r.id.trim() && typeof r.sourceId === 'string' && typeof r.url === 'string' && validateExternalHttpUrl(r.url).valid)
+        .filter((r) => r && typeof r.id === 'string' && r.id.trim() && typeof r.sourceId === 'string' && typeof r.url === 'string' && validateExternalHttpUrl(r.url, { allowPrivateNetwork: true }).valid)
         .map((r) => ({
           id: r.id,
           sourceId: r.sourceId,
@@ -104,7 +104,7 @@ function validateBackup(parsed: unknown): RestoreBackupResult {
     const s = rawSrc as Record<string, unknown>;
     if (typeof s.id !== 'string' || !s.id.trim() || sourceIdSet.has(s.id) ||
         typeof s.name !== 'string' || !s.name.trim() || (s.kind !== 'url' && s.kind !== 'file') ||
-        (s.kind === 'url' && (typeof s.url !== 'string' || !validateExternalHttpUrl(s.url).valid))) {
+        (s.kind === 'url' && (typeof s.url !== 'string' || !validateExternalHttpUrl(s.url, { allowPrivateNetwork: true }).valid))) {
       throw new Error('INVALID_SOURCE');
     }
     sourceIdSet.add(s.id);

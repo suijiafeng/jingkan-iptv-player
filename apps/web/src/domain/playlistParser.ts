@@ -299,7 +299,11 @@ function assertEntryCountWithinLimit(entryCount: number): void {
   }
 }
 
-function parseM3uLines(lines: string[], baseUrl?: string): FormatParseOutcome {
+function parseM3uLines(
+  lines: string[],
+  baseUrl?: string,
+  allowPrivateNetwork = false
+): FormatParseOutcome {
   const items: RawPlaylistItem[] = [];
   let pendingMeta: PendingExtinfMetadata | 'timestamp' | null = null;
   let activeExtGroup: string | undefined;
@@ -357,10 +361,12 @@ function parseM3uLines(lines: string[], baseUrl?: string): FormatParseOutcome {
       rawEntryCount += 1;
       assertEntryCountWithinLimit(rawEntryCount);
 
-      let validation = validateExternalHttpUrl(candidateUrl);
+      let validation = validateExternalHttpUrl(candidateUrl, { allowPrivateNetwork });
       if (baseUrl && validation.reason === 'invalid_syntax' && !/^[a-z][a-z0-9+.-]*:/i.test(candidateUrl)) {
         try {
-          validation = validateExternalHttpUrl(new URL(candidateUrl, baseUrl).href);
+          validation = validateExternalHttpUrl(new URL(candidateUrl, baseUrl).href, {
+            allowPrivateNetwork,
+          });
         } catch {
           skippedInvalidUrls += 1;
           continue;
@@ -394,7 +400,10 @@ function parseM3uLines(lines: string[], baseUrl?: string): FormatParseOutcome {
   };
 }
 
-function parseTxtLines(lines: string[]): FormatParseOutcome {
+function parseTxtLines(
+  lines: string[],
+  allowPrivateNetwork = false
+): FormatParseOutcome {
   const items: RawPlaylistItem[] = [];
   let activeGroup = '未分组';
   let rawEntryCount = 0;
@@ -442,7 +451,7 @@ function parseTxtLines(lines: string[]): FormatParseOutcome {
       assertEntryCountWithinLimit(rawEntryCount);
 
       const { url, label } = splitTxtUrlAndLabel(routePart);
-      const validation = validateExternalHttpUrl(url);
+      const validation = validateExternalHttpUrl(url, { allowPrivateNetwork });
       if (!validation.valid || !validation.normalizedUrl) {
         skippedInvalidUrls += 1;
         continue;
@@ -532,11 +541,13 @@ export function parsePlaylistText(
     byteLength?: number;
     autoCompleteLanguage?: boolean;
     baseUrl?: string;
+    allowPrivateNetwork?: boolean;
   }
 ): ParsedPlaylistPreview {
   const encoding = options?.encoding ?? 'UTF-8';
   const byteLength = options?.byteLength ?? new TextEncoder().encode(rawText).byteLength;
   const autoCompleteLanguage = options?.autoCompleteLanguage ?? false;
+  const allowPrivateNetwork = options?.allowPrivateNetwork ?? false;
 
   if (byteLength > MAX_PLAYLIST_BYTES) {
     throw new PlaylistParseError('TOO_LARGE', '单份节目单不能超过 8 MiB。');
@@ -560,8 +571,11 @@ export function parsePlaylistText(
     return trimmed.startsWith('#EXTM3U') || trimmed.startsWith('#EXTINF');
   });
 
-  const baseUrl = options?.baseUrl && validateExternalHttpUrl(options.baseUrl).normalizedUrl;
-  const outcome = isM3uFormat ? parseM3uLines(lines, baseUrl) : parseTxtLines(lines);
+  const baseUrl = options?.baseUrl &&
+    validateExternalHttpUrl(options.baseUrl, { allowPrivateNetwork }).normalizedUrl;
+  const outcome = isM3uFormat
+    ? parseM3uLines(lines, baseUrl, allowPrivateNetwork)
+    : parseTxtLines(lines, allowPrivateNetwork);
 
   if (outcome.items.length === 0) {
     throw new PlaylistParseError(

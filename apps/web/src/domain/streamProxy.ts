@@ -3,10 +3,30 @@ import { validateExternalHttpUrl } from './urlValidation';
 export const STREAM_PROXY_ENDPOINT = '/api/stream-proxy';
 
 /**
- * Builds the same-origin proxy path for a validated external stream URL.
+ * Builds the same-origin proxy path for a validated stream URL.
  */
-export function buildStreamProxyPath(targetUrl: string): string {
-  return `${STREAM_PROXY_ENDPOINT}?url=${encodeURIComponent(targetUrl)}`;
+export function buildStreamProxyPath(
+  targetUrl: string,
+  allowPrivateNetwork = false
+): string {
+  const suffix = allowPrivateNetwork ? '&allowPrivate=1' : '';
+  return `${STREAM_PROXY_ENDPOINT}?url=${encodeURIComponent(targetUrl)}${suffix}`;
+}
+
+/**
+ * Returns true when the stream URL uses plain HTTP and cannot be played directly
+ * from a static HTTPS preview (e.g. GitHub Pages) without a server proxy.
+ */
+export function isHttpOnlyStreamUrl(streamUrl: string): boolean {
+  return /^http:\/\//i.test(streamUrl.trim());
+}
+
+/**
+ * Returns true when every route of a channel is plain HTTP, meaning it cannot play
+ * in a static HTTPS preview deployment without a server proxy.
+ */
+export function isHttpOnlyChannel(routes: readonly { url: string }[]): boolean {
+  return routes.length > 0 && routes.every((route) => isHttpOnlyStreamUrl(route.url));
 }
 
 /**
@@ -30,7 +50,7 @@ export function shouldProxyStreamUrl(
     return false;
   }
 
-  return /^http:\/\//i.test(trimmed);
+  return isHttpOnlyStreamUrl(trimmed);
 }
 
 /**
@@ -104,7 +124,11 @@ export function isExplicitHlsUrl(streamUrl: string): boolean {
   return /\.m3u8(\?|$|#)/i.test(trimmed) || trimmed.toLowerCase().includes('m3u8');
 }
 
-function resolveAndProxyUri(rawUri: string, upstreamBaseUrl: string): string {
+function resolveAndProxyUri(
+  rawUri: string,
+  upstreamBaseUrl: string,
+  allowPrivateNetwork: boolean
+): string {
   const trimmed = rawUri.trim();
   if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
     return rawUri;
@@ -112,11 +136,11 @@ function resolveAndProxyUri(rawUri: string, upstreamBaseUrl: string): string {
 
   try {
     const resolved = new URL(trimmed, upstreamBaseUrl).toString();
-    const validation = validateExternalHttpUrl(resolved);
+    const validation = validateExternalHttpUrl(resolved, { allowPrivateNetwork });
     if (!validation.valid || !validation.normalizedUrl) {
       return rawUri;
     }
-    return buildStreamProxyPath(validation.normalizedUrl);
+    return buildStreamProxyPath(validation.normalizedUrl, allowPrivateNetwork);
   } catch {
     return rawUri;
   }
@@ -125,11 +149,12 @@ function resolveAndProxyUri(rawUri: string, upstreamBaseUrl: string): string {
 /**
  * Rewrites all nested URIs inside an HLS master or media playlist (variant streams,
  * media segments, EXT-X-KEY, EXT-X-MAP, EXT-X-MEDIA, etc.) to route back through
- * the same-origin HTTPS stream proxy, preventing Mixed Content and CORS blocks.
+ * the same-origin stream proxy, preventing Mixed Content and CORS blocks.
  */
 export function rewriteHlsManifestForProxy(
   manifestText: string,
-  upstreamBaseUrl: string
+  upstreamBaseUrl: string,
+  allowPrivateNetwork = false
 ): string {
   const lines = manifestText.split(/\r?\n/);
 
@@ -141,13 +166,13 @@ export function rewriteHlsManifestForProxy(
     if (trimmed.startsWith('#')) {
       if (!trimmed.includes('URI="')) return line;
       return line.replace(/URI="([^"]+)"/g, (_match, uriValue: string) => {
-        const proxied = resolveAndProxyUri(uriValue, upstreamBaseUrl);
+        const proxied = resolveAndProxyUri(uriValue, upstreamBaseUrl, allowPrivateNetwork);
         return `URI="${proxied}"`;
       });
     }
 
     // Non-comment line: variant playlist or media segment URI
-    return resolveAndProxyUri(trimmed, upstreamBaseUrl);
+    return resolveAndProxyUri(trimmed, upstreamBaseUrl, allowPrivateNetwork);
   });
 
   return rewrittenLines.join('\n');

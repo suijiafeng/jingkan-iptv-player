@@ -20,6 +20,7 @@ export const DEFAULT_PLAYBACK_PREFERENCES: PlaybackPreferences = {
 
 export const DEFAULT_NETWORK_PERMISSIONS: NetworkPermissions = {
   allowPlaylistNetwork: false,
+  allowPrivateNetworks: false,
   showChannelLogos: false, // Default OFF per privacy spec
   allowLanguageLookup: false,
 };

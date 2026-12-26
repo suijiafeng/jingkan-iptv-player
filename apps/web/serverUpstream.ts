@@ -10,6 +10,22 @@ const MAX_REDIRECT_HOPS = 5;
 const globalV6 = new BlockList();
 globalV6.addSubnet('2000::', 3, 'ipv6');
 
+const privateAllowed = new BlockList();
+for (const [address, prefix] of [
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['172.16.0.0', 12],
+  ['192.168.0.0', 16],
+  // Local TUN / Fake-IP proxies (Clash, Mihomo, Surge, Sing-box, Shadowrocket)
+  ['198.18.0.0', 15],
+] as const) {
+  privateAllowed.addSubnet(address, prefix);
+}
+privateAllowed.addAddress('::1', 'ipv6');
+privateAllowed.addSubnet('fc00::', 7, 'ipv6');
+privateAllowed.addSubnet('fe80::', 10, 'ipv6');
+
 const blocked = new BlockList();
 for (const [address, prefix] of [
   ['0.0.0.0', 8],
@@ -46,22 +62,53 @@ export function isPublicUpstreamAddress(address: string): boolean {
     !blocked.check(address, 'ipv6');
 }
 
-// Supplying the checked addresses to the socket also preserves TLS hostname validation.
-const lookupPublic: LookupFunction = (hostname, options, callback) => {
-  lookup(hostname, { all: true, hints: options.hints }, (error, records) => {
-    if (error) return callback(error, []);
-    if (!records.length || records.some(({ address }) => !isPublicUpstreamAddress(address))) {
-      return callback(new Error('INVALID_UPSTREAM_ADDRESS'), []);
+export function isPrivateUpstreamAddress(address: string): boolean {
+  const clean = address.split('%')[0].toLowerCase();
+  const family = isIP(clean);
+  if (family === 4) return privateAllowed.check(clean);
+  if (family === 6) {
+    if (clean.startsWith('::ffff:')) {
+      const mapped = clean.slice('::ffff:'.length);
+      if (isIP(mapped) === 4) return privateAllowed.check(mapped);
     }
-    const eligible = records.filter(({ family }) =>
-      !options.family || family === options.family
-    );
-    if (options.all) return callback(null, eligible);
-    const first = eligible[0];
-    if (!first) return callback(new Error('NO_UPSTREAM_ADDRESS'), []);
-    callback(null, first.address, first.family);
-  });
-};
+    return privateAllowed.check(clean, 'ipv6');
+  }
+  return false;
+}
+
+export function isAllowedUpstreamAddress(
+  address: string,
+  allowPrivateNetwork = false
+): boolean {
+  return isPublicUpstreamAddress(address) ||
+    (allowPrivateNetwork && isPrivateUpstreamAddress(address));
+}
+
+// Supplying the checked addresses to the socket also preserves TLS hostname validation.
+function createUpstreamLookup(allowPrivateNetwork: boolean): LookupFunction {
+  return (hostname, options, callback) => {
+    lookup(hostname, { all: true, hints: options.hints }, (error, records) => {
+      if (error) return callback(error, []);
+      if (!records.length || records.some(({ address }) => !isAllowedUpstreamAddress(address, allowPrivateNetwork))) {
+        const onlyBlockedByPrivateSetting =
+          !allowPrivateNetwork &&
+          records.length > 0 &&
+          records.every(({ address }) => isAllowedUpstreamAddress(address, true));
+        return callback(
+          new Error(onlyBlockedByPrivateSetting ? 'PRIVATE_UPSTREAM_ADDRESS' : 'INVALID_UPSTREAM_ADDRESS'),
+          []
+        );
+      }
+      const eligible = records.filter(({ family }) =>
+        !options.family || family === options.family
+      );
+      if (options.all) return callback(null, eligible);
+      const first = eligible[0];
+      if (!first) return callback(new Error('NO_UPSTREAM_ADDRESS'), []);
+      callback(null, first.address, first.family);
+    });
+  };
+}
 
 function makeResponse(message: IncomingMessage, method: 'GET' | 'HEAD'): Response {
   const status = message.statusCode ?? 502;
@@ -91,23 +138,28 @@ function makeResponse(message: IncomingMessage, method: 'GET' | 'HEAD'): Respons
   return new Response(Readable.toWeb(body) as ReadableStream<Uint8Array>, { status, headers });
 }
 
-function requestPublic(
+function requestUpstream(
   target: URL,
   method: 'GET' | 'HEAD',
   headers: Record<string, string>,
   signal: AbortSignal,
-  idleTimeoutMs: number
+  idleTimeoutMs: number,
+  allowPrivateNetwork: boolean
 ): Promise<Response> {
   const hostname = target.hostname.replace(/^\[|\]$/g, '');
-  if (isIP(hostname) && !isPublicUpstreamAddress(hostname)) {
-    return Promise.reject(new Error('INVALID_UPSTREAM_ADDRESS'));
+  if (isIP(hostname) && !isAllowedUpstreamAddress(hostname, allowPrivateNetwork)) {
+    const onlyBlockedByPrivateSetting =
+      !allowPrivateNetwork && isAllowedUpstreamAddress(hostname, true);
+    return Promise.reject(
+      new Error(onlyBlockedByPrivateSetting ? 'PRIVATE_UPSTREAM_ADDRESS' : 'INVALID_UPSTREAM_ADDRESS')
+    );
   }
   const request = target.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {
     const outgoing = request(target, {
       method,
       headers: { ...headers, 'Accept-Encoding': 'identity' },
-      lookup: lookupPublic,
+      lookup: createUpstreamLookup(allowPrivateNetwork),
       agent: false,
       signal,
       timeout: idleTimeoutMs,
@@ -132,15 +184,26 @@ export async function fetchPublicUpstreamWithRedirects(
   initialUrl: string,
   headers: Record<string, string>,
   signal: AbortSignal,
-  options: { method?: 'GET' | 'HEAD'; idleTimeoutMs: number }
+  options: { method?: 'GET' | 'HEAD'; idleTimeoutMs: number; allowPrivateNetwork?: boolean }
 ): Promise<{ response: Response; finalUrl: string }> {
+  const allowPrivateNetwork = options.allowPrivateNetwork ?? false;
   let currentUrl = initialUrl;
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
-    const check = validateExternalHttpUrl(currentUrl);
-    if (!check.normalizedUrl) throw new Error('INVALID_REDIRECT_URL');
+    const check = validateExternalHttpUrl(currentUrl, { allowPrivateNetwork });
+    if (!check.normalizedUrl) {
+      const onlyBlockedByPrivateSetting =
+        !allowPrivateNetwork &&
+        validateExternalHttpUrl(currentUrl, { allowPrivateNetwork: true }).valid;
+      throw new Error(onlyBlockedByPrivateSetting ? 'PRIVATE_UPSTREAM_ADDRESS' : 'INVALID_REDIRECT_URL');
+    }
     const target = new URL(check.normalizedUrl);
-    const response = await requestPublic(
-      target, options.method ?? 'GET', headers, signal, options.idleTimeoutMs
+    const response = await requestUpstream(
+      target,
+      options.method ?? 'GET',
+      headers,
+      signal,
+      options.idleTimeoutMs,
+      allowPrivateNetwork
     );
     const location = response.headers.get('location');
     if (response.status < 300 || response.status >= 400 || !location) {

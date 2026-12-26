@@ -131,16 +131,44 @@ seg101.ts
   );
 });
 
-test('skips private/LAN URLs and reports warning count', () => {
+test('skips private/LAN URLs by default and accepts them when allowPrivateNetwork is enabled', () => {
   const m3u = `#EXTM3U
 #EXTINF:-1 group-title="综合",公网频道
 https://example.com/live/ok.m3u8
-#EXTINF:-1 group-title="综合",内网频道
-http://192.168.1.50/live/lan.m3u8
+#EXTINF:-1 group-title="综合",内网组播
+http://192.168.1.1:4022/udp/239.0.0.1:5000
+#EXTINF:-1 group-title="综合",相对路径内网
+live/ch2.m3u8
+#EXTINF:-1 group-title="综合",云元数据
+http://169.254.169.254/latest/meta-data
+#EXTINF:-1 group-title="综合",受限端口
+http://192.168.1.1:6379/stream.m3u8
 `;
-  const preview = parsePlaylistText(m3u);
-  assert.equal(preview.channels.length, 1);
-  assert.equal(preview.skippedInvalidUrls, 1);
+  const defaultPreview = parsePlaylistText(m3u, {
+    baseUrl: 'http://192.168.1.10:8080/iptv/list.m3u',
+  });
+  assert.equal(defaultPreview.channels.length, 1);
+  assert.equal(defaultPreview.skippedInvalidUrls, 4);
+
+  const lanPreview = parsePlaylistText(m3u, {
+    baseUrl: 'http://192.168.1.10:8080/iptv/list.m3u',
+    allowPrivateNetwork: true,
+  });
+  assert.deepEqual(
+    lanPreview.channels.map((ch) => ch.routes[0].url),
+    [
+      'https://example.com/live/ok.m3u8',
+      'http://192.168.1.1:4022/udp/239.0.0.1:5000',
+      'http://192.168.1.10:8080/iptv/live/ch2.m3u8',
+    ]
+  );
+  assert.equal(lanPreview.skippedInvalidUrls, 2);
+
+  const txt = `家庭,#genre#\n客厅台,http://192.168.1.2:4022/rtp/239.1.1.1:5000\n`;
+  assert.throws(() => parsePlaylistText(txt));
+  const lanTxt = parsePlaylistText(txt, { allowPrivateNetwork: true });
+  assert.equal(lanTxt.channels.length, 1);
+  assert.equal(lanTxt.channels[0].routes[0].url, 'http://192.168.1.2:4022/rtp/239.1.1.1:5000');
 });
 
 test('resolves M3U track URLs from the downloaded playlist location', () => {

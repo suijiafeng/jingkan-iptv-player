@@ -1,8 +1,10 @@
 import { ModalCloseButton, ModalSurface } from './ModalSurface';
 import { Check } from 'lucide-react';
 import type { ChannelRecord, PlaylistSource, ResolvedLocale } from '../types';
+import { isHttpOnlyStreamUrl } from '../domain/streamProxy';
 import { extractUrlHost } from '../domain/urlValidation';
 import { t, translateQuality } from '../i18n/core';
+import { IS_STATIC_PREVIEW } from '../previewMode';
 
 interface RouteDrawerProps {
   open: boolean;
@@ -38,6 +40,11 @@ export function RouteDrawer({
           <ModalCloseButton label={t(locale, '取消')} onClose={onClose} />
         </div>
         <div className="route-list">
+          {IS_STATIC_PREVIEW && (
+            <span id="route-preview-https-hint" className="sr-only">
+              {t(locale, '预览版仅支持浏览器能直连的 HTTPS 线路')}
+            </span>
+          )}
           {channel.routes.map((route, idx) => {
             const isSelected = idx === activeRouteIndex;
             const sourceName = sourcesById.get(route.sourceId)?.name;
@@ -45,21 +52,27 @@ export function RouteDrawer({
             const host = extractUrlHost(route.url);
             const routeName = route.label || t(locale, '线路 {number}', { number: idx + 1 });
             const detail = [sourceName, host].filter(Boolean).join(' · ');
+            const previewHttpOnly = IS_STATIC_PREVIEW && isHttpOnlyStreamUrl(route.url);
+            const previewHint = t(locale, '预览版仅支持浏览器能直连的 HTTPS 线路');
 
             return (
               <button
                 key={route.id}
                 type="button"
                 onClick={() => {
+                  if (previewHttpOnly) return;
                   onSelectRoute(idx);
                   onClose();
                 }}
                 aria-current={isSelected ? 'true' : undefined}
-                className="route-option"
+                aria-disabled={previewHttpOnly ? 'true' : undefined}
+                aria-describedby={previewHttpOnly ? 'route-preview-https-hint' : undefined}
+                title={previewHttpOnly ? previewHint : undefined}
+                className={`route-option ${previewHttpOnly ? 'preview-unavailable' : ''}`}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-medium" title={routeName}>{routeName}</span>
-                  <span className="block text-muted text-xs mt-1 truncate" title={detail}>{detail}</span>
+                  <span className="block truncate text-[15px] font-medium" title={previewHttpOnly ? previewHint : routeName}>{routeName}</span>
+                  <span className="block text-muted text-xs mt-1 truncate" title={previewHttpOnly ? previewHint : detail}>{detail}</span>
                   {route.lastProbe && (
                     <span className={`block text-xs mt-1 tabular-nums ${route.lastProbe.ok ? 'text-accent' : 'text-danger'}`}>
                       {route.lastProbe.ok ? t(locale, '可用') : t(locale, '无法连接')}

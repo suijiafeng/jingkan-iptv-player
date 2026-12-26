@@ -3,7 +3,9 @@ import { ConfirmDialog } from './ModalSurface';
 import { SelectField } from './SelectField';
 import { useChannelWindow } from '../hooks/useChannelWindow';
 import { MAX_RECENT_CHANNELS } from '../data/storage';
+import { isHttpOnlyChannel } from '../domain/streamProxy';
 import { CHANNEL_ROW_HEIGHT } from '../lib/channelWindow';
+import { IS_STATIC_PREVIEW } from '../previewMode';
 import {
   AudioLines,
   ChevronDown,
@@ -29,7 +31,6 @@ import {
   translateCategory,
   translateCountry,
   translateLanguage,
-  translateQuality,
 } from '../i18n/core';
 
 interface ChannelListViewProps {
@@ -236,6 +237,8 @@ export function ChannelListView({
   }, [searchQuery, sourceFilter, groupFilter, countryFilter, languageFilter]);
 
   const title = t(locale, mode === 'recent' ? '最近播放' : mode === 'favorites' ? '收藏' : '频道列表');
+  const previewHint = t(locale, '预览版仅支持浏览器能直连的 HTTPS 线路');
+  const previewHintId = 'static-preview-https-hint';
   const allDisabled = sources.length > 0 && sources.every((source) => !source.enabled);
   const emptyTab = mode !== 'channels' && baseChannels.length === 0;
   const EmptyIcon = emptyTab ? (mode === 'favorites' ? Star : Clock) : Search;
@@ -371,31 +374,42 @@ export function ChannelListView({
             style={virtual ? { height: filteredChannels.length * CHANNEL_ROW_HEIGHT } : undefined}
             data-testid="channel-list"
           >
+            {IS_STATIC_PREVIEW && (
+              <span id={previewHintId} className="sr-only">{previewHint}</span>
+            )}
             {visibleIndices.map((index) => {
               const ch = filteredChannels[index];
               const selected = ch.id === activeChannelId;
               const isFav = favoriteIdSet.has(ch.id);
               const recentItem = mode === 'recent' ? recentByChannelId.get(ch.id) : undefined;
-              const quality = translateQuality(locale, ch.routes.find((r) => r.quality)?.quality);
-              const routeInfo = ch.routes.length > 1 ? t(locale, '{count} 条线路', { count: ch.routes.length }) : quality;
-              const meta = [translateCategory(locale, ch.group), recentItem && routeInfo].filter(Boolean).join(' · ');
-              const detail = recentItem ? formatRelativeTime(locale, recentItem.playedAt) : routeInfo;
+              const meta = translateCategory(locale, ch.group);
+              const detail = recentItem ? formatRelativeTime(locale, recentItem.playedAt) : null;
+              const previewHttpOnly = IS_STATIC_PREVIEW && isHttpOnlyChannel(ch.routes);
 
               return (
                 <div key={ch.id} role="listitem" aria-posinset={index + 1} aria-setsize={filteredChannels.length}
                   onFocusCapture={() => setFocusedId(ch.id)}
+                  title={previewHttpOnly ? previewHint : undefined}
                   style={{
                     height: CHANNEL_ROW_HEIGHT,
                     ...(virtual ? { position: 'absolute', top: index * CHANNEL_ROW_HEIGHT, insetInline: 0 } : {}),
                   }}
-                  className={`channel-row group ${selected ? 'selected' : ''}`}
+                  className={`channel-row group ${selected ? 'selected' : ''} ${previewHttpOnly ? 'preview-unavailable' : ''}`}
                 >
-                  <button type="button" onClick={() => onSelectChannel(ch)}
+                  <button type="button"
+                    onClick={() => {
+                      if (!previewHttpOnly) onSelectChannel(ch);
+                    }}
                     className="flex-1 h-full min-w-0 flex items-center gap-3 text-left"
-                    aria-current={selected ? 'true' : undefined} title={ch.name}>
+                    aria-current={selected ? 'true' : undefined}
+                    aria-disabled={previewHttpOnly ? 'true' : undefined}
+                    aria-describedby={previewHttpOnly ? previewHintId : undefined}
+                    title={previewHttpOnly ? previewHint : ch.name}>
                     <span className="channel-index" aria-hidden="true"
                       style={{ width: `${Math.max(2, String(filteredChannels.length).length)}ch` }}>
-                      {selected ? <AudioLines size={18} /> : (
+                      {selected ? <AudioLines size={18} /> : previewHttpOnly ? (
+                        <span>{String(index + 1).padStart(2, '0')}</span>
+                      ) : (
                         <>
                           <span className="group-hover:hidden">{String(index + 1).padStart(2, '0')}</span>
                           <Play className="hidden group-hover:block text-accent fill-current" size={16} />
@@ -404,8 +418,8 @@ export function ChannelListView({
                     </span>
                     {showChannelLogos && ch.logo && <ChannelLogoAvatar key={ch.logo} logo={ch.logo} name={ch.name} />}
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-medium truncate">{ch.name}</span>
-                      <span className="block mt-0.5 text-xs text-muted truncate">{meta}</span>
+                      <span className="channel-name block text-[15px] font-medium truncate">{ch.name}</span>
+                      <span className="channel-meta block mt-0.5 text-xs text-muted truncate">{meta}</span>
                     </span>
                     {detail && <span className="channel-detail truncate" title={detail}>{detail}</span>}
                   </button>

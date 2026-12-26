@@ -74,6 +74,7 @@ export interface PlaybackPreferences {
 
 export interface NetworkPermissions {
   allowPlaylistNetwork: boolean;
+  allowPrivateNetworks: boolean;
   showChannelLogos: boolean;
   allowLanguageLookup: boolean;
 }

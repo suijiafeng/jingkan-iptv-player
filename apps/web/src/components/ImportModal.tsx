@@ -26,6 +26,7 @@ import {
   parsePlaylistText,
 } from '../domain/playlistParser';
 import { validateExternalHttpUrl } from '../domain/urlValidation';
+import { isHttpOnlyChannel } from '../domain/streamProxy';
 import {
   SAMPLE_M3U_CONTENT,
   SAMPLE_M3U_NAME,
@@ -50,6 +51,8 @@ interface ImportModalProps {
   editingSource?: PlaylistSource | null;
   locale: ResolvedLocale;
   allowPlaylistNetwork: boolean;
+  allowPrivateNetworks: boolean;
+  serverSupportsPrivateNetworks: boolean;
   defaultAutoCompleteLanguage: boolean;
   onRequestNetworkAuth: (onAuthorized: () => void) => void;
   onConfirmImport: (payload: ImportCommitPayload) => 'saved' | 'stale' | 'failed';
@@ -62,6 +65,8 @@ export function ImportModal({
   editingSource,
   locale,
   allowPlaylistNetwork,
+  allowPrivateNetworks,
+  serverSupportsPrivateNetworks,
   defaultAutoCompleteLanguage,
   onRequestNetworkAuth,
   onConfirmImport,
@@ -153,7 +158,7 @@ export function ImportModal({
       const resp = await fetch('/api/fetch-playlist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, allowPrivateNetwork: allowPrivateNetworks }),
         signal: request.signal,
       });
       const data = await resp.json().catch(() => null);
@@ -168,6 +173,7 @@ export function ImportModal({
         byteLength: data.byteLength,
         autoCompleteLanguage,
         baseUrl: typeof data.finalUrl === 'string' ? data.finalUrl : url,
+        allowPrivateNetwork: allowPrivateNetworks,
       });
 
       const parsedUrl = new URL(url);
@@ -193,10 +199,22 @@ export function ImportModal({
     setErrorMsg(null);
 
     if (mode === 'url') {
-      const urlCheck = validateExternalHttpUrl(urlInput);
+      const urlCheck = validateExternalHttpUrl(urlInput, {
+        allowPrivateNetwork: allowPrivateNetworks,
+      });
       const url = urlCheck.normalizedUrl;
       if (!urlCheck.valid || !url) {
-        setErrorMsg(playlistUrlMessage(urlCheck.reason));
+        if (
+          urlCheck.reason === 'local_or_private_host' &&
+          !IS_STATIC_PREVIEW &&
+          serverSupportsPrivateNetworks &&
+          !allowPrivateNetworks &&
+          validateExternalHttpUrl(urlInput, { allowPrivateNetwork: true }).valid
+        ) {
+          setErrorMsg({ key: '本机或局域网地址默认关闭，可在「设置 → 联网与隐私」中开启' });
+        } else {
+          setErrorMsg(playlistUrlMessage(urlCheck.reason));
+        }
         return;
       }
 
@@ -228,6 +246,7 @@ export function ImportModal({
             ? fileByteLength
             : new TextEncoder().encode(textToParse).byteLength,
         autoCompleteLanguage,
+        allowPrivateNetwork: allowPrivateNetworks,
       });
 
       const name = sourceName.trim() || (
@@ -350,7 +369,12 @@ export function ImportModal({
                     className="field"
                   />
                   <p className="text-[13px] leading-5 text-muted">
-                    {t(locale, '仅限公网 HTTP/HTTPS 地址，不含账号或密码')}
+                    {t(
+                      locale,
+                      allowPrivateNetworks
+                        ? '支持公网与局域网 HTTP/HTTPS 地址，不含账号或密码'
+                        : '仅限公网 HTTP/HTTPS 地址，不含账号或密码'
+                    )}
                   </p>
                 </div>
               )}
@@ -547,39 +571,44 @@ export function ImportModal({
                   {!filteredPreviewChannels.length && (
                     <p className="p-5 text-sm text-center text-muted">{t(locale, '没找到频道')}</p>
                   )}
-                  {filteredPreviewChannels.slice(0, 120).map((ch, idx) => (
-                    <div
-                      key={`${ch.identityKey}-${idx}`}
-                      className="flex items-center gap-3 min-h-14 text-sm pr-2"
-                    >
-                      <span className="font-mono text-[13px] text-muted" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-medium text-foreground truncate">
-                          {ch.name}
+                  {filteredPreviewChannels.slice(0, 120).map((ch, idx) => {
+                    const previewHttpOnly = IS_STATIC_PREVIEW && isHttpOnlyChannel(ch.routes);
+                    const previewHint = t(locale, '预览版仅支持浏览器能直连的 HTTPS 线路');
+                    return (
+                      <div
+                        key={`${ch.identityKey}-${idx}`}
+                        title={previewHttpOnly ? previewHint : undefined}
+                        className={`flex items-center gap-3 min-h-14 text-sm pr-2 ${previewHttpOnly ? 'preview-unavailable' : ''}`}
+                      >
+                        <span className="font-mono text-[13px] text-muted" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className={`font-medium truncate ${previewHttpOnly ? 'text-muted' : 'text-foreground'}`}>
+                            {ch.name}
+                          </div>
+                          <div className="text-xs text-muted flex items-center gap-2 truncate">
+                            <span>{translateCategory(locale, ch.group)}</span>
+                            {ch.tvgId && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono">{ch.tvgId}</span>
+                              </>
+                            )}
+                            {ch.language && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="uppercase font-mono">{ch.language}</span>
+                              </>
+                            )}
+                          </div>
                         </div>
-                        <div className="text-xs text-muted flex items-center gap-2 truncate">
-                          <span>{translateCategory(locale, ch.group)}</span>
-                          {ch.tvgId && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono">{ch.tvgId}</span>
-                            </>
-                          )}
-                          {ch.language && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="uppercase font-mono">{ch.language}</span>
-                            </>
-                          )}
-                        </div>
+                        {ch.routes.length > 1 && (
+                          <div className="text-xs tabular-nums text-muted whitespace-nowrap shrink-0">
+                            {t(locale, '{count} 条线路', { count: ch.routes.length })}
+                          </div>
+                        )}
                       </div>
-                      {ch.routes.length > 1 && (
-                        <div className="text-xs tabular-nums text-muted whitespace-nowrap shrink-0">
-                          {t(locale, '{count} 条线路', { count: ch.routes.length })}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )

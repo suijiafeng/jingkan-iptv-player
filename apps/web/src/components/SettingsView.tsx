@@ -29,6 +29,7 @@ interface SettingsViewProps {
   languagePref: LanguagePreference;
   preferences: PlaybackPreferences;
   permissions: NetworkPermissions;
+  serverSupportsPrivateNetworks: boolean;
   onChangeLanguage: (lang: LanguagePreference) => void;
   onChangePreferences: (next: Partial<PlaybackPreferences>) => void;
   onChangePermissions: (next: Partial<NetworkPermissions>) => void;
@@ -133,6 +134,7 @@ export function SettingsView({
   languagePref,
   preferences,
   permissions,
+  serverSupportsPrivateNetworks,
   onChangeLanguage,
   onChangePreferences,
   onChangePermissions,
@@ -203,6 +205,16 @@ export function SettingsView({
         <div id="settings-network" tabIndex={-1}>
           <SectionTitle title={t(locale, '联网与隐私')} helpLabel={t(locale, '查看联网与隐私说明')}>
             {!IS_STATIC_PREVIEW && <p>{t(locale, '允许联网后可下载远程节目单和检测线路。')}</p>}
+            {!IS_STATIC_PREVIEW && (
+              <p>
+                {t(
+                  locale,
+                  serverSupportsPrivateNetworks
+                    ? '开启本机和局域网地址后，可导入、检测和播放内网 HTTP/HTTPS 节目单与线路，并兼容本机代理 Fake-IP。'
+                    : '当前服务未开启局域网访问，可在启动时设置 JINGKAN_ALLOW_PRIVATE_NETWORK=1。'
+                )}
+              </p>
+            )}
             <p>{t(locale, '开启台标会向外部服务器请求图片。')}</p>
             <p>{t(locale, '导入时按 iptv-org 规则补全地区和语言。')}</p>
             <p>{t(locale, '本机地区')} · {localRegion.regionLabel} · {localRegion.timeZone}</p>
@@ -215,6 +227,15 @@ export function SettingsView({
                 label={t(locale, '允许节目单联网')}
                 checked={permissions.allowPlaylistNetwork}
                 onChange={(value) => onChangePermissions({ allowPlaylistNetwork: value })}
+              />
+            )}
+            {!IS_STATIC_PREVIEW && (
+              <SwitchRow
+                id="perm-private-net"
+                label={t(locale, '允许本机和局域网地址')}
+                checked={serverSupportsPrivateNetworks && permissions.allowPrivateNetworks}
+                disabled={!serverSupportsPrivateNetworks}
+                onChange={(value) => onChangePermissions({ allowPrivateNetworks: value })}
               />
             )}
             <SwitchRow

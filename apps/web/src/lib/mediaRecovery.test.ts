@@ -59,6 +59,33 @@ test('failover wraps once and skips already failed addresses even under another 
   assert.equal(nextRouteIndex([a], b.url, new Set()), -1);
 });
 
+test('static preview prefers HTTPS routes and skips HTTP-only routes during failover', () => {
+  const mixed = {
+    ...channel,
+    routes: [
+      { id: 'http-1', sourceId: 's', url: 'http://example.com/1.m3u8' },
+      { id: 'https-1', sourceId: 's', url: 'https://example.com/2.m3u8' },
+      { id: 'http-2', sourceId: 's', url: 'http://example.com/3.m3u8' },
+      { id: 'https-2', sourceId: 's', url: 'https://example.com/4.m3u8' },
+    ],
+  };
+  assert.equal(preferredRouteId(mixed, [], false), 'http-1');
+  assert.equal(preferredRouteId(mixed, [], true), 'https-1');
+  assert.equal(
+    preferredRouteId(mixed, [{ channelId: 'tv', routeId: 'http-1', playedAt: 1 }], true),
+    'https-1'
+  );
+  assert.equal(
+    preferredRouteId(mixed, [{ channelId: 'tv', routeId: 'https-2', playedAt: 1 }], true),
+    'https-2'
+  );
+  assert.equal(nextRouteIndex(mixed.routes, mixed.routes[1].url, new Set(), true), 3);
+  assert.equal(
+    nextRouteIndex(mixed.routes, mixed.routes[3].url, new Set([mixed.routes[1].url]), true),
+    -1
+  );
+});
+
 test('short playback, buffering and seeks do not restart a failover round', () => {
   const budget = createMediaRecoveryBudget();
   for (let i = 0; i < 9; i++) assert.equal(budget.advance(1), false);

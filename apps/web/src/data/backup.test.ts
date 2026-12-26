@@ -258,3 +258,51 @@ test('restore rejects malformed or ambiguous records before replacing local data
   assert.equal(parse([source], [channel]).sources[0].channelCount, 1);
   assert.equal(parse([], []).channels.length, 0);
 });
+
+test('backup preserves LAN source and route URLs while keeping logos public-only and resetting permissions', () => {
+  const sources: PlaylistSource[] = [
+    {
+      id: 'src_lan',
+      name: '路由组播',
+      kind: 'url',
+      url: 'http://192.168.1.1:8080/iptv.m3u',
+      enabled: true,
+      encoding: 'UTF-8',
+      channelCount: 1,
+      routeCount: 1,
+      createdAt: 1000,
+      updatedAt: 2000,
+    },
+  ];
+  const channels: ChannelRecord[] = [
+    {
+      id: 'ch_lan',
+      identityKey: 'src:src_lan:0:http://192.168.1.1:4022/udp/239.0.0.1:5000',
+      name: '内网高清台',
+      group: '家庭',
+      logo: 'http://192.168.1.1/logo.png',
+      routes: [
+        {
+          id: 'rt_lan',
+          sourceId: 'src_lan',
+          url: 'http://192.168.1.1:4022/udp/239.0.0.1:5000',
+        },
+      ],
+    },
+  ];
+
+  const payload = createBackupPayload({
+    sources,
+    channels,
+    favoriteIds: ['ch_lan'],
+    preferences: DEFAULT_PLAYBACK_PREFERENCES,
+  });
+  assert.equal(payload.sources[0].url, 'http://192.168.1.1:8080/iptv.m3u');
+  assert.equal(payload.channels[0].logo, null);
+  assert.equal(payload.channels[0].routes[0].url, 'http://192.168.1.1:4022/udp/239.0.0.1:5000');
+
+  const restored = parseAndValidateBackupJson(JSON.stringify(payload));
+  assert.equal(restored.sources[0].url, 'http://192.168.1.1:8080/iptv.m3u');
+  assert.equal(restored.channels[0].routes[0].url, 'http://192.168.1.1:4022/udp/239.0.0.1:5000');
+  assert.equal(restored.permissions.allowPrivateNetworks, false);
+});

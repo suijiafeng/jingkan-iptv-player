@@ -97,7 +97,7 @@ test('playlist parser and fetch errors are translated in the selected language',
   });
   const errors = [
     ...(['EMPTY_CONTENT', 'TOO_LARGE', 'TOO_MANY_ENTRIES', 'HLS_MEDIA_PLAYLIST'] as const).map(playlistParseMessage),
-    ...['INVALID_URL', 'TOO_LARGE', 'EMPTY_BODY', 'INVALID_UPSTREAM_ADDRESS', 'INVALID_REDIRECT_URL',
+    ...['PRIVATE_NETWORK_DISABLED', 'PRIVATE_UPSTREAM_ADDRESS_DISABLED', 'INVALID_URL', 'TOO_LARGE', 'EMPTY_BODY', 'INVALID_UPSTREAM_ADDRESS', 'INVALID_REDIRECT_URL',
       'TIMEOUT', 'FETCH_FAILED', 'RATE_LIMITED', 'UPSTREAM_ERROR', undefined].map(code => playlistFetchMessage(code, 404, 502)),
   ];
   for (const { key, params } of errors) {

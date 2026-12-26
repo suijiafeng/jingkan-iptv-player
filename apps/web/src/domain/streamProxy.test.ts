@@ -4,6 +4,8 @@ import {
   buildStreamProxyPath,
   isExplicitHlsUrl,
   isHlsManifestResponse,
+  isHttpOnlyChannel,
+  isHttpOnlyStreamUrl,
   rewriteHlsManifestForProxy,
   shouldPreferHlsPlayback,
   shouldProxyStreamUrl,
@@ -77,6 +79,66 @@ test('rewriteHlsManifestForProxy rewrites relative, root-relative, absolute, and
   );
 });
 
+test('buildStreamProxyPath and rewriteHlsManifestForProxy propagate allowPrivate=1 for LAN streams while still rejecting metadata and blocked ports', () => {
+  assert.equal(
+    buildStreamProxyPath('http://192.168.1.1:4022/live/ch1.m3u8', false),
+    '/api/stream-proxy?url=http%3A%2F%2F192.168.1.1%3A4022%2Flive%2Fch1.m3u8'
+  );
+  assert.equal(
+    buildStreamProxyPath('http://192.168.1.1:4022/live/ch1.m3u8', true),
+    '/api/stream-proxy?url=http%3A%2F%2F192.168.1.1%3A4022%2Flive%2Fch1.m3u8&allowPrivate=1'
+  );
+
+  const base = 'http://192.168.1.1:4022/live/ch1.m3u8';
+  const manifest = [
+    '#EXTM3U',
+    '#EXT-X-VERSION:3',
+    '#EXT-X-KEY:METHOD=AES-128,URI="keys/lan.key"',
+    '#EXT-X-MAP:URI="/init/head.mp4"',
+    '#EXTINF:6.0,',
+    'seg_001.ts',
+    '#EXTINF:6.0,',
+    'http://nas.local:8080/live/seg_002.ts',
+    '#EXTINF:6.0,',
+    'http://169.254.169.254/latest/meta-data',
+    '#EXTINF:6.0,',
+    'http://192.168.1.1:6379/secret.ts',
+  ].join('\n');
+
+  const rewritten = rewriteHlsManifestForProxy(manifest, base, true);
+
+  assert.ok(
+    rewritten.includes(
+      `URI="${buildStreamProxyPath('http://192.168.1.1:4022/live/keys/lan.key', true)}"`
+    )
+  );
+  assert.ok(
+    rewritten.includes(
+      `URI="${buildStreamProxyPath('http://192.168.1.1:4022/init/head.mp4', true)}"`
+    )
+  );
+  assert.ok(
+    rewritten.includes(
+      buildStreamProxyPath('http://192.168.1.1:4022/live/seg_001.ts', true)
+    )
+  );
+  assert.ok(
+    rewritten.includes(
+      buildStreamProxyPath('http://nas.local:8080/live/seg_002.ts', true)
+    )
+  );
+  assert.ok(
+    !rewritten.includes(
+      buildStreamProxyPath('http://169.254.169.254/latest/meta-data', true)
+    )
+  );
+  assert.ok(
+    !rewritten.includes(
+      buildStreamProxyPath('http://192.168.1.1:6379/secret.ts', true)
+    )
+  );
+});
+
 test('isHlsManifestResponse identifies playlists by MIME type, #EXTM3U header, or .m3u8 path', () => {
   assert.equal(
     isHlsManifestResponse(
@@ -115,4 +177,20 @@ test('shouldPreferHlsPlayback covers extensionless live endpoints while skipping
   assert.equal(shouldPreferHlsPlayback('https://example.com/video.mp4'), false);
   assert.equal(shouldPreferHlsPlayback('https://example.com/audio.mp3'), false);
   assert.equal(shouldPreferHlsPlayback('https://example.com/raw.ts'), false);
+});
+
+test('isHttpOnlyStreamUrl and isHttpOnlyChannel identify HTTP-only channels for static preview', () => {
+  assert.equal(isHttpOnlyStreamUrl('http://example.com/live.m3u8'), true);
+  assert.equal(isHttpOnlyStreamUrl('HTTP://example.com/live.m3u8'), true);
+  assert.equal(isHttpOnlyStreamUrl('https://example.com/live.m3u8'), false);
+
+  assert.equal(
+    isHttpOnlyChannel([{ url: 'http://a.example.com/1.m3u8' }, { url: 'http://b.example.com/2.m3u8' }]),
+    true
+  );
+  assert.equal(
+    isHttpOnlyChannel([{ url: 'http://a.example.com/1.m3u8' }, { url: 'https://b.example.com/2.m3u8' }]),
+    false
+  );
+  assert.equal(isHttpOnlyChannel([]), false);
 });

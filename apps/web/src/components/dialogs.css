@@ -68,8 +68,19 @@
   border-radius: 8px;
   transition: background-color .16s ease-out;
 }
-.route-option:hover { background: var(--wash); }
+.route-option:not(.preview-unavailable):hover { background: var(--wash); }
 .route-option[aria-current] { color: var(--accent); background: var(--selected); }
+.route-option.preview-unavailable {
+  color: color-mix(in oklab, var(--muted) 78%, var(--surface));
+  cursor: not-allowed;
+}
+.route-option.preview-unavailable .text-muted {
+  color: color-mix(in oklab, var(--muted) 64%, var(--surface));
+}
+.preview-list .preview-unavailable {
+  color: color-mix(in oklab, var(--muted) 78%, var(--surface));
+  cursor: not-allowed;
+}
 @media (max-width: 639px) {
   .dialog-overlay[open] { padding: 0; align-items: end; }
   .sheet { --inset: 20px; max-height: 94dvh; border-radius: 16px 16px 0 0; }

@@ -18,6 +18,7 @@ import { ImportModal, type ImportMode } from './components/ImportModal';
 import { RouteDrawer } from './components/RouteDrawer';
 import { NetworkAuthModal } from './components/NetworkAuthModal';
 import { IS_STATIC_PREVIEW } from './previewMode';
+import { isHttpOnlyChannel, isHttpOnlyStreamUrl } from './domain/streamProxy';
 
 const DEFAULT_IMPORT_MODE = IS_STATIC_PREVIEW ? 'file' : 'url';
 
@@ -71,10 +72,29 @@ function Workspace({ data, commit, reload, writeFailed }: {
 }) {
   const library = useAppLibrary(data, commit);
   const settings = useAppSettings(data, commit);
+  const [serverSupportsPrivateNetworks, setServerSupportsPrivateNetworks] = useState(!IS_STATIC_PREVIEW);
+  useEffect(() => {
+    if (IS_STATIC_PREVIEW) return;
+    const controller = new AbortController();
+    fetch('/api/capabilities', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (typeof payload?.allowPrivateNetwork === 'boolean') {
+          setServerSupportsPrivateNetworks(payload.allowPrivateNetwork);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  const effectiveAllowPrivateNetworks =
+    !IS_STATIC_PREVIEW && serverSupportsPrivateNetworks && settings.permissions.allowPrivateNetworks;
+
   const { failedProbeSourceId, probingSourceId, probeSourceRoutes, stopProbe } = useSourceProber(
     library.rawChannels,
     library.sources,
     settings.permissions.allowPlaylistNetwork,
+    effectiveAllowPrivateNetworks,
     library.applyProbeResults
   );
 
@@ -129,8 +149,9 @@ function Workspace({ data, commit, reload, writeFailed }: {
     (channel: ChannelRecord) => {
       const selected = library.visibleByMember.get(channel.id);
       if (!selected) return;
+      if (IS_STATIC_PREVIEW && isHttpOnlyChannel(selected.routes)) return;
       setActiveMemberIds(selected.memberIds);
-      setActiveRouteId(preferredRouteId(selected, library.recentEntries));
+      setActiveRouteId(preferredRouteId(selected, library.recentEntries, IS_STATIC_PREVIEW));
       setIsManualMiniMode(false);
     },
     [library.visibleByMember, library.recentEntries]
@@ -138,7 +159,9 @@ function Workspace({ data, commit, reload, writeFailed }: {
 
   const handleSelectRouteIndex = useCallback((index: number) => {
     const route = activeChannel?.routes[index];
-    if (route) setActiveRouteId(route.id);
+    if (!route) return;
+    if (IS_STATIC_PREVIEW && isHttpOnlyStreamUrl(route.url)) return;
+    setActiveRouteId(route.id);
   }, [activeChannel]);
 
   const requireNetworkAuthorization = useCallback(
@@ -252,7 +275,17 @@ function Workspace({ data, commit, reload, writeFailed }: {
   const shouldFloatPlayer =
     Boolean(activeChannel) &&
     (isManualMiniMode || (!isPlayerTab && settings.preferences.backgroundPlayback));
-  const lastPlayed = library.recentEntries.find((entry) => library.visibleByMember.has(entry.channelId));
+  const playableChannels = useMemo(
+    () =>
+      IS_STATIC_PREVIEW
+        ? library.mergedChannels.filter((ch) => !isHttpOnlyChannel(ch.routes))
+        : library.mergedChannels,
+    [library.mergedChannels]
+  );
+  const lastPlayed = library.recentEntries.find((entry) => {
+    const visible = library.visibleByMember.get(entry.channelId);
+    return Boolean(visible && (!IS_STATIC_PREVIEW || !isHttpOnlyChannel(visible.routes)));
+  });
   const shouldDockPlayer = hasSources && isPlayerTab && !shouldFloatPlayer;
 
   const hideSidebar = isDesktopSidebarCollapsed && Boolean(activeChannel);
@@ -310,7 +343,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
                   locale={settings.locale}
                   channel={activeChannel}
                   lastChannel={lastPlayed && library.visibleByMember.get(lastPlayed.channelId)}
-                  allChannels={library.mergedChannels}
+                  allChannels={playableChannels}
                   activeRouteIndex={activeRouteIndex}
                   isFavorite={
                     activeChannel
@@ -323,6 +356,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
                     isImportModalOpen || isRouteDrawerOpen || isNetworkAuthOpen
                   }
                   preferences={settings.preferences}
+                  allowPrivateNetworks={effectiveAllowPrivateNetworks}
                   onSelectChannel={handleSelectChannel}
                   onSelectRouteIndex={handleSelectRouteIndex}
                   onPlaybackHistory={library.recordRecentPlayback}
@@ -405,6 +439,7 @@ function Workspace({ data, commit, reload, writeFailed }: {
                   languagePref={settings.languagePreference}
                   preferences={settings.preferences}
                   permissions={settings.permissions}
+                  serverSupportsPrivateNetworks={serverSupportsPrivateNetworks}
                   onChangeLanguage={settings.updateLanguagePreference}
                   onChangePreferences={settings.updatePreferences}
                   onChangePermissions={settings.updatePermissions}
@@ -424,6 +459,8 @@ function Workspace({ data, commit, reload, writeFailed }: {
         editingSource={editingSource}
         locale={settings.locale}
         allowPlaylistNetwork={settings.permissions.allowPlaylistNetwork}
+        allowPrivateNetworks={effectiveAllowPrivateNetworks}
+        serverSupportsPrivateNetworks={serverSupportsPrivateNetworks}
         defaultAutoCompleteLanguage={settings.permissions.allowLanguageLookup}
         onRequestNetworkAuth={requireNetworkAuthorization}
         onConfirmImport={handleConfirmImport}

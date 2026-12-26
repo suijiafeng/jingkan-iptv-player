@@ -18,7 +18,21 @@ const __dirname = path.dirname(__filename);
 const SERVER_HOST = process.env.HOST ?? '127.0.0.1';
 const SERVER_PORT = Number(process.env.PORT ?? 3000);
 const WEB_PASSWORD = process.env.JINGKAN_WEB_PASSWORD;
+const IS_LOOPBACK_HOST = ['127.0.0.1', '::1', 'localhost'].includes(SERVER_HOST.toLowerCase());
+const PRIVATE_NETWORK_ENV = process.env.JINGKAN_ALLOW_PRIVATE_NETWORK?.trim().toLowerCase();
+const SERVER_ALLOW_PRIVATE_NETWORK =
+  PRIVATE_NETWORK_ENV === '1' || PRIVATE_NETWORK_ENV === 'true'
+    ? true
+    : PRIVATE_NETWORK_ENV === '0' || PRIVATE_NETWORK_ENV === 'false'
+      ? false
+      : IS_LOOPBACK_HOST;
 const IS_PRODUCTION = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
+
+function resolvePrivateNetworkAccess(req: Request, clientRequested: boolean): boolean {
+  if (!SERVER_ALLOW_PRIVATE_NETWORK || !clientRequested) return false;
+  // Block cross-site browser CSRF requests (e.g. third-party <video> tags hitting localhost).
+  return req.headers['sec-fetch-site'] !== 'cross-site';
+}
 const PLAYLIST_FETCH_TIMEOUT_MS = 15_000;
 const STREAM_PROXY_TIMEOUT_MS = 15_000;
 const URL_PROBE_TIMEOUT_MS = 5_000;
@@ -102,13 +116,26 @@ async function readBodyBytesWithLimit(
 
 async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
   const requestedUrl = typeof req.body?.url === 'string' ? req.body.url : '';
-  const urlValidation = validateExternalHttpUrl(requestedUrl);
+  const allowPrivateNetwork = resolvePrivateNetworkAccess(req, req.body?.allowPrivateNetwork === true);
+  const urlValidation = validateExternalHttpUrl(requestedUrl, { allowPrivateNetwork });
 
   if (!urlValidation.valid || !urlValidation.normalizedUrl) {
+    if (!allowPrivateNetwork && validateExternalHttpUrl(requestedUrl, { allowPrivateNetwork: true }).valid) {
+      res.status(403).json({
+        error: 'PRIVATE_NETWORK_DISABLED',
+        reason: 'local_or_private_host',
+        message: SERVER_ALLOW_PRIVATE_NETWORK
+          ? '本机或局域网地址默认关闭，请在设置中开启。'
+          : '当前服务未开启局域网访问。',
+      });
+      return;
+    }
     res.status(400).json({
       error: 'INVALID_URL',
       reason: urlValidation.reason,
-      message: '仅接受公网 HTTP / HTTPS 地址，不接受含用户名密码、本机或局域网地址。',
+      message: allowPrivateNetwork
+        ? '仅接受 HTTP / HTTPS 地址，不接受含用户名密码或受限端口的地址。'
+        : '仅接受公网 HTTP / HTTPS 地址，不接受含用户名密码、本机或局域网地址。',
     });
     return;
   }
@@ -125,7 +152,7 @@ async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
         Accept: 'application/vnd.apple.mpegurl, audio/mpegurl, text/plain, */*',
       },
       abortController.signal,
-      { idleTimeoutMs: PLAYLIST_FETCH_TIMEOUT_MS }
+      { idleTimeoutMs: PLAYLIST_FETCH_TIMEOUT_MS, allowPrivateNetwork }
     );
 
     if (!upstreamResponse.ok) {
@@ -173,12 +200,22 @@ async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
   } catch (error) {
     if (res.destroyed) return;
     const rejectedTarget = rejectedUpstream(error);
+    if (rejectedTarget === 'PRIVATE_UPSTREAM_ADDRESS') {
+      res.status(403).json({
+        error: 'PRIVATE_UPSTREAM_ADDRESS_DISABLED',
+        reason: 'private_upstream_address',
+        message: SERVER_ALLOW_PRIVATE_NETWORK
+          ? '目标域名解析到了本机、局域网或代理虚拟地址（如 Fake-IP），可在设置中开启「允许本机和局域网地址」。'
+          : '目标域名解析到了本机、局域网或代理虚拟地址，当前服务未开启局域网访问。',
+      });
+      return;
+    }
     if (rejectedTarget) {
       res.status(400).json({
         error: rejectedTarget,
         message: rejectedTarget === 'INVALID_UPSTREAM_ADDRESS'
-          ? '目标域名未解析至允许的公网地址。'
-          : '重定向目标地址不符合公网 HTTP / HTTPS 安全规则。',
+          ? (allowPrivateNetwork ? '目标域名未解析至允许的地址。' : '目标域名未解析至允许的公网地址。')
+          : (allowPrivateNetwork ? '重定向目标地址不符合 HTTP / HTTPS 安全规则。' : '重定向目标地址不符合公网 HTTP / HTTPS 安全规则。'),
       });
       return;
     }
@@ -195,10 +232,14 @@ async function handleFetchPlaylist(req: Request, res: Response): Promise<void> {
   }
 }
 
-async function probeSingleStreamUrl(rawCandidate: unknown, clientSignal: AbortSignal) {
+async function probeSingleStreamUrl(
+  rawCandidate: unknown,
+  clientSignal: AbortSignal,
+  allowPrivateNetwork: boolean
+) {
   const candidateUrl = typeof rawCandidate === 'string' ? rawCandidate : '';
   const startedAt = Date.now();
-  const validation = validateExternalHttpUrl(candidateUrl);
+  const validation = validateExternalHttpUrl(candidateUrl, { allowPrivateNetwork });
 
   if (!validation.valid || !validation.normalizedUrl) {
     return {
@@ -216,13 +257,13 @@ async function probeSingleStreamUrl(rawCandidate: unknown, clientSignal: AbortSi
   try {
     let { response } = await fetchPublicUpstreamWithRedirects(
       validation.normalizedUrl, {}, signal,
-      { method: 'HEAD', idleTimeoutMs: URL_PROBE_TIMEOUT_MS }
+      { method: 'HEAD', idleTimeoutMs: URL_PROBE_TIMEOUT_MS, allowPrivateNetwork }
     );
 
     if (response.status === 405 || response.status === 501) {
       ({ response } = await fetchPublicUpstreamWithRedirects(
         validation.normalizedUrl, { Range: 'bytes=0-0' }, signal,
-        { idleTimeoutMs: URL_PROBE_TIMEOUT_MS }
+        { idleTimeoutMs: URL_PROBE_TIMEOUT_MS, allowPrivateNetwork }
       ));
       await response.body?.cancel();
     }
@@ -250,7 +291,7 @@ async function probeSingleStreamUrl(rawCandidate: unknown, clientSignal: AbortSi
 
 function rejectedUpstream(error: unknown): string | null {
   if (!(error instanceof Error)) return null;
-  return ['INVALID_REDIRECT_URL', 'INVALID_UPSTREAM_ADDRESS'].includes(error.message)
+  return ['INVALID_REDIRECT_URL', 'INVALID_UPSTREAM_ADDRESS', 'PRIVATE_UPSTREAM_ADDRESS'].includes(error.message)
     ? error.message
     : null;
 }
@@ -269,12 +310,15 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
   res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
-  const validation = validateExternalHttpUrl(rawUrl);
+  const allowPrivateNetwork = resolvePrivateNetworkAccess(req, req.query.allowPrivate === '1');
+  const validation = validateExternalHttpUrl(rawUrl, { allowPrivateNetwork });
 
   if (!validation.valid || !validation.normalizedUrl) {
     res.status(400).json({
       error: 'INVALID_URL',
-      message: '仅接受公网 HTTP / HTTPS 媒体流地址。',
+      message: allowPrivateNetwork
+        ? '仅接受 HTTP / HTTPS 媒体流地址。'
+        : '仅接受公网 HTTP / HTTPS 媒体流地址。',
     });
     return;
   }
@@ -298,7 +342,7 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
         validation.normalizedUrl,
         upstreamHeaders,
         abortController.signal,
-        { idleTimeoutMs: STREAM_PROXY_TIMEOUT_MS }
+        { idleTimeoutMs: STREAM_PROXY_TIMEOUT_MS, allowPrivateNetwork }
       );
 
     if (!upstreamResponse.ok && upstreamResponse.status !== 206) {
@@ -369,7 +413,7 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
         res.status(502).end();
         return;
       }
-      const rewritten = rewriteHlsManifestForProxy(text, finalUrl);
+      const rewritten = rewriteHlsManifestForProxy(text, finalUrl, allowPrivateNetwork);
       res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
       res.status(200).send(rewritten);
@@ -414,6 +458,10 @@ async function handleStreamProxy(req: Request, res: Response): Promise<void> {
       return;
     }
     const rejectedTarget = rejectedUpstream(error);
+    if (rejectedTarget === 'PRIVATE_UPSTREAM_ADDRESS') {
+      res.status(403).json({ error: 'PRIVATE_NETWORK_DISABLED' });
+      return;
+    }
     if (rejectedTarget) {
       res.status(400).json({ error: rejectedTarget });
       return;
@@ -430,6 +478,7 @@ async function handleProbeUrls(req: Request, res: Response): Promise<void> {
   const candidateUrls: unknown[] = Array.isArray(req.body?.urls)
     ? req.body.urls.slice(0, MAX_PROBE_BATCH_SIZE)
     : [];
+  const allowPrivateNetwork = resolvePrivateNetworkAccess(req, req.body?.allowPrivateNetwork === true);
 
   const client = new AbortController();
   const stopWatchingClose = abortOnClose(res, client);
@@ -439,7 +488,7 @@ async function handleProbeUrls(req: Request, res: Response): Promise<void> {
       if (client.signal.aborted) return;
       results.push(...await Promise.all(
         candidateUrls.slice(offset, offset + MAX_PARALLEL_PROBES).map(
-          (url) => probeSingleStreamUrl(url, client.signal)
+          (url) => probeSingleStreamUrl(url, client.signal, allowPrivateNetwork)
         )
       ));
     }
@@ -450,9 +499,8 @@ async function handleProbeUrls(req: Request, res: Response): Promise<void> {
 }
 
 function configurePublicAccess(app: ReturnType<typeof express>, password: string | undefined) {
-  const loopback = ['127.0.0.1', '::1', 'localhost'].includes(SERVER_HOST.toLowerCase());
   if (!password) {
-    if (!loopback) throw new Error('JINGKAN_WEB_PASSWORD is required for non-loopback HOST');
+    if (!IS_LOOPBACK_HOST) throw new Error('JINGKAN_WEB_PASSWORD is required for non-loopback HOST');
     return;
   }
   const authHash = (value: string) => createHash('sha256').update(value).digest();
@@ -502,6 +550,11 @@ async function startServer(): Promise<void> {
 
   configurePublicAccess(app, WEB_PASSWORD);
   app.use(express.json({ limit: '1mb' }));
+
+  app.get('/api/capabilities', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ allowPrivateNetwork: SERVER_ALLOW_PRIVATE_NETWORK });
+  });
 
   app.get('/api/stream-proxy', (req, res) => {
     void handleStreamProxy(req, res);

@@ -7,6 +7,7 @@ import {
   shouldPreferHlsPlayback,
   shouldProxyStreamUrl,
 } from '../domain/streamProxy';
+import { isPrivateNetworkUrl } from '../domain/urlValidation';
 import { clampVolume, isAutoplayBlockedError } from '../lib/audioPolicy';
 import { createMediaRecoveryBudget, createPlaybackDeadline, nextRouteIndex } from '../lib/mediaRecovery';
 import { IS_STATIC_PREVIEW } from '../previewMode';
@@ -18,6 +19,7 @@ interface UseHlsPlaybackOptions {
   channel: ChannelRecord | null;
   activeRouteIndex: number;
   preferences: PlaybackPreferences;
+  allowPrivateNetworks: boolean;
   volume: number;
   isMuted: boolean;
   onSelectRouteIndex: (nextIndex: number) => void;
@@ -31,6 +33,7 @@ export function useHlsPlayback({
   channel,
   activeRouteIndex,
   preferences,
+  allowPrivateNetworks,
   volume,
   isMuted,
   onSelectRouteIndex,
@@ -109,8 +112,10 @@ export function useHlsPlayback({
     let lastMediaTime: number | null = null;
     let failoverTimeoutId: number | null = null;
     const mediaRecovery = createMediaRecoveryBudget();
+    const isPrivateStream = isPrivateNetworkUrl(activeStreamUrl);
+    const blockedPrivateStream = isPrivateStream && !allowPrivateNetworks;
     const requiresProxy = shouldProxyStreamUrl(activeStreamUrl, IS_STATIC_PREVIEW ? 'https:' : undefined);
-    let canRetryViaProxy = !IS_STATIC_PREVIEW && !requiresProxy;
+    let canRetryViaProxy = !IS_STATIC_PREVIEW && !requiresProxy && !blockedPrivateStream;
 
     const destroyHls = () => {
       if (hlsInstanceRef.current) {
@@ -125,7 +130,7 @@ export function useHlsPlayback({
     const fallbackIndex = () => {
       const { channel, preferences } = latest.current;
       if (!preferences.autoFailover || channel?.id !== channelId) return -1;
-      return nextRouteIndex(channel.routes, activeStreamUrl, failed);
+      return nextRouteIndex(channel.routes, activeStreamUrl, failed, IS_STATIC_PREVIEW);
     };
     const handleRouteFailure = () => {
       if (isDisposed || failureHandled) return;
@@ -243,7 +248,7 @@ export function useHlsPlayback({
       resetNativeVideoElement();
 
       const targetSourceUrl = useProxy
-        ? buildStreamProxyPath(activeStreamUrl)
+        ? buildStreamProxyPath(activeStreamUrl, allowPrivateNetworks)
         : activeStreamUrl;
 
       deadline.start(timeoutMs());
@@ -391,7 +396,7 @@ export function useHlsPlayback({
     videoElement.addEventListener('volumechange', onVolumeChange);
     videoElement.addEventListener('error', onNativeError);
 
-    if (IS_STATIC_PREVIEW && requiresProxy) {
+    if (blockedPrivateStream || (IS_STATIC_PREVIEW && requiresProxy)) {
       handleRouteFailure();
     } else {
       attachSource(requiresProxy);
@@ -419,6 +424,7 @@ export function useHlsPlayback({
     videoRef,
     channelId,
     activeStreamUrl,
+    allowPrivateNetworks,
     retryCounter,
   ]);
 

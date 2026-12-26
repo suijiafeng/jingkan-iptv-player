@@ -28,6 +28,7 @@ import {
 } from '../lib/audioPolicy';
 import { resolveAdjacentChannelIndex } from '../lib/keyboardShortcuts';
 import { t, translateCategory, translateQuality } from '../i18n/core';
+import { isPrivateNetworkUrl } from '../domain/urlValidation';
 import { IS_STATIC_PREVIEW } from '../previewMode';
 import { StandbySurface } from './StandbySurface';
 import { PlayerChannelBar } from './player/PlayerChannelBar';
@@ -45,6 +46,7 @@ interface VideoPlayerProps {
   isDesktopSidebarOpen: boolean;
   disableShortcuts?: boolean;
   preferences: PlaybackPreferences;
+  allowPrivateNetworks: boolean;
   onSelectChannel: (channel: ChannelRecord) => void;
   onSelectRouteIndex: (index: number) => void;
   onPlaybackHistory: (event: PlaybackHistoryEvent) => void;
@@ -76,6 +78,7 @@ export function VideoPlayer({
   isDesktopSidebarOpen,
   disableShortcuts = false,
   preferences,
+  allowPrivateNetworks,
   onSelectChannel,
   onSelectRouteIndex,
   onPlaybackHistory,
@@ -260,6 +263,7 @@ export function VideoPlayer({
     channel,
     activeRouteIndex,
     preferences,
+    allowPrivateNetworks,
     volume,
     isMuted,
     onSelectRouteIndex,
@@ -678,16 +682,30 @@ export function VideoPlayer({
                 <p className="text-sm font-medium">
                   {t(locale, '线路暂时不可用')}
                 </p>
-                {(IS_STATIC_PREVIEW || channel.routes.length === 1) && (
-                  <p className="text-xs text-[#8c9fa6] mt-1 max-w-md leading-relaxed">
-                    {t(
-                      locale,
-                      IS_STATIC_PREVIEW
-                        ? '预览版仅支持浏览器能直连的 HTTPS 线路'
-                        : '可在设置中检测线路'
-                    )}
-                  </p>
-                )}
+                {(() => {
+                  const privateBlocked =
+                    Boolean(activeRoute && isPrivateNetworkUrl(activeRoute.url)) && !allowPrivateNetworks;
+                  if (privateBlocked) {
+                    return (
+                      <p className="text-xs text-[#8c9fa6] mt-1 max-w-md leading-relaxed">
+                        {t(locale, '局域网线路需在「设置 → 联网与隐私」中开启')}
+                      </p>
+                    );
+                  }
+                  if (IS_STATIC_PREVIEW || channel.routes.length === 1) {
+                    return (
+                      <p className="text-xs text-[#8c9fa6] mt-1 max-w-md leading-relaxed">
+                        {t(
+                          locale,
+                          IS_STATIC_PREVIEW
+                            ? '预览版仅支持浏览器能直连的 HTTPS 线路'
+                            : '可在设置中检测线路'
+                        )}
+                      </p>
+                    );
+                  }
+                  return null;
+                })()}
                 <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
                   <button
                     type="button"
