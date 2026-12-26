@@ -1,4 +1,4 @@
-import { useTheme } from "../../theme";
+import { createThemedStyles, useTheme } from "../../theme";
 import { useLanguage } from "../../i18n/react";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import {
@@ -40,7 +40,14 @@ import { DisabledFavoriteRow } from "./DisabledFavoriteRows";
 const LIST_TOP_GAP = 12;
 const INITIAL_ROWS = 12;
 
-const ListSeparator = () => <View style={{ height: CHANNEL_ROW_GAP }} />;
+const ListSeparator = () => {
+  const styles = useListStyles();
+  return (
+    <View style={styles.separator}>
+      <View style={styles.divider} />
+    </View>
+  );
+};
 
 export interface ChannelListEmptyActions {
   hasSources: boolean;
@@ -286,3 +293,15 @@ const pageStyles = StyleSheet.create({
   list: { flex: 1 },
   filters: { paddingHorizontal: 20 },
 });
+
+const useListStyles = createThemedStyles(({ colors }) => ({
+  separator: {
+    height: CHANNEL_ROW_GAP,
+    justifyContent: "center",
+  },
+  divider: {
+    height: 1,
+    marginHorizontal: 12,
+    backgroundColor: colors.line,
+  },
+}));
