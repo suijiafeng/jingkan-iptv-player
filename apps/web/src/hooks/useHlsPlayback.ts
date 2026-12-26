@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import Hls from 'hls.js';
+import type Hls from 'hls.js';
 import type { ChannelRecord, PlaybackHistoryEvent, PlaybackPreferences } from '../types';
 import {
   buildStreamProxyPath,
@@ -13,6 +13,26 @@ import { createMediaRecoveryBudget, createPlaybackDeadline, nextRouteIndex } fro
 import { IS_STATIC_PREVIEW } from '../previewMode';
 
 export type StreamPlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
+
+type HlsConstructor = typeof Hls;
+let cachedHlsConstructor: HlsConstructor | null = null;
+let hlsModulePromise: Promise<HlsConstructor | null> | null = null;
+
+function loadHlsConstructor(): Promise<HlsConstructor | null> {
+  if (cachedHlsConstructor) return Promise.resolve(cachedHlsConstructor);
+  if (!hlsModulePromise) {
+    hlsModulePromise = import('hls.js')
+      .then((module) => {
+        cachedHlsConstructor = module.default;
+        return cachedHlsConstructor;
+      })
+      .catch(() => {
+        hlsModulePromise = null;
+        return null;
+      });
+  }
+  return hlsModulePromise;
+}
 
 interface UseHlsPlaybackOptions {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -234,10 +254,70 @@ export function useHlsPlayback({
     });
     deadlineRef.current = deadline;
 
+    const attachNativeSource = (targetSourceUrl: string) => {
+      usingNativeElement = true;
+      videoElement.src = targetSourceUrl;
+      videoElement.load();
+      void attemptPlayback();
+    };
+
+    const attachWithHls = (HlsCtor: HlsConstructor, targetSourceUrl: string, useProxy: boolean) => {
+      const hls = new HlsCtor({
+        enableWorker: true,
+        lowLatencyMode: false,
+        backBufferLength: 30,
+        manifestLoadingTimeOut: timeoutMs(),
+        levelLoadingTimeOut: timeoutMs(),
+      });
+      hlsInstanceRef.current = hls;
+
+      hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
+        if (isDisposed || hlsInstanceRef.current !== hls) return;
+        setFailoverTarget(null);
+        void attemptPlayback();
+      });
+
+      hls.on(HlsCtor.Events.ERROR, (_event, errorData) => {
+        if (isDisposed || hlsInstanceRef.current !== hls || !errorData.fatal) return;
+
+        // Recover transient live PTS discontinuities and codec switches before failing
+        if (errorData.type === HlsCtor.ErrorTypes.MEDIA_ERROR) {
+          const recovery = mediaRecovery.recover(performance.now());
+          if (recovery) {
+            if (recovery === 'swap-audio-codec') hls.swapAudioCodec();
+            hls.recoverMediaError();
+            return;
+          }
+        }
+
+        deadline.clear();
+        destroyHls();
+
+        // If an extensionless URL turned out to be progressive media rather than #EXTM3U, try <video> directly
+        if (
+          !explicitHls &&
+          !hasFallbackToNativeElement &&
+          errorData.details === HlsCtor.ErrorDetails.MANIFEST_PARSING_ERROR
+        ) {
+          hasFallbackToNativeElement = true;
+          tryHlsEngine = false;
+          attachSource(useProxy);
+          return;
+        }
+
+        if (errorData.type === HlsCtor.ErrorTypes.NETWORK_ERROR) retryViaProxyOrFail();
+        else handleRouteFailure();
+      });
+
+      hls.loadSource(targetSourceUrl);
+      hls.attachMedia(videoElement);
+    };
+
     const attachSource = (useProxy: boolean) => {
       if (isDisposed || failureHandled) return;
       deadline.clear();
       sourceAttempt++;
+      const attempt = sourceAttempt;
       hasPlayed = false;
       playbackRequested = false;
       setPlaybackStatus('loading');
@@ -253,62 +333,28 @@ export function useHlsPlayback({
 
       deadline.start(timeoutMs());
 
-      if (tryHlsEngine && Hls.isSupported()) {
-        const hls = new Hls({
-          enableWorker: true,
-          lowLatencyMode: false,
-          backBufferLength: 30,
-          manifestLoadingTimeOut: timeoutMs(),
-          levelLoadingTimeOut: timeoutMs(),
-        });
-        hlsInstanceRef.current = hls;
-
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          if (isDisposed || hlsInstanceRef.current !== hls) return;
-          setFailoverTarget(null);
-          void attemptPlayback();
-        });
-
-        hls.on(Hls.Events.ERROR, (_event, errorData) => {
-          if (isDisposed || hlsInstanceRef.current !== hls || !errorData.fatal) return;
-
-          // Recover transient live PTS discontinuities and codec switches before failing
-          if (errorData.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            const recovery = mediaRecovery.recover(performance.now());
-            if (recovery) {
-              if (recovery === 'swap-audio-codec') hls.swapAudioCodec();
-              hls.recoverMediaError();
-              return;
-            }
-          }
-
-          deadline.clear();
-          destroyHls();
-
-          // If an extensionless URL turned out to be progressive media rather than #EXTM3U, try <video> directly
-          if (
-            !explicitHls &&
-            !hasFallbackToNativeElement &&
-            errorData.details === Hls.ErrorDetails.MANIFEST_PARSING_ERROR
-          ) {
-            hasFallbackToNativeElement = true;
-            tryHlsEngine = false;
-            attachSource(useProxy);
-            return;
-          }
-
-          if (errorData.type === Hls.ErrorTypes.NETWORK_ERROR) retryViaProxyOrFail();
-          else handleRouteFailure();
-        });
-
-        hls.loadSource(targetSourceUrl);
-        hls.attachMedia(videoElement);
-      } else {
-        usingNativeElement = true;
-        videoElement.src = targetSourceUrl;
-        videoElement.load();
-        void attemptPlayback();
+      if (!tryHlsEngine) {
+        attachNativeSource(targetSourceUrl);
+        return;
       }
+
+      if (cachedHlsConstructor) {
+        if (cachedHlsConstructor.isSupported()) {
+          attachWithHls(cachedHlsConstructor, targetSourceUrl, useProxy);
+        } else {
+          attachNativeSource(targetSourceUrl);
+        }
+        return;
+      }
+
+      void loadHlsConstructor().then((HlsCtor) => {
+        if (isDisposed || failureHandled || attempt !== sourceAttempt) return;
+        if (HlsCtor && HlsCtor.isSupported()) {
+          attachWithHls(HlsCtor, targetSourceUrl, useProxy);
+        } else {
+          attachNativeSource(targetSourceUrl);
+        }
+      });
     };
 
     const onPlay = () => {
@@ -380,7 +426,7 @@ export function useHlsPlayback({
     };
     const onNativeError = () => {
       if (isDisposed || failureHandled) return;
-      if (!tryHlsEngine || !Hls.isSupported()) {
+      if (usingNativeElement) {
         retryViaProxyOrFail();
       }
     };

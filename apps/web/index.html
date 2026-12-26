@@ -3,6 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var raw = localStorage.getItem('jingkan_tv_channels_v1');
+        var stored = raw ? JSON.parse(raw) : null;
+        var theme = stored && !Array.isArray(stored) && stored.preferences && stored.preferences.theme;
+        if (!theme) {
+          var legacy = localStorage.getItem('jingkan_tv_prefs_v1');
+          theme = legacy ? JSON.parse(legacy).theme : null;
+        }
+        var dark = theme === 'dark' || !theme || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) meta.content = theme === 'light' ? 'light' : theme === 'dark' ? 'dark' : 'light dark';
+      } catch (e) {}
+    </script>
     <title>静看 TV · IPTV 播放器</title>
     <meta
       name="description"

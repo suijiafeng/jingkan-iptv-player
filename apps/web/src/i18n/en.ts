@@ -148,6 +148,7 @@ export const EN_MESSAGES: Record<string, string> = {
   '合并后 {count} 个频道': '{count} {count, plural, one {channel} other {channels}} after merging',
   '{count} 个分组': '{count} {count, plural, one {group} other {groups}}',
   '已跳过 {count} 个无效或受限地址': 'Skipped {count} invalid or restricted {count, plural, one {URL} other {URLs}}',
+  '其中 {count} 个频道仅含 HTTP 线路，预览版将置灰': '{count} {count, plural, one {channel has} other {channels have}} only HTTP routes and will be greyed out in preview.',
   '已忽略 {count} 行无法识别的内容': 'Ignored {count} unrecognized {count, plural, one {line} other {lines}}',
 
   // Network Auth Modal

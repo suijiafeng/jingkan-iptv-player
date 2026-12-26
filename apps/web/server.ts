@@ -542,6 +542,13 @@ async function startServer(): Promise<void> {
   }
 
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    next();
+  });
 
   app.get('/api/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -578,8 +585,24 @@ async function startServer(): Promise<void> {
     app.use(viteServer.middlewares);
   } else {
     const distDirectory = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDirectory));
+    app.use(
+      '/assets',
+      express.static(path.join(distDirectory, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distDirectory, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDirectory, 'index.html'));
     });
   }

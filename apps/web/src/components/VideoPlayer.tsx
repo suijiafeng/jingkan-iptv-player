@@ -28,7 +28,9 @@ import {
 } from '../lib/audioPolicy';
 import { resolveAdjacentChannelIndex } from '../lib/keyboardShortcuts';
 import { t, translateCategory, translateQuality } from '../i18n/core';
+import { isHttpOnlyStreamUrl } from '../domain/streamProxy';
 import { isPrivateNetworkUrl } from '../domain/urlValidation';
+import { nextRouteIndex } from '../lib/mediaRecovery';
 import { IS_STATIC_PREVIEW } from '../previewMode';
 import { StandbySurface } from './StandbySurface';
 import { PlayerChannelBar } from './player/PlayerChannelBar';
@@ -535,8 +537,23 @@ export function VideoPlayer({
     playbackStatus !== 'error' &&
     (isMouseInside || isTapOverlayOpen || (isFullscreen && showFullscreenEntryHint));
 
+  const nextPlayableRouteIndex = (() => {
+    if (!channel || !activeRoute) return -1;
+    if (!IS_STATIC_PREVIEW) {
+      return channel.routes.length > 1 ? (activeRouteIndex + 1) % channel.routes.length : -1;
+    }
+    const idx = nextRouteIndex(channel.routes, activeRoute.url, new Set(), true);
+    if (idx >= 0) return idx;
+    // Also allow cycling between routes that share the same URL if another non-HTTP route exists
+    for (let offset = 1; offset < channel.routes.length; offset++) {
+      const candidate = (activeRouteIndex + offset) % channel.routes.length;
+      if (!isHttpOnlyStreamUrl(channel.routes[candidate].url)) return candidate;
+    }
+    return -1;
+  })();
+
   const selectNextRoute = () => {
-    if (channel) onSelectRouteIndex((activeRouteIndex + 1) % channel.routes.length);
+    if (nextPlayableRouteIndex >= 0) onSelectRouteIndex(nextPlayableRouteIndex);
   };
 
   const stageWrapperClassName = isPseudoFullscreen
@@ -715,7 +732,7 @@ export function VideoPlayer({
                     <RefreshCw className="w-4 h-4" aria-hidden="true" />
                     {t(locale, '重试')}
                   </button>
-                  {channel.routes.length > 1 && (
+                  {nextPlayableRouteIndex >= 0 && (
                     <button
                       type="button"
                       onClick={selectNextRoute}
@@ -840,7 +857,7 @@ export function VideoPlayer({
           onExpand={() => onToggleMiniMode(false)}
           onClose={onClosePlayer}
           onRetry={playbackStatus === 'error' ? retryActiveRoute : undefined}
-          onNextRoute={playbackStatus === 'error' && channel.routes.length > 1 ? selectNextRoute : undefined}
+          onNextRoute={playbackStatus === 'error' && nextPlayableRouteIndex >= 0 ? selectNextRoute : undefined}
         />
       )}
 

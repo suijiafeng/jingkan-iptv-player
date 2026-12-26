@@ -276,6 +276,11 @@ export function ImportModal({
     count: formatNumber(locale, MAX_PLAYLIST_ENTRIES),
   });
 
+  const previewHttpOnlyCount =
+    IS_STATIC_PREVIEW && preview
+      ? preview.channels.filter((ch) => isHttpOnlyChannel(ch.routes)).length
+      : 0;
+
   const filteredPreviewChannels = preview
     ? preview.channels.filter((ch) => {
         if (!previewSearch.trim()) return true;
@@ -526,8 +531,13 @@ export function ImportModal({
                   </p>
                 </div>
 
-                {(preview.skippedInvalidUrls > 0 || preview.skippedMalformedLines > 0) && (
+                {(preview.skippedInvalidUrls > 0 || preview.skippedMalformedLines > 0 || previewHttpOnlyCount > 0) && (
                   <div role="status" className="space-y-1 text-[13px] leading-5 text-muted">
+                    {previewHttpOnlyCount > 0 && (
+                      <p>{t(locale, '其中 {count} 个频道仅含 HTTP 线路，预览版将置灰', {
+                        count: formatNumber(locale, previewHttpOnlyCount),
+                      })}</p>
+                    )}
                     {preview.skippedInvalidUrls > 0 && (
                       <p>{t(locale, '已跳过 {count} 个无效或受限地址', {
                         count: formatNumber(locale, preview.skippedInvalidUrls),

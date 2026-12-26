@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { AppNavigation } from './components/AppNavigation';
 import type { ActiveTab, ChannelRecord, PlaylistSource } from './types';
 import { useAppLibrary, type CommitData, type ImportCommitPayload } from './hooks/useAppLibrary';
@@ -12,13 +12,21 @@ import { resolveLocale, t } from './i18n/core';
 import { OnboardingView } from './components/OnboardingView';
 import { VideoPlayer } from './components/VideoPlayer';
 import { ChannelListView } from './components/ChannelListView';
-import { SourcesView } from './components/SourcesView';
-import { SettingsView } from './components/SettingsView';
-import { ImportModal, type ImportMode } from './components/ImportModal';
+import type { ImportMode } from './components/ImportModal';
 import { RouteDrawer } from './components/RouteDrawer';
 import { NetworkAuthModal } from './components/NetworkAuthModal';
 import { IS_STATIC_PREVIEW } from './previewMode';
 import { isHttpOnlyChannel, isHttpOnlyStreamUrl } from './domain/streamProxy';
+
+const SourcesView = lazy(() =>
+  import('./components/SourcesView').then((mod) => ({ default: mod.SourcesView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((mod) => ({ default: mod.SettingsView }))
+);
+const ImportModal = lazy(() =>
+  import('./components/ImportModal').then((mod) => ({ default: mod.ImportModal }))
+);
 
 const DEFAULT_IMPORT_MODE = IS_STATIC_PREVIEW ? 'file' : 'url';
 
@@ -127,7 +135,18 @@ function Workspace({ data, commit, reload, writeFailed }: {
     }
     return null;
   }, [library.visibleByMember, activeMemberIds]);
-  const activeRouteIndex = Math.max(0, activeChannel?.routes.findIndex((route) => route.id === activeRouteId) ?? 0);
+  const activeRouteIndex = useMemo(() => {
+    if (!activeChannel) return 0;
+    const found = activeChannel.routes.findIndex((route) => route.id === activeRouteId);
+    if (found >= 0 && (!IS_STATIC_PREVIEW || !isHttpOnlyStreamUrl(activeChannel.routes[found].url))) {
+      return found;
+    }
+    if (IS_STATIC_PREVIEW) {
+      const firstHttps = activeChannel.routes.findIndex((route) => !isHttpOnlyStreamUrl(route.url));
+      if (firstHttps >= 0) return firstHttps;
+    }
+    return Math.max(0, found);
+  }, [activeChannel, activeRouteId]);
 
   useEffect(() => {
     if (!activeChannel) {
@@ -418,35 +437,37 @@ function Workspace({ data, commit, reload, writeFailed }: {
               )}
 
               {activeTab === 'settings' && (
-                <SettingsView
-                  locale={settings.locale}
-                  sourceManagement={
-                    <SourcesView
-                      locale={settings.locale}
-                      sources={library.sources}
-                      failedProbeSourceId={failedProbeSourceId}
-                      probingSourceId={probingSourceId}
-                      onAddSource={() => openImportDialog(DEFAULT_IMPORT_MODE)}
-                      onEditSource={(source) =>
-                        openImportDialog(source.kind === 'url' ? 'url' : 'file', source)
-                      }
-                      onToggleSourceEnabled={library.toggleSourceEnabled}
-                      onDeleteSource={library.removeSource}
-                      onStopProbe={stopProbe}
-                      onProbeSource={IS_STATIC_PREVIEW ? undefined : handleProbeSource}
-                    />
-                  }
-                  languagePref={settings.languagePreference}
-                  preferences={settings.preferences}
-                  permissions={settings.permissions}
-                  serverSupportsPrivateNetworks={serverSupportsPrivateNetworks}
-                  onChangeLanguage={settings.updateLanguagePreference}
-                  onChangePreferences={settings.updatePreferences}
-                  onChangePermissions={settings.updatePermissions}
-                  onExportBackup={handleExportBackup}
-                  onRestoreBackup={handleRestoreBackup}
-                  onClearAllData={handleClearAllData}
-                />
+                <Suspense fallback={null}>
+                  <SettingsView
+                    locale={settings.locale}
+                    sourceManagement={
+                      <SourcesView
+                        locale={settings.locale}
+                        sources={library.sources}
+                        failedProbeSourceId={failedProbeSourceId}
+                        probingSourceId={probingSourceId}
+                        onAddSource={() => openImportDialog(DEFAULT_IMPORT_MODE)}
+                        onEditSource={(source) =>
+                          openImportDialog(source.kind === 'url' ? 'url' : 'file', source)
+                        }
+                        onToggleSourceEnabled={library.toggleSourceEnabled}
+                        onDeleteSource={library.removeSource}
+                        onStopProbe={stopProbe}
+                        onProbeSource={IS_STATIC_PREVIEW ? undefined : handleProbeSource}
+                      />
+                    }
+                    languagePref={settings.languagePreference}
+                    preferences={settings.preferences}
+                    permissions={settings.permissions}
+                    serverSupportsPrivateNetworks={serverSupportsPrivateNetworks}
+                    onChangeLanguage={settings.updateLanguagePreference}
+                    onChangePreferences={settings.updatePreferences}
+                    onChangePermissions={settings.updatePermissions}
+                    onExportBackup={handleExportBackup}
+                    onRestoreBackup={handleRestoreBackup}
+                    onClearAllData={handleClearAllData}
+                  />
+                </Suspense>
               )}
             </div>
           </div>
@@ -454,25 +475,29 @@ function Workspace({ data, commit, reload, writeFailed }: {
       </main>
 
       {/* Modals & Drawers */}
-      {isImportModalOpen && <ImportModal
-        initialMode={importInitialMode}
-        editingSource={editingSource}
-        locale={settings.locale}
-        allowPlaylistNetwork={settings.permissions.allowPlaylistNetwork}
-        allowPrivateNetworks={effectiveAllowPrivateNetworks}
-        serverSupportsPrivateNetworks={serverSupportsPrivateNetworks}
-        defaultAutoCompleteLanguage={settings.permissions.allowLanguageLookup}
-        onRequestNetworkAuth={requireNetworkAuthorization}
-        onConfirmImport={handleConfirmImport}
-        onOpenSettings={shouldShowOnboarding ? () => {
-          setIsImportModalOpen(false);
-          setActiveTab('settings');
-        } : undefined}
-        onClose={() => {
-          setIsImportModalOpen(false);
-          setEditingSource(null);
-        }}
-      />}
+      {isImportModalOpen && (
+        <Suspense fallback={null}>
+          <ImportModal
+            initialMode={importInitialMode}
+            editingSource={editingSource}
+            locale={settings.locale}
+            allowPlaylistNetwork={settings.permissions.allowPlaylistNetwork}
+            allowPrivateNetworks={effectiveAllowPrivateNetworks}
+            serverSupportsPrivateNetworks={serverSupportsPrivateNetworks}
+            defaultAutoCompleteLanguage={settings.permissions.allowLanguageLookup}
+            onRequestNetworkAuth={requireNetworkAuthorization}
+            onConfirmImport={handleConfirmImport}
+            onOpenSettings={shouldShowOnboarding ? () => {
+              setIsImportModalOpen(false);
+              setActiveTab('settings');
+            } : undefined}
+            onClose={() => {
+              setIsImportModalOpen(false);
+              setEditingSource(null);
+            }}
+          />
+        </Suspense>
+      )}
 
       <RouteDrawer
         open={isRouteDrawerOpen}

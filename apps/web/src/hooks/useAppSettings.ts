@@ -53,6 +53,15 @@ export function useAppSettings(data: AppStorageData, commit: CommitData) {
         preferences.theme === 'dark' ||
         (preferences.theme === 'system' && mediaQuery.matches);
       document.documentElement.classList.toggle('dark', shouldUseDark);
+      const colorSchemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+      if (colorSchemeMeta) {
+        colorSchemeMeta.content =
+          preferences.theme === 'light'
+            ? 'light'
+            : preferences.theme === 'dark'
+              ? 'dark'
+              : 'light dark';
+      }
     };
 
     applyThemeClass();

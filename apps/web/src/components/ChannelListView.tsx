@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from './ModalSurface';
 import { SelectField } from './SelectField';
 import { useChannelWindow } from '../hooks/useChannelWindow';
@@ -89,6 +89,7 @@ export function ChannelListView({
   onCollapseDesktopSidebar,
 }: ChannelListViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [sourceFilter, setSourceFilter] = useState('all');
   const [groupFilter, setGroupFilter] = useState('');
   const [countryFilter, setCountryFilter] = useState('all');
@@ -153,7 +154,7 @@ export function ChannelListView({
   }, [baseChannels, sources, locale]);
 
   const filteredChannels = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     return baseChannels.filter((ch) => {
       if (sourceFilter !== 'all' && !ch.routes.some((r) => r.sourceId === sourceFilter)) {
         return false;
@@ -179,7 +180,7 @@ export function ChannelListView({
     });
   }, [
     baseChannels,
-    searchQuery,
+    deferredSearchQuery,
     sourceFilter,
     groupFilter,
     countryFilter,
@@ -425,12 +426,14 @@ export function ChannelListView({
                   </button>
                   <button type="button" onClick={() => onToggleFavorite(ch.id)}
                     aria-label={`${isFav ? t(locale, '取消收藏') : t(locale, '收藏频道')} ${ch.name}`}
+                    title={isFav ? t(locale, '取消收藏') : t(locale, '收藏频道')}
                     aria-pressed={isFav} className="favorite tool-button ml-1">
                     <Star size={16} aria-hidden="true" />
                   </button>
                   {mode === 'recent' && onRemoveRecent && (
                     <button type="button" onClick={() => onRemoveRecent(ch.id)}
                       aria-label={`${t(locale, '移除')} ${ch.name}`}
+                      title={t(locale, '移除')}
                       className="grid shrink-0 place-items-center size-9 text-muted hover:text-danger">
                       <X size={16} aria-hidden="true" />
                     </button>
