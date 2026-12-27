@@ -23,6 +23,16 @@ const starFilledIcon = require("../../assets/tv-icons/star-filled.png");
 /** 行间距，由列表作为分隔条或内容间距加入。 */
 export const CHANNEL_ROW_GAP = 4;
 
+/** 频道列表行间 1px 内缩分割线，保持与 CHANNEL_ROW_GAP 一致的高度。 */
+export function ChannelRowSeparator() {
+  const rowStyles = useRowStyles();
+  return (
+    <View style={rowStyles.separator}>
+      <View style={rowStyles.divider} />
+    </View>
+  );
+}
+
 /**
  * 所有行高度一致，列表可通过 getItemLayout 直接计算位置，
  * 无须先渲染和测量。否则快速滑动会超过测量进度，出现空白。
@@ -290,5 +300,14 @@ const useRowStyles = createThemedStyles(({ colors, mode }) => ({
     borderRadius: controls.radius,
     alignItems: "center",
     justifyContent: "center",
+  },
+  separator: {
+    height: CHANNEL_ROW_GAP,
+    justifyContent: "center",
+  },
+  divider: {
+    height: 1,
+    marginHorizontal: 12,
+    backgroundColor: colors.line,
   },
 }));

@@ -1,4 +1,4 @@
-import { createThemedStyles, useTheme } from "../../theme";
+import { useTheme } from "../../theme";
 import { useLanguage } from "../../i18n/react";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import {
@@ -15,6 +15,7 @@ import { filteredGroup } from "../../domain/channelLabels";
 import {
   CHANNEL_ROW_GAP,
   ChannelRow,
+  ChannelRowSeparator,
   channelRowHeight,
   channelRowLayout,
 } from "../../components/ChannelRow";
@@ -39,15 +40,6 @@ import { DisabledFavoriteRow } from "./DisabledFavoriteRows";
 /** 分类栏与第一条列表行之间的间距。 */
 const LIST_TOP_GAP = 12;
 const INITIAL_ROWS = 12;
-
-const ListSeparator = () => {
-  const styles = useListStyles();
-  return (
-    <View style={styles.separator}>
-      <View style={styles.divider} />
-    </View>
-  );
-};
 
 export interface ChannelListEmptyActions {
   hasSources: boolean;
@@ -236,7 +228,7 @@ export function ChannelListPage({
             { paddingTop: LIST_TOP_GAP, gap: 0 },
             reserveMiniBar && { paddingBottom: MINI_WINDOW_SPACE },
           ]}
-          ItemSeparatorComponent={ListSeparator}
+          ItemSeparatorComponent={ChannelRowSeparator}
           ListFooterComponent={
             !showingPreviousRows && listData[0] !== EMPTY_ROW ? (
               <ChannelLoadNotice
@@ -293,15 +285,3 @@ const pageStyles = StyleSheet.create({
   list: { flex: 1 },
   filters: { paddingHorizontal: 20 },
 });
-
-const useListStyles = createThemedStyles(({ colors }) => ({
-  separator: {
-    height: CHANNEL_ROW_GAP,
-    justifyContent: "center",
-  },
-  divider: {
-    height: 1,
-    marginHorizontal: 12,
-    backgroundColor: colors.line,
-  },
-}));

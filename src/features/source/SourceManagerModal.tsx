@@ -115,14 +115,20 @@ export function SourceManagerModal(props: ManagerProps) {
             </Text>
           ) : (
             <View>
-              {subscriptions.map(({ source, duplicates }) => {
+              {subscriptions.map(({ source, duplicates }, index) => {
                 const key =
                   source.kind === "url"
                     ? (subscriptionUrlKey(source.location) ?? source.id)
                     : source.id;
                 const open = expanded === key;
                 return (
-                  <View key={key} style={managerStyles.group}>
+                  <View
+                    key={key}
+                    style={[
+                      managerStyles.group,
+                      index > 0 && managerStyles.groupDivider,
+                    ]}
+                  >
                     {card(source)}
                     {duplicates.length > 0 && (
                       <View style={managerStyles.secondary}>
@@ -167,6 +173,10 @@ const useManagerStyles = createThemedStyles(({ colors }) => ({
   addLabel: { ...type.chip, color: colors.accent },
   content: { paddingTop: 8 },
   group: { gap: 4 },
+  groupDivider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
   secondary: { marginLeft: 32 },
   empty: { textAlign: "center", marginTop: 48 },
 }));

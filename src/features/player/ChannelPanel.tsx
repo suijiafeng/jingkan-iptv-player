@@ -8,8 +8,8 @@ import {
   useWindowDimensions,
 } from "react-native";
 import {
-  CHANNEL_ROW_GAP,
   ChannelRow,
+  ChannelRowSeparator,
   channelRowHeight,
   channelRowLayout,
 } from "../../components/ChannelRow";
@@ -218,7 +218,7 @@ export function ChannelPanel(props: ChannelPanelProps) {
             });
         }}
         style={styles.list}
-        contentContainerStyle={styles.listContent}
+        ItemSeparatorComponent={ChannelRowSeparator}
         initialNumToRender={12}
         maxToRenderPerBatch={16}
         updateCellsBatchingPeriod={16}
@@ -289,7 +289,6 @@ const useStyles = createThemedStyles(({ colors }) => ({
   },
   headingActionPressed: { opacity: controls.pressedOpacity },
   list: { flex: 1 },
-  listContent: { gap: CHANNEL_ROW_GAP },
   empty: {
     ...type.body,
     color: colors.muted,
