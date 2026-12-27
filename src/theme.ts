@@ -26,9 +26,9 @@ export const darkColors = {
 };
 
 const lightColors: typeof darkColors = {
-  bg: "#F6F8F8",
+  bg: "#EFF4F4",
   surface: "#FCFDFD",
-  panelOverlay: "#F6F8F8F5",
+  panelOverlay: "#EFF4F4F5",
   raised: "#F1F5F5",
   text: "#101E20",
   secondary: "#314548",

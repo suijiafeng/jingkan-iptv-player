@@ -142,7 +142,7 @@ const useStyles = createThemedStyles(({ colors, styles }) => ({
     position: "absolute",
     bottom: 2,
     height: 3,
-    width: 24,
+    width: 18,
     borderRadius: 2,
     backgroundColor: colors.accent,
   },
@@ -154,6 +154,6 @@ const useStyles = createThemedStyles(({ colors, styles }) => ({
     justifyContent: "center",
     alignItems: "flex-end",
   },
-  link: styles.navigationLabel,
+  link: { ...styles.navigationLabel, color: colors.secondary },
   pressed: { opacity: controls.pressedOpacity },
 }));

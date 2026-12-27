@@ -3,6 +3,7 @@ import { t } from "../i18n/core";
 import React, { useCallback, useEffect, useRef } from "react";
 import { Pressable, ScrollView, Text, type ViewStyle } from "react-native";
 import { controls, createThemedStyles, radii, sizes, type } from "../theme";
+import { mobileColors } from "../mobileTheme";
 
 interface Props {
   groups: string[];
@@ -142,12 +143,13 @@ export function GroupTabs({
   );
 }
 
-const useGroupStyles = createThemedStyles(({ colors }) => ({
+const useGroupStyles = createThemedStyles(({ colors, mode }) => ({
   scroller: { flexGrow: 0, flexShrink: 0 },
   content: { gap: 8, paddingBottom: 2 },
   item: {
     minHeight: sizes.chip,
     borderRadius: radii.sm,
+    backgroundColor: mobileColors[mode].chipBg,
     paddingHorizontal: 13,
     paddingVertical: 5,
     justifyContent: "center",

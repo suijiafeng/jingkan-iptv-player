@@ -1,10 +1,16 @@
 import { t } from "../../i18n/core";
-import { Image, ScrollView, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenModal } from "../common/ScreenModal";
 import { Button } from "../../components/ui";
 import type { SourceKind } from "../../domain/types";
-import { createThemedStyles, radii, useTheme, sizes } from "../../theme";
+import {
+  controls,
+  createThemedStyles,
+  radii,
+  useTheme,
+  sizes,
+} from "../../theme";
 
 const brandIcon = require("../../../assets/icon.png");
 
@@ -33,12 +39,19 @@ export function FirstRunGuide({
         edges={["top", "bottom", "left", "right"]}
       >
         <View style={guideStyles.topBar}>
-          <Button
-            label={t("consent.background.later")}
-            compact
-            secondary
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("consent.background.later")}
             onPress={() => onFinish(null)}
-          />
+            style={({ pressed }) => [
+              guideStyles.later,
+              pressed && guideStyles.laterPressed,
+            ]}
+          >
+            <Text style={guideStyles.laterText}>
+              {t("consent.background.later")}
+            </Text>
+          </Pressable>
         </View>
         <ScrollView
           style={guideStyles.scroller}
@@ -81,6 +94,14 @@ const useGuideStyles = createThemedStyles(({ styles, colors }) => ({
     minHeight: sizes.touch,
     paddingHorizontal: 20,
   },
+  later: {
+    minHeight: sizes.touch,
+    paddingHorizontal: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  laterPressed: { opacity: controls.pressedOpacity },
+  laterText: { ...styles.muted },
   scroller: { flex: 1 },
   content: { flexGrow: 1, justifyContent: "center" },
   page: {
